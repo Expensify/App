@@ -18,6 +18,8 @@ import type {ValueOf} from 'type-fest';
 
 type WorkspaceMemberBulkActionType = DeepValueOf<typeof CONST.POLICY.MEMBERS_BULK_ACTION_TYPES>;
 
+type WorkspacesBulkActionType = DeepValueOf<typeof CONST.POLICY.WORKSPACES_BULK_ACTION_TYPES>;
+
 type RoomMemberBulkActionType = DeepValueOf<typeof CONST.REPORT.ROOM_MEMBERS_BULK_ACTION_TYPES>;
 
 type DomainMemberBulkActionType = DeepValueOf<typeof CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES> | undefined;
@@ -39,13 +41,16 @@ type DropdownOption<TValueType> = WithRequiredSentryLabel & {
     iconHeight?: number;
     iconDescription?: string;
     additionalIconStyles?: StyleProp<ViewStyle>;
-    onSelected?: () => void | Promise<void>;
+    /** Gets menuHidden only when picked from the menu with shouldPassMenuHidden set */
+    onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
     disabled?: boolean;
     iconFill?: string;
     interactive?: boolean;
     numberOfLinesTitle?: number;
     titleStyle?: StyleProp<TextStyle>;
     shouldCloseModalOnSelect?: boolean;
+    /** Set it for an option that reads Onyx, so onSelected runs at the press and gets menuHidden to wait on */
+    shouldPassMenuHidden?: boolean;
     description?: string;
     /** Whether to show the description above the title (e.g. a gray label on top of a prominent value) */
     shouldShowDescriptionOnTop?: boolean;
@@ -206,6 +211,7 @@ type ButtonWithDropdownMenuRef = {
 
 export type {
     WorkspaceMemberBulkActionType,
+    WorkspacesBulkActionType,
     DomainMemberBulkActionType,
     RoomMemberBulkActionType,
     WorkspaceDistanceRatesBulkActionType,

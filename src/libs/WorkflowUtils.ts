@@ -32,6 +32,7 @@ import type {ApprovalWorkflowRulesDiff} from './RuleUtils';
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getConnectedHRProvider, getHRAdvancedModeFinalApprover, getHRFinalApprover, isAnyHRConnected, isHRAdvancedMode, isAnyHRReadOnlyWorkflowMode} from './merge/HRUtils';
 import {getConnectedATSProvider, isAnyRecruitingReadOnlyWorkflowMode} from './merge/RecruitingUtils';
+import {doesNetSuiteSetApprovers} from './NetSuiteUtils';
 import {rand64} from './NumberUtils';
 import {
     canMemberWrite,
@@ -77,8 +78,18 @@ function getApprovalsUpgradeRoute(policy: OnyxEntry<Policy>, controlPlanBackTo: 
     return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, controlPlanBackTo);
 }
 
-function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined): ApprovalWorkflowSource | undefined {
-    if (isAnyHRConnected(policy)) {
+/**
+ * Returns whether NetSuite routes the policy's reports. A sync that finds approval workflow rules leaves its approvers
+ * out, so the rules keep routing the reports even when NetSuite is set to set the approvers.
+ */
+function doesNetSuiteOwnApprovalWorkflow(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    return doesNetSuiteSetApprovers(policy) && !hasPolicyApprovalWorkflowRules;
+}
+
+function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined, hasPolicyApprovalWorkflowRules: boolean): ApprovalWorkflowSource | undefined {
+    // An HR provider in custom mode leaves the approvers to the workspace, so NetSuite setting them is what locks the
+    // workflows then, and admins need to change NetSuite's settings to edit them
+    if (isAnyHRConnected(policy) && (isAnyHRReadOnlyWorkflowMode(policy) || !doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules))) {
         return {
             providerName: getConnectedHRProvider(policy)?.displayName ?? '',
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
@@ -90,11 +101,17 @@ function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string |
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.RECRUITING),
         };
     }
+    if (doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules)) {
+        return {
+            providerName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+            settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID),
+        };
+    }
     return undefined;
 }
 
-function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>): boolean {
-    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy);
+function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy) || doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules);
 }
 
 type GetApproversParams = {
@@ -118,6 +135,9 @@ type GetApproversParams = {
      * the chain, flagged, instead of the chain silently stopping before them.
      */
     policy?: OnyxEntry<Policy>;
+
+    /** Whether the policy's full member list has loaded, so an approver missing from it really left */
+    hasLoadedMembers?: boolean;
 
     /**
      * Whether the chain is for approval workflow rules, which can't follow every route employee settings send reports
@@ -218,6 +238,106 @@ function getApproverEmailsReachedByOtherMembers(employees: PolicyEmployeeList, e
         }
     }
     return reachedEmails;
+}
+
+/** A fresh one-approver legacy chain must not end routing that another member still needs. */
+function getUnsafeLegacyMemberWorkflowFirstApprovers(policy: OnyxEntry<Policy>, movedMemberEmail: string): Set<string> {
+    const employees = policy?.employeeList ?? {};
+    const defaultApprover = getDefaultApprover(policy);
+    const startingApprovers = new Set<string>();
+    for (const employee of Object.values(employees)) {
+        if (!employee?.email || employee.email === movedMemberEmail || employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        const firstApprover = employee.submitsTo || defaultApprover;
+        if (isApproverEmail(firstApprover)) {
+            startingApprovers.add(firstApprover);
+        }
+    }
+
+    const {amounts} = getApprovalLimitAmounts(Object.values(employees).map((employee) => getEmployeeApprovalLimit(employee)));
+    const unsafeApprovers = new Set<string>();
+    for (const amount of amounts) {
+        for (const firstApprover of startingApprovers) {
+            const visited = new Set<string>();
+            let email: string | undefined = firstApprover;
+            while (email && !visited.has(email)) {
+                visited.add(email);
+                const nextEmail = getEmployeeNextApproverEmail(employees[email], amount);
+                if (!nextEmail || visited.has(nextEmail)) {
+                    break;
+                }
+                unsafeApprovers.add(email);
+                email = nextEmail;
+            }
+        }
+    }
+    return unsafeApprovers;
+}
+
+/** Opening-chain edits must preserve every route that other members still use on the legacy backend. */
+function hasUnsafeLegacyMemberWorkflowChanges(workflow: ApprovalWorkflowOnyx, policy: OnyxEntry<Policy>): boolean {
+    const context = workflow.memberWorkflow;
+    if (!context || !policy) {
+        return false;
+    }
+    if (context.isConfirmed) {
+        return !context.destination && getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(workflow.approvers.at(0)?.email ?? '');
+    }
+    const approvers = workflow.approvers.filter((approver): approver is Approver => !!approver);
+    if (!approvers.length || approvers.length !== workflow.approvers.length) {
+        return false;
+    }
+    const employees = policy.employeeList ?? {};
+    const defaultApprover = getDefaultApprover(policy);
+    const sharedApprovers = getApproverEmailsReachedByOtherMembers(employees, new Set([context.member.email]), defaultApprover);
+    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({
+        approvalWorkflow: {...workflow, approvers},
+        previousEmployeeList: employees,
+        type: CONST.APPROVAL_WORKFLOW.TYPE.CREATE,
+        defaultApprover,
+    });
+    return Object.entries(updatedEmployees).some(([email, update]) => {
+        if (!sharedApprovers.has(email)) {
+            return false;
+        }
+        const previous = employees[email];
+        const next = {...previous, ...update};
+        const {amounts} = getApprovalLimitAmounts([getEmployeeApprovalLimit(previous), getEmployeeApprovalLimit(next)]);
+        return amounts.some((amount) => getEmployeeNextApproverEmail(previous, amount) !== getEmployeeNextApproverEmail(next, amount));
+    });
+}
+
+/** Compare only persisted chain and membership data, not display metadata or ordering of member pills. */
+function hasMemberApprovalWorkflowChanges(workflow: ApprovalWorkflowOnyx): boolean {
+    const context = workflow.memberWorkflow;
+    if (!context) {
+        return false;
+    }
+    const originalApprovers = context.isConfirmed ? context.destination?.approvers : workflow.originalApprovers;
+    const hasApproverChanges =
+        !!originalApprovers &&
+        (workflow.approvers.length !== originalApprovers.length ||
+            workflow.approvers.some((approver, index) => {
+                const original = originalApprovers.at(index);
+                return !approver || !original || approver.email !== original.email || approver.overLimitAmount !== original.overLimitAmount;
+            }));
+    if (!context.isConfirmed) {
+        const originalFirstApprover = workflow.originalApprovers.at(0)?.email;
+        return !!originalFirstApprover && workflow.approvers.at(0)?.email === originalFirstApprover && hasApproverChanges;
+    }
+    const destination = context.destination;
+    if (!destination) {
+        return true;
+    }
+    const memberEmails = new Set(workflow.members.map((member) => member.email));
+    const destinationEmails = new Set(destination.members.map((member) => member.email));
+    return (
+        !!workflow.isDefault !== !!destination.isDefault ||
+        memberEmails.size !== destinationEmails.size ||
+        [...memberEmails].some((email) => !destinationEmails.has(email)) ||
+        hasApproverChanges
+    );
 }
 
 /** Report totals, in cents. A missing bound means there's no limit on that side. */
@@ -589,9 +709,9 @@ function buildApproversFromRoutes({
 }
 
 /** Get the list of approvers for a given email */
-function calculateApprovers({employees, firstEmail, personalDetailsByEmail, policy, shouldFindForks = false}: GetApproversParams): Approver[] {
+function calculateApprovers({employees, firstEmail, personalDetailsByEmail, policy, hasLoadedMembers = false, shouldFindForks = false}: GetApproversParams): Approver[] {
     // Reports still route to an approver who left the workspace, so show them flagged for the admin to replace
-    const isFlaggedNonMember = (email: string) => !employees[email] && !!policy && isNonMemberApprover(policy, email);
+    const isFlaggedNonMember = (email: string) => !employees[email] && !!policy && isNonMemberApprover(policy, email, hasLoadedMembers);
 
     return buildApproversFromRoutes({
         firstEmail,
@@ -648,6 +768,9 @@ type PolicyConversionParams = {
 
     /** The policy's approval-workflow rules keyed by ruleID */
     rules?: Record<string, ApprovalWorkflowRule>;
+
+    /** Whether the policy's full member list has loaded, so approvers missing from it can be flagged */
+    hasLoadedMembers?: boolean;
 };
 
 type PolicyConversionResult = {
@@ -682,7 +805,14 @@ function findFirstNonExpensifyApprover(employees: PolicyEmployeeList, startEmail
 }
 
 /** Convert a list of policy employees to a list of approval workflows */
-function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, firstApprover, localeCompare, currentUserLogin}: PolicyConversionParams): PolicyConversionResult {
+function convertPolicyEmployeesToApprovalWorkflows({
+    policy,
+    personalDetails,
+    firstApprover,
+    localeCompare,
+    currentUserLogin,
+    hasLoadedMembers,
+}: PolicyConversionParams): PolicyConversionResult {
     const employees = policy?.employeeList ?? {};
     const defaultApprover = getHRFinalApprover(policy) ?? getDefaultApprover(policy);
     const approvalWorkflows: Record<string, ApprovalWorkflow> = {};
@@ -733,7 +863,7 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
         const effectiveSubmitsTo = shouldFilterOutExpensifyTeam && employees[submitsTo] ? (findFirstNonExpensifyApprover(employees, submitsTo) ?? submitsTo) : submitsTo;
 
         if (!approvalWorkflows[effectiveSubmitsTo]) {
-            let approvers = calculateApprovers({employees, firstEmail: effectiveSubmitsTo, personalDetailsByEmail, policy});
+            let approvers = calculateApprovers({employees, firstEmail: effectiveSubmitsTo, personalDetailsByEmail, policy, hasLoadedMembers});
             // The first approver isn't on employeeList but isn't flagged either, e.g. the owner or an HR advanced mode
             // manager, so still show them as the approver
             if (approvers.length === 0) {
@@ -803,7 +933,7 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
     if (firstWorkflow && !firstWorkflow.isDefault) {
         sortedApprovalWorkflows.unshift({
             members: [],
-            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
+            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy, hasLoadedMembers}),
             isDefault: true,
         });
     }
@@ -2558,6 +2688,7 @@ function convertApprovalWorkflowRulesToWorkflows({
     localeCompare,
     currentUserLogin,
     rules: rulesParam,
+    hasLoadedMembers = false,
 }: PolicyConversionParams): PolicyConversionResult {
     const employees = policy?.employeeList ?? {};
     const rules = rulesParam ?? {};
@@ -2601,7 +2732,7 @@ function convertApprovalWorkflowRulesToWorkflows({
 
         let chain = buildApproverChainFromRules({submitter: email, rules: submitterRules, employees, personalDetailsByEmail}).map((approver) => ({
             ...approver,
-            ...(isNonMemberApprover(policy, approver.email) ? {isNotWorkspaceMember: true} : {}),
+            ...(isNonMemberApprover(policy, approver.email, hasLoadedMembers) ? {isNotWorkspaceMember: true} : {}),
         }));
         if (chain.length === 0) {
             continue;
@@ -2713,7 +2844,7 @@ function convertApprovalWorkflowRulesToWorkflows({
         // which is how forks are removed. Its forks route no reports either, and they show up once members join it.
         sortedApprovalWorkflows.unshift({
             members: [],
-            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
+            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy, hasLoadedMembers}),
             isDefault: true,
         });
     }
@@ -2766,8 +2897,14 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
     /** The policy's approval-workflow rules keyed by ruleID, which route the workflows under the `MULTIPLE_APPROVERS` beta */
     rules?: Record<string, ApprovalWorkflowRule>;
 
+    /** Whether approval workflow rules route the policy's reports, whatever the beta, which keeps NetSuite from owning its workflows */
+    hasPolicyApprovalWorkflowRules?: boolean;
+
     /** Whether the `MULTIPLE_APPROVERS` beta is enabled, which builds the workflows from rules */
     isMultipleApproversBetaEnabled: boolean;
+
+    /** Whether the policy's full member list has loaded. Until it has, a missing approver may just not be loaded yet. */
+    hasLoadedMembers: boolean;
 };
 
 /**
@@ -2775,13 +2912,21 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
  * The workflows are built with the same builder and approval-mode filter as the page, so the red dot shows exactly
  * when a flagged card does.
  */
-function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
-    // Only flag workflows the page shows with an Edit button: approvals are on, an integration doesn't own the
-    // workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
+function hasApprovalWorkflowWithNonMemberApprover({
+    policy,
+    currentUserLogin,
+    rules,
+    hasPolicyApprovalWorkflowRules = false,
+    isMultipleApproversBetaEnabled,
+    hasLoadedMembers,
+}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
+    // Only flag once the full member list has loaded, and only workflows the page shows with an Edit button: approvals are
+    // on, an integration doesn't own the workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
     const areApprovalsEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL && !isSubmitPolicy(policy);
     if (
+        !hasLoadedMembers ||
         !areApprovalsEnabled ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasPolicyApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy) ||
         !canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS)
     ) {
@@ -2792,11 +2937,13 @@ function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rul
     // `forwardsTo` or `overLimitForwardsTo` points at a non-member, so skip building the workflows when none does
     if (!isMultipleApproversBetaEnabled) {
         const hasNonMemberRoute =
-            isNonMemberApprover(policy, getHRFinalApprover(policy) ?? getDefaultApprover(policy)) ||
+            isNonMemberApprover(policy, getHRFinalApprover(policy) ?? getDefaultApprover(policy), hasLoadedMembers) ||
             Object.values(policy?.employeeList ?? {}).some(
                 // `employeeList` can hold a null entry at runtime, so read it optionally
                 (employee) =>
-                    isNonMemberApprover(policy, employee?.submitsTo) || isNonMemberApprover(policy, employee?.forwardsTo) || isNonMemberApprover(policy, employee?.overLimitForwardsTo),
+                    isNonMemberApprover(policy, employee?.submitsTo, hasLoadedMembers) ||
+                    isNonMemberApprover(policy, employee?.forwardsTo, hasLoadedMembers) ||
+                    isNonMemberApprover(policy, employee?.overLimitForwardsTo, hasLoadedMembers),
             );
         if (!hasNonMemberRoute) {
             return false;
@@ -2804,7 +2951,7 @@ function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rul
     }
 
     // Only the approver flags are read, so personal details and sorting are skipped
-    const params = {policy, personalDetails: {}, localeCompare: () => 0, currentUserLogin, rules};
+    const params = {policy, personalDetails: {}, localeCompare: () => 0, currentUserLogin, rules, hasLoadedMembers};
     const {approvalWorkflows} = isMultipleApproversBetaEnabled ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
     const shownApprovalWorkflows = getEnforcedApprovalWorkflows(approvalWorkflows, policy, isMultipleApproversBetaEnabled);
 
@@ -2907,6 +3054,9 @@ export {
     hasApprovalWorkflowWithNonMemberApprover,
     hasMultiLevelApprovalWorkflow,
     getFirstApproverLabel,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
+    hasMemberApprovalWorkflowChanges,
+    hasUnsafeLegacyMemberWorkflowChanges,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
     getEligibleApprovalWorkflowEmployees,

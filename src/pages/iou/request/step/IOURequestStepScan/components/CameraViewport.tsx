@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsDisplayRotatedFromCamera from '@hooks/useIsDisplayRotatedFromCamera';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -84,6 +85,9 @@ type CameraViewportProps = {
     /** Callback fired when the camera preview is laid out */
     onLayout?: (event: LayoutChangeEvent) => void;
 
+    /** Callback fired when the box that clips the preview is laid out, since a preview filling the screen can be larger than it */
+    onContainerLayout?: (event: LayoutChangeEvent) => void;
+
     /** Whether the flash button is rendered on top of the viewfinder */
     shouldShowFlashButton: boolean;
 
@@ -127,6 +131,7 @@ function CameraViewport({
     onStarted,
     onSessionConfigSelected,
     onLayout,
+    onContainerLayout,
     shouldShowFlashButton,
     flashSentryLabel = CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.FLASH,
     cameraPermissionStatus,
@@ -147,6 +152,7 @@ function CameraViewport({
     // ultra-wide (zoom 1) also lets close receipts focus at once, instead of waiting on the wide lens to hand over to macro.
     const shouldHidePreview = cameraPlatformConfig.shouldHidePreviewUntilLive && !isPreviewLive;
     const previewStartCount = useRef(0);
+    const shouldFitViewfinder = useIsDisplayRotatedFromCamera();
 
     // VisionCamera applies the `zoom` prop in an effect after the render that reveals the preview, so revealing first
     // would show a frame or two of the ultra-wide lens. Switch to the wide lens through the controller, then reveal.
@@ -176,9 +182,12 @@ function CameraViewport({
     };
 
     return (
-        <View style={[styles.cameraView, styles.alignItemsCenter]}>
+        <View
+            style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}
+            onLayout={onContainerLayout}
+        >
             <GestureDetector gesture={tapGesture}>
-                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport)}>
+                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport, shouldFitViewfinder)}>
                     <NavigationAwareCamera
                         ref={camera}
                         device={device}

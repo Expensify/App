@@ -29,6 +29,7 @@ import {
     getEnforcedApprovalWorkflowsForMembers,
     getFirstApproverByMemberEmail,
     getFirstApproverLabel,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
     getRulesSubmitterToFirstApprover,
     hasMultiLevelApprovalWorkflow,
     getRulesSubmitterToWorkflowKey,
@@ -69,6 +70,103 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const personalDetails: PersonalDetailsList = {};
 const personalDetailsByEmail: PersonalDetailsList = {};
+
+describe('getUnsafeLegacyMemberWorkflowFirstApprovers', () => {
+    const memberEmail = 'member@example.com';
+    const peerEmail = 'peer@example.com';
+    const firstEmail = 'first@example.com';
+    const intermediateEmail = 'intermediate@example.com';
+    const finalEmail = 'final@example.com';
+
+    function buildPolicy(): Policy {
+        return createMock<Policy>({
+            approver: finalEmail,
+            employeeList: {
+                [memberEmail]: {email: memberEmail, submitsTo: firstEmail},
+                [peerEmail]: {email: peerEmail, submitsTo: firstEmail},
+                [firstEmail]: {email: firstEmail, submitsTo: finalEmail, forwardsTo: intermediateEmail},
+                [intermediateEmail]: {email: intermediateEmail, submitsTo: finalEmail, forwardsTo: finalEmail},
+                [finalEmail]: {email: finalEmail, submitsTo: finalEmail},
+            },
+        });
+    }
+
+    it('protects a shared intermediate route but allows a terminal approver', () => {
+        // Given two submitters share an onward chain
+        const policy = buildPolicy();
+        // When one member moves to a fresh workflow
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then only approvers whose routing would truncate the peer are unsafe
+        expect(unsafe).toEqual(new Set([firstEmail, intermediateEmail]));
+        expect(unsafe.has(finalEmail)).toBe(false);
+    });
+
+    it.each([false, true])('allows onward routing needed only by the moved member (peerPendingDelete=%s)', (isPeerPendingDeletion) => {
+        // Given the other member no longer needs the chain, or is being removed
+        const policy = buildPolicy();
+        policy.employeeList = {
+            ...policy.employeeList,
+            [peerEmail]: {
+                email: peerEmail,
+                submitsTo: isPeerPendingDeletion ? firstEmail : finalEmail,
+                pendingAction: isPeerPendingDeletion ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+            },
+        };
+        // When dependencies outside the moved member are checked
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then orphaned or moved-member-only routing can be replaced
+        expect(unsafe.size).toBe(0);
+    });
+
+    it.each([undefined, ''])('includes members with implicit default routing (submitsTo=%s)', (submitsTo) => {
+        // Given the peer inherits the default approver rather than an explicit submitsTo
+        const policy = buildPolicy();
+        policy.approver = firstEmail;
+        policy.employeeList = {...policy.employeeList, [peerEmail]: {email: peerEmail, submitsTo}};
+        // When the moved member is excluded
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then the peer still protects the intermediate onward chain
+        expect(unsafe.has(intermediateEmail)).toBe(true);
+    });
+
+    it.each([false, true])('honors Classic every-report forwarding and self termination (terminates=%s)', (terminatesAtSelf) => {
+        // Given Classic uses an every-report limit with either an onward or self approver
+        const policy = buildPolicy();
+        policy.employeeList = {
+            ...policy.employeeList,
+            [intermediateEmail]: {
+                email: intermediateEmail,
+                submitsTo: CONST.POLICY.EMPLOYEE_NO_ONE,
+                approvalLimit: CONST.POLICY.EVERY_REPORT_OVER_LIMIT_APPROVAL_LIMIT,
+                overLimitForwardsTo: terminatesAtSelf ? intermediateEmail : finalEmail,
+            },
+        };
+        // When a fresh chain would terminate at that intermediate approver
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then only an effective onward route needs protection
+        expect(unsafe.has(intermediateEmail)).toBe(!terminatesAtSelf);
+    });
+
+    it.each([false, true])('follows compatible amount branches only (compatible=%s)', (isCompatible) => {
+        // Given the peer reaches the intermediate approver only above the first limit
+        const policy = buildPolicy();
+        policy.employeeList = {
+            ...policy.employeeList,
+            [firstEmail]: {email: firstEmail, submitsTo: finalEmail, approvalLimit: 10000, overLimitForwardsTo: intermediateEmail},
+            [intermediateEmail]: {
+                email: intermediateEmail,
+                submitsTo: finalEmail,
+                forwardsTo: isCompatible ? undefined : finalEmail,
+                approvalLimit: 5000,
+                overLimitForwardsTo: isCompatible ? finalEmail : intermediateEmail,
+            },
+        };
+        // When reachability is evaluated at a constant report amount through the whole route
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then an onward branch matters only if the peer can actually take it
+        expect(unsafe.has(intermediateEmail)).toBe(isCompatible);
+    });
+});
 
 describe('sortApprovalWorkflowsByErrors', () => {
     it.each([false, true])('pins Everyone first when its broken state is %s and preserves order within groups', (isDefaultBroken) => {
@@ -493,7 +591,7 @@ describe('WorkflowUtils', () => {
             const policy = createMock<Policy>({id: '1', owner: '1@example.com', employeeList: employees});
 
             // When the chain is calculated with and without the policy
-            const approversWithPolicy = calculateApprovers({employees, firstEmail: '1@example.com', personalDetailsByEmail, policy});
+            const approversWithPolicy = calculateApprovers({employees, firstEmail: '1@example.com', personalDetailsByEmail, policy, hasLoadedMembers: true});
             const approversWithoutPolicy = calculateApprovers({employees, firstEmail: '1@example.com', personalDetailsByEmail});
 
             // Then with the policy, 9 is kept and flagged so the admin can see 2 still forwards to them, and without it
@@ -542,7 +640,7 @@ describe('WorkflowUtils', () => {
             const policy = createMockPolicy(employees, defaultApprover);
 
             // When the workflows are built
-            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare});
+            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare, hasLoadedMembers: true});
 
             // Then the member shows in a workflow under that approver, flagged so the admin can see and fix it,
             // instead of being hidden from every workflow
@@ -596,7 +694,7 @@ describe('WorkflowUtils', () => {
             });
 
             // When the workflows are built for a non-Expensify user
-            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin: 'bob@example.com'});
+            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin: 'bob@example.com', hasLoadedMembers: true});
 
             // Then the broken workflow keeps its flagged approver instead of ending up with no approvers
             const brokenWorkflow = approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === 'alice@example.com'));
@@ -614,7 +712,7 @@ describe('WorkflowUtils', () => {
             const policy = createMockPolicy(employees, '1@example.com');
 
             // When the workflows are built
-            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare});
+            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare, hasLoadedMembers: true});
 
             // Then 9 is shown flagged at the end of the chain, instead of the workflow looking like it ends at 2
             expect(approvalWorkflows.at(0)?.approvers).toEqual([
@@ -888,6 +986,7 @@ describe('WorkflowUtils', () => {
                 policy,
                 personalDetails: personalDetailsForTest,
                 localeCompare,
+                hasLoadedMembers: true,
             });
 
             // Then the member shows in their own flagged workflow and is still selectable in availableMembers, so admins can fix the chain
@@ -3475,7 +3574,7 @@ describe('WorkflowUtils', () => {
                 const policy = createPolicy(employees, '1@example.com');
 
                 // When the workflows are built from rules
-                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules: {}});
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules: {}, hasLoadedMembers: true});
 
                 // Then the member is shown under the non-member approver, flagged, instead of being hidden
                 const brokenWorkflow = approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === '5@example.com'));
@@ -4218,13 +4317,41 @@ describe('WorkflowUtils', () => {
             });
         const keyRules = (rules: ApprovalWorkflowRule[]): Record<string, ApprovalWorkflowRule> => Object.fromEntries(rules.map((rule, index) => [`rule${index}`, rule]));
 
+        it.each([false, true])('defers errors until members load when the multiple approvers beta is %s', (isMultipleApproversBetaEnabled) => {
+            // Given an unopened workspace has only the current user's entry, even though its approver is a valid member
+            const partialPolicy = buildPolicy({
+                approver: removedEmail,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                employeeList: {[ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: removedEmail}},
+            });
+            const params = {currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled, rules: {}};
+            const convert = isMultipleApproversBetaEnabled ? convertApprovalWorkflowRulesToWorkflows : convertPolicyEmployeesToApprovalWorkflows;
+
+            // When indicators and workflow cards are built before the member request finishes
+            const {approvalWorkflows} = convert({policy: partialPolicy, personalDetails, localeCompare, ...params, hasLoadedMembers: false});
+
+            // Then neither indicators nor cards mistake unknown membership for a removed approver
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: partialPolicy, ...params, hasLoadedMembers: false})).toBe(false);
+            expect(approvalWorkflows.some((workflow) => workflow.approvers.some((approver) => approver.isNotWorkspaceMember))).toBe(false);
+
+            // When the full member list arrives and the approver is on it
+            const loadedPolicy = {
+                ...partialPolicy,
+                employeeList: {...partialPolicy.employeeList, [removedEmail]: {email: removedEmail, role: CONST.POLICY.ROLE.USER, submitsTo: removedEmail}},
+            };
+
+            // Then a valid approver still produces no error, and a genuinely missing one is flagged
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: loadedPolicy, ...params, hasLoadedMembers: true})).toBe(false);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: partialPolicy, ...params, hasLoadedMembers: true})).toBe(true);
+        });
+
         it('flags a workspace where a member submits to someone no longer on it', () => {
             // Given an advanced workspace where member 1's approver was removed without reassigning them
             const policy = buildPolicy();
 
             // When the owner checks whether a workflow needs fixing
             // Then it does, since the Workflows page shows that workflow flagged
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(true);
         });
 
         it('flags an approver later in the chain who is no longer on the workspace', () => {
@@ -4238,7 +4365,7 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing
             // Then it does, matching the flagged approver shown at the end of the chain
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(true);
         });
 
         it('flags a non-member that only a later approver forwards to', () => {
@@ -4254,7 +4381,7 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing
             // Then it does, since the quick check over every submitsTo and forwardsTo still finds the non-member
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(true);
         });
 
         it('flags a non-member that reports over an approval limit forward to', () => {
@@ -4269,10 +4396,10 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing
             // Then it does, since reports over the limit still route to the non-member
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(true);
 
             // And the workflow flags that optional over-limit approver so the page shows the error on them
-            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare});
+            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare, hasLoadedMembers: true});
             expect(approvalWorkflows.at(0)?.approvers.at(1)).toMatchObject({email: removedEmail, isNotWorkspaceMember: true, overLimitAmount: 1000});
         });
 
@@ -4290,8 +4417,10 @@ describe('WorkflowUtils', () => {
             // When an admin checks whether a workflow needs fixing
             // Then only the control is flagged, since the owner always counts as a member and no other route points
             // at a non-member
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: '1@example.com', isMultipleApproversBetaEnabled: false})).toBe(false);
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: brokenPolicy, currentUserLogin: '1@example.com', isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: '1@example.com', isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(false);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: brokenPolicy, currentUserLogin: '1@example.com', isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(
+                true,
+            );
         });
 
         it('does not flag an Expensify team member that a customer admin does not see', () => {
@@ -4305,8 +4434,8 @@ describe('WorkflowUtils', () => {
 
             // When the customer owner and an Expensify agent check whether a workflow needs fixing
             // Then only the agent, who sees the guide's workflow, is told to fix it
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(false);
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: 'agent@expensify.com', isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(false);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: 'agent@expensify.com', isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(true);
         });
 
         it('only flags the workflows the approval mode enforces', () => {
@@ -4323,8 +4452,15 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing
             // Then only the removed default approver is flagged, since basic mode runs only the default workflow
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: basicPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(false);
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: basicPolicyWithRemovedDefaultApprover, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: basicPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(false);
+            expect(
+                hasApprovalWorkflowWithNonMemberApprover({
+                    policy: basicPolicyWithRemovedDefaultApprover,
+                    currentUserLogin: ownerEmail,
+                    isMultipleApproversBetaEnabled: false,
+                    hasLoadedMembers: true,
+                }),
+            ).toBe(true);
         });
 
         it('routes from the rules under the multiple approvers beta', () => {
@@ -4344,10 +4480,24 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing
             // Then the rules decide: the covered member isn't flagged, and the non-member in the chain is
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: coveredPolicy, currentUserLogin: ownerEmail, rules: coveredRules, isMultipleApproversBetaEnabled: true})).toBe(false);
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: brokenChainPolicy, currentUserLogin: ownerEmail, rules: brokenChainRules, isMultipleApproversBetaEnabled: true})).toBe(
-                true,
-            );
+            expect(
+                hasApprovalWorkflowWithNonMemberApprover({
+                    policy: coveredPolicy,
+                    currentUserLogin: ownerEmail,
+                    rules: coveredRules,
+                    isMultipleApproversBetaEnabled: true,
+                    hasLoadedMembers: true,
+                }),
+            ).toBe(false);
+            expect(
+                hasApprovalWorkflowWithNonMemberApprover({
+                    policy: brokenChainPolicy,
+                    currentUserLogin: ownerEmail,
+                    rules: brokenChainRules,
+                    isMultipleApproversBetaEnabled: true,
+                    hasLoadedMembers: true,
+                }),
+            ).toBe(true);
         });
 
         it('flags a rule that sends reports over the limit to a non-member under the multiple approvers beta', () => {
@@ -4369,7 +4519,7 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing
             // Then it does, since reports over the limit still route to the non-member
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, rules, isMultipleApproversBetaEnabled: true})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, rules, isMultipleApproversBetaEnabled: true, hasLoadedMembers: true})).toBe(true);
         });
 
         it('does not flag a workspace the user cannot fix', () => {
@@ -4400,10 +4550,47 @@ describe('WorkflowUtils', () => {
             // When each checks whether a workflow needs fixing
             // Then none is flagged, since the Workflows page gives none of them an Edit button to fix it
             expect(
-                hasApprovalWorkflowWithNonMemberApprover({policy: {...policy, role: CONST.POLICY.ROLE.USER}, currentUserLogin: '2@example.com', isMultipleApproversBetaEnabled: false}),
+                hasApprovalWorkflowWithNonMemberApprover({
+                    policy: {...policy, role: CONST.POLICY.ROLE.USER},
+                    currentUserLogin: '2@example.com',
+                    isMultipleApproversBetaEnabled: false,
+                    hasLoadedMembers: true,
+                }),
             ).toBe(false);
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: approvalsOffPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(false);
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy: lockedPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false})).toBe(false);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: approvalsOffPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(
+                false,
+            );
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: lockedPolicy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(false);
+        });
+
+        it('flags a NetSuite workspace only while approval workflow rules route its reports', () => {
+            // Given a workspace with a member who still submits to someone no longer on it, where NetSuite imports the
+            // employees and sets their approvers
+            const policy = buildPolicy({
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
+                    '1@example.com': {email: '1@example.com', role: CONST.POLICY.ROLE.USER, submitsTo: removedEmail},
+                },
+                connections: createMock<Policy>({
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+                    },
+                }).connections,
+            });
+
+            // When the owner checks whether a workflow needs fixing
+            // Then it's flagged only when rules route the reports, since NetSuite owns the workflows otherwise and the
+            // Workflows page gives them no Edit button
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled: false, hasLoadedMembers: true})).toBe(false);
+            expect(
+                hasApprovalWorkflowWithNonMemberApprover({
+                    policy,
+                    currentUserLogin: ownerEmail,
+                    hasPolicyApprovalWorkflowRules: true,
+                    isMultipleApproversBetaEnabled: false,
+                    hasLoadedMembers: true,
+                }),
+            ).toBe(true);
         });
 
         it.each([false, true])('skips a null employeeList entry instead of crashing when the multiple approvers beta is %s', (isMultipleApproversBetaEnabled) => {
@@ -4418,7 +4605,7 @@ describe('WorkflowUtils', () => {
 
             // When the owner checks whether a workflow needs fixing, as the Workspaces tab does on every page
             // Then the null entry is skipped rather than crashing the tab bar, and member 1's workflow is still flagged
-            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, rules: {}, isMultipleApproversBetaEnabled})).toBe(true);
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin: ownerEmail, rules: {}, isMultipleApproversBetaEnabled, hasLoadedMembers: true})).toBe(true);
         });
     });
 
@@ -4566,20 +4753,20 @@ describe('WorkflowUtils', () => {
 
         describe('isApprovalWorkflowLockedByIntegration', () => {
             it.each([CONST.MERGE.APPROVAL_MODE.BASIC, CONST.MERGE.APPROVAL_MODE.ADVANCED])('locks the workflows when the ATS is in %s mode', (approvalMode) => {
-                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(approvalMode))).toBe(true);
+                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(approvalMode), false)).toBe(true);
             });
 
             it('leaves the workflows editable when the ATS is in custom mode', () => {
-                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM))).toBe(false);
+                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM), false)).toBe(false);
             });
 
             it('leaves the workflows editable when the ATS has no approval mode set yet', () => {
-                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(null))).toBe(false);
+                expect(isApprovalWorkflowLockedByIntegration(buildPolicyWithConnectedATS(null), false)).toBe(false);
             });
 
             // Disconnecting the ATS drops the lock; the workflow it produced stays in place for the admin to edit.
             it('leaves the workflows editable once the ATS is disconnected', () => {
-                expect(isApprovalWorkflowLockedByIntegration(createMock<Policy>({id: POLICY_ID, connections: {}}))).toBe(false);
+                expect(isApprovalWorkflowLockedByIntegration(createMock<Policy>({id: POLICY_ID, connections: {}}), false)).toBe(false);
             });
 
             it('locks the workflows when an ATS in basic mode is connected alongside an HR provider in custom mode', () => {
@@ -4591,7 +4778,7 @@ describe('WorkflowUtils', () => {
                     },
                 });
 
-                expect(isApprovalWorkflowLockedByIntegration(policy)).toBe(true);
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(true);
             });
         });
 
@@ -4599,7 +4786,7 @@ describe('WorkflowUtils', () => {
             it.each([CONST.MERGE.APPROVAL_MODE.BASIC, CONST.MERGE.APPROVAL_MODE.ADVANCED])(
                 'names the connected ATS provider and links to the recruiting settings in %s mode',
                 (approvalMode) => {
-                    expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(approvalMode), POLICY_ID)).toEqual({
+                    expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(approvalMode), POLICY_ID, false)).toEqual({
                         providerName: 'Greenhouse',
                         settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.RECRUITING),
                     });
@@ -4607,11 +4794,11 @@ describe('WorkflowUtils', () => {
             );
 
             it('has no source in custom mode, because the admin owns the workflow', () => {
-                expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM), POLICY_ID)).toBeUndefined();
+                expect(getApprovalWorkflowSource(buildPolicyWithConnectedATS(CONST.MERGE.APPROVAL_MODE.CUSTOM), POLICY_ID, false)).toBeUndefined();
             });
 
             it('has no source when nothing is connected', () => {
-                expect(getApprovalWorkflowSource(createMock<Policy>({id: POLICY_ID, connections: {}}), POLICY_ID)).toBeUndefined();
+                expect(getApprovalWorkflowSource(createMock<Policy>({id: POLICY_ID, connections: {}}), POLICY_ID, false)).toBeUndefined();
             });
 
             it('prefers a connected HR provider over the ATS', () => {
@@ -4623,10 +4810,104 @@ describe('WorkflowUtils', () => {
                     },
                 });
 
-                expect(getApprovalWorkflowSource(policy, POLICY_ID)).toEqual({
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toEqual({
                     providerName: 'Workday',
                     settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
                 });
+            });
+        });
+
+        describe('NetSuite', () => {
+            function buildPolicyWithNetSuite(syncPeople: boolean, syncApprovalWorkflow: boolean, setFinalApprover: boolean): Policy {
+                return createMock<Policy>({
+                    id: POLICY_ID,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople, syncApprovalWorkflow, setFinalApprover}}}},
+                    },
+                });
+            }
+
+            it.each([
+                [true, false],
+                [false, true],
+                [true, true],
+            ])('locks the workflows when NetSuite imports employees and sets approvers (syncApprovalWorkflow: %s, setFinalApprover: %s)', (syncApprovalWorkflow, setFinalApprover) => {
+                // Given a NetSuite connection that imports employees in an approval mode that sets approvers
+                const policy = buildPolicyWithNetSuite(true, syncApprovalWorkflow, setFinalApprover);
+
+                // When we check who owns the approval workflow
+                // Then NetSuite does, the same way an HR integration that sets approvers does
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(true);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toEqual({
+                    providerName: 'NetSuite',
+                    settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(POLICY_ID),
+                });
+            });
+
+            it('names NetSuite when an HR provider in custom mode leaves the approvers to it', () => {
+                // Given Workday in custom mode alongside a NetSuite connection that imports employees and sets approvers
+                const policy = createMock<Policy>({
+                    id: POLICY_ID,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {config: {integration: 'workday', approvalMode: CONST.MERGE.APPROVAL_MODE.CUSTOM, groups: []}},
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+                    },
+                });
+
+                // When we check where the approval workflow comes from
+                // Then it's NetSuite, since it's what locks the workflows and where admins change who approves
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toEqual({
+                    providerName: 'NetSuite',
+                    settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(POLICY_ID),
+                });
+            });
+
+            it('names the HR provider when its approval mode sets the approvers alongside NetSuite', () => {
+                // Given Gusto in a mode that sets approvers alongside a NetSuite connection that sets them too
+                const policy = createMock<Policy>({
+                    id: POLICY_ID,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: {config: {approvalMode: CONST.GUSTO.APPROVAL_MODE.BASIC}},
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+                    },
+                });
+
+                // When we check where the approval workflow comes from
+                // Then it's Gusto, since its approval mode is what NewDot shows as the source of the approvers
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)?.settingsRoute).toBe(
+                    ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
+                );
+            });
+
+            it('leaves the workflows editable when approval workflow rules route the reports', () => {
+                // Given a NetSuite connection that imports employees and sets approvers, on a workspace that still has
+                // approval workflow rules
+                const policy = buildPolicyWithNetSuite(true, true, true);
+
+                // When we check who owns the approval workflow
+                // Then the admin does, since NetSuite syncs leave their approvers out while the rules route the reports
+                expect(isApprovalWorkflowLockedByIntegration(policy, true)).toBe(false);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, true)).toBeUndefined();
+            });
+
+            it('leaves the workflows editable when NetSuite is set to Configure manually', () => {
+                // Given a NetSuite connection that imports employees without setting their approvers
+                const policy = buildPolicyWithNetSuite(true, false, false);
+
+                // When we check who owns the approval workflow
+                // Then the admin does
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(false);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toBeUndefined();
+            });
+
+            it('leaves the workflows editable when NetSuite does not import employees', () => {
+                // Given a NetSuite connection whose approval mode would set approvers, but which imports no employees
+                const policy = buildPolicyWithNetSuite(false, true, true);
+
+                // When we check who owns the approval workflow
+                // Then the admin does, since NetSuite only sets approvers for the employees it imports
+                expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(false);
+                expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toBeUndefined();
             });
         });
     });
