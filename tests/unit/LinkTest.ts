@@ -362,6 +362,7 @@ describe('Link.openLink', () => {
     });
 
     it('updates the focused RHP report action instead of stacking another RHP for the same report', () => {
+        // Given the RHP shows a report with one of its comments linked
         mockedNavigationRef.getRootState.mockReturnValue(buildRootState({isRHPOpen: true, rhpReportID: 'regular-report', rhpReportActionID: '123456789'}));
         mockedNavigation.getActiveRoute.mockReturnValue(
             ROUTES.SEARCH_REPORT.getRoute({
@@ -371,9 +372,13 @@ describe('Link.openLink', () => {
             }),
         );
 
+        // When a link to another comment of the same report is opened
         openLink(`${CONST.NEW_EXPENSIFY_URL}/r/regular-report/987654321`, environmentURL, false, TEST_SESSION);
 
+        // Then the open report links that comment instead of another RHP being stacked
         expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: '987654321'}, `${SCREENS.RIGHT_MODAL.SEARCH_REPORT}-rhp-report`, `${NAVIGATORS.RIGHT_MODAL_NAVIGATOR}-state`);
+        // The linked comment is the report's own, so an expense thread named by an earlier link is cleared
+        expect(jest.mocked(Navigation.setParams).mock.calls.at(0)?.at(0)).toStrictEqual({reportActionID: '987654321', transactionThreadReportID: undefined});
         expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
