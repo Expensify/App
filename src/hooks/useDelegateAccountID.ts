@@ -16,8 +16,13 @@ const accountIDByLoginSelector = (lowerEmail: string | undefined) => (personalDe
     }
     let match: PersonalDetails | undefined;
     for (const detail of Object.values(personalDetails)) {
-        if (detail?.login?.toLowerCase() === lowerEmail && shouldReplaceLoginMatch(match)) {
-            match = detail;
+        if (detail?.login?.toLowerCase() !== lowerEmail) {
+            continue;
+        }
+        match = detail;
+        // A live account is never replaced, so the first one ends the search.
+        if (!shouldReplaceLoginMatch(match)) {
+            break;
         }
     }
     return match?.accountID;

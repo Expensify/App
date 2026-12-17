@@ -155,4 +155,21 @@ describe('useDelegateAccountID', () => {
             expect(result.current).toBe(ACCOUNT_ID_BOB);
         });
     });
+
+    it('keeps the live account when a closed account with the same login comes after it', async () => {
+        // Given the live account sorts before a closed account that also holds the copilot's login
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [ACCOUNT_ID_ALICE]: {accountID: ACCOUNT_ID_ALICE, login: 'bob@test.com'},
+            [ACCOUNT_ID_BOB]: {accountID: ACCOUNT_ID_BOB, login: 'bob@test.com', isClosed: true},
+        });
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'bob@test.com'}});
+
+        // When the hook resolves the copilot
+        const {result} = renderHook(() => useDelegateAccountID());
+
+        // Then it stops at the live account, so the later closed account can't replace it
+        await waitFor(() => {
+            expect(result.current).toBe(ACCOUNT_ID_ALICE);
+        });
+    });
 });
