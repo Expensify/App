@@ -677,7 +677,7 @@ function getExpectedOpenReportResultID(request: AnyRequest, resultKey: string): 
 
 // In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
 // RAM-only loading state never clears here. Settle it once the leader is done.
-onOngoingRequestFinishedByOtherTab((request) => {
+onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
     if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
         return;
     }
@@ -701,7 +701,10 @@ onOngoingRequestFinishedByOtherTab((request) => {
 
     const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
     if (!linkedReportActionID) {
-        markLocalReportActionsAsLoaded(reportID);
+        // The leader retries a request it put back in the queue, so wait for it to finish
+        if (!wasQueuedAgain) {
+            markLocalReportActionsAsLoaded(reportID);
+        }
         return;
     }
 
@@ -709,6 +712,7 @@ onOngoingRequestFinishedByOtherTab((request) => {
     // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
     // We use connectWithoutView because this is a one-time wait in action code.
     // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
+    // A request put back in the queue starts waiting too, since running out of retries won't clear the ongoing request again.
     const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
     const expectedResultID = getExpectedOpenReportResultID(request, openReportResultKey);
     const connections: Connection[] = [];

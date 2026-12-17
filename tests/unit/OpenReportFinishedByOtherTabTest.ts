@@ -45,6 +45,15 @@ async function finishRequestByOtherTab(request: AnyRequest) {
     await waitForBatchedUpdates();
 }
 
+/** Simulates the leader tab sending a request that fails and putting it back in the queue to retry it */
+async function rollBackRequestByOtherTab(request: AnyRequest) {
+    PersistedRequests.resetPendingWritesForTest();
+    await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, request);
+    await waitForBatchedUpdates();
+    await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [{...request, isRollback: true}], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: null});
+    await waitForBatchedUpdates();
+}
+
 beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
 afterEach(() => {
@@ -167,6 +176,34 @@ describe('OpenReport finished in another tab', () => {
         await finishRequestByOtherTab(buildOpenReportRequest(82, LINKED_REPORT_ACTION_ID, 'result-82'));
 
         // Then the report keeps loading, since the old result says nothing about this request
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
+    });
+
+    it('settles when the leader runs out of retries for a request it put back in the queue', async () => {
+        // Given this tab opened the report at a linked message and the leader's OpenReport for it failed and went back in the queue
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        const request = buildOpenReportRequest(84, LINKED_REPORT_ACTION_ID, 'result-84');
+        await rollBackRequestByOtherTab(request);
+
+        // When the leader gives up, applies the failure data and drops the request without clearing the ongoing request again
+        await Onyx.update(request.failureData ?? []);
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+        await waitForBatchedUpdates();
+
+        // Then the report stops loading instead of staying on the skeleton
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false});
+    });
+
+    it('keeps loading while the leader retries a request without a linked message', async () => {
+        // Given this tab opened the report without a linked message
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+
+        // When the leader's OpenReport fails and goes back in the queue to retry
+        await rollBackRequestByOtherTab(buildOpenReportRequest(85));
+
+        // Then the report keeps loading, since nothing has arrived yet
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
     });
 
