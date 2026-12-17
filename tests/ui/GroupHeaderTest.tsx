@@ -180,11 +180,14 @@ describe('GroupHeader', () => {
     });
 
     it('renders the group when its transaction snapshot has data but no search metadata', async () => {
+        // Given the group's transaction snapshot holds only `data`, the shape a clearing Onyx.update batch could leave behind
         const transactionsQueryJSON = createMock<SearchQueryJSON>({hash: 456, flatFilters: []});
         await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${transactionsQueryJSON.hash}`, createMock<SearchResults>({data: {}}));
 
+        // When the expanded group header renders with one of its rows checked, which reads the snapshot's search type
         renderGroupHeader(children, select('1'), jest.fn(), {isExpanded: true, count: children.length, hasMoreTransactions: false, transactionsQueryJSON});
 
+        // Then the header renders its usual checkbox state instead of crashing on the missing search metadata
         expect(checkboxState()).toEqual({isSelectAllChecked: false, isIndeterminate: true});
     });
 
