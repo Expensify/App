@@ -2942,6 +2942,7 @@ function createAndOpenSearchTransactionThread({
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
@@ -2974,8 +2975,15 @@ function getReportActionsSections(
                     isCreatedAction(reportAction) ||
                     isDeletedAction(reportAction) ||
                     isResolvedActionableWhisper(reportAction) ||
-                    isWhisperActionTargetedToOthers(reportAction) ||
-                    !isReportActionVisible(reportAction, reportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, undefined, reportActionsCollection) ||
+                    isWhisperActionTargetedToOthers(reportAction, currentUserAccountID) ||
+                    !isReportActionVisible(
+                        reportAction,
+                        reportID,
+                        canUserPerformWriteAction(report, isReportArchived),
+                        visibleReportActionsData,
+                        currentUserAccountID,
+                        reportActionsCollection,
+                    ) ||
                     (isMoneyRequestAction(reportAction) && !!report?.isWaitingOnBankAccount && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && !isSendingMoney)
                 ) {
                     continue;
@@ -4463,7 +4471,7 @@ function getSections({
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
-        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, visibleReportActionsData);
+        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, currentAccountID, visibleReportActionsData);
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
@@ -6620,6 +6628,11 @@ const FILTER_TO_SYNTAX_KEY = {
     [FILTER_KEYS.EXPORTED_BEFORE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
     [FILTER_KEYS.EXPORTED_RANGE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
 
+    [FILTER_KEYS.EXPORT_FAILED_ON]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+    [FILTER_KEYS.EXPORT_FAILED_AFTER]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+    [FILTER_KEYS.EXPORT_FAILED_BEFORE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+    [FILTER_KEYS.EXPORT_FAILED_RANGE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+
     [FILTER_KEYS.POSTED_ON]: CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     [FILTER_KEYS.POSTED_AFTER]: CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     [FILTER_KEYS.POSTED_BEFORE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
@@ -7090,6 +7103,13 @@ const FILTER_VIEW_MAP = {
         filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXPORTED,
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXPORTED,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXPORTED,
+    },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED]: {
+        labelKey: 'search.filters.exportFailed',
+        icon: 'Export',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXPORT_FAILED,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXPORT_FAILED,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXPORT_FAILED,
     },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED]: {
         labelKey: 'search.filters.posted',

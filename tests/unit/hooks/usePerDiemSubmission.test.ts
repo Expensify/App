@@ -37,6 +37,9 @@ const mockHasCompletePerDiemCustomUnit = jest.mocked(hasCompletePerDiemCustomUni
 const mockCleanupAfterExpenseCreate = jest.mocked(cleanupAfterExpenseCreate);
 const mockDismissModalAndOpenReportInInboxTab = jest.mocked(dismissModalAndOpenReportInInboxTab);
 
+const SELF_DM_REPORT_ID = 'self-dm';
+const SELF_DM_REPORT: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, type: CONST.REPORT.TYPE.CHAT};
+
 type UsePerDiemSubmissionParams = Parameters<typeof usePerDiemSubmission>[0];
 
 function buildParams(overrides: Partial<UsePerDiemSubmissionParams> = {}): UsePerDiemSubmissionParams {
@@ -237,6 +240,31 @@ describe('usePerDiemSubmission', () => {
             // Then only the draft is removed
             expect(mockCleanupAfterExpenseCreate).toHaveBeenCalledWith({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID]});
             expect(mockDismissModalAndOpenReportInInboxTab).not.toHaveBeenCalled();
+        });
+
+        it('writes the expense to the self DM named by the stored ID', async () => {
+            // Given a stored self DM report ID and its report
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+
+            // When a tracked per diem expense is submitted
+            await submit(buildParams({isTrackExpense: true}), true);
+
+            // Then the expense goes to that self DM instead of a new optimistic one
+            const submitParams = mockSubmitPerDiemExpenseForSelfDMAction.mock.calls.at(0)?.at(0);
+            expect(submitParams?.selfDMReport?.reportID).toBe(SELF_DM_REPORT_ID);
+            expect(submitParams?.optimisticChatReportID).toBe(SELF_DM_REPORT_ID);
+        });
+
+        it('writes the expense to the self DM found in the reports when no ID is stored', async () => {
+            // Given no stored self DM report ID, but a self DM in the loaded reports
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+
+            // When a tracked per diem expense is submitted
+            await submit(buildParams({isTrackExpense: true}), true);
+
+            // Then the self DM found in the reports is used, as before
+            expect(mockSubmitPerDiemExpenseForSelfDMAction.mock.calls.at(0)?.at(0)?.optimisticChatReportID).toBe(SELF_DM_REPORT_ID);
         });
 
         it('does not submit, remove the draft, or navigate when the custom unit is incomplete', async () => {
