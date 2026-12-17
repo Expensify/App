@@ -25,6 +25,9 @@ const CLASSIC_FIRST_SEGMENTS = new Set(['concierge', 'home', 'inbox', 'policy', 
 // The alias of `/home` that New Expensify parses but no route lists. Classic only serves the lowercase path.
 const HOME_ALIAS_SEGMENT = 'Home';
 
+// The file in which the web build publishes the first path segments of its routes, for the Cloudflare Worker that serves the build
+const ROUTE_FIRST_SEGMENTS_FILE = 'routeFirstSegments.json';
+
 /**
  * Builds the app-only paths from the first path segments of New Expensify's routes.
  * The app reads the segments from the linking config at runtime, and the service worker gets them from a build define.
@@ -66,4 +69,4 @@ const SHARED_NAVIGATION_PATHS: RegExp[] = [
  */
 const SIGN_OUT_NAVIGATION_PATHS: RegExp[] = [/^\/signout(?:\.php|\/*)(?:\?|$)/i, /^\/authentication\/saml\/logoutCallback(?:\.php)?\/*(?:\?|$)/i];
 
-export {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS};
+export {createAppOnlyNavigationPaths, ROUTE_FIRST_SEGMENTS_FILE, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS};

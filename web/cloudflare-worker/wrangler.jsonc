@@ -1,6 +1,6 @@
 {
     "$schema": "node_modules/wrangler/config-schema.json",
-    // The top level only configures `wrangler dev`. Deploys always pass `--env staging` or `--env production`.
+    // The top level only configures `wrangler dev`. Deploys always pass `--env`.
     "name": "new-expensify-assets-local",
     "main": "src/index.ts",
     "compatibility_date": "2026-09-26",
@@ -73,6 +73,39 @@
             },
             "vars": {
                 "ENVIRONMENT": "production",
+            },
+        },
+        // The same build on the host New Expensify shares with Expensify Classic (see "Shared host" in the README).
+        // Serves nothing until staging.expensify.com/* is routed to this Worker.
+        "shared-staging": {
+            "name": "staging-expensify-shared-host",
+            "r2_buckets": [{"binding": "PREVIOUS_BUILDS", "bucket_name": "new-expensify-web-assets-staging"}],
+            "observability": {
+                "enabled": true,
+                "head_sampling_rate": 0.1,
+                "issues": {"enabled": true},
+                "traces": {"enabled": true, "head_sampling_rate": 0.1},
+            },
+            "vars": {
+                "ENVIRONMENT": "staging",
+                "SHARED_HOST_ROLE": "shared",
+                "LEGACY_NEW_ORIGIN": "https://staging.new.expensify.com",
+            },
+        },
+        // Serves nothing until expensify.com/* is routed to this Worker.
+        "shared-production": {
+            "name": "expensify-shared-host",
+            "r2_buckets": [{"binding": "PREVIOUS_BUILDS", "bucket_name": "new-expensify-web-assets-production"}],
+            "observability": {
+                "enabled": true,
+                "head_sampling_rate": 0.01,
+                "issues": {"enabled": true},
+                "traces": {"enabled": true, "head_sampling_rate": 0.01},
+            },
+            "vars": {
+                "ENVIRONMENT": "production",
+                "SHARED_HOST_ROLE": "shared",
+                "LEGACY_NEW_ORIGIN": "https://new.expensify.com",
             },
         },
     },

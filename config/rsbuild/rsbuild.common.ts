@@ -1,4 +1,4 @@
-import type {RsbuildConfig} from '@rsbuild/core';
+import type {RsbuildConfig, RsbuildPlugin} from '@rsbuild/core';
 import type {DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
 
 import {InjectManifest} from '@aaroon/workbox-rspack-plugin';
@@ -18,6 +18,8 @@ import type Environment from './types.ts';
 // Relative on purpose: module aliases are not resolved when this config is evaluated.
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import getSharedProductHostForEnvironment from '../../src/libs/getSharedProductHostForEnvironment.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import {ROUTE_FIRST_SEGMENTS_FILE} from '../../src/libs/NavigationPaths.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import SENTRY_APPLICATION_KEY from '../../src/libs/telemetry/sentryApplicationKey.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // Relative on purpose: module aliases are not resolved when this config is evaluated.
@@ -383,6 +385,15 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     const shared = getSharedConfiguration({file, platform, isDevServer});
     // The segments are bundled without isDevServer, because the dev server's hot reload transforms only run in a browser
     const routeFirstSegments = await getRouteFirstSegmentsFromBuild(getSharedConfiguration({file, platform}));
+    // The Cloudflare Worker that serves this build reads the same segments from the build, so they always match
+    const routeFirstSegmentsFilePlugin: RsbuildPlugin = {
+        name: 'route-first-segments-file',
+        setup: (api) => {
+            api.processAssets({stage: 'additional'}, ({compilation, sources}) => {
+                compilation.emitAsset(ROUTE_FIRST_SEGMENTS_FILE, new sources.RawSource(JSON.stringify(routeFirstSegments)));
+            });
+        },
+    };
     const sharedRspackTool = shared.tools?.rspack;
     const sentryWebpackPlugin = isDevelopment ? undefined : (await import('@sentry/webpack-plugin')).sentryWebpackPlugin;
     const {semanticVersion, buildNumber} = getAppVersion(process.env.npm_package_version ?? '');
@@ -397,6 +408,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     /* eslint-disable @typescript-eslint/naming-convention */
     return {
         ...shared,
+        plugins: [...(shared.plugins ?? []), routeFirstSegmentsFilePlugin],
         source: {
             ...shared.source,
             define: {

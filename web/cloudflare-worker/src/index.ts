@@ -5,6 +5,7 @@ import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
 import getCacheControl, {isErrorStatus} from './getCacheControl';
+import handleSharedHostRequest, {isSharedHost} from './sharedHost';
 
 /** Paths that can only be files. A miss on one of these is a 404 rather than the SPA shell. */
 const STATIC_FILE_PATH = /\.(?:js|mjs|css|map|json|wasm|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp3|wav|ogg|lottie|pdf|txt|bcmap|br)$/i;
@@ -22,6 +23,7 @@ const TWIN_PATH = /\.(?:js|css|svg|wasm|ttf)\.br$/i;
 
 const REVALIDATE_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
+const HMR_PATH = '/rsbuild-hmr';
 const AASA_PATH = '/.well-known/apple-app-site-association';
 const LEGACY_AASA_PATH = '/apple-app-site-association';
 
@@ -180,101 +182,110 @@ async function getPreviousBuildFile(env: Env, url: URL, method: string, mayHaveT
     }
 }
 
-export default {
-    async fetch(request, env): Promise<Response> {
-        const url = new URL(request.url);
-        const isDevelopment = env.ENVIRONMENT === 'development';
-        const nonce = generateNonce();
+async function serveApp(request: Request, env: Env | DevelopmentEnv): Promise<Response> {
+    const url = new URL(request.url);
+    const isDevelopment = env.ENVIRONMENT === 'development';
+    const nonce = generateNonce();
 
-        // Twins are only served as an encoding of the original.
-        if (isTwinPath(url.pathname)) {
-            return createNotFoundResponse(env.ENVIRONMENT, nonce);
+    // Twins are only served as an encoding of the original.
+    if (isTwinPath(url.pathname)) {
+        return createNotFoundResponse(env.ENVIRONMENT, nonce);
+    }
+
+    // The app's forms keep `method="post" action="/"` for password managers, so a submit the app doesn't cancel
+    // reaches here. Static Assets only serves GET and HEAD, so load the same page instead of returning a 405.
+    // Locally, API requests are POSTs through this Worker to the backend.
+    if (request.method === 'POST' && !(isDevelopment && isAPIRequest(url.pathname))) {
+        const redirect = new Response(null, {status: 303, headers: {Location: `${url.origin}${url.pathname}${url.search}`, 'Cache-Control': 'no-store'}});
+        setSecurityHeaders(redirect.headers, env.ENVIRONMENT, nonce);
+        return redirect;
+    }
+
+    const isNavigation = request.headers.get('Sec-Fetch-Mode') === 'navigate';
+    const isAASAPath = url.pathname === AASA_PATH || url.pathname === LEGACY_AASA_PATH;
+    const isPrecompressed = !isDevelopment && PRECOMPRESSED_PATH.test(url.pathname);
+    // Cloudflare presents every request with `Accept-Encoding: br, gzip` and decodes the twin for clients without Brotli.
+    let served: ServedFile;
+    let developmentOrigins: DevelopmentOrigins | undefined;
+    if (isDevelopment) {
+        const {upstream, backendOrigins} = getDevelopmentConfig(env);
+        const assetResponse = await fetchDevelopmentResponse(request, upstream);
+        if (assetResponse.status === 101 || isAPIRequest(url.pathname)) {
+            return assetResponse;
         }
+        developmentOrigins = {hmrOrigin: url.origin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:'), backendOrigins};
+        served = {response: assetResponse, isBrotli: false};
+    } else {
+        served = await getAsset(env, request, url, isPrecompressed);
+    }
 
-        // The app's forms keep `method="post" action="/"` for password managers, so a submit the app doesn't cancel
-        // reaches here. Static Assets only serves GET and HEAD, so load the same page instead of returning a 405.
-        // Locally, API requests are POSTs through this Worker to the backend.
-        if (request.method === 'POST' && !(isDevelopment && isAPIRequest(url.pathname))) {
-            const redirect = new Response(null, {status: 303, headers: {Location: `${url.origin}${url.pathname}${url.search}`, 'Cache-Control': 'no-store'}});
-            setSecurityHeaders(redirect.headers, env.ENVIRONMENT, nonce);
-            return redirect;
-        }
-
-        const isNavigation = request.headers.get('Sec-Fetch-Mode') === 'navigate';
-        const isAASAPath = url.pathname === AASA_PATH || url.pathname === LEGACY_AASA_PATH;
-        const isPrecompressed = !isDevelopment && PRECOMPRESSED_PATH.test(url.pathname);
-        // Cloudflare presents every request with `Accept-Encoding: br, gzip` and decodes the twin for clients without Brotli.
-        let served: ServedFile;
-        let developmentOrigins: DevelopmentOrigins | undefined;
-        if (isDevelopment) {
-            const {upstream, backendOrigins} = getDevelopmentConfig(env);
-            const assetResponse = await fetchDevelopmentResponse(request, upstream);
-            if (assetResponse.status === 101 || isAPIRequest(url.pathname)) {
-                return assetResponse;
-            }
-            developmentOrigins = {hmrOrigin: url.origin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:'), backendOrigins};
-            served = {response: assetResponse, isBrotli: false};
-        } else {
-            served = await getAsset(env, request, url, isPrecompressed);
-        }
-
-        // The SPA fallback answers every miss with index.html. A browser asking for a missing chunk needs the file from
-        // an earlier build, or a real 404.
-        if (isHTMLResponse(served.response) && (isAASAPath || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
-            const previousBuildFile = isAASAPath || isDevelopment ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
-            if (!previousBuildFile) {
-                await served.response.body?.cancel();
-                return createNotFoundResponse(env.ENVIRONMENT, nonce, developmentOrigins);
-            }
+    // The SPA fallback answers every miss with index.html. A browser asking for a missing chunk needs the file from
+    // an earlier build, or a real 404.
+    if (isHTMLResponse(served.response) && (isAASAPath || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
+        const previousBuildFile = isAASAPath || isDevelopment ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
+        if (!previousBuildFile) {
             await served.response.body?.cancel();
-            served = previousBuildFile;
+            return createNotFoundResponse(env.ENVIRONMENT, nonce, developmentOrigins);
         }
+        await served.response.body?.cancel();
+        served = previousBuildFile;
+    }
 
-        const {response: file, isBrotli} = served;
-        const headers = new Headers(file.headers);
-        setSecurityHeaders(headers, env.ENVIRONMENT, nonce, developmentOrigins);
+    const {response: file, isBrotli} = served;
+    const headers = new Headers(file.headers);
+    setSecurityHeaders(headers, env.ENVIRONMENT, nonce, developmentOrigins);
 
-        if (isAASAPath) {
-            headers.set('Content-Type', 'application/json');
-        }
+    if (isAASAPath) {
+        headers.set('Content-Type', 'application/json');
+    }
 
-        if (isDevelopment) {
-            headers.set('Cache-Control', 'no-store');
-            headers.delete('ETag');
-            headers.delete('Last-Modified');
-        } else {
-            const cacheControl = getCacheControl(url.pathname, file.status);
-            if (cacheControl) {
-                headers.set('Cache-Control', cacheControl);
-            }
-        }
-
-        if (!isHTMLResponse(file)) {
-            if (isPrecompressed) {
-                headers.append('Vary', 'Accept-Encoding');
-            }
-
-            if (matchesIfNoneMatch(request, headers.get('ETag'))) {
-                await file.body?.cancel();
-                headers.delete('Content-Length');
-                headers.delete('Content-Encoding');
-                return new Response(null, {status: 304, headers});
-            }
-
-            // The twin is already Brotli-encoded, so Cloudflare must send its bytes as they are.
-            return new Response(file.body, {status: file.status, statusText: file.statusText, headers, encodeBody: isBrotli ? 'manual' : 'automatic'});
-        }
-
-        // The nonce changes per request, so a 304 would pair a cached body with a CSP that no longer matches it.
-        headers.set('Cache-Control', isErrorStatus(file.status) ? 'no-store' : 'no-cache');
+    if (isDevelopment) {
+        headers.set('Cache-Control', 'no-store');
         headers.delete('ETag');
         headers.delete('Last-Modified');
-        return new HTMLRewriter()
-            .on(`script[nonce="${NONCE_PLACEHOLDER}"]`, {
-                element(element) {
-                    element.setAttribute('nonce', nonce);
-                },
-            })
-            .transform(new Response(file.body, {status: file.status, statusText: file.statusText, headers}));
+    } else {
+        const cacheControl = getCacheControl(url.pathname, file.status);
+        if (cacheControl) {
+            headers.set('Cache-Control', cacheControl);
+        }
+    }
+
+    if (!isHTMLResponse(file)) {
+        if (isPrecompressed) {
+            headers.append('Vary', 'Accept-Encoding');
+        }
+
+        if (matchesIfNoneMatch(request, headers.get('ETag'))) {
+            await file.body?.cancel();
+            headers.delete('Content-Length');
+            headers.delete('Content-Encoding');
+            return new Response(null, {status: 304, headers});
+        }
+
+        // The twin is already Brotli-encoded, so Cloudflare must send its bytes as they are.
+        return new Response(file.body, {status: file.status, statusText: file.statusText, headers, encodeBody: isBrotli ? 'manual' : 'automatic'});
+    }
+
+    // The nonce changes per request, so a 304 would pair a cached body with a CSP that no longer matches it.
+    headers.set('Cache-Control', isErrorStatus(file.status) ? 'no-store' : 'no-cache');
+    headers.delete('ETag');
+    headers.delete('Last-Modified');
+    return new HTMLRewriter()
+        .on(`script[nonce="${NONCE_PLACEHOLDER}"]`, {
+            element(element) {
+                element.setAttribute('nonce', nonce);
+            },
+        })
+        .transform(new Response(file.body, {status: file.status, statusText: file.statusText, headers}));
+}
+
+export default {
+    async fetch(request, env, ctx): Promise<Response> {
+        const isHotReload = env.ENVIRONMENT === 'development' && new URL(request.url).pathname === HMR_PATH && request.headers.get('Upgrade') === 'websocket';
+        if (isSharedHost(env) && !isHotReload) {
+            // A path other than the requested one is read with a plain request, so the browser's headers can't change the answer
+            return handleSharedHostRequest(request, env, ctx, (path) => serveApp(path === undefined ? request : new Request(new URL(path, request.url)), env));
+        }
+        return serveApp(request, env);
     },
 } satisfies ExportedHandler<Env | DevelopmentEnv>;

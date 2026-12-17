@@ -4,6 +4,18 @@ This package serves the New Expensify web build (`dist/`) from Cloudflare with [
 
 The build and the Worker are uploaded together as one Worker version. A deploy is therefore atomic, and a rollback restores both the code and the assets.
 
+## Shared host
+
+The `shared-staging` and `shared-production` environments run the same build on the host that New Expensify shares with Expensify Classic. They set `SHARED_HOST_ROLE=shared`, which makes the Worker pick a product for each request ([`src/sharedHost.ts`](src/sharedHost.ts)). Without that role the Worker serves New Expensify as described below.
+
+Routing is on only while the Worker's `SHARED_HOST_ROUTING` is `enabled`. The Worker then serves app files and app-only pages, uses the `experience` cookie for pages both products have, and passes every other request to the server behind the host.
+
+With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
+
+App-only pages are found from the first path segments of New Expensify's routes. The web build reads them from the app's linking config and publishes them as `routeFirstSegments.json` in `dist/`; the Worker reads that file from its own build once per isolate and turns it into patterns with [`src/libs/NavigationPaths.ts`](../../src/libs/NavigationPaths.ts). A new route therefore needs nothing here. If the file is missing or malformed, every page goes to the server behind the host while the build's files are handled as usual, and the next request reads the file again. In local development the file is written when the dev server starts, so a route added while it runs is not in the list until the server restarts.
+
+`SHARED_HOST_ROUTING` is not in `wrangler.jsonc`. It is a variable set on the Worker in the Cloudflare dashboard (Settings, Variables and Secrets), so changing it takes effect right away, without a deploy, and the dashboard shows its current value. The deploy workflow passes `--keep-vars`, which keeps the variable. A deploy by hand without that flag removes it and puts the Worker back in emergency mode.
+
 ## What the Worker does
 
 Every request runs the Worker first (`run_worker_first: true`), which reads the file from the `ASSETS` binding and then:
@@ -144,10 +156,14 @@ The script diffs status, caching and security headers for a fixed set of paths. 
 | `test-staging` | `test-staging-new-expensify-assets` | `test-staging.new.expensify.com/*` (managed in Cloudflare, not in `wrangler.jsonc`) | Staging |
 | `staging` | `staging-new-expensify-assets` | `staging.new.expensify.com/*` (managed in Cloudflare, not in `wrangler.jsonc`) | Staging |
 | `production` | `new-expensify-assets` | None until switchover, then `new.expensify.com/*` (managed in Cloudflare, not in `wrangler.jsonc`) | Production |
+| `shared-staging` | `staging-expensify-shared-host` | None until `staging.expensify.com/*` is routed to it (managed in Cloudflare, not in `wrangler.jsonc`) | Staging |
+| `shared-production` | `expensify-shared-host` | None until `expensify.com/*` is routed to it (managed in Cloudflare, not in `wrangler.jsonc`) | Production |
 
-Every staging and production deploy also deploys the same build to that environment's Worker (the `webDeploy` job in `.github/workflows/deploy.yml`). It uses `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`, which can only edit these three Workers. That token can't read zones, so routes aren't in `wrangler.jsonc`: wrangler would try to sync them and fail.
+Every staging and production deploy also deploys the same build to that environment's Worker (the `webDeploy` job in `.github/workflows/deploy.yml`). It uses `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`, which can only edit the Workers in this table. That token can't read zones, so routes aren't in `wrangler.jsonc`: wrangler would try to sync them and fail.
 
 The Worker deploy is required: if it fails, or `WEB_STAGING_HOST` or `WEB_PRODUCTION_HOST` doesn't report the new version in `/version.json`, the deploy fails. A new Worker version takes effect immediately, so no cache needs purging.
+
+The same job then deploys the build to that environment's shared host Worker (see [Shared host](#shared-host)). That step doesn't fail the deploy: New Expensify's own host is already live at that point, and a shared host Worker that missed a deploy keeps serving its previous build.
 
 `test-staging` is for trying Worker changes on a hostname nobody else uses. CI doesn't deploy it, so it serves whatever was last deployed there by hand.
 
