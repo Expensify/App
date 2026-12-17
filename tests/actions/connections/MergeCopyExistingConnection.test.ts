@@ -50,7 +50,14 @@ describe('copyExistingPolicyConnection for Merge', () => {
             connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS,
             sourceConnections: atsSource,
             copiedConnection: {
-                config: {integration: 'greenhouse', accountID: 'account-1', approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, finalApprover: '', approverField: null},
+                config: {
+                    integration: 'greenhouse',
+                    accountID: 'account-1',
+                    approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
+                    finalApprover: '',
+                    approverField: null,
+                    pendingFields: {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+                },
                 lastSync: {...lastSync, syncStatus: CONST.MERGE.SYNC_STATUS.DONE, successfulDate: undefined},
                 data: {tags: ['remote'], stages: [{id: 'stage-1', name: 'Phone screen'}], offices: [{id: 'office-1', name: 'London'}]},
             },
@@ -60,7 +67,13 @@ describe('copyExistingPolicyConnection for Merge', () => {
             connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_HR,
             sourceConnections: hrSource,
             copiedConnection: {
-                config: {integration: 'bamboohr', accountID: 'account-1', approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, finalApprover: ''},
+                config: {
+                    integration: 'bamboohr',
+                    accountID: 'account-1',
+                    approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
+                    finalApprover: '',
+                    pendingFields: {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+                },
                 lastSync: {...lastSync, syncStatus: CONST.MERGE.SYNC_STATUS.DONE, successfulDate: undefined},
                 data: {groups: [{id: 'group-1', name: 'Engineering', type: 'department'}], allGroupIDs: ['group-1']},
             },
@@ -76,7 +89,7 @@ describe('copyExistingPolicyConnection for Merge', () => {
         // When the copy is sent
         copyExistingPolicyConnection('1', '2', connectionName, sourceConnections);
 
-        // Then workspace 2 gets the connection the way the server builds it, with no chosen setup and no earlier error, and loses it with an error if the request fails
+        // Then workspace 2 gets the connection the way the server builds it, with no chosen setup, marked unconfirmed until the server answers, and loses it with an error if the request fails
         const [command, params, onyxData] = jest.mocked(API.write).mock.calls.at(-1) ?? [];
         expect(command).toBe(WRITE_COMMANDS.COPY_EXISTING_POLICY_CONNECTION);
         expect(params).toEqual({policyID: '1', targetPolicyID: '2', connectionName});
@@ -97,6 +110,13 @@ describe('copyExistingPolicyConnection for Merge', () => {
                     errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null},
                     connections: {[connectionName]: copiedConnection},
                 },
+            },
+        ]);
+        expect(onyxData?.successData).toEqual([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: policyKey,
+                value: {connections: {[connectionName]: {config: {pendingFields: {integration: null}}}}},
             },
         ]);
         const failure = onyxData?.failureData?.at(0);

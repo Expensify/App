@@ -409,6 +409,11 @@ function getCopiedMergeLastSync(lastSync: MergeConnectionLastSync | undefined): 
 }
 
 /**
+ * Marks a copied connection as unconfirmed. The Connections page keeps it busy, with no setup link or config rows, so no setup write can be queued behind a copy that may still fail.
+ */
+const COPY_PENDING_FIELDS = {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} as const;
+
+/**
  * Returns the connection a copy gives the target, the way the server builds it: the shared Linked Account and its provider catalogs, with no setup
  * chosen yet, so the Connections page shows it as needing setup.
  */
@@ -420,7 +425,13 @@ function getCopiedMergeConnections(connectionName: MergeConnectionName, sourceCo
         }
         return {
             [connectionName]: {
-                config: {integration: source.config.integration, accountID: source.config.accountID, approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, finalApprover: ''},
+                config: {
+                    integration: source.config.integration,
+                    accountID: source.config.accountID,
+                    approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
+                    finalApprover: '',
+                    pendingFields: COPY_PENDING_FIELDS,
+                },
                 lastSync: getCopiedMergeLastSync(source.lastSync),
                 data: {groups: source.data?.groups, allGroupIDs: source.data?.allGroupIDs},
             },
@@ -432,7 +443,14 @@ function getCopiedMergeConnections(connectionName: MergeConnectionName, sourceCo
     }
     return {
         [connectionName]: {
-            config: {integration: source.config.integration, accountID: source.config.accountID, approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, finalApprover: '', approverField: null},
+            config: {
+                integration: source.config.integration,
+                accountID: source.config.accountID,
+                approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
+                finalApprover: '',
+                approverField: null,
+                pendingFields: COPY_PENDING_FIELDS,
+            },
             lastSync: getCopiedMergeLastSync(source.lastSync),
             data: {tags: source.data?.tags, stages: source.data?.stages, offices: source.data?.offices},
         },
@@ -480,6 +498,7 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
     }
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS> | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
 
     // A Merge copy has no sync to show progress for. The target gets its copied connection up front, which keeps the provider from being offered again before the server answers.
@@ -492,6 +511,11 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
                 connections: copiedMergeConnections,
                 errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null},
             },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
+            value: {connections: {[connectionName]: {config: {pendingFields: {integration: null}}}}},
         });
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -520,7 +544,7 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             targetPolicyID,
             connectionName,
         },
-        {optimisticData, failureData},
+        {optimisticData, successData, failureData},
     );
 }
 
