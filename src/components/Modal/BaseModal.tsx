@@ -361,14 +361,6 @@ function BaseModal({
 
     const shouldShowBottomDockedDismissButton = isSmallScreenWidth && type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && !!(onBackdropPress ?? onClose);
 
-    useEffect(
-        () => () => {
-            dismissFocusRingCleanupRef.current?.();
-            dismissFocusRingCleanupRef.current = undefined;
-        },
-        [isVisible, shouldShowBottomDockedDismissButton],
-    );
-
     // `bottomDockedDismissButtonRef.current` can be `null` by the time focus-trap reads `initialFocus` (the read is
     // deferred via setTimeout) — e.g. the sheet was dismissed quickly, or a layout change flipped `shouldShowBottomDockedDismissButton`
     // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").

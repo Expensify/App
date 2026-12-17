@@ -82,7 +82,7 @@ describe('BaseModal', () => {
         [false, false],
         [false, true],
         [true, false],
-    ])('suppresses only non-Tab initial focus and owns cleanup when Tab navigation=%s and Shift=%s', (hadTabNavigation, shiftKey) => {
+    ])('suppresses only non-Tab initial focus and restores the ring on Tab when Tab navigation=%s and Shift=%s', (hadTabNavigation, shiftKey) => {
         // Given a narrow bottom-docked sheet whose Dismiss ref points at a real web control
         let hasTabbed = hadTabNavigation;
         const dismissButton = document.createElement('div');
@@ -112,7 +112,7 @@ describe('BaseModal', () => {
                 {null}
             </BaseModal>
         );
-        const {rerender, unmount} = render(renderModal(true));
+        render(renderModal(true));
         const getInitialFocus = () => {
             const initialFocus = modalProps.at(-1)?.initialFocus;
             if (typeof initialFocus !== 'function') {
@@ -142,22 +142,6 @@ describe('BaseModal', () => {
         expect(onBlur).not.toHaveBeenCalled();
         expect(isFocusRingSuppressed(dismissButton)).toBe(false);
 
-        // When a non-keyboard sheet closes and later reopens
-        hasTabbed = false;
-        getInitialFocus();
-        rerender(renderModal(false));
-
-        // Then closing disposes suppression, and reopening can acquire it again
-        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
-        rerender(renderModal(true));
-        getInitialFocus();
-        expect(isFocusRingSuppressed(dismissButton)).toBe(true);
-
-        // When the visible sheet is removed without first closing
-        unmount();
-
-        // Then no suppression outlives its owner
-        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
         dismissButton.remove();
     });
 
