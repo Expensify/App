@@ -46,6 +46,7 @@ import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 import GlobalReimbursementsEnabledIcon from './GlobalReimbursementsEnabledIcon';
+import PaymentMethodIcon from './PaymentMethodIcon';
 import PendingDigitalWalletApprovalRow from './PendingDigitalWalletApprovalRow';
 import WalletPromptRow from './WalletPromptRow';
 import WiseMoreInfoNeededRow from './WiseMoreInfoNeededRow';
@@ -330,7 +331,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
                             {item.plaidUrl ? (
                                 <PlaidCardFeedIcon plaidUrl={item.plaidUrl} />
                             ) : (
-                                <Icon
+                                <PaymentMethodIcon
                                     src={item.icon}
                                     width={item.iconWidth ?? item.iconSize}
                                     height={item.iconHeight ?? item.iconSize}
