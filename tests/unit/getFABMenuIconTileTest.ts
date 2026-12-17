@@ -73,6 +73,14 @@ describe('getFABMenuIconTile', () => {
                 shouldShowDividerAbove: true,
             },
         ],
+        [
+            IDS.INVITE_MEMBERS,
+            {
+                tileColor: colors.pink700,
+                iconColor: colors.pink200,
+                iconName: 'UserPlus',
+            },
+        ],
     ])('returns the design tile for "%s"', (itemID, expected) => {
         // Given a known create menu item id
         // When the tile is requested

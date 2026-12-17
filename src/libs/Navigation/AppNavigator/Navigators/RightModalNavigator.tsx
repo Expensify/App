@@ -395,6 +395,10 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                     component={ModalStackNavigators.NewReportWorkspaceSelectionModalStackNavigator}
                                 />
                                 <Stack.Screen
+                                    name={SCREENS.RIGHT_MODAL.INVITE_MEMBERS_WORKSPACE_SELECTION}
+                                    component={ModalStackNavigators.InviteMembersWorkspaceSelectionModalStackNavigator}
+                                />
+                                <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.REPORT_DETAILS}
                                     component={ModalStackNavigators.ReportDetailsModalStackNavigator}
                                 />

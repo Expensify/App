@@ -55,6 +55,7 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const dynamicBackPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_INVITE.path);
+    const isFromCreateMenu = route.params.isFromCreateMenu === 'true';
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
     const [isSearchingForUsers] = useOnyx(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -258,6 +259,11 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
                     subtitle={policyName}
                     onBackButtonPress={() => {
                         clearErrors(route.params.policyID);
+                        // From the Create menu the Members page isn't open under the panel, so going back only closes this step
+                        if (isFromCreateMenu) {
+                            Navigation.goBack();
+                            return;
+                        }
                         Navigation.goBack(dynamicBackPath);
                     }}
                 />
