@@ -7,31 +7,6 @@ internalScope: Audience is members and approvers looking for a missing expense o
 
 # Find a Missing Receipt or Expense
 
-## What to check when an expense is missing
-
-If you’ve already checked your account and search filters, skip to [What if I’ve already checked my filters?](#what-if-ive-already-checked-my-filters).
-
-1. Confirm you’re signed in to the account where you expect the expense to appear.
-2. Open **Spend > Expenses**, then select **Filters > Reset** to remove existing filters. Clear any search text, then search again using the merchant, amount, or approximate date.
-3. If the expense came from a company card spreadsheet upload, ask your workspace admin to confirm that the file includes the transaction and that the card is assigned to your account.
-
-## Why aren’t expenses from a company card spreadsheet showing yet?
-
-Expenses may not appear immediately after a spreadsheet upload or card assignment while the transactions are processing. Allow time for processing, then check again. Changing search filters won’t make transactions that are still processing appear.
-
-Your workspace admin can follow [Import Company Card Transactions From a Spreadsheet](/articles/new-expensify/connect-credit-cards/connect-company-cards/Import-Company-Card-Transactions-From-a-Spreadsheet) to review the import and assignment steps.
-
-## What if I’ve already checked my filters?
-
-If the expense is still missing, contact Concierge in the app or email concierge@expensify.com. Explain that you’ve already checked your account and reset your filters, and include:
-
-- The expected merchant, amount, currency, and transaction date.
-- How the expense was added, such as a receipt scan or card import.
-- For a spreadsheet import, the workspace and card feed names, approximately when the file was uploaded, and whether your admin confirmed the card assignment.
-- Any error message you received.
-
-If you’re already chatting with Concierge, share these details in the same conversation so troubleshooting can continue from the checks you’ve completed.
-
 ## How receipts are added to expenses
 
 When you scan, email, or text a receipt to Expensify, it can create a new expense with that file as the primary receipt. If you use **Add additional receipt** on an existing expense, the file appears in the comments on that expense.
@@ -96,3 +71,9 @@ If the entire expense is missing from the export, check that it’s on the repor
 ## What should I do if I lost the original receipt?
 
 Ask your workspace admin or approver what your company accepts in place of the original. For example, they may ask for a card statement and an explanation in the comments on the expense.
+
+## Why aren’t expenses from a company card spreadsheet showing yet?
+
+Expenses may not appear immediately after a spreadsheet upload or card assignment while the transactions are processing. Allow time for processing, then check again. Changing search filters won’t make transactions that are still processing appear.
+
+Your workspace admin can follow [Import Company Card Transactions From a Spreadsheet](/articles/new-expensify/connect-credit-cards/connect-company-cards/Import-Company-Card-Transactions-From-a-Spreadsheet) to review the import and assignment steps.
