@@ -456,6 +456,24 @@ describe('SequentialQueue', () => {
         expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
     });
 
+    it('should leave the flush data to the leader when a tab that lost leadership while paused unpauses', async () => {
+        // Given the queue is paused with flush data saved, and another tab became the leader meanwhile
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+        mockedIsClientTheLeader.mockReturnValue(false);
+
+        // When this tab unpauses anyway, for example through the pause watchdog
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+        mockedIsClientTheLeader.mockReturnValue(true);
+
+        // Then the flush data stays for the new leader to apply after its own queue drains
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([flushedUpdate]);
+    });
+
     it('should apply the flush data of a deferred response only after that response is applied', async () => {
         // Given a write whose response has a gap in update IDs, so it pauses the queue and is deferred until the gap closes
         const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};

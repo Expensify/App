@@ -800,8 +800,14 @@ function unpause() {
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
-        // The queue drained while paused, so it skipped the flush data then
-        flushOnyxUpdatesQueue()?.then(applyQueueFlushedData);
+        // The queue drained while paused, so it skipped the flush data then. The flush data is shared by all tabs, and a tab
+        // that lost leadership while paused can still get here through the pause watchdog, so leave it to the leader.
+        flushOnyxUpdatesQueue()?.then(() => {
+            if (!isClientTheLeader()) {
+                return;
+            }
+            applyQueueFlushedData();
+        });
     }
 
     // We pass shouldResetPromise=false to preserve the existing isReadyPromise so that
