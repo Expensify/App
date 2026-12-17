@@ -515,6 +515,7 @@ const translations: TranslationDeepObject<typeof en> = {
         copyToClipboard: 'Copier dans le presse-papiers',
         thisIsTakingLongerThanExpected: 'Cela prend plus de temps que prévu...',
         domains: 'Domaines',
+        actionRequired: 'Action requise',
         duplicate: 'Dupliquer',
         duplicated: 'Dupliqué',
         duplicateExpense: 'Dépense en double',
@@ -3310,6 +3311,9 @@ const translations: TranslationDeepObject<typeof en> = {
             plaidBrokenReconnect: 'Corrigez votre connexion Plaid pour un plafond de Carte Expensify plus précis',
             plaidConnectForLimit: 'Connectez Plaid pour une limite de Carte Expensify plus précise',
             connect: 'Connecter',
+            debitBlocked: 'Votre banque a bloqué les transactions de test vers ce compte',
+            insufficientFunds: 'Les transactions de test ont échoué en raison de fonds insuffisants',
+            validationFailedFallback: 'Votre banque a bloqué les transactions de test vers ce compte. <concierge-link>Contacter Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Se connecter à Plaid',
@@ -3319,6 +3323,16 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Veuillez réessayer ou <concierge-link>contactez Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Mauvais compte bancaire',
             wrongAccountDescription: 'Veuillez sélectionner le compte bancaire correspondant dans Plaid.',
+        },
+        fixBankAccount: {
+            title: 'Corriger le compte bancaire',
+            debitBlockedBody:
+                'Votre banque a bloqué les transactions de test vers ce compte.<br/><br/>Veuillez leur demander d’ajouter les identifiants ACH d’Expensify à leur liste blanche :<bullet-list><bullet-item>1270239450</bullet-item><bullet-item>2270239450</bullet-item><bullet-item>4270239450</bullet-item></bullet-list>Puis, renvoyez les transactions de test ci-dessous.',
+            insufficientFundsBody: 'Les transactions de test ont échoué en raison de fonds insuffisants. Une fois que des fonds seront disponibles, utilisez le bouton ci-dessous.',
+            resendButton: 'Renvoyer les transactions',
+            successTitle: 'Transactions envoyées !',
+            successBody: 'Vérifiez votre compte bancaire dans un délai de 1 à 2 jours ouvrables.',
+            successButton: 'Compris',
         },
         wiseOnboarding: {
             confirmationTitle: 'Vérifions que tout est correct',
@@ -13888,6 +13902,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             completeHrSetup: 'Terminer la configuration RH',
             theresAProblemWithAnHRConnection: 'Un problème est survenu avec une connexion RH',
             theresAProblemWithYourAgent: 'Il y a un problème avec votre/vos agent(s)',
+            aBankAccountFailedValidation: 'Un compte bancaire n’a pas réussi la validation',
             theresAProblemWithAGmailConnection: 'Un problème est survenu avec une connexion Gmail',
         },
     },
