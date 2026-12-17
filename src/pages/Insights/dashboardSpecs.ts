@@ -160,6 +160,7 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
 
+// Leaves out Top expenses, since Flagged expenses are loaded by their own Search request
 const COMPLIANCE_RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY];
 
 /** Violations kept at submission or approval */
