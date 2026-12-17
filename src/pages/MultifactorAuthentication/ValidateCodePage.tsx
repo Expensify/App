@@ -1,6 +1,5 @@
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Button from '@components/Button';
-import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
@@ -52,7 +51,7 @@ function MultifactorAuthenticationValidateCodePage() {
     const [formError, setFormError] = useState<FormError>({});
     const [canShowError, setCanShowError] = useState<boolean>(false);
     const {requestCancel, submitValidateCode, resendValidateCode, notifyValidateCodeChanged, state} = useMultifactorAuthenticationInternal();
-    const {showsInvalidCodeError, isCancelConfirmVisible, isCancelConfirmed, canResendValidateCode, isValidateCodeFormSubmitting} = state;
+    const {showsInvalidCodeError, isCancelConfirmVisible, isCancelConfirmed, canResendValidateCode, isValidateCodeFormSubmitting, isWaitingForNetwork} = state;
 
     // Refs
     const inputRef = useRef<ValidateCodeInputHandle>(null);
@@ -186,9 +185,58 @@ function MultifactorAuthenticationValidateCodePage() {
         submitValidateCode(inputCode);
     };
 
+    const form = (
+        <>
+            <Text style={[styles.m5, styles.mt3, styles.textNormal]}>{translate('contacts.enterSecurityCode', contactMethod)}</Text>
+            <View style={[styles.mh5]}>
+                <ValidateCodeInput
+                    autoComplete="one-time-code"
+                    testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_INPUT}
+                    name="multifactorAuthenticationValidateCode"
+                    value={inputCode}
+                    onChangeText={onCodeInput}
+                    onFulfill={validateAndSubmitForm}
+                    shouldSubmitWhenOffline
+                    errorText={canShowError && formError.inputCode ? translate(formError.inputCode) : ''}
+                    hasError={hasError}
+                    ref={inputRef}
+                    maxLength={CONST.VALIDATE_CODE_LENGTH}
+                />
+                <MultifactorAuthenticationValidateCodeResendButton
+                    ref={resendButtonRef}
+                    shouldDisableResendCode={shouldDisableResendCode}
+                    hasError={hasError}
+                    resendButtonText="validateCodeForm.securityCodeNotReceived"
+                    onResendValidationCode={resendValidationCode}
+                />
+            </View>
+            <View style={[styles.w100, styles.mtAuto]}>
+                {!!errorMessage && (
+                    <FormHelpMessage
+                        style={[styles.mh5]}
+                        message={errorMessage}
+                    />
+                )}
+                <Button
+                    sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE_VERIFY}
+                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    size={CONST.BUTTON_SIZE.LARGE}
+                    testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON}
+                    style={[styles.w100, styles.ph5, styles.pb5, styles.mt4]}
+                    onPress={validateAndSubmitForm}
+                    isLoading={isFormBusy}
+                >
+                    <Button.Text>{translate('common.verify')}</Button.Text>
+                </Button>
+            </View>
+        </>
+    );
+
     return (
         <ScreenWrapper
             testID={MultifactorAuthenticationValidateCodePage.displayName}
+            // The offline view already says the device is offline.
+            shouldShowOfflineIndicator={!isWaitingForNetwork}
             focusTrapSettings={{
                 // Turn the trap off while the cancel confirmation modal is up so it can't swallow
                 // the modal's clicks, and back on when it closes. See https://github.com/Expensify/App/issues/93193
@@ -204,49 +252,8 @@ function MultifactorAuthenticationValidateCodePage() {
                 onBackButtonPress={requestCancel}
                 shouldShowBackButton
             />
-            <FullPageOfflineBlockingView>
-                <Text style={[styles.m5, styles.mt3, styles.textNormal]}>{translate('contacts.enterSecurityCode', contactMethod)}</Text>
-                <View style={[styles.mh5]}>
-                    <ValidateCodeInput
-                        autoComplete="one-time-code"
-                        testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_INPUT}
-                        name="multifactorAuthenticationValidateCode"
-                        value={inputCode}
-                        onChangeText={onCodeInput}
-                        onFulfill={validateAndSubmitForm}
-                        errorText={canShowError && formError.inputCode ? translate(formError.inputCode) : ''}
-                        hasError={hasError}
-                        ref={inputRef}
-                        maxLength={CONST.VALIDATE_CODE_LENGTH}
-                    />
-                    <MultifactorAuthenticationValidateCodeResendButton
-                        ref={resendButtonRef}
-                        shouldDisableResendCode={shouldDisableResendCode}
-                        hasError={hasError}
-                        resendButtonText="validateCodeForm.securityCodeNotReceived"
-                        onResendValidationCode={resendValidationCode}
-                    />
-                </View>
-                <View style={[styles.w100, styles.mtAuto]}>
-                    {!!errorMessage && (
-                        <FormHelpMessage
-                            style={[styles.mh5]}
-                            message={errorMessage}
-                        />
-                    )}
-                    <ButtonDisabledWhenOffline
-                        sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE_VERIFY}
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                        testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON}
-                        style={[styles.w100, styles.ph5, styles.pb5, styles.mt4]}
-                        onPress={validateAndSubmitForm}
-                        isLoading={isFormBusy}
-                    >
-                        <Button.Text>{translate('common.verify')}</Button.Text>
-                    </ButtonDisabledWhenOffline>
-                </View>
-            </FullPageOfflineBlockingView>
+            {/* The form works offline. Only a submitted code waiting to be sent swaps it for the offline view. */}
+            {isWaitingForNetwork ? <FullPageOfflineBlockingView>{form}</FullPageOfflineBlockingView> : form}
         </ScreenWrapper>
     );
 }

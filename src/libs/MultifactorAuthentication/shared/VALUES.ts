@@ -68,6 +68,12 @@ const REASON = {
         WALLET_PROVISIONING_CANCELED: 'Local: Digital wallet provisioning canceled by user',
         /** No HTTP status code present — typically a network failure, JSON parse error, or unhandled exception in an action function. */
         UNHANDLED_API_RESPONSE: 'Local: Missing HTTP status in API response',
+        /**
+         * No `jsonCode` reached the action. The API middlewares swallow every failed request the same way, so this covers a dropped
+         * connection, Web-Expensify timing out waiting for Auth, any non-OK HTTP status and a body that can't be parsed. The server
+         * may or may not have run the command.
+         */
+        NO_RESPONSE: 'Local: No response from the server',
         /** Updating the local passkey credential list failed before backend registration. */
         LOCAL_CREDENTIAL_UPDATE_FAILED: 'Local: Failed to update passkey credentials',
         WEBAUTHN: {
@@ -243,6 +249,9 @@ const CREDENTIAL_FAILURES_REQUIRING_LOCAL_DELETION = new Set<ReasonValue>([
 /** How many times one flow may go back to re-registration after a failure a fresh registration can fix. */
 const MAX_RECOVERY_ATTEMPTS = 1;
 
+/** How many times one flow may request the authorization challenge again after its answer was lost. */
+const MAX_CHALLENGE_RETRIES = 1;
+
 /** Known errors that should rarely happen and may indicate a bug or unexpected state. Logged at 'error' level. Any reason not in either set is treated as UNCLASSIFIED (e.g. missing reason). */
 const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
@@ -250,6 +259,7 @@ const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.CLIENT_ERRORS.UNRECOGNIZED,
     REASON.SERVER_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE,
+    REASON.LOCAL_ERRORS.NO_RESPONSE,
     REASON.LOCAL_ERRORS.UNHANDLED_EXCEPTION,
     REASON.LOCAL_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.SIGNATURE_MISSING,
@@ -292,6 +302,7 @@ const MFA_STATE = {
     AWAITING_VALIDATE_CODE: 'awaitingValidateCode',
     AWAITING_INPUT: 'awaitingInput',
     INVALID_CODE: 'invalidCode',
+    READY_TO_REQUEST_REGISTRATION_CHALLENGE: 'readyToRequestRegistrationChallenge',
     REQUESTING_REGISTRATION_CHALLENGE: 'requestingRegistrationChallenge',
     PROMPT: 'prompt',
     AWAITING_SOFT_PROMPT: 'awaitingSoftPrompt',
@@ -301,6 +312,7 @@ const MFA_STATE = {
     READY_TO_REGISTER: 'readyToRegister',
     REGISTERING_KEY: 'registeringKey',
     AUTHORIZING: 'authorizing',
+    AWAITING_CHALLENGE_RETRY: 'awaitingChallengeRetry',
     WAITING_TO_SIGN: 'waitingToSign',
     SIGNING_CHALLENGE: 'signingChallenge',
     EXECUTING_SCENARIO_ACTION: 'executingScenarioAction',
@@ -361,6 +373,7 @@ const SHARED_VALUES = {
     ANOMALOUS_FAILURES,
     CREDENTIAL_FAILURES_REQUIRING_LOCAL_DELETION,
     MAX_RECOVERY_ATTEMPTS,
+    MAX_CHALLENGE_RETRIES,
 
     /**
      * Specifically meaningful values for `multifactorAuthenticationPublicKeyIDs` in the `account` Onyx key.
@@ -403,6 +416,12 @@ const SHARED_VALUES = {
 
     /** How long a confirmed cancel waits for its requests before the flow fails on its own. */
     CANCEL_TIMEOUT_MS: 60 * 1000,
+
+    /**
+     * How long a lost request waits before it is sent again. A dropped connection usually shows up as offline only a
+     * moment after the request fails, so a retry sent at once could be lost the same way.
+     */
+    RETRY_DELAY_MS: 2 * 1000,
 
     /** Stable testIDs shared between MFA views and tests. */
     TEST_ID: {

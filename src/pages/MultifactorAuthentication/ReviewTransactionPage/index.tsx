@@ -1,6 +1,5 @@
 /** Forced fraud review screen: the cardholder confirms or reports a declined transaction, backing out reports it as fraud */
 import ActivityIndicator from '@components/ActivityIndicator';
-import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Header from '@components/Header';
 import {FreezeCardCancelConfirmModal} from '@components/MultifactorAuthentication/components/Modals';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
@@ -8,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
 import useLocalize from '@hooks/useLocalize';
+import useNetworkWithOfflineStatus from '@hooks/useNetworkWithOfflineStatus';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -47,6 +47,7 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isOffline} = useNetworkWithOfflineStatus();
 
     const [isReportingFraud, setIsReportingFraud] = useState(false);
 
@@ -59,6 +60,13 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         // The explicit report is already on its way and its response closes the screen
         if (isReportingFraud) {
             addBreadcrumb('Back-out confirmed while reporting fraud, waiting for the report', {transactionID});
+            return;
+        }
+        // The modal hides offline, so this only catches a confirm that lands before it does. Nothing is sent then,
+        // so leaving gives no answer and the review comes back once online.
+        if (isOffline) {
+            addBreadcrumb('Offline back-navigation (no report sent)', {transactionID}, 'warning');
+            Navigation.closeRHPFlow();
             return;
         }
         addBreadcrumb('Back-out confirmed, reporting fraud', {transactionID}, 'warning');
@@ -117,37 +125,39 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
                 <Header.BackButton onPress={showConfirmModal} />
                 <Header.Title title={translate('multifactorAuthentication.reviewTransaction.reviewTransaction')} />
             </Header>
-            <FullPageOfflineBlockingView>
-                <View style={[styles.flex1, styles.flexColumn, styles.justifyContentBetween]}>
-                    <ScrollView style={styles.flex1}>
-                        <MultifactorAuthenticationAuthorizeTransactionContent
-                            transaction={transaction}
-                            title={translate('multifactorAuthentication.fraudReview.doYouRecognizeTransaction')}
-                            description={translate('multifactorAuthentication.fraudReview.weDeclinedSuspiciousTransaction')}
-                        />
-                    </ScrollView>
-                    <MultifactorAuthenticationAuthorizeTransactionActions
-                        isLoading={isReportingFraud}
-                        style={styles.gap2}
-                    >
-                        <MultifactorAuthenticationAuthorizeTransactionActions.AuthorizeButton
-                            text={translate('multifactorAuthentication.fraudReview.recognizedButton')}
-                            onPress={confirmRecognized}
-                            sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_RECOGNIZED}
-                        />
-                        <MultifactorAuthenticationAuthorizeTransactionActions.DenyButton
-                            text={translate('multifactorAuthentication.fraudReview.unrecognizedButton')}
-                            onPress={reportFraud}
-                            sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_NOT_RECOGNIZED}
-                        />
-                    </MultifactorAuthenticationAuthorizeTransactionActions>
-                    <FreezeCardCancelConfirmModal
-                        isVisible={isConfirmModalVisible}
-                        onConfirm={confirmBackOut}
-                        onCancel={hideConfirmModal}
+            {/* Offline, the transaction stays readable and the offline indicator explains the disabled answer. */}
+            <View style={[styles.flex1, styles.flexColumn, styles.justifyContentBetween]}>
+                <ScrollView style={styles.flex1}>
+                    <MultifactorAuthenticationAuthorizeTransactionContent
+                        transaction={transaction}
+                        title={translate('multifactorAuthentication.fraudReview.doYouRecognizeTransaction')}
+                        description={translate('multifactorAuthentication.fraudReview.weDeclinedSuspiciousTransaction')}
                     />
-                </View>
-            </FullPageOfflineBlockingView>
+                </ScrollView>
+                <MultifactorAuthenticationAuthorizeTransactionActions
+                    isLoading={isReportingFraud}
+                    style={styles.gap2}
+                >
+                    <MultifactorAuthenticationAuthorizeTransactionActions.AuthorizeButton
+                        text={translate('multifactorAuthentication.fraudReview.recognizedButton')}
+                        onPress={confirmRecognized}
+                        sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_RECOGNIZED}
+                        isDisabled={isOffline}
+                    />
+                    <MultifactorAuthenticationAuthorizeTransactionActions.DenyButton
+                        text={translate('multifactorAuthentication.fraudReview.unrecognizedButton')}
+                        onPress={reportFraud}
+                        sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_NOT_RECOGNIZED}
+                        isDisabled={isOffline}
+                    />
+                </MultifactorAuthenticationAuthorizeTransactionActions>
+                <FreezeCardCancelConfirmModal
+                    // It promises a fraud report, which can't be sent offline.
+                    isVisible={isConfirmModalVisible && !isOffline}
+                    onConfirm={confirmBackOut}
+                    onCancel={hideConfirmModal}
+                />
+            </View>
         </ScreenWrapper>
     );
 }

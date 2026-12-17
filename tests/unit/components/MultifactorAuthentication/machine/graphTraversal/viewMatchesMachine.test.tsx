@@ -93,9 +93,23 @@ type ExecuteScenario = ReturnType<typeof renderMfaUi>['executeScenario'];
 
 type MfaSnapshot = SnapshotFrom<typeof mfaMachine>;
 
-/** Offline, the validate-code and prompt screens swap their content for the offline blocking view. */
+// The steps that hold their request until the device is back online. Listed by hand instead of read from the machine's
+// tags, so a tag missing from a step fails the offline view assertions.
+const STEPS_WAITING_FOR_NETWORK = [
+    {[MFA_STATE.VALIDATE_CODE]: MFA_STATE.READY_TO_REQUEST_REGISTRATION_CHALLENGE},
+    {[MFA_STATE.PROMPT]: {[MFA_STATE.CREATING_CREDENTIAL]: MFA_STATE.WAITING_TO_CREATE}},
+    {[MFA_STATE.PROMPT]: {[MFA_STATE.CREATING_CREDENTIAL]: MFA_STATE.READY_TO_REGISTER}},
+    {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.AWAITING_CHALLENGE_RETRY}},
+    {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.WAITING_TO_SIGN}},
+];
+
 function isOffline(state: MfaSnapshot) {
     return state.matches({[MFA_STATE.OPEN]: {[MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}});
+}
+
+/** A step holding its request offline swaps the validate-code or prompt screen's content for the offline blocking view. */
+function isWaitingForNetwork(state: MfaSnapshot) {
+    return isOffline(state) && STEPS_WAITING_FOR_NETWORK.some((step) => state.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: step}}));
 }
 
 function getInitEvent(step: MfaExecutorStep<'INIT'>) {
@@ -178,8 +192,12 @@ function createMfaEventExecutors(executeScenario: ExecuteScenario) {
         VALIDATE_CODE_ENTERED: async (step) => {
             fireEvent.changeText(screen.getByTestId(TEST_ID.VALIDATE_CODE_INPUT), getValidateCode(step));
             await waitForBatchedUpdatesWithAct();
-            fireEvent.press(screen.getByTestId(TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON));
-            await waitForBatchedUpdatesWithAct();
+            // Completing the code already submits it, and offline that swaps the form for the offline view. Verify covers a code that didn't change.
+            const submitButton = screen.queryByTestId(TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON);
+            if (submitButton) {
+                fireEvent.press(submitButton);
+                await waitForBatchedUpdatesWithAct();
+            }
         },
         RESEND_VALIDATE_CODE: async () => {
             fireEvent.press(screen.getByTestId(TEST_ID.VALIDATE_CODE_RESEND_BUTTON));
@@ -256,22 +274,34 @@ const testConfig = {
             expect(mfaNavigationRef.getCurrentRoute()?.name).toBe(SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE);
             expect(screen.getByText(translateLocal('multifactorAuthentication.letsVerifyItsYou'))).toBeOnTheScreen();
             expect(state.context.error).toBeUndefined();
-            if (isOffline(state)) {
+            if (isWaitingForNetwork(state)) {
                 return;
             }
             expect(screen.getByTestId(TEST_ID.VALIDATE_CODE_INPUT)).toBeOnTheScreen();
             expect(screen.getByTestId(TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON)).toBeOnTheScreen();
-            // The countdown mock finishes immediately, so the resend button is rendered and must be pressable while the screen waits for a code.
-            expect(screen.getByTestId(TEST_ID.VALIDATE_CODE_RESEND_BUTTON)).toBeEnabled();
+            // The countdown mock finishes immediately, so the resend button is rendered and must be pressable while the screen waits
+            // for a code. Offline the form stays usable, but a resend would need the network.
+            if (isOffline(state)) {
+                expect(screen.getByTestId(TEST_ID.VALIDATE_CODE_RESEND_BUTTON)).toBeDisabled();
+            } else {
+                expect(screen.getByTestId(TEST_ID.VALIDATE_CODE_RESEND_BUTTON)).toBeEnabled();
+            }
         },
         [`${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.VALIDATE_CODE}.${MFA_STATE.AWAITING_VALIDATE_CODE}.${MFA_STATE.AWAITING_INPUT}`]: () => {
             expect(screen.queryByText(translateLocal('validateCodeForm.error.incorrectSecurityCode'))).not.toBeOnTheScreen();
         },
         [`${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.VALIDATE_CODE}.${MFA_STATE.AWAITING_VALIDATE_CODE}.${MFA_STATE.INVALID_CODE}`]: (state: MfaSnapshot) => {
-            if (isOffline(state)) {
+            if (isWaitingForNetwork(state)) {
                 return;
             }
             expect(screen.getByText(translateLocal('validateCodeForm.error.incorrectSecurityCode'))).toBeOnTheScreen();
+        },
+        // Only reachable offline, where the offline view replaces the form (asserted by the network leaf).
+        [`${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.VALIDATE_CODE}.${MFA_STATE.READY_TO_REQUEST_REGISTRATION_CHALLENGE}`]: (state: MfaSnapshot) => {
+            expect(screen.queryAllByTestId(TEST_ID.MODAL_BACKDROP)).toHaveLength(1);
+            expect(mfaNavigationRef.getCurrentRoute()?.name).toBe(SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE);
+            expect(state.context.validateCode).toBeDefined();
+            expect(isOffline(state)).toBe(true);
         },
         [`${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.VALIDATE_CODE}.${MFA_STATE.REQUESTING_REGISTRATION_CHALLENGE}`]: (state: MfaSnapshot) => {
             expect(screen.queryAllByTestId(TEST_ID.MODAL_BACKDROP)).toHaveLength(1);
@@ -280,7 +310,7 @@ const testConfig = {
             expect(state.context.validateCode).toBeDefined();
             expect(state.context.registrationChallenge).toBeUndefined();
             expect(state.context.error).toBeUndefined();
-            if (isOffline(state)) {
+            if (isWaitingForNetwork(state)) {
                 return;
             }
             expect(screen.getByTestId(TEST_ID.VALIDATE_CODE_INPUT)).toBeOnTheScreen();
@@ -296,7 +326,7 @@ const testConfig = {
             expect(state.context.error).toBeUndefined();
             // A recovered flow asks again and keeps the earlier approval for the outcome telemetry.
             expect(state.context.softPromptApproved && state.context.recoveryAttempts === 0).toBe(false);
-            if (isOffline(state)) {
+            if (isWaitingForNetwork(state)) {
                 return;
             }
             expect(screen.getByTestId(TEST_ID.PROMPT_CONFIRM_BUTTON)).toBeOnTheScreen();
@@ -321,7 +351,7 @@ const testConfig = {
             expect(mfaNavigationRef.getCurrentRoute()?.name).toBe(SCREENS.MULTIFACTOR_AUTHENTICATION.PROMPT);
             // The prompt stays mounted while authorizing, same as credential creation, and shows the loader instead of the confirm action.
             expect(screen.queryByTestId(TEST_ID.PROMPT_CONFIRM_BUTTON)).not.toBeOnTheScreen();
-            if (isOffline(state)) {
+            if (isWaitingForNetwork(state)) {
                 return;
             }
             // The prompt copy bridges into authorization along the three arrival routes - see the
@@ -338,7 +368,7 @@ const testConfig = {
         [`${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.CANCELLING}`]: (state: MfaSnapshot) => {
             expect(screen.queryAllByTestId(TEST_ID.MODAL_BACKDROP)).toHaveLength(1);
             expect(screen.queryAllByTestId(TEST_ID.OUTCOME_SCREEN)).toHaveLength(0);
-            if (isOffline(state)) {
+            if (isWaitingForNetwork(state)) {
                 return;
             }
             const routeName = mfaNavigationRef.getCurrentRoute()?.name;
@@ -399,11 +429,9 @@ const testConfig = {
         [`${MFA_STATE.OPEN}.${MFA_STATE.NETWORK}.${MFA_STATE.ONLINE}`]: () => {
             expect(screen.queryByText(translateLocal('common.thisFeatureRequiresInternet'))).not.toBeOnTheScreen();
         },
-        // Only the validate-code and prompt screens block offline. The initial and outcome screens have no request to block.
-        [`${MFA_STATE.OPEN}.${MFA_STATE.NETWORK}.${MFA_STATE.OFFLINE}`]: () => {
-            const routeName = mfaNavigationRef.getCurrentRoute()?.name;
-            const isBlockingScreen = routeName === SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE || routeName === SCREENS.MULTIFACTOR_AUTHENTICATION.PROMPT;
-            expect(screen.queryAllByText(translateLocal('common.thisFeatureRequiresInternet'))).toHaveLength(isBlockingScreen ? 1 : 0);
+        // Offline, only a step holding its request blocks the screen. The local steps (the code form, the soft prompt) stay usable.
+        [`${MFA_STATE.OPEN}.${MFA_STATE.NETWORK}.${MFA_STATE.OFFLINE}`]: (state: MfaSnapshot) => {
+            expect(screen.queryAllByText(translateLocal('common.thisFeatureRequiresInternet'))).toHaveLength(isWaitingForNetwork(state) ? 1 : 0);
         },
         [MFA_STATE.CLOSING]: () => {
             expect(screen.queryAllByTestId(TEST_ID.MODAL_BACKDROP)).toHaveLength(1);

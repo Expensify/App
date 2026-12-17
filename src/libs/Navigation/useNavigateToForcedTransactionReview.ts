@@ -2,6 +2,7 @@ import checkDeviceEligibility from '@components/MultifactorAuthentication/biomet
 import type {AllowedAuthenticationMethods} from '@components/MultifactorAuthentication/biometrics/checkDeviceEligibility';
 import AuthorizeTransaction from '@components/MultifactorAuthentication/config/scenarios/AuthorizeTransaction';
 
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
@@ -171,6 +172,9 @@ function useNavigateToForcedTransactionReview() {
     const [transactionsPending3DSReview] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_3DS_REVIEW);
     const [locallyProcessedFraudTransactionReviews] = useOnyx(ONYXKEYS.LOCALLY_PROCESSED_FRAUD_TRANSACTION_REVIEWS);
     const [transactionsPendingFraudReview] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW);
+    // The pending check below can't run offline. Coming back online runs the effect again, so a review the user
+    // left offline without deciding comes back.
+    const {isOffline} = useNetwork();
 
     // Drop local answers once the server stops listing their review. The server sends null for an empty queue
     useEffect(() => {
@@ -217,6 +221,13 @@ function useNavigateToForcedTransactionReview() {
 
         // There is nothing to review when no queue has a pending transaction
         if (reviewsToShow.length === 0) {
+            return;
+        }
+
+        if (isOffline) {
+            for (const {kind, transactionID} of reviewsToShow) {
+                addBreadcrumb(FORCED_REVIEW_CONFIG[kind], 'Skipped - offline', {transactionID});
+            }
             return;
         }
 
@@ -292,7 +303,7 @@ function useNavigateToForcedTransactionReview() {
         return () => {
             cancel = true;
         };
-    }, [threeDSTransactionIDToShow, fraudTransactionIDToShow, isCurrentlyActingOnReview]);
+    }, [threeDSTransactionIDToShow, fraudTransactionIDToShow, isCurrentlyActingOnReview, isOffline]);
 }
 
 export default useNavigateToForcedTransactionReview;
