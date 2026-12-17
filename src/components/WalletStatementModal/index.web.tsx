@@ -14,7 +14,7 @@ import {StyleSheet, View} from 'react-native';
 
 import type {WalletStatementMessage, WalletStatementProps} from './types';
 
-import useStatementPageRequest from './useStatementPageRequest';
+import useStatementPageRequest from './useStatementPageRequest.web';
 import handleWalletStatementNavigation from './walletNavigationUtils';
 
 function WalletStatementModal({statementPageURL}: WalletStatementProps) {
