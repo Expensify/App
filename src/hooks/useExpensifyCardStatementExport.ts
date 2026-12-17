@@ -1,8 +1,6 @@
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
-import useAllReportsTransactionsAndViolations from '@hooks/useAllReportsTransactionsAndViolations';
-
 import {getExpensifyCardStatementPDF} from '@libs/actions/CompanyCards';
 import {exportSearchItemsToCSV} from '@libs/actions/Search';
 import {getExpensifyCardSettlementsCSVParams, getExpensifyCardStatementParamsFromFeed} from '@libs/ExpensifyCardStatementUtils';
@@ -11,6 +9,7 @@ import {serializeQueryJSONForBackend} from '@libs/SearchQueryUtils';
 
 import {useEffect, useRef} from 'react';
 
+import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useDecisionModal from './useDecisionModal';
 import useDownloadErrorModals from './useDownloadErrorModals';
 import useExpensifyCardStatementPDFDownloadModal from './useExpensifyCardStatementPDFDownloadModal';
