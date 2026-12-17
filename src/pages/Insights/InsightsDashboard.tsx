@@ -207,7 +207,7 @@ function InsightsDashboardContent({
     const {isOffline} = useNetwork();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
     const aiRowContent = getInsightsAICardRowContent(aiInsights, hasFailedToLoad, isOffline);
-    const isAIRowShown = useIsAIRowShown([headlineChart, ...supportingCharts], aiRowContent);
+    const isAIRowShown = useIsAIRowShown([headlineChart, ...supportingCharts], filters, aiRowContent);
     const aiRowContentKey = isAIRowShown ? (aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY) : HIDDEN_CONTENT_KEY;
     const previousAIRowContentKey = usePrevious(aiRowContentKey);
     // Only animate when the row's content changes, because a resize can also change the same cards' height.

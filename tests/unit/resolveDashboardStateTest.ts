@@ -2,6 +2,8 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
+import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {getDashboardState, INSIGHTS_DASHBOARD_STATE, shouldShowAIRow} from '@pages/Insights/resolveDashboardState';
 import type {InsightsDashboardChart} from '@pages/Insights/resolveDashboardState';
 
@@ -14,6 +16,8 @@ const [SUPPORTING_CHART] = SUPPORTING_CHARTS;
 const QUERY = 'groupBy:month groupCurrency:USD date:year-to-date';
 const QUERY_JSON = buildSearchQueryJSON(QUERY);
 const LOADED_DASHBOARD: InsightsDashboard = {inputQuery: QUERY, hasResults: true};
+const FILTERS: InsightsFilters = {...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: CONST.CURRENCY.USD, compare: undefined};
+const COMPARE_FILTERS: InsightsFilters = {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD};
 const ERRORS = getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage');
 
 /** Builds a snapshot a request settled for the chart's query, the way GetInsights and Search both leave it. */
@@ -328,7 +332,7 @@ describe('shouldShowAIRow', () => {
         const charts = makeCharts(SNAPSHOT_WITH_ROWS, SNAPSHOT_WITHOUT_ROWS);
 
         // When the row's visibility is resolved
-        const isShown = shouldShowAIRow(charts, false);
+        const isShown = shouldShowAIRow(charts, FILTERS, false);
 
         // Then the row shows, since one chart with data is enough for the AI cards
         expect(isShown).toBe(true);
@@ -339,7 +343,7 @@ describe('shouldShowAIRow', () => {
         const charts = makeCharts(SNAPSHOT_WITHOUT_ROWS, SNAPSHOT_WITH_EMPTY_BUCKETS);
 
         // When the row's visibility is resolved
-        const isShown = shouldShowAIRow(charts, true);
+        const isShown = shouldShowAIRow(charts, FILTERS, true);
 
         // Then the row goes away, since there is nothing for the AI cards to describe
         expect(isShown).toBe(false);
@@ -350,7 +354,7 @@ describe('shouldShowAIRow', () => {
         const charts = makeCharts(undefined, SNAPSHOT_WITHOUT_ROWS);
 
         // When the row's visibility is resolved
-        const isShown = shouldShowAIRow(charts, true);
+        const isShown = shouldShowAIRow(charts, FILTERS, true);
 
         // Then the row stays, so the charts don't move up and back down
         expect(isShown).toBe(true);
@@ -361,9 +365,20 @@ describe('shouldShowAIRow', () => {
         const charts = makeCharts(undefined, SNAPSHOT_WITHOUT_ROWS);
 
         // When the row's visibility is resolved
-        const isShown = shouldShowAIRow(charts, false);
+        const isShown = shouldShowAIRow(charts, FILTERS, false);
 
         // Then the row stays hidden, so the loader doesn't flash on a dashboard that may come back empty
+        expect(isShown).toBe(false);
+    });
+
+    it('keeps a hidden row hidden while a chart with data waits for its comparison', () => {
+        // Given a chart with cached rows that still waits for the previous period, and a row that wasn't shown before
+        const charts = makeCharts(SNAPSHOT_WITH_ROWS, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved with Compare set to Previous period
+        const isShown = shouldShowAIRow(charts, COMPARE_FILTERS, false);
+
+        // Then the row stays hidden, since the chart still shows its loading state and the fresh data may come back empty
         expect(isShown).toBe(false);
     });
 });
