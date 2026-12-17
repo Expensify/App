@@ -1448,7 +1448,7 @@ describe('SearchPageNarrow', () => {
         // Without a CurrentUserPersonalDetailsProvider, the screen builds its suggested searches for this ID.
         const TODO_ACCOUNT_ID = CONST.DEFAULT_NUMBER_ID;
         // From the screen's own builder, since a hand-written query hashes differently and isn't a to-do search.
-        const TODO_QUERY = getSuggestedSearches(TODO_ACCOUNT_ID, undefined, false, undefined)[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQuery;
+        const TODO_QUERY = getSuggestedSearches(TODO_ACCOUNT_ID, undefined, false)[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQuery;
         const todoQueryJSON = SearchQueryUtils.buildSearchQueryJSON(TODO_QUERY);
 
         // An open expense report with no expenses is a Submit to-do.

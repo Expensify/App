@@ -262,6 +262,7 @@ type SearchQueryContextValue = {
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
+    isWaitingForCardFeedData?: boolean;
 };
 
 type SearchQueryActionsValue = {

@@ -5,6 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {setSearchContext} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import {isAccountingCardSearch} from '@libs/SearchNavigationUtils';
 import {buildQueryStringWithResetFilters, hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
 import {shouldShowFilter, SKIPPED_SEARCH_FILTERS} from '@libs/SearchUIUtils';
 
@@ -43,7 +44,7 @@ type SearchAdvancedFiltersProviderProps = {
 
 function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProviderProps) {
     const [searchAdvancedFiltersForm] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const {currentDefaultSearchQueryJSON, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentDefaultSearchQueryJSON, currentSearchQueryJSON, currentSearchKey, isWaitingForCardFeedData} = useSearchQueryContext();
     const {getUpdatedFilterFormValues, setFilterQueryParams} = useUpdateFilterQuery(currentSearchQueryJSON);
 
     const [values, setValues] = useState<Partial<SearchAdvancedFiltersForm>>(searchAdvancedFiltersForm ?? {});
@@ -59,7 +60,11 @@ function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProvider
 
         Navigation.dismissModal({
             afterTransition: () => {
-                Navigation.setParams({q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON), rawQuery: undefined});
+                Navigation.setParams({
+                    q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON),
+                    rawQuery: undefined,
+                    resolveCardFeed: isWaitingForCardFeedData && isAccountingCardSearch(currentSearchKey) ? 'true' : undefined,
+                });
                 setSearchContext(false);
             },
         });

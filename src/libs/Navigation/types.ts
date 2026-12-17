@@ -1582,6 +1582,7 @@ type SearchFullscreenNavigatorParamList = {
         name?: string;
         groupBy?: string;
         searchKey?: SearchKey;
+        resolveCardFeed?: 'true';
     };
     [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };

@@ -1,7 +1,6 @@
 import useCardFeedsForDisplay from '@hooks/useCardFeedsForDisplay';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLoadSearchCategoryData from '@hooks/useLoadSearchCategoryData';
-import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
@@ -17,7 +16,6 @@ import {getSuggestedSearches, getSuggestedSearchesVisibility, omitSuggestedSearc
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {defaultExpensifyCardSelector} from '@src/selectors/Card';
 
 import type {NavigationState} from '@react-navigation/routers';
 
@@ -26,6 +24,7 @@ import React, {useState} from 'react';
 
 import type {SearchQueryActionsValue, SearchQueryContextValue} from './types';
 
+import useResolveInitialCardSearchFeed from './hooks/useResolveInitialCardSearchFeed';
 import useSearchKeyParam from './hooks/useSearchKeyParam';
 import {SearchQueryActionsContext, SearchQueryContext} from './SearchContextDefinitions';
 
@@ -73,8 +72,9 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const shouldLoadCategoryData = currentSearchQueryJSON?.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY) ?? false;
     useLoadSearchCategoryData({shouldLoad: shouldLoadCategoryData});
 
-    const {defaultCardFeed, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
-    const defaultExpensifyCardID = useNonPersonalAndWorkspaceCardList((card) => defaultExpensifyCardSelector(card)?.id);
+    const {defaultCardFeed, isWaitingForCardFeedData} = useCardFeedsForDisplay();
+    const pendingCardSearchQuery = useResolveInitialCardSearchFeed(defaultCardFeed?.id);
+    const isResolvingCardFeed = !!pendingCardSearchQuery && pendingCardSearchQuery === queryParam && (isWaitingForCardFeedData || !!defaultCardFeed);
     const [suggestedSearchesFlags] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
             const {visibility, shouldShowExpensifyCard: shouldShowCard} = getSuggestedSearchesVisibility(email, {}, policies, undefined);
@@ -84,9 +84,8 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const shouldShowExpensifyCard = suggestedSearchesFlags?.shouldShowExpensifyCard ?? false;
     const [hasFreshSearchPageData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
     const isSubmitterAndApproverUser = suggestedSearchesFlags?.isSubmitterAndApprover;
-    const defaultCardFeedID = defaultCardFeed?.id;
     const {isBetaEnabledOrUnknown} = usePermissions();
-    const allSuggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const allSuggestedSearches = getSuggestedSearches(accountID, isResolvingCardFeed ? undefined : defaultCardFeed?.id, shouldShowExpensifyCard);
     // Unknown betas keep the flatNav-only searches, so a My expenses or My reports link opened meanwhile doesn't get the Expenses or Reports key for good
     const isFlatNavEnabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV);
     let suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = allSuggestedSearches;
@@ -103,8 +102,8 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         suggestedSearches = omitSuggestedSearches(suggestedSearches, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
     }
 
-    const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
-    const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
+    const currentSearchHash = isResolvingCardFeed ? -1 : (currentSearchQueryJSON?.hash ?? -1);
+    const currentSimilarSearchHash = isResolvingCardFeed ? -1 : (currentSearchQueryJSON?.similarSearchHash ?? -1);
 
     const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery, isSearchKeyConfirmed} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches, {
         // A false role may still be stale. A My expenses link keeps its key, but a plain query isn't resolved to it, as that would show a tab for a search the user may not have.
@@ -120,11 +119,12 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         currentSearchHash,
         currentSimilarSearchHash,
         currentSearchKey,
-        currentSearchQueryJSON,
+        currentSearchQueryJSON: isResolvingCardFeed ? undefined : currentSearchQueryJSON,
         currentDefaultSearchQueryJSON,
         currentDefaultSearchQueryFilterKeys,
         suggestedSearches,
         shouldResetSearchQuery,
+        isWaitingForCardFeedData,
     };
 
     const queryActionsValue: SearchQueryActionsValue = {
