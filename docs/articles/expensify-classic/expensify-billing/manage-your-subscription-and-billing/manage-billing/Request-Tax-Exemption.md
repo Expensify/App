@@ -44,7 +44,7 @@ Review can take up to 5 business days. Sales tax may continue to apply to bills 
 
 ## What happens to bills that included tax before my exemption was approved?
 
-If you were charged sales tax before your tax-exempt status was approved, select **Support > Talk to a human** to request a refund of the tax amount. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+If you were charged sales tax before your tax-exempt status was approved, select **Support > Talk to a human** to request a refund of the tax amount. If you have an assigned account manager, you can contact them directly instead.
 
 ## How do I remove tax exempt status?
 
