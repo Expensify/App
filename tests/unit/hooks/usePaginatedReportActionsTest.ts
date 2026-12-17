@@ -72,4 +72,138 @@ describe('usePaginatedReportActions', () => {
         });
         expect(result.current.hasNewerActions).toBe(true);
     });
+
+    describe('a link to a comment of the one-transaction thread shown inside the report', () => {
+        const EXPENSE_REPORT_ID = 'one-expense-report';
+        const THREAD_REPORT_ID = 'one-transaction-thread';
+        const IOU_ACTION: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2026-11-27 10:00:00.000',
+            reportActionID: 'iou-action',
+            childReportID: THREAD_REPORT_ID,
+            message: [{type: 'COMMENT', html: 'USD 12.34 expense', text: 'USD 12.34 expense'}],
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the one-transaction thread is found from the stored originalMessage
+            originalMessage: {IOUTransactionID: 'transaction-1', IOUReportID: EXPENSE_REPORT_ID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 1234, currency: CONST.CURRENCY.USD},
+        };
+        const THREAD_COMMENT: ReportAction = {
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2026-11-27 10:05:00.000',
+            reportActionID: 'thread-comment',
+            reportID: THREAD_REPORT_ID,
+            message: [{type: 'COMMENT', html: 'A comment', text: 'A comment'}],
+        };
+
+        beforeEach(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {
+                reportID: EXPENSE_REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: 'workspace-chat',
+                transactionCount: 1,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {
+                reportID: THREAD_REPORT_ID,
+                parentReportID: EXPENSE_REPORT_ID,
+                parentReportActionID: IOU_ACTION.reportActionID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${EXPENSE_REPORT_ID}`, {[IOU_ACTION.reportActionID]: IOU_ACTION});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[THREAD_COMMENT.reportActionID]: THREAD_COMMENT});
+            await waitForBatchedUpdates();
+        });
+
+        it("keeps the report's own actions instead of anchoring them on the thread's comment", async () => {
+            // Given a one-expense report whose route links a comment stored under its transaction thread
+            // When its actions are paginated with that link
+            const {result} = renderHook(() => usePaginatedReportActions(EXPENSE_REPORT_ID, THREAD_COMMENT.reportActionID));
+
+            // Then the expense action is still returned, so the list and the receipt panel can find the thread and show the linked comment
+            await waitFor(() => {
+                expect(result.current.reportActions.map((reportAction) => reportAction.reportActionID)).toEqual([IOU_ACTION.reportActionID]);
+            });
+            expect(result.current.linkedAction).toBeUndefined();
+        });
+
+        describe('when the report has pages', () => {
+            const CREATED_REPORT_ACTION: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                created: '2026-11-27 09:00:00.000',
+                reportActionID: 'created-action',
+            };
+            const createReportComment = (reportActionID: string, created: string): ReportAction => ({
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created,
+                reportActionID,
+                reportID: EXPENSE_REPORT_ID,
+                message: [{type: 'COMMENT', html: reportActionID, text: reportActionID}],
+            });
+            const OLDER_REPORT_COMMENT = createReportComment('older-report-comment', '2026-11-27 11:00:00.000');
+            const NEWER_REPORT_COMMENT = createReportComment('newer-report-comment', '2026-11-27 12:00:00.000');
+            const NEWEST_REPORT_COMMENT = createReportComment('newest-report-comment', '2026-11-27 13:00:00.000');
+
+            beforeEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${EXPENSE_REPORT_ID}`, {
+                    [CREATED_REPORT_ACTION.reportActionID]: CREATED_REPORT_ACTION,
+                    [IOU_ACTION.reportActionID]: IOU_ACTION,
+                    [OLDER_REPORT_COMMENT.reportActionID]: OLDER_REPORT_COMMENT,
+                    [NEWER_REPORT_COMMENT.reportActionID]: NEWER_REPORT_COMMENT,
+                    [NEWEST_REPORT_COMMENT.reportActionID]: NEWEST_REPORT_COMMENT,
+                });
+                await waitForBatchedUpdates();
+            });
+
+            it("shows the pages around the expense's IOU action when the newest pages don't reach it", async () => {
+                // Given the newest page and an older, unconnected page holding the expense's IOU action
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${EXPENSE_REPORT_ID}`, [
+                    [CONST.PAGINATION_START_ID, NEWEST_REPORT_COMMENT.reportActionID, NEWER_REPORT_COMMENT.reportActionID],
+                    [IOU_ACTION.reportActionID, CREATED_REPORT_ACTION.reportActionID, CONST.PAGINATION_END_ID],
+                ]);
+                await waitForBatchedUpdates();
+
+                // When its actions are paginated with a link to a comment of its transaction thread
+                const {result} = renderHook(() => usePaginatedReportActions(EXPENSE_REPORT_ID, THREAD_COMMENT.reportActionID));
+
+                // Then the IOU action is returned, because the thread and its linked comment are found through it,
+                // And the newer comments can still be loaded
+                await waitFor(() => {
+                    expect(result.current.reportActions.map((reportAction) => reportAction.reportActionID)).toEqual([IOU_ACTION.reportActionID, CREATED_REPORT_ACTION.reportActionID]);
+                });
+                expect(result.current.hasNewerActions).toBe(true);
+                expect(result.current.hasOlderActions).toBe(false);
+                expect(result.current.linkedAction).toBeUndefined();
+            });
+
+            it('keeps the newest pages when they hold the IOU action', async () => {
+                // Given newest pages that already reach the expense's IOU action, and an older page that isn't connected to them
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${EXPENSE_REPORT_ID}`, [
+                    [CONST.PAGINATION_START_ID, NEWEST_REPORT_COMMENT.reportActionID, NEWER_REPORT_COMMENT.reportActionID, OLDER_REPORT_COMMENT.reportActionID, IOU_ACTION.reportActionID],
+                    [CREATED_REPORT_ACTION.reportActionID, CONST.PAGINATION_END_ID],
+                ]);
+                await waitForBatchedUpdates();
+
+                // When its actions are paginated with a link to a comment of its transaction thread
+                const {result} = renderHook(() => usePaginatedReportActions(EXPENSE_REPORT_ID, THREAD_COMMENT.reportActionID));
+
+                // Then the newest pages are shown as for any report opened without a link
+                await waitFor(() => {
+                    expect(result.current.reportActions.map((reportAction) => reportAction.reportActionID)).toEqual([
+                        NEWEST_REPORT_COMMENT.reportActionID,
+                        NEWER_REPORT_COMMENT.reportActionID,
+                        OLDER_REPORT_COMMENT.reportActionID,
+                        IOU_ACTION.reportActionID,
+                    ]);
+                });
+                expect(result.current.hasNewerActions).toBe(false);
+                expect(result.current.hasOlderActions).toBe(true);
+            });
+        });
+
+        it('still returns no page for a linked ID that is in neither the report nor its thread', async () => {
+            // Given a link to an action that is not loaded anywhere
+            // When the actions are paginated with that link
+            const {result} = renderHook(() => usePaginatedReportActions(EXPENSE_REPORT_ID, 'missing-action'));
+            await waitForBatchedUpdates();
+
+            // Then the page stays empty until the action is fetched or the link is cleared
+            expect(result.current.reportActions).toEqual([]);
+        });
+    });
 });

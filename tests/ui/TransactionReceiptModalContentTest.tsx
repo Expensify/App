@@ -8,6 +8,8 @@ import type useOnyx from '@hooks/useOnyx';
 
 import {replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
+import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
+import fetchImage from '@libs/fetchImage';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
@@ -32,6 +34,7 @@ import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/cropOrRotateImage', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@libs/fetchImage', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@components/ReceiptCropView', () => ({__esModule: true, default: () => null}));
 jest.mock('@libs/actions/IOU/Receipt', () => ({
     detachReceipt: jest.fn(),
@@ -221,5 +224,156 @@ describe('TransactionReceiptModalContent', () => {
         await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(1));
         expect(logAlertSpy).toHaveBeenCalledWith('[Receipt] rotateFailed', expect.objectContaining({reason: 'originalFallback'}));
         logAlertSpy.mockRestore();
+    });
+
+    describe('fetchImage blob URL lifecycle', () => {
+        const remoteSourceA = 'https://www.expensify.com/receipts/w_receipt_a.jpg';
+        const remoteSourceB = 'https://www.expensify.com/receipts/w_receipt_b.jpg';
+        const blobUrl1 = 'blob:https://new.expensify.com/fetched-receipt-1';
+        const blobUrl2 = 'blob:https://new.expensify.com/fetched-receipt-2';
+        const externalBlobUrl = 'blob:https://new.expensify.com/local-receipt';
+
+        function receiptViewer(source: string) {
+            const transaction = createMock<Transaction>({
+                transactionID,
+                reportID,
+                receipt: {source, filename: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG, state: CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE},
+            });
+            jest.mocked(useAllTransactions).mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction});
+            return (
+                <TransactionReceiptModalContent
+                    navigation={createMock<ReceiptScreenProps['navigation']>({goBack: jest.fn()})}
+                    route={{key: 'receipt', name: SCREENS.TRANSACTION_RECEIPT, params: {reportID, transactionID}}}
+                />
+            );
+        }
+
+        let revokeObjectURLSpy: jest.SpyInstance;
+
+        beforeEach(async () => {
+            revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, createMock<Report>({reportID, type: CONST.REPORT.TYPE.EXPENSE}));
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, encryptedAuthToken: 'token-1', creationDate: Date.now()});
+        });
+
+        afterEach(() => {
+            revokeObjectURLSpy.mockRestore();
+        });
+
+        it('waits for a usable token and reuses the image on refresh until the receipt changes', async () => {
+            // Given a synced receipt opened before the session is ready
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1).mockResolvedValueOnce(blobUrl2);
+            const {rerender, unmount} = render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).not.toHaveBeenCalled();
+
+            // When the restored session is expired, the image must wait for reauthentication
+            await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'expired', creationDate: Date.now() - CONST.SESSION_EXPIRATION_TIME_MS});
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).not.toHaveBeenCalled();
+
+            await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-1', creationDate: Date.now()});
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1'));
+            await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the viewer keeps the current image and uses the new token for the next receipt
+            expect(fetchImage).toHaveBeenCalledTimes(1);
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+            rerender(receiptViewer(remoteSourceB));
+            await waitFor(() => expect(fetchImage).toHaveBeenNthCalledWith(2, remoteSourceB, 'token-2'));
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith(blobUrl1);
+            await waitForBatchedUpdatesWithAct();
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1], [blobUrl2]]);
+        });
+
+        it.each(['before', 'after'])('retries a failed download when the token changes %s the failure', async (timing) => {
+            // Given a receipt downloading with the original token
+            const download = Promise.withResolvers<string>();
+            jest.mocked(fetchImage).mockReturnValueOnce(download.promise).mockResolvedValueOnce(blobUrl1);
+            const {unmount} = render(receiptViewer(remoteSourceA));
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1'));
+
+            // When the download fails and the session refreshes, in either order
+            const refresh = () => Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+            const fail = () => download.reject(new Error('Offline'));
+            const [first, second] = timing === 'before' ? [refresh, fail] : [fail, refresh];
+            await first();
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).toHaveBeenCalledTimes(1);
+
+            await second();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then Crop can use the single retry and closing releases its URL
+            expect(fetchImage).toHaveBeenCalledTimes(2);
+            expect(fetchImage).toHaveBeenLastCalledWith(remoteSourceA, 'token-2');
+            fireEvent.press(screen.getByText('receipt.crop'));
+            expect(screen.UNSAFE_getByType(ReceiptCropView).props.imageUri).toBe(blobUrl1);
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]);
+        });
+
+        it('discards a late download without replacing or revoking a local receipt', async () => {
+            // Given the viewer is still waiting for the original image
+            const download = Promise.withResolvers<string>();
+            jest.mocked(fetchImage).mockReturnValueOnce(download.promise);
+            const {rerender, unmount} = render(receiptViewer(remoteSourceA));
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledTimes(1));
+
+            // When a local receipt replaces it before the download finishes
+            rerender(receiptViewer(externalBlobUrl));
+            download.resolve(blobUrl1);
+            await waitFor(() => expect(revokeObjectURLSpy).toHaveBeenCalledWith(blobUrl1));
+
+            // Then Crop uses the local image and only the discarded download is released
+            fireEvent.press(screen.getByText('receipt.crop'));
+            expect(screen.UNSAFE_getByType(ReceiptCropView).props.imageUri).toBe(externalBlobUrl);
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]);
+        });
+
+        it('does not edit the previous receipt when the replacement fails to load', async () => {
+            // Given an image ready to edit
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1).mockRejectedValueOnce(new Error('Offline'));
+            const {rerender} = render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the next receipt cannot be downloaded
+            rerender(receiptViewer(remoteSourceB));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('common.rotate'));
+
+            // Then Rotate cannot use the previous receipt
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith(blobUrl1);
+            expect(cropOrRotateImage).not.toHaveBeenCalled();
+        });
+
+        it.each(['rotate', 'crop'])('keeps the image available when closing during a %s', async (edit) => {
+            // Given an edit that still needs to read the downloaded image
+            const pendingEdit = Promise.withResolvers<CustomRNImageManipulatorResult>();
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1);
+            jest.mocked(cropOrRotateImage).mockReturnValueOnce(pendingEdit.promise);
+            const {unmount} = render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the viewer closes before the edit finishes
+            if (edit === 'crop') {
+                fireEvent.press(screen.getByText('receipt.crop'));
+                fireEvent(screen.UNSAFE_getByType(ReceiptCropView), 'cropChange', {x: 0, y: 0, width: 320, height: 240});
+                fireEvent.press(screen.getByText('common.save'));
+            } else {
+                fireEvent.press(screen.getByText('common.rotate'));
+            }
+            expect(cropOrRotateImage).toHaveBeenCalledWith(blobUrl1, expect.anything(), expect.anything());
+            unmount();
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+
+            // Then even a failed edit releases its image exactly once
+            pendingEdit.reject(new Error('Edit failed'));
+            await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
+        });
     });
 });
