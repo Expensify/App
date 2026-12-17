@@ -119,6 +119,7 @@ function MoneyRequestHeaderPrimaryAction({reportID}: MoneyRequestHeaderPrimaryAc
                             reportAction: parentReportAction,
                             iouTransaction: transaction,
                             iouTransactionReport: transactionReport,
+                            iouTransactionReportActions: parentReportActions,
                             reportActionChildReport: parentReportActionChildReport,
                             policy,
                             isOffline,

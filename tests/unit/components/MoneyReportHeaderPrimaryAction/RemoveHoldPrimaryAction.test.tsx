@@ -3,6 +3,7 @@ import {render} from '@testing-library/react-native';
 import Button from '@components/Button';
 import RemoveHoldPrimaryAction from '@components/MoneyReportHeaderPrimaryAction/RemoveHoldPrimaryAction';
 import useTransactionThreadData from '@components/MoneyReportHeaderPrimaryAction/useTransactionThreadData';
+import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
@@ -47,6 +48,11 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => ({
 jest.mock('@components/MoneyReportHeaderPrimaryAction/useTransactionThreadData', () => ({
     __esModule: true,
     default: jest.fn(),
+}));
+
+jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
+    __esModule: true,
+    useMoneyReportTransactionThread: jest.fn(),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -133,6 +139,7 @@ function buildIOUAction(reportActionID: string, transactionID: string, childRepo
 }
 
 const iouAction = buildIOUAction(IOU_ACTION_ID, TRANSACTION_ID, THREAD_REPORT_ID);
+const moneyRequestReportActions = {[IOU_ACTION_ID]: iouAction};
 
 const allReports = {
     [`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`]: iouReport,
@@ -145,6 +152,15 @@ describe('RemoveHoldPrimaryAction', () => {
 
         mockUseCurrentUserPersonalDetails.mockReturnValue({login: TEST_EMAIL, accountID: TEST_ACCOUNT_ID});
         mockUseDelegateAccountID.mockReturnValue(undefined);
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            iouTransactionID: TRANSACTION_ID,
+            requestParentReportAction: iouAction,
+            transactionThreadReportID: THREAD_REPORT_ID,
+            transactionThreadReport,
+            isSingleExpenseTableView: false,
+            reportActions: [],
+            moneyRequestReportActions,
+        });
         mockUseOnyx.mockImplementation((key) => {
             if (key === ONYXKEYS.COLLECTION.REPORT) {
                 return createOnyxResult<Record<string, Report>>(allReports);
@@ -186,7 +202,8 @@ describe('RemoveHoldPrimaryAction', () => {
         buttonProps?.onPress?.();
 
         // Then the hold status is changed with both reports resolved from the report collection, so the unhold
-        // request has the report and its transaction thread available
+        // request has the report and its transaction thread available, and with all actions of the report rather than the
+        // paginated list, which can miss an expense and make the report look like it has only one
         expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledTimes(1);
         const payload = mockChangeMoneyRequestHoldStatus.mock.calls.at(0)?.at(0);
         expect(payload).toEqual(
@@ -194,6 +211,7 @@ describe('RemoveHoldPrimaryAction', () => {
                 reportAction: iouAction,
                 iouTransaction: transaction,
                 iouTransactionReport: iouReport,
+                iouTransactionReportActions: moneyRequestReportActions,
                 reportActionChildReport: transactionThreadReport,
             }),
         );
@@ -282,6 +300,7 @@ describe('RemoveHoldPrimaryAction', () => {
                 reportAction: iouAction,
                 iouTransaction: transaction,
                 iouTransactionReport: iouReport,
+                iouTransactionReportActions: moneyRequestReportActions,
                 reportActionChildReport: transactionThreadReport,
             }),
         );
@@ -291,6 +310,7 @@ describe('RemoveHoldPrimaryAction', () => {
                 reportAction: secondIOUAction,
                 iouTransaction: secondTransaction,
                 iouTransactionReport: iouReport,
+                iouTransactionReportActions: moneyRequestReportActions,
                 reportActionChildReport: secondThreadReport,
             }),
         );

@@ -11,7 +11,7 @@ import {isDM, isExpenseReport} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Report, ReportAction, Rule} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions, Rule} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -115,6 +115,9 @@ const mockReport: Report = {
     type: CONST.REPORT.TYPE.EXPENSE,
 } as Report;
 
+/** Differs from the empty filtered list in the same context, so a test can tell which of the two reaches the action */
+const MONEY_REQUEST_REPORT_ACTIONS: ReportActions = {[PARENT_IOU_ACTION.reportActionID]: PARENT_IOU_ACTION};
+
 /** Sets the IOU action of the expense the hook acts on, or none */
 function mockParentReportAction(requestParentReportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> | null) {
     jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
@@ -124,6 +127,7 @@ function mockParentReportAction(requestParentReportAction: ReportAction<typeof C
         transactionThreadReportID: undefined,
         transactionThreadReport: undefined,
         reportActions: [],
+        moneyRequestReportActions: MONEY_REQUEST_REPORT_ACTIONS,
     });
 }
 
@@ -290,7 +294,7 @@ describe('useHoldRejectActions', () => {
         expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
     });
 
-    it('removes the hold with the onboarding intent and rules', async () => {
+    it('removes the hold with the onboarding intent, the rules and all actions of the report', async () => {
         // Given an expense on hold, a track-intent user, and a stored rule
         mockParentReportAction(PARENT_IOU_ACTION);
         await Onyx.multiSet({
@@ -305,8 +309,10 @@ describe('useHoldRejectActions', () => {
             await result.current[CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD].onSelected?.();
         });
 
-        // Then the stored onboarding intent and rules still reach the hold action
-        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
+        // Then the stored onboarding intent and rules still reach the hold action, with the unfiltered actions the report's expenses are counted from
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(
+            expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}, iouTransactionReportActions: MONEY_REQUEST_REPORT_ACTIONS}),
+        );
     });
 
     it.each([

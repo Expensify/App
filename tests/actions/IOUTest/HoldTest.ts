@@ -819,7 +819,7 @@ describe('actions/IOU/Hold', () => {
         });
     });
 
-    describe('putOnHold with transactionReportActions', () => {
+    describe('putOnHold and unholdRequest with transactionReportActions', () => {
         function buildTwoExpenseFixtures() {
             const iouReport = buildOptimisticIOUReport(1, 2, 300, '1', 'USD', getCurrencyDecimalsLocal);
             const buildExpense = (amount: number) => {
@@ -869,6 +869,24 @@ describe('actions/IOU/Hold', () => {
                 initialReport: heldExpense.transactionThread,
                 transactionReport: iouReport,
                 transactionReportActions,
+                isOffline: false,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                transactionViolations: undefined,
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+        }
+
+        function unholdFromThread({iouReport, heldExpense}: ReturnType<typeof buildTwoExpenseFixtures>, iouTransactionReportActions: ReportActions) {
+            changeMoneyRequestHoldStatus({
+                reportAction: heldExpense.iouAction,
+                iouTransaction: {...heldExpense.transaction, comment: {hold: 'holdActionID'}},
+                iouTransactionReport: iouReport,
+                iouTransactionReportActions,
+                reportActionChildReport: heldExpense.transactionThread,
+                policy: undefined,
                 isOffline: false,
                 currentUserLogin: RORY_EMAIL,
                 currentUserAccountID: RORY_ACCOUNT_ID,
@@ -943,6 +961,34 @@ describe('actions/IOU/Hold', () => {
             expect(notifyNewAction).toHaveBeenNthCalledWith(1, iouReport.reportID, undefined, true);
             expect(notifyNewAction).toHaveBeenNthCalledWith(2, otherExpense.transactionThread.reportID, undefined, true);
         });
+
+        test('announces the unhold on the expense report when the passed actions show the held expense is its only one', async () => {
+            // Given Onyx knows both expenses of the report, while the passed actions hold only the expense being unheld
+            const fixtures = buildTwoExpenseFixtures();
+            await fixtures.seedOnyx(fixtures.bothExpensesActions);
+
+            // When the hold is removed through the hold status change
+            unholdFromThread(fixtures, fixtures.heldExpenseActions);
+            await waitForBatchedUpdates();
+
+            // Then the passed actions reach the unhold and win over the Onyx collection, so the report is announced instead of the thread
+            expect(notifyNewAction).toHaveBeenCalledTimes(1);
+            expect(notifyNewAction).toHaveBeenCalledWith(fixtures.iouReport.reportID, undefined, true);
+        });
+
+        test('announces the unhold on the thread when the passed actions hold another expense', async () => {
+            // Given Onyx knows only the held expense, while the passed actions hold both expenses of the report
+            const fixtures = buildTwoExpenseFixtures();
+            await fixtures.seedOnyx(fixtures.heldExpenseActions);
+
+            // When the hold is removed through the hold status change
+            unholdFromThread(fixtures, fixtures.bothExpensesActions);
+            await waitForBatchedUpdates();
+
+            // Then the passed actions win over the Onyx collection, so the report has two expenses and the thread itself is announced
+            expect(notifyNewAction).toHaveBeenCalledTimes(1);
+            expect(notifyNewAction).toHaveBeenCalledWith(fixtures.heldExpense.transactionThread.reportID, undefined, true);
+        });
     });
 
     describe('changeMoneyRequestHoldStatus', () => {
@@ -1016,6 +1062,7 @@ describe('actions/IOU/Hold', () => {
                 reportAction: iouAction,
                 iouTransaction: transaction,
                 iouTransactionReport: undefined,
+                iouTransactionReportActions: undefined,
                 reportActionChildReport: undefined,
                 policy,
                 isOffline: false,
@@ -1062,6 +1109,7 @@ describe('actions/IOU/Hold', () => {
                 reportAction: iouAction,
                 iouTransaction: heldTransaction,
                 iouTransactionReport: iouReport,
+                iouTransactionReportActions: undefined,
                 reportActionChildReport: transactionThread,
                 policy,
                 isOffline: false,
@@ -1153,6 +1201,7 @@ describe('actions/IOU/Hold', () => {
                         transactionID: transaction.transactionID,
                         reportID: transactionThread.reportID,
                         transactionReport: iouReport,
+                        transactionReportActions: undefined,
                         report: transactionThread,
                         transaction,
                         policy,
@@ -1259,6 +1308,7 @@ describe('actions/IOU/Hold', () => {
                         reportID: transactionThread.reportID,
                         transaction: updatedTransaction,
                         transactionReport: iouReport,
+                        transactionReportActions: undefined,
                         report: transactionThread,
                         policy,
                         isOffline: false,
@@ -1348,6 +1398,7 @@ describe('actions/IOU/Hold', () => {
                 transaction: heldTransaction,
                 reportID: transactionThread.reportID,
                 transactionReport: iouReport,
+                transactionReportActions: undefined,
                 report: transactionThread,
                 policy,
                 isOffline: true,
@@ -1396,6 +1447,7 @@ describe('actions/IOU/Hold', () => {
                 transaction,
                 reportID: 'existing-thread',
                 transactionReport: iouReport,
+                transactionReportActions: undefined,
                 report: undefined,
                 policy,
                 isOffline: false,

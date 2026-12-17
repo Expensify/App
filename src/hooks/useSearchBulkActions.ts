@@ -3045,6 +3045,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         reportID: childReportID,
                         transaction,
                         transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                        transactionReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`],
                         report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
                         policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedTransactions[transactionID].policyID}`],
                         isOffline,
