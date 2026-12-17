@@ -186,6 +186,36 @@ describe('OnboardingPersonalTrackGoal Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([
+        {title: 'has no accessible domain policies', account: {isFromPublicDomain: false, hasAccessibleDomainPolicies: false}, form: {firstName: 'Test', lastName: 'User'}},
+        {title: 'has not entered a name', account: {isFromPublicDomain: false, hasAccessibleDomainPolicies: true}, form: {}},
+    ])('should send a private-domain user who $title to the personal details screen instead of completing', async ({account, form}) => {
+        // Given a private-domain user who is missing one of the two conditions for completing the track workspace from this screen
+        await TestHelper.signInWithTestUser();
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, account);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM, form);
+        });
+
+        const {unmount} = renderOnboardingPersonalTrackGoalPage(SCREENS.ONBOARDING.PERSONAL_TRACK_GOAL, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user picks a goal
+        const user = userEvent.setup();
+        await user.press(screen.getByLabelText(translateGoal(CONST.ONBOARDING_PERSONAL_TRACK_GOALS.INVESTMENT_TRACKING)));
+
+        // Then the personal details screen opens
+        await waitFor(() => {
+            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(''));
+        });
+        // And the track workspace is not completed without them
+        expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('should restore a previously entered "Something else" value from Onyx', async () => {
         await TestHelper.signInWithTestUser();
 

@@ -209,11 +209,11 @@ describe('RejectExpenseReportPage', () => {
         // When the approver submits the rejection
         await submitRejection();
 
-        // Then the stored track intent and rules reach rejectExpenseReport, before the page goes back
+        // Then the page goes back only after rejectExpenseReport ran
         expect(mockCallOrder).toEqual(['rejectExpenseReport', 'goBack']);
-        // Arg 6 is isTrackIntentUser
+        // And the stored track intent is its isTrackIntentUser argument
         expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[6]).toBe(true);
-        // Arg 8 is the rules collection
+        // And the stored rules are its rules argument
         expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[8]).toEqual(RULES);
     });
 

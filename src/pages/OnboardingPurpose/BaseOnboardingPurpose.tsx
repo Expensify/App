@@ -32,12 +32,15 @@ import {clearOnboardingMergeAccountBlocked, setOnboardingErrorMessage, setOnboar
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {OnboardingWorkEmailForm} from '@src/types/form';
+import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import type {OnyxEntry} from 'react-native-onyx';
+
 import {useIsFocused} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
-import {onboardingWorkEmailSelector} from '@selectors/OnboardingWorkEmailForm';
 import {accountIDSelector} from '@selectors/Session';
 import {PUBLIC_DOMAINS_SET} from 'expensify-common';
 import React, {useEffect, useImperativeHandle, useRef} from 'react';
@@ -55,6 +58,10 @@ function getOnboardingChoices(customChoices: OnboardingPurpose[]) {
     }
 
     return selectableOnboardingChoices.filter((choice) => customChoices.includes(choice));
+}
+
+function getOnboardingWorkEmail(form: OnyxEntry<OnboardingWorkEmailForm>) {
+    return form?.[INPUT_IDS.ONBOARDING_WORK_EMAIL];
 }
 
 const purposeItemSentryLabels = {
@@ -89,7 +96,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
     const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
     const [onboardingAdminsChatReportID] = useOnyx(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID);
     const [adminsChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${onboardingAdminsChatReportID}`);
-    const [workEmail] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {selector: onboardingWorkEmailSelector});
+    const [workEmail] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {selector: getOnboardingWorkEmail});
     const {isBetaEnabled} = usePermissions();
     const autoCreateSubmitWorkspace = useAutoCreateSubmitWorkspace();
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();

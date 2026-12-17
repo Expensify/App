@@ -345,6 +345,10 @@ describe('OnboardingPurpose Page', () => {
             );
         });
 
+        // Then the user is not also sent to the personal details screen, because a saved name means the workspace is created from here
+        await waitForBatchedUpdatesWithAct();
+        expect(navigate).not.toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(''));
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

@@ -1552,6 +1552,47 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([
+        {title: 'no credentials login is stored', credentials: null, account: {}},
+        {
+            title: 'the validate code form is submitting',
+            credentials: {login: 'resend-credentials-login@privateEmail.com'},
+            account: {isLoading: true, loadingForm: CONST.FORMS.VALIDATE_CODE_FORM},
+        },
+    ])('should not resend the magic code when $title', async ({credentials, account}) => {
+        const resendValidateCode = jest.spyOn(UserActions, 'resendValidateCode').mockImplementation(() => {});
+
+        // Given a user validating a work email who cannot request a code right now
+        await TestHelper.signInWithTestUser();
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: false,
+                shouldValidate: true,
+            });
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {
+                onboardingWorkEmail: workEmail,
+            });
+            await Onyx.set(ONYXKEYS.CREDENTIALS, credentials);
+            await Onyx.merge(ONYXKEYS.ACCOUNT, account);
+        });
+
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the resend countdown runs out and the user presses the link
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeCountdown), 'countdownFinish');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('validateCodeForm.securityCodeNotReceived')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no code is requested, either because there is no login to send it to or because a submit in flight would be interrupted
+        expect(resendValidateCode).not.toHaveBeenCalled();
+
+        resendValidateCode.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it.each([501, CONST.JSON_CODE.EXP_ERROR])('should display merge guidance for a blocked merge with jsonCode %s', async (jsonCode) => {
         // Given a user validating an existing work account during onboarding
         await TestHelper.signInWithTestUser();

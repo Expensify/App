@@ -37,10 +37,10 @@ const BANK_ACCOUNT_ID = 9876;
 const REQUESTOR_ONFIDO_ID = 'applicant-123';
 const ONFIDO_DATA: OnfidoData = {document: {front: {id: 'front-id'}}, face: {id: 'face-id', variant: CONST.ONFIDO.NATIVE_FACE_VARIANT.VIDEO}};
 
-const seedOnyx = async () => {
+const seedOnyx = async (isOnfidoSetupComplete = false) => {
     await act(async () => {
         await Onyx.set(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {
-            achData: buildAchData({bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.SETUP, currentStep: CONST.BANK_ACCOUNT.STEP.REQUESTOR, isOnfidoSetupComplete: false}),
+            achData: buildAchData({bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.SETUP, currentStep: CONST.BANK_ACCOUNT.STEP.REQUESTOR, isOnfidoSetupComplete}),
             isLoading: false,
         });
         await Onyx.set(ONYXKEYS.ONFIDO_APPLICANT_ID, REQUESTOR_ONFIDO_ID);
@@ -48,7 +48,7 @@ const seedOnyx = async () => {
     });
 };
 
-const completeOnfido = async (goToNextStep: () => void) => {
+const renderStep = async (goToNextStep: () => void) => {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <VerifyIdentity
@@ -58,6 +58,10 @@ const completeOnfido = async (goToNextStep: () => void) => {
         </ComposeProviders>,
     );
     await waitForBatchedUpdatesWithAct();
+};
+
+const completeOnfido = async (goToNextStep: () => void) => {
+    await renderStep(goToNextStep);
 
     const reportOnfidoSuccess = mockOnfidoSuccess;
     if (!reportOnfidoSuccess) {
@@ -101,5 +105,28 @@ describe('VerifyIdentity Onfido success', () => {
         // And the step only moves on once the verification has been sent, so the next step never opens without it
         expect(goToNextStep).toHaveBeenCalledTimes(1);
         expect(jest.mocked(verifyIdentityForBankAccount).mock.invocationCallOrder.at(0)).toBeLessThan(goToNextStep.mock.invocationCallOrder.at(0) ?? 0);
+    });
+
+    it('marks Onfido as complete in the draft after the verification is sent', async () => {
+        // Given a requestor who has not finished Onfido yet
+        await seedOnyx();
+
+        // When the Onfido flow reports success
+        await completeOnfido(jest.fn());
+
+        // Then the draft records Onfido as complete, so coming back to this step skips the identity check
+        await waitFor(async () => expect((await Onyx.get(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT))?.isOnfidoSetupComplete).toBe(true));
+    });
+
+    it('skips straight to the next step when Onfido is already complete', async () => {
+        // Given a requestor whose stored account already finished Onfido, for example one who opened the step by its URL
+        await seedOnyx(true);
+        const goToNextStep = jest.fn();
+
+        // When the step opens
+        await renderStep(goToNextStep);
+
+        // Then it moves on once without asking for the identity check again
+        expect(goToNextStep).toHaveBeenCalledTimes(1);
     });
 });

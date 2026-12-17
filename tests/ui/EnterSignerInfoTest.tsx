@@ -53,9 +53,10 @@ describe('EnterSignerInfo', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user presses Confirm on the last sub page, which finishes the sub page flow
-        const finishLastSubPage = jest.mocked(useSubPage).mock.lastCall?.[0].onFinished;
+        expect(useSubPage).toHaveBeenCalled();
+        const subPageConfig = jest.mocked(useSubPage).mock.lastCall;
         await act(async () => {
-            await finishLastSubPage?.();
+            await subPageConfig?.[0].onFinished();
         });
 
         // Then the director information is saved for the bank account from the route, so it lands on the account being set up

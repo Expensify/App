@@ -46,6 +46,8 @@ const MOCK_SESSION = createMock<MockSession>({
 });
 
 const MOCK_POLICY_ID = 'mock-policy-id';
+const MOCK_CONCIERGE_REPORT_ID = 'mock-concierge-report-id';
+const MOCK_CONCIERGE_CHAT = {reportID: MOCK_CONCIERGE_REPORT_ID, reportName: 'Concierge'};
 
 function setupDefaultMocks() {
     jest.mocked(useCurrentUserPersonalDetails).mockReturnValue({
@@ -73,7 +75,7 @@ function setupDefaultMocks() {
 }
 
 describe('useAutoCreateTrackWorkspace', () => {
-    jest.spyOn(Policy, 'createWorkspace').mockReturnValue(
+    const createWorkspaceSpy = jest.spyOn(Policy, 'createWorkspace').mockReturnValue(
         createMock<ReturnType<typeof Policy.createWorkspace>>({
             policyID: MOCK_POLICY_ID,
             adminsChatReportID: 'mock-admins-chat-report-id',
@@ -121,5 +123,76 @@ describe('useAutoCreateTrackWorkspace', () => {
         // Then the error path also uses the Track variant instead of falling through to the generic landing
         expect(navigateSpy).toHaveBeenCalledTimes(1);
         expect(navigateSpy.mock.calls.at(0)?.at(8)).toEqual({variantOverride: CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE});
+    });
+
+    it.each([
+        {title: 'the stored goal when the caller passes none', explicitGoal: undefined, expectedGoal: CONST.ONBOARDING_PERSONAL_TRACK_GOALS.HOUSEHOLD_TRACKING},
+        {
+            title: 'the explicit goal over the stored one',
+            explicitGoal: CONST.ONBOARDING_PERSONAL_TRACK_GOALS.INVESTMENT_TRACKING,
+            expectedGoal: CONST.ONBOARDING_PERSONAL_TRACK_GOALS.INVESTMENT_TRACKING,
+        },
+    ])('sends $title to the workspace and to completeOnboarding', async ({explicitGoal, expectedGoal}) => {
+        // Given a personal track user whose picked goal is stored in Onyx, which is stale when the caller sets a new one in the same tick
+        await Onyx.set(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL, CONST.ONBOARDING_PERSONAL_TRACK_GOALS.HOUSEHOLD_TRACKING);
+
+        // When the Track onboarding finishes
+        const {result} = renderHook(() => useAutoCreateTrackWorkspace());
+        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_PERSONAL, explicitGoal);
+
+        // Then the goal reaches the workspace, so the backend records what the user chose
+        expect(createWorkspaceSpy).toHaveBeenCalledWith(expect.objectContaining({personalTrackGoal: expectedGoal}));
+        // And the onboarding request carries it too
+        expect(completeOnboardingSpy).toHaveBeenCalledWith(expect.objectContaining({personalTrackGoal: expectedGoal}));
+    });
+
+    it('hands the Concierge chat to createWorkspace and completeOnboarding', async () => {
+        // Given the Concierge chat is stored under the Concierge report ID
+        await Onyx.multiSet({
+            [ONYXKEYS.CONCIERGE_REPORT_ID]: MOCK_CONCIERGE_REPORT_ID,
+            [`${ONYXKEYS.COLLECTION.REPORT}${MOCK_CONCIERGE_REPORT_ID}` as const]: MOCK_CONCIERGE_CHAT,
+        });
+
+        // When the Track onboarding creates a workspace and completes
+        const {result} = renderHook(() => useAutoCreateTrackWorkspace());
+        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
+
+        // Then both actions get the chat, so the welcome message is posted into the existing Concierge DM
+        expect(createWorkspaceSpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat: MOCK_CONCIERGE_CHAT}));
+        // And the onboarding request gets it too
+        expect(completeOnboardingSpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat: MOCK_CONCIERGE_CHAT}));
+    });
+
+    it.each([
+        {
+            title: 'opens the Concierge chat after a merged account validation',
+            onboarding: {shouldValidate: true, shouldRedirectToClassicAfterMerge: false},
+            expectedChat: MOCK_CONCIERGE_REPORT_ID,
+        },
+        {
+            title: 'passes no merged account chat when the merge redirects to Expensify Classic',
+            onboarding: {shouldValidate: true, shouldRedirectToClassicAfterMerge: true},
+            expectedChat: undefined,
+        },
+        {
+            title: 'passes no merged account chat when no account validation is pending',
+            onboarding: {shouldValidate: false, shouldRedirectToClassicAfterMerge: false},
+            expectedChat: undefined,
+        },
+    ])('$title', async ({onboarding, expectedChat}) => {
+        // Given a Concierge chat and an onboarding with the given merge state
+        await Onyx.multiSet({
+            [ONYXKEYS.CONCIERGE_REPORT_ID]: MOCK_CONCIERGE_REPORT_ID,
+            [ONYXKEYS.NVP_ONBOARDING]: onboarding,
+        });
+
+        // When the Track onboarding finishes
+        const {result} = renderHook(() => useAutoCreateTrackWorkspace());
+        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
+
+        // Then navigation ran once, so the chat below belongs to that call
+        expect(navigateSpy).toHaveBeenCalledTimes(1);
+        // And the merged account chat is only set for a validated merge that stays in New Expensify
+        expect(navigateSpy.mock.calls.at(0)?.at(6)).toBe(expectedChat);
     });
 });

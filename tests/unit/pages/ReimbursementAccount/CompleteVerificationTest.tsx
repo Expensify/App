@@ -47,10 +47,13 @@ const seedOnyx = async (draft: Partial<ReimbursementAccountForm>, acceptTerms?: 
     });
 };
 
-const submitAgreements = async () => {
+const submitAgreements = async (goToNextStep: () => void = jest.fn()) => {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-            <CompleteVerification onBackButtonPress={jest.fn()} />
+            <CompleteVerification
+                onBackButtonPress={jest.fn()}
+                onSubmit={goToNextStep}
+            />
         </ComposeProviders>,
     );
     await waitForBatchedUpdatesWithAct();
@@ -104,5 +107,30 @@ describe('CompleteVerification submit', () => {
 
         // Then the terms reach the action as accepted, since the user is not asked to accept them again
         await waitFor(() => expect(jest.mocked(acceptACHContractForBankAccount).mock.lastCall?.[1].acceptTermsAndConditions).toBe(true));
+    });
+
+    it('moves to the next step only after the ACH contract request has settled', async () => {
+        // Given every agreement was already ticked and saved to the draft
+        await seedOnyx(ALL_AGREEMENTS_DRAFT);
+        const goToNextStep = jest.fn();
+
+        // When the user confirms the agreements and the request starts
+        await submitAgreements(goToNextStep);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {isLoading: true});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the step stays put while the request is in flight, so the next step never opens on an unsent contract
+        expect(goToNextStep).not.toHaveBeenCalled();
+
+        // When the request succeeds
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {isLoading: false});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the flow moves on once
+        expect(goToNextStep).toHaveBeenCalledTimes(1);
     });
 });
