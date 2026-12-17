@@ -274,8 +274,8 @@ describe('OnyxDerived', () => {
 
             // Then it recomputes fewer times than once per changed dependency, without dropping either change.
             // Onyx.update can span a couple of microtask turns, so the count is bounded rather than exact.
-            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST)).toBeLessThan(2);
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST)).toBeLessThan(2);
+            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
             expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
             setDerivedValueSpy.mockRestore();
         });
@@ -291,7 +291,7 @@ describe('OnyxDerived', () => {
             await waitForBatchedUpdates();
 
             // Then the final value reflects both, even if they took separate recomputes
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
             expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
         });
     });

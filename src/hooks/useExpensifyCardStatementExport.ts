@@ -1,6 +1,7 @@
-import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemProvider';
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
+
+import useAllReportsTransactionsAndViolations from '@hooks/useAllReportsTransactionsAndViolations';
 
 import {getExpensifyCardStatementPDF} from '@libs/actions/CompanyCards';
 import {exportSearchItemsToCSV} from '@libs/actions/Search';
