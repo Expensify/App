@@ -776,8 +776,9 @@ jobs:
         continue-on-error: true
         working-directory: web/cloudflare-worker
         run: |
-          # The router finds New Expensify's pages with this file, so a build without it must not be deployed
+          # The router finds New Expensify's pages with these files, so a build without them must not be deployed
           test -s ../../dist/routeFirstSegments.json
+          test -s ../../dist/sharedRoutes.json
           # SHARED_HOST_ROUTING is set on the Worker in Cloudflare, and a deploy without --keep-vars would remove it
           npx wrangler deploy --env "shared-$DEPLOY_ENV" --keep-vars
         env:

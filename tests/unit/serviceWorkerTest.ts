@@ -1,6 +1,6 @@
 /** Regression coverage for navigation freshness and the worker's coherent offline fallback. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
-import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, createSharedNavigationPaths, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
 
@@ -440,8 +440,8 @@ describe('service worker navigation', () => {
             // Then each kind of navigation has its own route, and all of them come before cache-first routes
             expect(mockRegistrationOrder).toEqual(['route', 'route', 'route', 'precache', 'route']);
             expect(getNavigationRoute(0).options.allowlist).toEqual(SIGN_OUT_NAVIGATION_PATHS);
-            expect(getNavigationRoute(1).options.allowlist).toEqual(createAppOnlyNavigationPaths(__ROUTE_FIRST_SEGMENTS__));
-            expect(getNavigationRoute(2).options.allowlist).toEqual(SHARED_NAVIGATION_PATHS);
+            expect(getNavigationRoute(1).options.allowlist).toEqual(createAppOnlyNavigationPaths(__ROUTE_FIRST_SEGMENTS__, __SHARED_ROUTES__));
+            expect(getNavigationRoute(2).options.allowlist).toEqual(createSharedNavigationPaths(__SHARED_ROUTES__));
 
             // And precache does not answer /index with /index.html, so a Classic /index reaches the server
             expect(mockPrecacheAndRoute).toHaveBeenCalledWith(undefined, {cleanURLs: false, directoryIndex: ''});

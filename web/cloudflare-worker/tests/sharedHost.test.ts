@@ -23,6 +23,7 @@ type Server = ReturnType<typeof createWorkerHarness>['server'];
 const NAVIGATION_HEADERS = {'MF-Sec-Fetch-Mode': 'navigate'};
 const HASHED_BUNDLE_PATH = '/main-0123456789abcdef.bundle.js';
 const ROUTE_FIRST_SEGMENTS_FILE = 'routeFirstSegments.json';
+const SHARED_ROUTES_FILE = 'sharedRoutes.json';
 const FIXTURE_PATH = path.resolve(import.meta.dirname, '../../../tests/unit/navigationPaths.fixture.json');
 const RSBUILD_CONFIG_PATH = path.resolve(import.meta.dirname, '../../../config/rsbuild/rsbuild.common.ts');
 
@@ -623,16 +624,18 @@ describe('shared host in emergency mode', () => {
     }
 });
 
-describe('shared host without a usable list of route segments', () => {
-    for (const [description, options] of Object.entries({
-        missing: {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE]},
-        'with a value that is not a path segment': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: JSON.stringify(['r', '.*'])}},
+describe('shared host without usable lists of route segments', () => {
+    for (const [description, options] of Object.entries<{omittedFiles?: string[]; files?: Record<string, string>}>({
+        'without the route segments': {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE]},
+        'with a route segment that is not a path segment': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: JSON.stringify(['r', '.*'])}},
+        'without the shared routes': {omittedFiles: [SHARED_ROUTES_FILE]},
+        'with no shared routes': {files: {[SHARED_ROUTES_FILE]: '[]'}},
     })) {
         describe(description, () => {
             const worker = useWorker('shared-production', {...options, vars: ROUTING_ENABLED});
 
             test('sends every page to the server behind the host and still serves the build files', async () => {
-                // Given a build whose list of route segments can't be used
+                // Given a build whose route segments or shared routes can't be used
                 for (const pathAndQuery of ['/r/123', '/inbox', '/settings/profile']) {
                     // When a New Expensify user opens a New Expensify page or a shared page
                     const echo = await readClassicEcho(await worker.fetch(pathAndQuery, {headers: {...NAVIGATION_HEADERS, Cookie: 'experience=new'}}));

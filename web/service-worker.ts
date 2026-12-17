@@ -9,7 +9,7 @@
  */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import EXPERIENCE_COOKIE from '@libs/ExperienceCookie/EXPERIENCE_COOKIE';
-import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, createSharedNavigationPaths, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 import {blockAndClearUserMedia, isUserMediaBlocked, USER_MEDIA_CACHE_NAME} from '@libs/UserMediaCache';
 
 import type {RouteHandlerCallbackOptions, WorkboxPlugin} from 'workbox-core/types';
@@ -22,11 +22,13 @@ import {NetworkOnly, StaleWhileRevalidate} from 'workbox-strategies';
 
 declare const self: ServiceWorkerGlobalScope;
 
-// Both are defined at build time by config/rsbuild/rsbuild.common.ts, so their names follow the build's define convention
+// All are defined at build time by config/rsbuild/rsbuild.common.ts, so their names follow the build's define convention
 // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
 declare const __SHARED_PRODUCT_HOST__: string;
 // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
 declare const __ROUTE_FIRST_SEGMENTS__: string[];
+// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+declare const __SHARED_ROUTES__: string[];
 
 const APP_SHELL_URL = '/index.html';
 const USER_MEDIA_MAX_ENTRIES = 200;
@@ -206,8 +208,8 @@ if (isSharedProductHost) {
 
     // Sign-out pages have a .php variant, so file paths are not excluded here.
     registerRoute(new NavigationRoute(signOutOfClassic, {allowlist: SIGN_OUT_NAVIGATION_PATHS}));
-    registerRoute(new NavigationRoute(openSavedApp, {allowlist: createAppOnlyNavigationPaths(__ROUTE_FIRST_SEGMENTS__), denylist: SHARED_HOST_NON_PAGE_PATHS}));
-    registerRoute(new NavigationRoute(openSharedPage, {allowlist: SHARED_NAVIGATION_PATHS, denylist: SHARED_HOST_NON_PAGE_PATHS}));
+    registerRoute(new NavigationRoute(openSavedApp, {allowlist: createAppOnlyNavigationPaths(__ROUTE_FIRST_SEGMENTS__, __SHARED_ROUTES__), denylist: SHARED_HOST_NON_PAGE_PATHS}));
+    registerRoute(new NavigationRoute(openSharedPage, {allowlist: createSharedNavigationPaths(__SHARED_ROUTES__), denylist: SHARED_HOST_NON_PAGE_PATHS}));
 } else {
     registerRoute(new NavigationRoute(openSavedApp, {denylist: NON_PAGE_PATHS}));
 }

@@ -5,7 +5,7 @@
  * switches to emergency mode, which treats every browser as one outside the beta. If that fails too, the request goes to the server
  * behind this host, as if the Worker were not there.
  */
-import {createAppOnlyNavigationPaths, ROUTE_FIRST_SEGMENTS_FILE, SHARED_NAVIGATION_PATHS} from '../../../src/libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE} from '../../../src/libs/NavigationPaths';
 import {isHashedAssetPath} from './getCacheControl';
 import SERVICE_WORKER_KILL_SCRIPT from './serviceWorkerKill';
 import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
@@ -14,6 +14,8 @@ import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
 type ServeApp = (path?: string) => Promise<Response>;
 
 type Routed = {rule: string; response: Response};
+
+type NavigationPaths = {appOnly: RegExp[]; shared: RegExp[]};
 
 const SERVICE_WORKER_PATH = '/service-worker.js';
 
@@ -33,10 +35,7 @@ const FILE_PATH = /(?:\.[^/.]+|^\/cmaps\/LICENSE)$/;
 // The build answers a missing file with the app shell, so the shell is only a file at its own path
 const APP_SHELL_PATH = '/index.html';
 
-// Each segment goes into a regular expression
-const ROUTE_FIRST_SEGMENT = /^[A-Za-z0-9_-]+$/;
-
-let appOnlyNavigationPaths: RegExp[] | undefined;
+let navigationPaths: NavigationPaths | undefined;
 
 function getVariable(env: object, name: string): string | undefined {
     const value: unknown = (env as Record<string, unknown>)[name];
@@ -101,20 +100,26 @@ async function serveAppFile(request: Request, url: URL, serveApp: ServeApp): Pro
     return response;
 }
 
-/**
- * The app-only paths of the build this Worker serves, read from the build once per isolate.
- * A missing or malformed list throws, so the request moves on to the next mode, and a later request reads the list again.
- */
-async function getAppOnlyNavigationPaths(serveApp: ServeApp): Promise<RegExp[]> {
-    if (!appOnlyNavigationPaths) {
-        // A missing file is answered with the app shell or a 404, which isn't JSON
-        const segments: unknown = await (await serveApp(`/${ROUTE_FIRST_SEGMENTS_FILE}`)).json();
-        if (!Array.isArray(segments) || !segments.every((segment): segment is string => typeof segment === 'string' && ROUTE_FIRST_SEGMENT.test(segment))) {
-            throw new Error(`${ROUTE_FIRST_SEGMENTS_FILE} is not a list of path segments`);
-        }
-        appOnlyNavigationPaths = createAppOnlyNavigationPaths(segments);
+async function readPathSegments(serveApp: ServeApp, file: string): Promise<string[]> {
+    // A missing file is answered with the app shell or a 404, which isn't JSON
+    const segments: unknown = await (await serveApp(`/${file}`)).json();
+    if (!isPathSegmentList(segments)) {
+        throw new Error(`${file} is not a list of path segments`);
     }
-    return appOnlyNavigationPaths;
+    return segments;
+}
+
+/**
+ * The app-only and shared paths of the build this Worker serves, read from the build's lists once per isolate.
+ * A missing or malformed list throws, so the request moves on to the next mode, and a later request reads the lists again.
+ */
+async function getNavigationPaths(serveApp: ServeApp): Promise<NavigationPaths> {
+    if (!navigationPaths) {
+        const routeFirstSegments = await readPathSegments(serveApp, ROUTE_FIRST_SEGMENTS_FILE);
+        const sharedRoutes = await readPathSegments(serveApp, SHARED_ROUTES_FILE);
+        navigationPaths = {appOnly: createAppOnlyNavigationPaths(routeFirstSegments, sharedRoutes), shared: createSharedNavigationPaths(sharedRoutes)};
+    }
+    return navigationPaths;
 }
 
 async function fetchClassic(request: Request, isChosenByCookie = false): Promise<Response> {
@@ -178,14 +183,15 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
         return {rule: 'app-file', response: setAppHeaders(file, false)};
     }
 
-    if (matchesAny(await getAppOnlyNavigationPaths(serveApp), pathname)) {
+    const {appOnly, shared} = await getNavigationPaths(serveApp);
+    if (matchesAny(appOnly, pathname)) {
         // Browsers outside the beta keep using New Expensify on its own host. Remove this rule to serve them here.
         if (experience === null && !APP_ENTRY_PATHS.test(pathname)) {
             return {rule: 'outside-beta', response: redirectToNewExpensify(env, url)};
         }
         return {rule: 'app-path', response: setAppHeaders(await serveApp())};
     }
-    if (!matchesAny(SHARED_NAVIGATION_PATHS, pathname)) {
+    if (!matchesAny(shared, pathname)) {
         const classicRequest = experience === 'new' && SIGN_IN_PATH.test(pathname) ? new Request(`${url.origin}/${url.search}`, request) : request;
         return {rule: 'not-app-route', response: await fetchClassic(classicRequest)};
     }
@@ -212,7 +218,7 @@ async function routeInEmergency(request: Request, url: URL, env: object, serveAp
     }
     const file = await serveAppFile(request, url, serveApp);
     await file?.body?.cancel();
-    if (file || matchesAny(await getAppOnlyNavigationPaths(serveApp), pathname)) {
+    if (file || matchesAny((await getNavigationPaths(serveApp)).appOnly, pathname)) {
         return redirectToNewExpensify(env, url);
     }
     return fetchClassic(request);

@@ -1,4 +1,4 @@
-import {cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {brotliCompressSync} from 'node:zlib';
@@ -32,6 +32,8 @@ const FAKE_WEB_BUILD: Record<string, string | Uint8Array> = {
     'service-worker.js.br': brotliCompressSync(SERVICE_WORKER),
     'workbox-01234567.js': 'self.fixtureWorkbox = true;',
     'version.json': '{"version":"1.0.0-0"}',
+    // The routes Classic also serves, as in development builds
+    'sharedRoutes.json': readFileSync(path.join(WORKER_DIR, '../../config/rsbuild/devSharedRoutes.json'), 'utf8'),
     // The first path segments of the routes behind the navigation fixture's New Expensify paths, including some that Classic also serves
     'routeFirstSegments.json': JSON.stringify([
         'a',

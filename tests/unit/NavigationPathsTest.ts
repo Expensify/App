@@ -6,7 +6,7 @@ import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocus
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {config} from '@libs/Navigation/linkingConfig/config';
 import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
-import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, createSharedNavigationPaths, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -101,7 +101,9 @@ const CLASSIC_PAGES = [
 ];
 // cspell:enable
 
-const APP_ONLY_NAVIGATION_PATHS = createAppOnlyNavigationPaths(getRouteFirstSegments());
+// jest.config.js sets the shared routes to the development copy
+const APP_ONLY_NAVIGATION_PATHS = createAppOnlyNavigationPaths(getRouteFirstSegments(), __SHARED_ROUTES__);
+const SHARED_NAVIGATION_PATHS = createSharedNavigationPaths(__SHARED_ROUTES__);
 
 function classify(pathAndSearch: string): PathClass {
     const isAppOnly = APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch));
@@ -254,6 +256,38 @@ describe('NavigationPaths', () => {
 
         // Then the worker doesn't handle it, so the request reaches the server exactly as without a worker
         expect(pathClass).toBe('none');
+    });
+
+    it('gives a shared route without patterns of its own the default shape', () => {
+        // Given a New Expensify route that Expensify Classic also serves, and that no pattern describes
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], ['feature']);
+        const sharedPaths = createSharedNavigationPaths(['feature']);
+
+        // When its paths are classified
+        const pathClasses = ['/feature', '/feature/', '/feature?x=1', '/feature/x', '/r/1'].map((path) => ({
+            isAppOnly: appOnlyPaths.some((pattern) => pattern.test(path)),
+            isShared: sharedPaths.some((pattern) => pattern.test(path)),
+        }));
+
+        // Then both products serve its exact path, and New Expensify serves the deeper paths under it
+        expect(pathClasses).toEqual([
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: true, isShared: false},
+            {isAppOnly: true, isShared: false},
+        ]);
+    });
+
+    it.each(['/reports', '/policy', '/concierge/', '/statements/202501', '/u/1/abc', '/v/1/abc'])("keeps '%s' away from New Expensify when the shared routes lack its route", (path) => {
+        // Given a list of shared routes without the routes that have patterns of their own
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'concierge', 'policy', 'reports', 'statements', 'u', 'v'], ['inbox']);
+
+        // When a path that Expensify Classic serves under one of those routes is classified
+        const isAppOnly = appOnlyPaths.some((pattern) => pattern.test(path));
+
+        // Then it is not app-only, because those routes are shared whatever the list holds
+        expect(isAppOnly).toBe(false);
     });
 
     it.each(CLASSIC_PAGES)("never opens New Expensify for the Expensify Classic page '/%s'", (page) => {
