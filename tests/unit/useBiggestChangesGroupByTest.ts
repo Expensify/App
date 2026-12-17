@@ -15,11 +15,12 @@ const ADMIN_LOGIN = 'admin@example.com';
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({login: 'admin@example.com'})));
 
-/** Stores a group workspace with the given members, where the admin login is an admin. */
+/** Stores a group workspace with the given members and approvals turned on, where the admin login is an admin. */
 async function setPolicy(memberLogins: string[]) {
     const policy: Policy = {
         ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
         role: CONST.POLICY.ROLE.ADMIN,
+        approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
         employeeList: Object.fromEntries(memberLogins.map((email) => [email, {email, role: email === ADMIN_LOGIN ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER}])),
     };
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
@@ -38,7 +39,7 @@ describe('useBiggestChangesGroupBy', () => {
         await setPolicy([ADMIN_LOGIN, 'member@example.com']);
 
         // When the Biggest changes options are resolved
-        const {result} = renderHook(() => useBiggestChangesGroupBy([]));
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
         await waitForBatchedUpdatesWithAct();
 
         // Then Spenders is offered after Categories and Merchants
@@ -51,7 +52,7 @@ describe('useBiggestChangesGroupBy', () => {
         await Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.FROM);
 
         // When the Biggest changes options are resolved
-        const {result} = renderHook(() => useBiggestChangesGroupBy([]));
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
         await waitForBatchedUpdatesWithAct();
 
         // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown,
@@ -65,7 +66,7 @@ describe('useBiggestChangesGroupBy', () => {
         // Given a panel opened with Merchants saved
         await setPolicy([ADMIN_LOGIN, 'member@example.com']);
         await act(() => Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.MERCHANT));
-        const {result} = renderHook(() => useBiggestChangesGroupBy([]));
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
         await waitForBatchedUpdatesWithAct();
 
         // When another session saves Spenders
@@ -74,5 +75,37 @@ describe('useBiggestChangesGroupBy', () => {
 
         // Then the open panel stays on Merchants, so its section doesn't switch under the user
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+    });
+
+    it('offers violation types, submitters and approvers on Compliance', async () => {
+        // Given an admin of a workspace with two members and approvals, who sees Violations by submitter and by approver
+        await setPolicy([ADMIN_LOGIN, 'member@example.com']);
+
+        // When the Biggest changes options of a Compliance panel are resolved
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, []));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all three groupings are offered, starting with violation types
+        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.VIOLATION, CONST.SEARCH.GROUP_BY.FROM, CONST.SEARCH.GROUP_BY.APPROVER]);
+        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+    });
+
+    it("keeps Compliance's grouping out of the one saved for Spend", async () => {
+        // Given Merchants saved on Spend, which the Compliance backend rejects
+        await setPolicy([ADMIN_LOGIN, 'member@example.com']);
+        await Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.MERCHANT);
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, []));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user picks Approvers on Compliance
+        const groupByBeforePick = result.current.requestedGroupBy;
+        act(() => result.current.setGroupBy(CONST.SEARCH.GROUP_BY.APPROVER));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Compliance started from violation types and asked for them, and Spend's saved Merchants stays,
+        // since the Spend backend rejects Compliance's groupings
+        expect(groupByBeforePick).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
+        expect(await Onyx.get(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY)).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 });

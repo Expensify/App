@@ -1,4 +1,4 @@
-/** Dropdown picking whether Biggest changes lists categories, merchants or spenders. */
+/** Dropdown picking what Biggest changes groups by. */
 import DropdownButton from '@components/Search/FilterDropdowns/DropdownButton';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 
@@ -11,31 +11,33 @@ import InsightsGroupByPopup from '@pages/Insights/controls/InsightsGroupByPopup'
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
-import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID} from '@src/types/onyx';
 
 import React from 'react';
 
-const GROUP_BY_LABEL_KEYS = {
-    [CONST.SEARCH.GROUP_BY.CATEGORY]: 'workspace.common.categories',
-    [CONST.SEARCH.GROUP_BY.MERCHANT]: 'common.merchants',
-    [CONST.SEARCH.GROUP_BY.FROM]: 'common.spenders',
-} as const satisfies Record<InsightsBiggestChangesGroupBy, TranslationPaths>;
+import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChangesGroupByOptions';
 
 type InsightsBiggestChangesControlProps = {
+    dashboardID: InsightsDashboardID;
     groupBy: InsightsBiggestChangesGroupBy;
     options: InsightsBiggestChangesGroupBy[];
     onChange: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 
-function InsightsBiggestChangesControl({groupBy, options, onChange}: InsightsBiggestChangesControlProps) {
+function InsightsBiggestChangesControl({dashboardID, groupBy, options, onChange}: InsightsBiggestChangesControlProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const groupByOptions = getInsightsBiggestChangesGroupByOptions(dashboardID);
+    const [defaultOption] = groupByOptions;
+    const getLabel = (value: InsightsBiggestChangesGroupBy) => {
+        const labelKey = groupByOptions.find((option) => option.groupBy === value)?.labelKey;
+        return labelKey ? translate(labelKey) : '';
+    };
     const popover = ({closeOverlay}: PopoverComponentProps) => (
         <InsightsGroupByPopup
-            optionGroups={[options.map((value) => ({value, label: translate(GROUP_BY_LABEL_KEYS[value])}))]}
+            optionGroups={[options.map((value) => ({value, label: getLabel(value)}))]}
             selectedValue={groupBy}
-            defaultValue={CONST.SEARCH.GROUP_BY.CATEGORY}
+            defaultValue={defaultOption.groupBy}
             label={translate('insightsPage.biggestChanges')}
             resetSentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_RESET.BIGGEST_CHANGES}
             applySentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_APPLY.BIGGEST_CHANGES}
@@ -46,7 +48,7 @@ function InsightsBiggestChangesControl({groupBy, options, onChange}: InsightsBig
 
     return (
         <DropdownButton
-            label={translate(GROUP_BY_LABEL_KEYS[groupBy])}
+            label={getLabel(groupBy)}
             value={null}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGES_GROUP_BY}
             wrapperStyle={[styles.getWidgetHeaderButtonOverflowStyle(variables.componentSizeSmall), styles.flexShrink1]}
