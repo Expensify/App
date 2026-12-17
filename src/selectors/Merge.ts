@@ -14,6 +14,9 @@ type ReusableMergePolicy = {
     policyID: string;
     policyName: string;
 
+    /** The workspace's avatar, so workspaces with the same name or provider can be told apart */
+    avatarURL?: string;
+
     /** The workspace's connection to this provider, which a copy to another workspace starts from */
     connections: Policy['connections'];
 
@@ -57,10 +60,12 @@ function reusableMergeConnectionKeysSelector(policies: OnyxCollection<Policy>, c
 function reusableMergePoliciesSelector(policies: OnyxCollection<Policy>, currentPolicyID: string, connectionName: MergeConnectionName, providerSlug: string): ReusableMergePolicy[] {
     return Object.values(policies ?? {}).flatMap((policy) => {
         const connection = policy?.connections?.[connectionName];
-        if (!policy || !isReusableMergeConnection(policy, currentPolicyID, connectionName) || connection?.config?.integration !== providerSlug || !connection.config.accountID) {
+        if (!policy || !isReusableMergeConnection(policy, currentPolicyID, connectionName) || connection?.config?.integration !== providerSlug) {
             return [];
         }
-        return [{policyID: policy.id, policyName: policy.name, connections: {[connectionName]: connection}, successfulDate: connection.lastSync?.successfulDate}];
+        return [
+            {policyID: policy.id, policyName: policy.name, avatarURL: policy.avatarURL, connections: {[connectionName]: connection}, successfulDate: connection.lastSync?.successfulDate},
+        ];
     });
 }
 

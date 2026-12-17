@@ -22,7 +22,6 @@ import ConnectionsMergeExistingPage from '@pages/workspace/connections/Connectio
 import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
-import MERGE_HR_PROVIDERS from '@src/CONST/MERGE_HR_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -40,6 +39,7 @@ import createMock from '../../../../utils/createMock';
 const MockText = Text;
 const mockShowReadOnlyModal = jest.fn();
 let mockMenuItems: MenuItemWithLink[] = [];
+let mockRows: Array<{name: string; description: string; source: unknown; isDisabled?: boolean}> = [];
 let mockPolicies: OnyxCollection<Policy>;
 let mockHasConnectionsDataBeenFetched: boolean | undefined;
 
@@ -54,6 +54,8 @@ jest.mock('@libs/getPlatform', () => jest.fn(() => 'ios'));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => jest.fn());
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
+jest.mock('@hooks/useSingleExecution', () => () => ({singleExecution: (callback: () => void) => callback}));
+jest.mock('@libs/ReportUtils', () => ({getDefaultWorkspaceAvatar: () => 'default-avatar'}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@libs/actions/connections', () => ({copyExistingPolicyConnection: jest.fn()}));
 jest.mock('@libs/actions/PolicyConnections', () => ({openPolicyHRPage: jest.fn(), openPolicyRecruitingPage: jest.fn()}));
@@ -99,6 +101,15 @@ jest.mock('@components/MenuItemList', () => ({menuItems}: {menuItems: MenuItemWi
     ));
 });
 
+jest.mock(
+    '@pages/workspace/accounting/CopyExistingConnectionRow',
+    () =>
+        ({policy, source, description, isDisabled, onPress}: {policy: {id: string; name: string}; source: unknown; description: string; isDisabled?: boolean; onPress: () => void}) => {
+            mockRows.push({name: policy.name, description, source, isDisabled});
+            return <MockText onPress={onPress}>{policy.name}</MockText>;
+        },
+);
+
 function makeSourcePolicy(id: number, connectionName: typeof CONST.POLICY.CONNECTIONS.NAME.MERGE_HR | typeof CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, integration: string): Policy {
     return {
         ...createRandomPolicy(id),
@@ -132,6 +143,7 @@ describe('ConnectionsMergeExistingPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockMenuItems = [];
+        mockRows = [];
         jest.mocked(usePolicy).mockReturnValue({...createRandomPolicy(1), id: '1', connections: {}});
         mockPolicies = {
             [`${ONYXKEYS.COLLECTION.POLICY}2`]: makeSourcePolicy(2, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'),
@@ -164,7 +176,9 @@ describe('ConnectionsMergeExistingPage', () => {
         expect(screen.getByText('Workspace 2')).toBeOnTheScreen();
         expect(screen.queryByText('Workspace 3')).not.toBeOnTheScreen();
         expect(screen.queryByText('Workspace 4')).not.toBeOnTheScreen();
-        expect(mockMenuItems.at(0)).toEqual(expect.objectContaining({icon: MERGE_HR_PROVIDERS.workday.iconUrl, description: 'Workday - Last synced 2 hours ago'}));
+        expect(mockRows.at(-1)).toEqual(
+            expect.objectContaining({name: 'Workspace 2', description: 'Workday - Last synced 2 hours ago', source: mockPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.avatarURL}),
+        );
     });
 
     it('copies the chosen connection, turns the feature on, and goes back to Connections', () => {
@@ -310,8 +324,21 @@ describe('ConnectionsMergeExistingPage', () => {
 
         // Then the HR data is requested and nothing is copied, since an existing provider could still turn up
         expect(openPolicyHRPage).toHaveBeenCalledWith('1');
-        expect(mockMenuItems.every((item) => item.disabled)).toBe(true);
+        expect(mockRows.every((row) => row.isDisabled) && mockMenuItems.every((item) => item.disabled)).toBe(true);
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
+    });
+
+    it('does not strand the chooser when the connections fetch failed', () => {
+        // Given the connections fetch failed, which settles its flag to false
+        mockHasConnectionsDataBeenFetched = false;
+
+        // When the admin opens the Workday list and taps a workspace
+        renderPage();
+        fireEvent.press(screen.getByText('Workspace 2'));
+
+        // Then the page stops waiting, does not fetch again, and the copy goes through
+        expect(openPolicyHRPage).not.toHaveBeenCalled();
+        expect(copyExistingPolicyConnection).toHaveBeenCalledTimes(1);
     });
 
     it('fetches the recruiting data for a recruiting link', () => {
@@ -335,7 +362,7 @@ describe('ConnectionsMergeExistingPage', () => {
         fireEvent.press(screen.getByText('Workspace 2'));
 
         // Then the rows are disabled and nothing is copied
-        expect(mockMenuItems.every((item) => item.disabled)).toBe(true);
+        expect(mockRows.every((row) => row.isDisabled) && mockMenuItems.every((item) => item.disabled)).toBe(true);
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
     });
 

@@ -68,6 +68,7 @@ describe('Merge selectors', () => {
             {
                 policyID: '2',
                 policyName: 'Workspace 2',
+                avatarURL: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.avatarURL,
                 connections: {[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.connections?.[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]},
                 successfulDate: '2026-11-30 10:00:00',
             },

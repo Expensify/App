@@ -16,6 +16,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
@@ -26,8 +27,10 @@ import type {MergeConnectionName} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
+import CopyExistingConnectionRow from '@pages/workspace/accounting/CopyExistingConnectionRow';
 
 import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
 
@@ -86,9 +89,10 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const {policyID, connectionName: connectionNameParam, providerSlug: providerSlugParam} = route.params;
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
-    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Building']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const policy = usePolicy(policyID);
     const {isOffline} = useNetwork();
+    const {singleExecution} = useSingleExecution();
     const {isBetaEnabled} = usePermissions();
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const [hasConnectionsDataBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${policyID}`);
@@ -102,8 +106,9 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         selector: (policies) => (connectionName && providerSlug ? reusableMergePoliciesSelector(policies, policyID, connectionName, providerSlug) : []),
     });
 
-    // A workspace that isn't active has no connections until they are fetched, and acting before then could skip the replacement confirmation
-    const isConnectionDataPending = !hasConnectionsDataBeenFetched;
+    // A workspace that isn't active has no connections until they are fetched, and acting before then could skip the replacement confirmation.
+    // A failed fetch settles the flag to false, which stops the wait the same way withPolicyConnections does, so the chooser isn't stranded.
+    const isConnectionDataPending = typeof hasConnectionsDataBeenFetched !== 'boolean';
     useEffect(() => {
         if (isOffline || !connectionName || !isConnectionDataPending) {
             return;
@@ -155,27 +160,16 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         goBackToConnections();
     };
 
-    const menuItems: MenuItemWithLink[] = (reusablePolicies ?? []).map((reusablePolicy) => ({
-        key: reusablePolicy.policyID,
-        title: reusablePolicy.policyName,
-        icon: provider?.iconUrl ?? icons.Building,
-        iconType: CONST.ICON_TYPE_AVATAR,
-        description:
-            reusablePolicy.successfulDate && provider
-                ? translate('workspace.common.lastSyncDate', provider.displayName, datetimeToRelative(reusablePolicy.successfulDate))
-                : provider?.displayName,
-        disabled: isOffline || isConnectionDataPending,
-        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_COPY_EXISTING_CONNECTION,
-        onPress: () => startConnection({policyID: reusablePolicy.policyID, connections: reusablePolicy.connections}),
-    }));
-    menuItems.push({
+    const providerDisplayName = provider?.displayName ?? '';
+    const isActionDisabled = isOffline || isConnectionDataPending;
+    const createNewConnectionItem: MenuItemWithLink = {
         key: 'createNewConnection',
         title: translate('workspace.common.createNewConnection'),
         icon: icons.Plus,
-        disabled: isOffline || isConnectionDataPending,
+        disabled: isActionDisabled,
         sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CREATE_NEW_CONNECTION,
         onPress: () => startConnection(),
-    });
+    };
 
     return (
         <AccessOrNotFoundWrapper
@@ -188,6 +182,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
                 shouldEnableMaxHeight
+                shouldShowOfflineIndicatorInWideScreen
                 testID="ConnectionsMergeExistingPage"
             >
                 {setupFlowAttempt > 0 && !!connectionName && !!providerSlug && (
@@ -206,8 +201,23 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
                     contentContainerStyle={styles.pt3}
                     addBottomSafeAreaPadding
                 >
+                    {(reusablePolicies ?? []).map((reusablePolicy) => (
+                        <CopyExistingConnectionRow
+                            key={reusablePolicy.policyID}
+                            policy={{id: reusablePolicy.policyID, name: reusablePolicy.policyName}}
+                            source={reusablePolicy.avatarURL || getDefaultWorkspaceAvatar(reusablePolicy.policyName)}
+                            description={
+                                reusablePolicy.successfulDate
+                                    ? translate('workspace.common.lastSyncDate', providerDisplayName, datetimeToRelative(reusablePolicy.successfulDate))
+                                    : providerDisplayName
+                            }
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_COPY_EXISTING_CONNECTION}
+                            isDisabled={isActionDisabled}
+                            onPress={singleExecution(() => startConnection({policyID: reusablePolicy.policyID, connections: reusablePolicy.connections}))}
+                        />
+                    ))}
                     <MenuItemList
-                        menuItems={menuItems}
+                        menuItems={[createNewConnectionItem]}
                         shouldUseSingleExecution
                     />
                 </ScrollView>
