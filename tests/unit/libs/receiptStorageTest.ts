@@ -4,17 +4,23 @@ import type ReceiptStorageType from '@libs/ReceiptStorage/types';
 const mockExists = jest.fn<Promise<boolean>, [string]>();
 const mockMv = jest.fn<Promise<void>, [string, string]>();
 const mockMkdir = jest.fn<Promise<void>, [string]>();
+const mockIsDir = jest.fn<Promise<boolean>, [string]>();
+const mockCp = jest.fn<Promise<void>, [string, string]>();
 const mockUnlink = jest.fn<Promise<void>, [string]>();
-const mockReadDir = jest.fn<Promise<Array<{name: string}>>, [string]>();
-const mockWriteFile = jest.fn<Promise<void>, [string, string, string]>();
+const mockLs = jest.fn<Promise<string[]>, [string]>();
+const mockWriteFile = jest.fn<Promise<number>, [string, string, string]>();
 
-jest.mock('react-native-fs', () => ({
-    exists: (path: string) => mockExists(path),
-    moveFile: (from: string, to: string) => mockMv(from, to),
-    mkdir: (path: string) => mockMkdir(path),
-    unlink: (path: string) => mockUnlink(path),
-    readDir: (path: string) => mockReadDir(path),
-    writeFile: (path: string, contents: string, encoding: string) => mockWriteFile(path, contents, encoding),
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        exists: (path: string) => mockExists(path),
+        mv: (from: string, to: string) => mockMv(from, to),
+        cp: (from: string, to: string) => mockCp(from, to),
+        mkdir: (path: string) => mockMkdir(path),
+        isDir: (path: string) => mockIsDir(path),
+        unlink: (path: string) => mockUnlink(path),
+        ls: (path: string) => mockLs(path),
+        writeFile: (path: string, contents: string, encoding: string) => mockWriteFile(path, contents, encoding),
+    },
 }));
 
 jest.mock('@libs/NumberUtils', () => ({rand64: () => '1234'}));
@@ -48,10 +54,12 @@ describe('ReceiptStorage', () => {
         mockExists.mockResolvedValue(true);
         mockMv.mockResolvedValue(undefined);
         mockMkdir.mockResolvedValue(undefined);
+        mockIsDir.mockResolvedValue(true);
+        mockCp.mockResolvedValue(undefined);
         mockUnlink.mockResolvedValue(undefined);
         mockCheckFileExists.mockResolvedValue(true);
-        mockReadDir.mockResolvedValue([]);
-        mockWriteFile.mockResolvedValue(undefined);
+        mockLs.mockResolvedValue([]);
+        mockWriteFile.mockResolvedValue(0);
     });
 
     describe('adopt', () => {
@@ -96,6 +104,66 @@ describe('ReceiptStorage', () => {
 
             await expect(ReceiptStorage.adopt('file:///cache/img.jpg', 'receipt.jpg')).rejects.toThrow('not in durable storage');
         });
+
+        describe('when the move crosses filesystems', () => {
+            // On Android a picked file sits in the internal app cache and the receipts folder on external storage,
+            // so the rename fails and the file has to be copied across.
+            const SOURCE = '/data/user/0/com.expensify.chat/cache/cropped.jpg';
+            const DESTINATION = `${FOLDER}/receipt_1234.jpg`;
+            const PARTIAL_COPY = `${DESTINATION}.receipt-partial-copy`;
+
+            beforeEach(() => {
+                mockMv.mockImplementation((from: string) => (from === SOURCE ? Promise.reject(new Error('mv failed for unknown reasons')) : Promise.resolve()));
+            });
+
+            it('copies the file beside the receipt, renames the copy into place, then removes the source', async () => {
+                // Given a picked file that can't be renamed into the receipts folder
+                // When it is adopted
+                const name = await ReceiptStorage.adopt(`file://${SOURCE}`, 'receipt.jpg');
+
+                // Then a partial copy is renamed into place before the source goes, so the receipt is never half written
+                expect(name).toBe('receipt_1234.jpg');
+                expect(mockCp).toHaveBeenCalledWith(SOURCE, PARTIAL_COPY);
+                expect(mockMv).toHaveBeenLastCalledWith(PARTIAL_COPY, DESTINATION);
+                expect(mockUnlink).toHaveBeenCalledWith(SOURCE);
+                expect(mockMv.mock.invocationCallOrder.at(-1) ?? 0).toBeLessThan(mockUnlink.mock.invocationCallOrder.at(-1) ?? 0);
+            });
+
+            it('keeps the source and removes the partial copy when the copy fails', async () => {
+                // Given a copy that runs out of space halfway
+                mockCp.mockRejectedValue(new Error('no space left on device'));
+
+                // When the file is adopted
+                await expect(ReceiptStorage.adopt(`file://${SOURCE}`, 'receipt.jpg')).rejects.toThrow('no space left on device');
+
+                // Then the partial copy is cleaned up and the picked file is left where it was, so the user can retry
+                expect(mockUnlink).toHaveBeenCalledWith(PARTIAL_COPY);
+                expect(mockUnlink).not.toHaveBeenCalledWith(SOURCE);
+            });
+
+            it('keeps the source and removes the copy when renaming the copy into place fails', async () => {
+                // Given a receipts folder that refuses the final rename
+                mockMv.mockRejectedValue(new Error('rename refused'));
+
+                // When the file is adopted
+                await expect(ReceiptStorage.adopt(`file://${SOURCE}`, 'receipt.jpg')).rejects.toThrow('rename refused');
+
+                // Then the copy is removed and the picked file is left intact
+                expect(mockUnlink).toHaveBeenCalledWith(PARTIAL_COPY);
+                expect(mockUnlink).not.toHaveBeenCalledWith(SOURCE);
+            });
+
+            it('does not copy when the source is gone, and reports the rename error', async () => {
+                // Given a picked file that was deleted before it could be moved
+                mockExists.mockImplementation((path: string) => Promise.resolve(path !== SOURCE));
+
+                // When it is adopted
+                await expect(ReceiptStorage.adopt(`file://${SOURCE}`, 'receipt.jpg')).rejects.toThrow('mv failed for unknown reasons');
+
+                // Then nothing is copied, since there is nothing to copy
+                expect(mockCp).not.toHaveBeenCalled();
+            });
+        });
     });
 
     describe('overwrite', () => {
@@ -116,6 +184,26 @@ describe('ReceiptStorage', () => {
                 [`${FOLDER}/${RECEIPT}`, `${FOLDER}/${RECEIPT}.receipt-swap-backup`],
                 [`${FOLDER}/${RECEIPT}.receipt-swap-staged`, `${FOLDER}/${RECEIPT}`],
             ]);
+        });
+
+        it('copies a photo from another filesystem into the staged slot before swapping it in', async () => {
+            // Given a full-resolution photo in the app cache, which on Android can't be renamed into the receipts folder
+            mockExists.mockImplementation((path: string) => Promise.resolve(path === `${FOLDER}/${RECEIPT}` || path === STILL));
+            mockMv.mockImplementation((from: string) => (from === STILL ? Promise.reject(new Error('mv failed for unknown reasons')) : Promise.resolve()));
+
+            // When the receipt is overwritten with it
+            const name = await ReceiptStorage.overwrite(RECEIPT, `file://${STILL}`);
+
+            // Then the photo is copied beside the staged slot and renamed into it, and the swap goes ahead with renames only
+            expect(name).toBe(RECEIPT);
+            expect(mockCp).toHaveBeenCalledWith(STILL, `${FOLDER}/${RECEIPT}.receipt-swap-staged.receipt-partial-copy`);
+            expect(mockMv.mock.calls).toEqual([
+                [STILL, `${FOLDER}/${RECEIPT}.receipt-swap-staged`],
+                [`${FOLDER}/${RECEIPT}.receipt-swap-staged.receipt-partial-copy`, `${FOLDER}/${RECEIPT}.receipt-swap-staged`],
+                [`${FOLDER}/${RECEIPT}`, `${FOLDER}/${RECEIPT}.receipt-swap-backup`],
+                [`${FOLDER}/${RECEIPT}.receipt-swap-staged`, `${FOLDER}/${RECEIPT}`],
+            ]);
+            expect(mockUnlink).toHaveBeenCalledWith(STILL);
         });
 
         it('drops the file it moved aside once the swap went through, so a capture leaves one receipt behind', async () => {
@@ -313,7 +401,7 @@ describe('ReceiptStorage', () => {
             });
             mockWriteFile.mockImplementation((path: string) => {
                 existing.add(path);
-                return Promise.resolve();
+                return Promise.resolve(0);
             });
             return existing;
         }
@@ -322,7 +410,7 @@ describe('ReceiptStorage', () => {
             // Given a receipt a swap the app died in left only under its backup name
             const storage = loadFreshStorage();
             setUpFakeDisk([FOLDER, PENDING_SWAPS, `${PENDING_SWAPS}/${RECEIPT}`, `${FOLDER}/${RECEIPT}.receipt-swap-backup`]);
-            mockReadDir.mockResolvedValue([{name: RECEIPT}]);
+            mockLs.mockResolvedValue([RECEIPT]);
 
             // When a new swap over that same receipt is the one that starts the sweep
             const swap = storage.overwrite(RECEIPT, '/var/mobile/tmp/still.jpg');
@@ -335,7 +423,7 @@ describe('ReceiptStorage', () => {
             // waiting on it and neither would finish, so this asserts completion, not a result
             await expect(Promise.race([swap.then(() => 'settled'), stalled])).resolves.toBe('settled');
             await expect(swap).resolves.toBe(RECEIPT);
-            expect(mockReadDir).toHaveBeenCalledWith(PENDING_SWAPS);
+            expect(mockLs).toHaveBeenCalledWith(PENDING_SWAPS);
             if (stall) {
                 clearTimeout(stall);
             }
@@ -353,7 +441,7 @@ describe('ReceiptStorage', () => {
                 `${FOLDER}/other.jpg`,
                 `${FOLDER}/other.jpg.receipt-swap-staged`,
             ]);
-            mockReadDir.mockResolvedValue([{name: RECEIPT}, {name: 'other.jpg'}]);
+            mockLs.mockResolvedValue([RECEIPT, 'other.jpg']);
 
             // When a swap has to find the stranded receipt, so the sweep must finish before `verify` runs
             await expect(storage.overwrite(RECEIPT, '/var/mobile/tmp/still.jpg')).resolves.toBe(RECEIPT);
@@ -365,16 +453,16 @@ describe('ReceiptStorage', () => {
             expect(existing.has(`${PENDING_SWAPS}/other.jpg`)).toBe(false);
             expect(existing.has(`${PENDING_SWAPS}/${RECEIPT}`)).toBe(false);
 
-            mockReadDir.mockClear();
+            mockLs.mockClear();
             await storage.overwrite(RECEIPT, '/var/mobile/tmp/another.jpg');
-            expect(mockReadDir).not.toHaveBeenCalled();
+            expect(mockLs).not.toHaveBeenCalled();
         });
 
         it('keeps the directory listing off the request path, so a read never waits on housekeeping', async () => {
             // Given a launch whose first receipt work is an upload reading its file
             const storage = loadFreshStorage();
             let hasListed = false;
-            mockReadDir.mockImplementation(() => {
+            mockLs.mockImplementation(() => {
                 hasListed = true;
                 return Promise.resolve([]);
             });
@@ -396,20 +484,20 @@ describe('ReceiptStorage', () => {
             // When the startup sweep runs
             await runStartupSweep(storage);
 
-            // Then it lists nothing, since `readDir` on a missing folder rejects and logs on every launch
-            expect(mockReadDir).not.toHaveBeenCalled();
+            // Then it lists nothing, since `ls` on a missing folder rejects and logs on every launch
+            expect(mockLs).not.toHaveBeenCalled();
         });
 
-        it('never lists the receipts folder itself, since that costs a stat per receipt ever taken', async () => {
+        it('never lists the receipts folder itself, since that grows with every receipt ever taken', async () => {
             // Given a device with pending swaps from earlier launches
             const storage = loadFreshStorage();
 
             // When the startup sweep runs
             await runStartupSweep(storage);
 
-            // Then only the pending swaps folder is listed, because on Android listing the receipts folder blocks every native call for seconds
-            expect(mockReadDir).toHaveBeenCalledWith(PENDING_SWAPS);
-            expect(mockReadDir).not.toHaveBeenCalledWith(FOLDER);
+            // Then only the pending swaps folder is listed, because on Android listing the receipts folder blocks every other native call while it runs
+            expect(mockLs).toHaveBeenCalledWith(PENDING_SWAPS);
+            expect(mockLs).not.toHaveBeenCalledWith(FOLDER);
         });
 
         it('keeps a stranded backup and its entry when putting it back fails, since it is the only copy of that receipt', async () => {
@@ -417,7 +505,7 @@ describe('ReceiptStorage', () => {
             const storage = loadFreshStorage();
             const backupPath = `${FOLDER}/${RECEIPT}.receipt-swap-backup`;
             const existing = setUpFakeDisk([FOLDER, PENDING_SWAPS, `${PENDING_SWAPS}/${RECEIPT}`, backupPath]);
-            mockReadDir.mockResolvedValue([{name: RECEIPT}]);
+            mockLs.mockResolvedValue([RECEIPT]);
             mockMv.mockRejectedValue(new Error('rename failed'));
 
             // When the startup sweep runs
@@ -434,7 +522,7 @@ describe('ReceiptStorage', () => {
             const storage = loadFreshStorage();
             const backupPath = `${FOLDER}/${RECEIPT}.receipt-swap-backup`;
             const existing = setUpFakeDisk([FOLDER, PENDING_SWAPS, `${PENDING_SWAPS}/${RECEIPT}`, `${FOLDER}/${RECEIPT}`, backupPath]);
-            mockReadDir.mockResolvedValue([{name: RECEIPT}]);
+            mockLs.mockResolvedValue([RECEIPT]);
             mockUnlink.mockImplementation((path: string) => {
                 if (path === backupPath) {
                     return Promise.reject(new Error('permission denied'));
@@ -476,7 +564,7 @@ describe('ReceiptStorage', () => {
             // Given an entry whose receipt and backup were both deleted outside the app
             const storage = loadFreshStorage();
             const existing = setUpFakeDisk([FOLDER, PENDING_SWAPS, `${PENDING_SWAPS}/${RECEIPT}`]);
-            mockReadDir.mockResolvedValue([{name: RECEIPT}]);
+            mockLs.mockResolvedValue([RECEIPT]);
 
             // When the startup sweep runs
             await runStartupSweep(storage);
@@ -490,7 +578,7 @@ describe('ReceiptStorage', () => {
             // Given the app died between the two renames of a swap
             const storage = loadFreshStorage();
             const existing = setUpFakeDisk([FOLDER, PENDING_SWAPS, `${PENDING_SWAPS}/${RECEIPT}`, `${FOLDER}/${RECEIPT}.receipt-swap-backup`, `${FOLDER}/${RECEIPT}.receipt-swap-staged`]);
-            mockReadDir.mockResolvedValue([{name: RECEIPT}]);
+            mockLs.mockResolvedValue([RECEIPT]);
 
             // When the startup sweep runs
             await runStartupSweep(storage);

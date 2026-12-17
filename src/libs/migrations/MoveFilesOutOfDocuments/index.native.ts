@@ -7,50 +7,51 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import Onyx from 'react-native-onyx';
 
 import removeStaleExportStagingDir from './removeStaleExportStagingDir';
 
-const OLD_ATTACHMENT_DIR = `${RNFS.DocumentDirectoryPath}/attachments`;
-const NEW_ATTACHMENT_DIR = `${RNFS.CachesDirectoryPath}/attachments`;
+// Built on use rather than at import, so loading this module doesn't reach into native for the directories.
+function getOldAttachmentDir() {
+    return `${ReactNativeBlobUtil.fs.dirs.DocumentDir}/attachments`;
+}
+
+function getNewAttachmentDir() {
+    return `${ReactNativeBlobUtil.fs.dirs.CacheDir}/attachments`;
+}
 
 /**
  * The attachment cache now lives in Caches. The old files are moved rather than deleted because
  * attachments composed offline have no remote source to re-download from yet, so their cached
  * copy is the only one that survives a relaunch.
  */
-function moveAttachmentCache(): Promise<void> {
-    return RNFS.exists(OLD_ATTACHMENT_DIR).then((oldDirExists) => {
-        if (!oldDirExists) {
-            return;
-        }
-        return RNFS.exists(NEW_ATTACHMENT_DIR)
-            .then((newDirExists) => {
-                if (!newDirExists) {
-                    return RNFS.moveFile(OLD_ATTACHMENT_DIR, NEW_ATTACHMENT_DIR);
+async function moveAttachmentCache(): Promise<void> {
+    const oldAttachmentDir = getOldAttachmentDir();
+    const newAttachmentDir = getNewAttachmentDir();
+    if (!(await ReactNativeBlobUtil.fs.exists(oldAttachmentDir))) {
+        return;
+    }
+
+    if (!(await ReactNativeBlobUtil.fs.exists(newAttachmentDir))) {
+        await ReactNativeBlobUtil.fs.mv(oldAttachmentDir, newAttachmentDir);
+    } else {
+        // The new directory already holds files cached since this app version started, so
+        // the old files are moved one by one, keeping the newer copy on a name collision
+        const oldFileNames = await ReactNativeBlobUtil.fs.ls(oldAttachmentDir);
+        await Promise.all(
+            oldFileNames.map(async (name) => {
+                if (await ReactNativeBlobUtil.fs.exists(`${newAttachmentDir}/${name}`)) {
+                    return;
                 }
-                // The new directory already holds files cached since this app version started, so
-                // the old files are moved one by one, keeping the newer copy on a name collision
-                return RNFS.readDir(OLD_ATTACHMENT_DIR)
-                    .then((oldFiles) =>
-                        Promise.all(
-                            oldFiles.map((oldFile) =>
-                                RNFS.exists(`${NEW_ATTACHMENT_DIR}/${oldFile.name}`).then((alreadyCached) => {
-                                    if (alreadyCached) {
-                                        return;
-                                    }
-                                    return RNFS.moveFile(oldFile.path, `${NEW_ATTACHMENT_DIR}/${oldFile.name}`);
-                                }),
-                            ),
-                        ),
-                    )
-                    .then(() => RNFS.unlink(OLD_ATTACHMENT_DIR));
-            })
-            .then(() => {
-                Log.info('[Migrate Onyx] MoveFilesOutOfDocuments moved the attachment cache out of the document directory');
-            });
-    });
+                await ReactNativeBlobUtil.fs.mv(`${oldAttachmentDir}/${name}`, `${newAttachmentDir}/${name}`);
+            }),
+        );
+        // A failed move rejects above, so the old directory is only removed once none of its files is the only copy left
+        await ReactNativeBlobUtil.fs.unlink(oldAttachmentDir);
+    }
+
+    Log.info('[Migrate Onyx] MoveFilesOutOfDocuments moved the attachment cache out of the document directory');
 }
 
 /**
@@ -83,12 +84,14 @@ function updateAttachmentRecordPaths(): Promise<void> {
                 callback: (attachments: OnyxCollection<Attachment>) => {
                     connection.unsubscribe();
 
+                    const oldAttachmentDir = getOldAttachmentDir();
+                    const newAttachmentDir = getNewAttachmentDir();
                     const updates: Record<string, Attachment> = {};
                     for (const [key, attachment] of Object.entries(attachments ?? {})) {
-                        if (!attachment?.source?.startsWith(`${OLD_ATTACHMENT_DIR}/`)) {
+                        if (!attachment?.source?.startsWith(`${oldAttachmentDir}/`)) {
                             continue;
                         }
-                        updates[key] = {...attachment, source: `${NEW_ATTACHMENT_DIR}/${attachment.source.slice(OLD_ATTACHMENT_DIR.length + 1)}`};
+                        updates[key] = {...attachment, source: `${newAttachmentDir}/${attachment.source.slice(oldAttachmentDir.length + 1)}`};
                     }
 
                     // No need to add a new action just for this migration
@@ -117,16 +120,13 @@ function updateAttachmentRecordPaths(): Promise<void> {
  * Onyx state dumps were previously written to the document directory and never deleted after
  * sharing, so a stale dump may still sit there. It is an internal debug file, so it is removed.
  */
-function removeStaleOnyxDump(): Promise<void> {
-    const dumpPath = `${RNFS.DocumentDirectoryPath}/${CONST.DEFAULT_ONYX_DUMP_FILE_NAME}`;
-    return RNFS.exists(dumpPath).then((exists) => {
-        if (!exists) {
-            return;
-        }
-        return RNFS.unlink(dumpPath).then(() => {
-            Log.info('[Migrate Onyx] MoveFilesOutOfDocuments removed a stale Onyx state dump');
-        });
-    });
+async function removeStaleOnyxDump(): Promise<void> {
+    const dumpPath = `${ReactNativeBlobUtil.fs.dirs.DocumentDir}/${CONST.DEFAULT_ONYX_DUMP_FILE_NAME}`;
+    if (!(await ReactNativeBlobUtil.fs.exists(dumpPath))) {
+        return;
+    }
+    await ReactNativeBlobUtil.fs.unlink(dumpPath);
+    Log.info('[Migrate Onyx] MoveFilesOutOfDocuments removed a stale Onyx state dump');
 }
 
 /**

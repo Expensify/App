@@ -1,24 +1,23 @@
 import checkFileExists from '@libs/fileDownload/checkFileExists/index';
 import Log from '@libs/Log';
 
-import type RNFS from 'react-native-fs';
+import type {ReactNativeBlobUtilStat} from 'react-native-blob-util';
 
-const mockStat = jest.fn<Promise<RNFS.StatResult>, [string]>();
+const mockStat = jest.fn<Promise<ReactNativeBlobUtilStat>, [string]>();
 
-jest.mock('react-native-fs', () => ({
-    stat: (...args: [string]) => mockStat(...args),
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        stat: (...args: [string]) => mockStat(...args),
+    },
 }));
 
-const buildStatResult = (isFile: boolean): RNFS.StatResult => ({
-    name: undefined,
+const buildStatResult = (isFile: boolean): ReactNativeBlobUtilStat => ({
+    filename: '',
     path: '',
     size: 0,
-    mode: 0,
-    ctime: 0,
-    mtime: 0,
-    originalFilepath: '',
-    isFile: () => isFile,
-    isDirectory: () => !isFile,
+    type: isFile ? 'file' : 'directory',
+    lastModified: 0,
+    created: null,
 });
 
 describe('checkFileExists', () => {
@@ -38,14 +37,14 @@ describe('checkFileExists', () => {
         expect(mockStat).not.toHaveBeenCalled();
     });
 
-    it('should call RNFS.stat with a plain POSIX path', async () => {
+    it('should stat a plain POSIX path', async () => {
         mockStat.mockResolvedValue(buildStatResult(true));
         const result = await checkFileExists('/var/mobile/Containers/shared_image.png');
         expect(result).toBe(true);
         expect(mockStat).toHaveBeenCalledWith('/var/mobile/Containers/shared_image.png');
     });
 
-    it('should strip file:// prefix before calling RNFS.stat', async () => {
+    it('should strip file:// prefix before calling stat', async () => {
         mockStat.mockResolvedValue(buildStatResult(true));
         const result = await checkFileExists('file:///var/mobile/Containers/shared_image.png');
         expect(result).toBe(true);
@@ -94,7 +93,7 @@ describe('checkFileExists', () => {
         expect(mockStat).toHaveBeenCalledWith('/var/mobile/Containers/sharedFiles/Ghost%20%2342.pdf');
     });
 
-    it('should return false when RNFS.stat throws', async () => {
+    it('should return false when stat throws', async () => {
         mockStat.mockRejectedValue(new Error('File not found'));
         const result = await checkFileExists('/nonexistent/path');
         expect(result).toBe(false);

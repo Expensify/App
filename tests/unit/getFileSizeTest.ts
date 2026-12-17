@@ -1,11 +1,13 @@
 import getFileSize from '@pages/Share/getFileSize/index.native';
 
-import type RNFS from 'react-native-fs';
+import type {ReactNativeBlobUtilStat} from 'react-native-blob-util';
 
-const mockStat = jest.fn<Promise<Partial<RNFS.StatResult>>, [string]>();
+const mockStat = jest.fn<Promise<Partial<ReactNativeBlobUtilStat>>, [string]>();
 
-jest.mock('react-native-fs', () => ({
-    stat: (...args: [string]) => mockStat(...args),
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        stat: (...args: [string]) => mockStat(...args),
+    },
 }));
 
 describe('getFileSize', () => {

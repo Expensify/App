@@ -4,7 +4,6 @@ import '@shopify/flash-list/jestSetup';
 import type {ReactNode} from 'react';
 import type React from 'react';
 import type * as RNAppLogs from 'react-native-app-logs';
-import type {ReadDirItem} from 'react-native-fs';
 import type * as RNKeyboardController from 'react-native-keyboard-controller';
 
 import 'react-native-gesture-handler/jestSetup';
@@ -131,30 +130,6 @@ if (!isVerbose) {
         warn: jest.fn(),
     };
 }
-
-// This mock is required for mocking file systems when running tests
-jest.mock('react-native-fs', () => ({
-    unlink: jest.fn(
-        () =>
-            new Promise<void>((res) => {
-                res();
-            }),
-    ),
-    readDir: jest.fn(
-        () =>
-            new Promise<ReadDirItem[]>((res) => {
-                res([]);
-            }),
-    ),
-    exists: jest.fn(() => Promise.resolve(false)),
-    mkdir: jest.fn(() => Promise.resolve()),
-    moveFile: jest.fn(() => Promise.resolve()),
-    copyFile: jest.fn(() => Promise.resolve()),
-    writeFile: jest.fn(() => Promise.resolve()),
-    DocumentDirectoryPath: '/mock/documents',
-    CachesDirectoryPath: '/mock/caches',
-    LibraryDirectoryPath: '/mock/library',
-}));
 
 jest.mock('react-native-share', () => ({
     default: jest.fn(),
