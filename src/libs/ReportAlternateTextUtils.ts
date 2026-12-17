@@ -34,8 +34,7 @@ import type {BillPayHistoryParticipantInfo} from './getBillPayHistoryText';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
-import {isBillPayHistoryAction} from './BillPayReportActionUtils';
-import getBillPayHistoryText, {getBillPayHistoryParticipant} from './getBillPayHistoryText';
+import getBillPayHistoryText from './getBillPayHistoryText';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
@@ -701,9 +700,8 @@ function getLastMessageTextForReport({
                 lastMessageTextFromReport = translate(`reportArchiveReasons.default`);
             }
         }
-    } else if (billParticipant || isBillPayHistoryAction(lastReportAction, report, false)) {
-        const participant = billParticipant ?? getBillPayHistoryParticipant(report, lastReportAction, undefined);
-        lastMessageTextFromReport = getBillPayHistoryText(participant, personalDetails, translate, formatPhoneNumber);
+    } else if (billParticipant) {
+        lastMessageTextFromReport = getBillPayHistoryText(billParticipant, personalDetails, translate, formatPhoneNumber);
     } else if (isMoneyRequestAction(lastReportAction)) {
         const properSchemaForMoneyRequestMessage = getReportPreviewMessage(
             translate,
@@ -1439,7 +1437,8 @@ function getReportAlternateText({
         return Object.values(getPersonalDetailsForAccountIDs(participantAccountIDsExcludeCurrentUser, personalDetails));
     };
 
-    const isBillPayHistory = !!billParticipant || isBillPayHistoryAction(lastAction, report, false);
+    // Only the Inbox passes the bill participant, because only it reads the creation action that names the processor.
+    const isBillPayHistory = !!billParticipant;
     const lastActorAccountID = isBillPayHistory
         ? billProcessorAccountID || CONST.ACCOUNT_ID.CONCIERGE
         : getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;

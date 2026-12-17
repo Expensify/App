@@ -228,6 +228,16 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const invoiceReceiverPolicyID = parentReportInvoiceReceiverPolicyID ?? invoiceReceiverPolicyIDSelector(fullReport);
     const parentReportAction = fullReport?.parentReportActionID ? parentReportActions?.[fullReport.parentReportActionID] : undefined;
     const parentReportActionActorAccountID = getReportActionActorAccountID(parentReportAction, fullReport, fullReport);
+    // A thread on a bill's creation or submission shows the bill's processor, who is usually not in the thread.
+    const isParentPossibleBillPayHistory =
+        isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
+        isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
+        isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED);
+    const parentBillProcessorAccountID = isParentPossibleBillPayHistory ? getBillProcessorAccountIDSelector(parentReportActions) : undefined;
+    const [isParentInvoiceLinkedToBill = false] = useOnyx(
+        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isParentPossibleBillPayHistory ? fullReport?.parentReportID : undefined)}`,
+        {selector: isLinkedToBillSelector},
+    );
     const isReportArchived = !!reportNameValuePairs?.private_isArchived;
     const canUserPerformWrite = canUserPerformWriteActionUtil(fullReport, isReportArchived);
     const actionsCollection: OnyxCollection<ReportActionsType> = {
@@ -284,7 +294,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
             parentReportAction,
             parentReportActionActorAccountID,
             invoiceChatReceiverAccountID,
-            billProcessorAccountID,
+            billProcessorAccountID: billProcessorAccountID ?? parentBillProcessorAccountID,
             billParticipantAccountID: billParticipant?.accountID,
             lastAction,
             ownLastAction,
@@ -337,6 +347,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
                 reportNameValuePairs,
                 billProcessorAccountID,
                 billParticipant,
+                isParentInvoiceLinkedToBill,
                 personalDetails: personalDetails ?? EMPTY_PERSONAL_DETAILS,
                 policy,
                 parentReportAction,

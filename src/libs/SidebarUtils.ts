@@ -810,6 +810,7 @@ function getOptionData({
     reportNameValuePairs,
     billProcessorAccountID,
     billParticipant,
+    isParentInvoiceLinkedToBill,
     personalDetails,
     policy,
     parentReportAction,
@@ -847,6 +848,7 @@ function getOptionData({
     reportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
     billProcessorAccountID?: number;
     billParticipant?: BillPayHistoryParticipantInfo;
+    isParentInvoiceLinkedToBill?: boolean;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     policy: OnyxEntry<Policy>;
     parentReportAction: OnyxEntry<ReportAction> | undefined;
@@ -1093,6 +1095,7 @@ function getOptionData({
         pendingDeleteMemberAccountIDs: getPendingDeleteMemberAccountIDs(reportMetadata?.pendingChatMembers),
         conciergeReportID,
         parentReportAction,
+        isParentInvoiceLinkedToBill,
     });
 
     // IOU icon trimming (single vs diagonal) is handled at the component level
