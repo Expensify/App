@@ -126,7 +126,7 @@ import type {
     TrackedExpenseTransactionParams,
 } from './types/TrackedExpenseParams';
 
-import {deleteMoneyRequest, getCleanUpTransactionThreadReportOnyxData, getNavigationUrlOnMoneyRequestDelete, writeDeleteMoneyRequest} from './DeleteMoneyRequest';
+import {deleteMoneyRequest, getCleanUpTransactionThreadReportOnyxData, getNavigationUrlOnMoneyRequestDelete} from './DeleteMoneyRequest';
 import {getAllReports, getAllTransactionDrafts, getAllTransactions, getAllTransactionViolations} from './index';
 import {
     buildMinimalTransactionForFormula,
@@ -3316,7 +3316,7 @@ function deleteTrackExpense({
     });
 
     // STEP 6: Make the API request
-    writeDeleteMoneyRequest(parameters, {optimisticData, successData, failureData}, writeBarrier);
+    API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
 
     // STEP 7: Navigate the user depending on which page they are on and which resources were deleted

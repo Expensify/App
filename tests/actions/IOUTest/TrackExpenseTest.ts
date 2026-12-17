@@ -3061,8 +3061,8 @@ describe('actions/IOU/TrackExpense', () => {
 
         afterEach(PusherHelper.teardown);
 
-        it('should call API.write with delete money request onyx data for selfDM track expenses and return the parent report route in single transaction view', () => {
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+        it('should call API.writeWhenReady with delete money request onyx data for selfDM track expenses and return the parent report route in single transaction view', () => {
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
 
             const result = deleteTrackExpense({
                 isArchivedIOUReport: false,
@@ -3100,6 +3100,7 @@ describe('actions/IOU/TrackExpense', () => {
                     successData: expect.any(Array),
                     failureData: expect.any(Array),
                 }),
+                expect.any(Function),
             );
 
             // Then: the passed thread is cleared on success and restored on failure, so a failed delete doesn't lose it
@@ -3111,8 +3112,8 @@ describe('actions/IOU/TrackExpense', () => {
         });
 
         it('should use the passed transaction thread for non-selfDM track expenses and return the IOU report route in single transaction view', () => {
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.write once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
 
             // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept.
             // The thread is only passed as a param, which is the branch where getNavigationUrlAfterTrackExpenseDelete used to look it up itself.

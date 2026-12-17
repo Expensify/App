@@ -2177,7 +2177,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         const TEST_USER_LOGIN = 'test@email.com';
 
         // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This is a spy type, not an API command call.
-        let writeSpy: jest.SpiedFunction<typeof API.write> | undefined;
+        let writeSpy: jest.SpiedFunction<typeof API.writeWhenReady> | undefined;
 
         afterEach(() => {
             writeSpy?.mockRestore();
@@ -2186,7 +2186,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
         function spyOnWrite() {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks the request; it does not execute an API command.
-            writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(() => Promise.resolve());
         }
 
         function buildDeleteFixtures(id: number) {

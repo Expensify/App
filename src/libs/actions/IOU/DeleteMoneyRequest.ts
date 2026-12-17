@@ -39,15 +39,15 @@ import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
-import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxKey, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
 
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
 import {getAllReportActionsFromIOU, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
+import {IMMEDIATE} from './resolveWriteBarrier';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
 
 type PrepareToCleanUpMoneyRequestResult = {
@@ -688,17 +688,6 @@ function cleanUpMoneyRequest({
     });
 }
 
-/** Sends the delete right away, or once `writeBarrier` settles, so READs sent meanwhile wait for it. */
-function writeDeleteMoneyRequest<TKey extends OnyxKey>(parameters: DeleteMoneyRequestParams, onyxData: OnyxData<TKey>, writeBarrier?: WriteReadyBarrier) {
-    if (writeBarrier) {
-        API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, onyxData, writeBarrier);
-        return;
-    }
-    // Only one of the two writes ever runs
-    // eslint-disable-next-line rulesdir/no-multiple-api-calls
-    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, onyxData);
-}
-
 /**
  * @param transactionThreadID - The transaction thread reportID of the transaction
  * @param shouldDeleteTransactionThread - Flag indicating whether the transactionThread should be optimistically deleted
@@ -1258,17 +1247,10 @@ function deleteMoneyRequest({
     }
 
     // STEP 3: Make the API request
-    writeDeleteMoneyRequest(parameters, {optimisticData, successData, failureData}, writeBarrier);
+    API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
 
     return urlToNavigateBack;
 }
 
-export {
-    cleanUpMoneyRequest,
-    deleteMoneyRequest,
-    getNavigationUrlOnMoneyRequestDelete,
-    getCleanUpTransactionThreadReportOnyxData,
-    navigateAwayFromDeletedLastExpenseReport,
-    writeDeleteMoneyRequest,
-};
+export {cleanUpMoneyRequest, deleteMoneyRequest, getNavigationUrlOnMoneyRequestDelete, getCleanUpTransactionThreadReportOnyxData, navigateAwayFromDeletedLastExpenseReport};
