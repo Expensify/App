@@ -15,7 +15,7 @@ jest.mock('@libs/Browser', () => ({isMobileWebKit: () => mockIsIOS}));
 type ScrollToPromptInputModule = {default: (scrollWithKeyboard: ScrollWithKeyboard, promptTopOffset: number) => void};
 
 // Jest resolves the native file, while this tests the web one
-const scrollToPromptInput = jest.requireActual<ScrollToPromptInputModule>('@pages/settings/Agents/scrollToPromptInput/index.ts').default;
+const scrollToPromptInput = jest.requireActual<ScrollToPromptInputModule>('@pages/settings/Agents/scrollToPromptInput/index.web.ts').default;
 
 const PROMPT_TOP_OFFSET = 240;
 

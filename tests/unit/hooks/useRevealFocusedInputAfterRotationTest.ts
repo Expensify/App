@@ -9,7 +9,7 @@ jest.mock('@libs/VisualViewport', () => jest.requireActual<Record<string, unknow
 
 type HookModule = {default: () => void};
 
-const useRevealFocusedInputAfterRotation = jest.requireActual<HookModule>('@hooks/useRevealFocusedInputAfterRotation/index.ts').default;
+const useRevealFocusedInputAfterRotation = jest.requireActual<HookModule>('@hooks/useRevealFocusedInputAfterRotation/index.web.ts').default;
 
 const VISIBLE_HEIGHT = 50;
 

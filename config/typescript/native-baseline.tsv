@@ -216,7 +216,6 @@
 "src/hooks/useRepairExperienceCookie.ts"	5
 "src/hooks/useResponsiveLayoutOnWideRHP/index.ts"	1
 "src/hooks/useRestoreWorkspacesTabOnNavigate.ts"	4
-"src/hooks/useRevealFocusedInputAfterRotation/index.ts"	13
 "src/hooks/useRevealFocusedInputOnResize/index.ts"	6
 "src/hooks/useScreenInitialFocus/index.ts"	3
 "src/hooks/useShouldSignInThroughClassic.ts"	1
@@ -269,6 +268,7 @@
 "src/libs/FormElementUtils.ts"	3
 "src/libs/FraudProtection/GroupIBSdkBridge/index.ts"	4
 "src/libs/Fullstory/index.ts"	1
+"src/libs/getCaretRect.ts"	8
 "src/libs/getClickedTargetLocation/index.ts"	2
 "src/libs/getCurrentPosition/getGeolocationError/index.ts"	3
 "src/libs/getIsNarrowLayout/index.ts"	1
