@@ -130,6 +130,7 @@ function useBulkDuplicateAction({
             recentWaypoints,
             targetPolicyCategories,
             allPolicyTags,
+            targetPolicyDraft,
         ] = await Onyx.multiGet([
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -143,6 +144,7 @@ function useBulkDuplicateAction({
             ONYXKEYS.NVP_RECENT_WAYPOINTS,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
+            `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
         ]);
         if (duplicateTargetPolicy && shouldRestrictUserBillableActions(duplicateTargetPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(duplicateTargetPolicy.id));
@@ -182,6 +184,7 @@ function useBulkDuplicateAction({
             participantsPolicyTags,
             conciergeChat,
             rules,
+            policyDraft: targetPolicyDraft,
         });
 
         if (onAfterDuplicate) {
