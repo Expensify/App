@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'maven-publish'
 
 def artifactsDir = findProperty('artifactsDir') ?: error('artifactsDir property is required')
@@ -5,31 +7,32 @@ def patchedVersion = findProperty('patchedVersion') ?: error('patchedVersion pro
 def patchesHash = findProperty('patchesHash') ?: error('patchesHash property is required')
 def hermesVersion = findProperty('hermesVersion') ?: error('hermesVersion property is required')
 def packageName = findProperty('packageName') ?: error('packageName property is required')
+def archiveClassifiers = new JsonSlurper().parse(file('../archiveClassifiers.json'))
 
 configurations.maybeCreate('iosArtifacts')
 
-def coreDebugArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/reactnative-core-debug.tar.gz")) {
+def coreDebugArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/${archiveClassifiers.frameworks.debug}.tar.gz")) {
     type = 'tgz'
     extension = 'tar.gz'
-    classifier = 'reactnative-core-debug'
+    classifier = archiveClassifiers.frameworks.debug
 }
 
-def coreReleaseArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/reactnative-core-release.tar.gz")) {
+def coreReleaseArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/${archiveClassifiers.frameworks.release}.tar.gz")) {
     type = 'tgz'
     extension = 'tar.gz'
-    classifier = 'reactnative-core-release'
+    classifier = archiveClassifiers.frameworks.release
 }
 
-def coreDsymDebugArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/reactnative-core-dSYM-debug.tar.gz")) {
+def coreDsymDebugArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/${archiveClassifiers.symbols.debug}.tar.gz")) {
     type = 'tgz'
     extension = 'tar.gz'
-    classifier = 'reactnative-core-dSYM-debug'
+    classifier = archiveClassifiers.symbols.debug
 }
 
-def coreDsymReleaseArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/reactnative-core-dSYM-release.tar.gz")) {
+def coreDsymReleaseArtifact = artifacts.add('iosArtifacts', file("${artifactsDir}/${archiveClassifiers.symbols.release}.tar.gz")) {
     type = 'tgz'
     extension = 'tar.gz'
-    classifier = 'reactnative-core-dSYM-release'
+    classifier = archiveClassifiers.symbols.release
 }
 
 publishing {
