@@ -3904,6 +3904,7 @@ function getExportIntegrationActionFragments(
                 case CONST.EXPORT_LABELS.DIGITS:
                 case CONST.EXPORT_LABELS.ZOHO_BOOKS:
                 case CONST.EXPORT_LABELS.ODOO:
+                case CONST.EXPORT_LABELS.COUNT:
                     url = nonReimbursableUrls.at(0)?.substring(0, nonReimbursableUrls.at(0)?.lastIndexOf('/')) ?? '';
                     break;
                 default:

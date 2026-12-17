@@ -636,6 +636,11 @@ const WRITE_COMMANDS = {
     UPDATE_ODOO_CREDIT_CARD_ACCOUNT: 'UpdateOdooCreditCardAccount',
     UPDATE_COUNT_ENABLE_NEW_CATEGORIES: 'UpdateCountEnableNewCategories',
     UPDATE_COUNT_FIELD_MAPPING: 'UpdateCountFieldMapping',
+    UPDATE_COUNT_EXPORTER: 'UpdateCountExporter',
+    UPDATE_COUNT_EXPORT_DATE: 'UpdateCountExportDate',
+    UPDATE_COUNT_DEFAULT_VENDOR: 'UpdateCountDefaultVendor',
+    UPDATE_COUNT_CREDIT_CARD_ACCOUNT: 'UpdateCountCreditCardAccount',
+    UPDATE_COUNT_CARD_HAS_FEED: 'UpdateCountCardHasFeed',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
     UPDATE_BUSINESS_CENTRAL_COMPANY: 'UpdateBusinessCentralCompany',
     UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING: 'UpdateBusinessCentralCustomersMapping',
@@ -1494,6 +1499,11 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT]: Parameters.UpdateOdooCreditCardAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES]: Parameters.UpdateCountEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING]: Parameters.UpdateCountFieldMappingParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_EXPORTER]: Parameters.UpdateCountExporterParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_EXPORT_DATE]: Parameters.UpdateCountExportDateParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_DEFAULT_VENDOR]: Parameters.UpdateCountDefaultVendorParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT]: Parameters.UpdateCountCreditCardAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED]: Parameters.UpdateCountCardHasFeedParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_COMPANY]: Parameters.UpdateBusinessCentralCompanyParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING]: Parameters.UpdateBusinessCentralCustomerMappingParams;

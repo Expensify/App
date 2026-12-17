@@ -10999,6 +10999,43 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             enableNewAccountsTitle: 'Attiva i conti appena importati',
             enableNewAccountsDescription: 'I nuovi conti COUNT saranno disponibili come categorie.',
             tagGroupsImport: 'I gruppi di tag COUNT che attivi vengono importati come tag',
+            exportDescription: 'Configura come i dati di Expensify vengono esportati in COUNT.',
+            exportReimbursable: {
+                label: 'Esporta le spese rimborsabili come',
+                value: 'Fatture fornitori',
+            },
+            exportDate: {
+                label: 'Data fattura fornitore',
+                description: 'Usa questa data quando esporti i report in COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: "Data dell'ultima spesa",
+                        description: 'Data della spesa più recente nel rapporto.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Data di esportazione',
+                        description: 'Data in cui il report è stato esportato su COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Data di invio',
+                        description: "Data di invio del rapporto per l'approvazione.",
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Fornitore predefinito per tutte le carte aziendali',
+                description: 'Scegli un fornitore COUNT predefinito per le spese che non vengono abbinate automaticamente.',
+            },
+            companyCardAccount: {
+                label: 'Conto con carta aziendale',
+                description: 'Scegli dove esportare le transazioni delle carte aziendali.',
+            },
+            noVendorsFound: 'Nessun fornitore trovato',
+            noVendorsFoundDescription: 'Aggiungi i fornitori in COUNT e sincronizza di nuovo la connessione',
+            noAccountsFound: 'Nessun conto trovato',
+            noAccountsFoundDescription: 'Aggiungi conti bancari o carte di credito in COUNT e sincronizza di nuovo la connessione',
+            cardFeedsWithBankFeed:
+                'Attiva i flussi di carte aziendali che hanno già un flusso bancario in COUNT. Le loro spese vengono esportate come ricevute di spesa, le altre come transazioni.',
         },
     },
     getAssistancePage: {
