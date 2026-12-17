@@ -53,7 +53,8 @@ function RNMarkdownTextInputWithRef({maxLength, parser, ref, forwardedFSClass, .
         }
 
         if ('scrollTop' in inputRef.current && 'scrollHeight' in inputRef.current) {
-            inputRef.current.scrollTop = inputRef.current.scrollHeight;
+            const currentRef = inputRef.current as unknown as {scrollTop: number; scrollHeight: number};
+            currentRef.scrollTop = currentRef.scrollHeight;
         }
     }, [props.value, isCursorAtEnd]);
 
