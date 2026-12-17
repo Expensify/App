@@ -798,6 +798,20 @@ const translations: TranslationDeepObject<typeof en> = {
             thankYouForConfirming: '感谢您确认这笔交易是您本人进行的。请在商户处重试。',
             ifYouCloseWeWillFreezeCard: '如果您关闭此页面，我们将不得不冻结您的卡片。您需要先解冻才能再次使用。',
         },
+        unconfirmed: {
+            retrying: '连接已断开。正在重试…',
+            title: '我们无法确认操作是否已完成',
+            retrySubtitle: '在收到回复之前连接已断开。请重试以确保操作已完成。',
+            checkSubtitle: '在收到回复之前连接已断开，因此操作可能已经完成。请先检查后再重试。',
+            decision: {
+                title: '我们无法确认您的决定',
+                retrySubtitle: '发送时连接已断开，因此您的决定可能已保存。请重试以进行确认。',
+            },
+            cardOrder: {
+                title: '我们无法确认您的卡片订单',
+                checkSubtitle: '在收到回复之前连接已断开，因此您的卡片可能已在寄送途中。请先在钱包中查看您的卡片，然后再重新订购。',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: '不支持的设备',
             pleaseDownloadMobileApp: `您的设备不支持此操作。请从<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a>或<a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play 商店</a>下载 Expensify 应用，然后重试。`,

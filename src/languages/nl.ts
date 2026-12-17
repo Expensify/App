@@ -817,6 +817,21 @@ const translations: TranslationDeepObject<typeof en> = {
             thankYouForConfirming: 'Bedankt dat je hebt bevestigd dat jij de transactie hebt uitgevoerd. Probeer het opnieuw bij de winkelier.',
             ifYouCloseWeWillFreezeCard: 'Als je dit scherm sluit, moeten we je kaart blokkeren. Je moet de kaart deblokkeren om deze weer te kunnen gebruiken.',
         },
+        unconfirmed: {
+            retrying: 'Verbinding verbroken. Opnieuw proberen…',
+            title: 'We konden niet bevestigen dat het is gelukt',
+            retrySubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Probeer het opnieuw om zeker te weten dat het is gelukt.',
+            checkSubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen, dus het is misschien al gelukt. Controleer dit voordat je het opnieuw probeert.',
+            decision: {
+                title: 'We konden je beslissing niet bevestigen',
+                retrySubtitle: 'De verbinding werd verbroken tijdens het verzenden, dus je beslissing is misschien al opgeslagen. Probeer het opnieuw om dit te controleren.',
+            },
+            cardOrder: {
+                title: 'We konden je kaartbestelling niet bevestigen',
+                checkSubtitle:
+                    'De verbinding werd verbroken voordat we een antwoord kregen, dus je kaart is misschien al onderweg. Controleer je kaart in Wallet voordat je opnieuw bestelt.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Niet-ondersteund apparaat',
             pleaseDownloadMobileApp: `Deze actie wordt niet ondersteund op jouw apparaat. Download de Expensify-app uit de <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> of de <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> en probeer het opnieuw.`,

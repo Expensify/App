@@ -108,6 +108,10 @@ const REREGISTRATION_EVENTS: MfaMachineEvent[] = [
 
 const AUTHORIZE_SUCCESS_EVENT = createActorDoneEvent('authorize', {success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD});
 
+const LOST_SCENARIO_ACTION_EVENT = createActorDoneEvent('executeScenarioAction', {success: false, error: MFA_TEST_LOST_ANSWER_ERROR});
+/** Ends the pause before a lost scenario action is re-sent. XState raises it from a timer, so the UI walk waits it out. */
+const RESEND_PAUSE_OVER_EVENT = {type: `${DELAYED_EVENT_PREFIX}.retryDelay.${MFA_STATE.AWAITING_RESEND}`} as const;
+
 const DRIVING_JOURNEYS: DrivingJourney[] = [
     {
         description: 'the teardown journey ends back in the closed state',
@@ -462,6 +466,78 @@ const DRIVING_JOURNEYS: DrivingJourney[] = [
         ],
         endState: MFA_STATE.CLOSING,
     },
+    // A lost answer depends on the per-request resend counter, so the generated paths never reach it. These journeys drive it.
+    {
+        description: 'the lost-answer journey re-sends the scenario action once and lands on its outcome',
+        events: [
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            RESEND_PAUSE_OVER_EVENT,
+            createActorDoneEvent('executeScenarioAction', {success: true, scenarioResponse: MFA_TEST_SCENARIO_RESPONSE}),
+            createActorDoneEvent('finalizeOutcome', MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN),
+        ],
+        endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.OUTCOME}.${MFA_STATE.SUCCESS}`,
+    },
+    {
+        description: 'the unconfirmed journey tries again with a fresh challenge after the re-sent answer is lost too',
+        events: [
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            RESEND_PAUSE_OVER_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            {type: 'RETRY_WITH_NEW_CHALLENGE'},
+        ],
+        endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.SIGNING_CHALLENGE}`,
+    },
+    {
+        description: 'the unconfirmed journey comes back to the screen when the retry fails before its request goes out',
+        events: [
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            RESEND_PAUSE_OVER_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            {type: 'RETRY_WITH_NEW_CHALLENGE'},
+            createActorDoneEvent('authorize', {success: false, error: MFA_TEST_AUTHORIZATION_ORDINARY_ERROR}),
+        ],
+        endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.DECISION_UNCONFIRMED}`,
+    },
+    {
+        description: 'the unconfirmed journey closes the modal without an outcome screen',
+        events: [
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            RESEND_PAUSE_OVER_EVENT,
+            LOST_SCENARIO_ACTION_EVENT,
+            {type: 'REQUEST_CANCEL'},
+            createActorDoneEvent('finalizeOutcome', MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN),
+        ],
+        endState: MFA_STATE.CLOSING,
+    },
+    {
+        description: 'the offline lost-answer journey holds the re-send while the device is offline',
+        events: [...RETURNING_USER_START_EVENTS, AUTHORIZE_SUCCESS_EVENT, {type: 'NETWORK_OFFLINE'}, LOST_SCENARIO_ACTION_EVENT],
+        endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.RESEND_PENDING}.${MFA_STATE.AWAITING_RESEND}`,
+    },
+    {
+        description: 'the offline lost-answer journey keeps holding the re-send after the pause',
+        events: [...RETURNING_USER_START_EVENTS, AUTHORIZE_SUCCESS_EVENT, {type: 'NETWORK_OFFLINE'}, LOST_SCENARIO_ACTION_EVENT, RESEND_PAUSE_OVER_EVENT],
+        endState: `${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.RESEND_PENDING}.${MFA_STATE.WAITING_TO_RESEND}`,
+    },
+    {
+        description: 'the offline back journey during the scenario action closes the modal as unconfirmed without asking',
+        events: [
+            ...RETURNING_USER_START_EVENTS,
+            AUTHORIZE_SUCCESS_EVENT,
+            {type: 'NETWORK_OFFLINE'},
+            {type: 'REQUEST_CANCEL'},
+            createActorDoneEvent('finalizeOutcome', MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN),
+        ],
+        endState: MFA_STATE.CLOSING,
+    },
 ];
 
 /**
@@ -498,6 +574,7 @@ const MFA_GRAPH_EVENT_FIXTURES = {
     CONFIRM_CANCEL: [{type: 'CONFIRM_CANCEL'}],
     NETWORK_OFFLINE: [{type: 'NETWORK_OFFLINE'}],
     NETWORK_ONLINE: [{type: 'NETWORK_ONLINE'}],
+    RETRY_WITH_NEW_CHALLENGE: [{type: 'RETRY_WITH_NEW_CHALLENGE'}],
 } satisfies MfaEventFixtures;
 
 /**
@@ -571,12 +648,13 @@ function isAutoDrivenEvent(eventType: string): boolean {
 }
 
 /**
- * A path is UI-drivable when the walk can produce every step. A delayed transition would need real
- * timers, so a path containing one is not drivable. Actor completion events stay in the path so their
- * executors can settle the controlled actor mocks at the correct transition.
+ * A path is UI-drivable when the walk can produce every step. A delayed transition needs real timers, so a
+ * path containing one is not drivable, except for the short re-send pause, which the walk waits out. Actor
+ * completion events stay in the path so their executors can settle the controlled actor mocks at the correct
+ * transition.
  */
 function isUiDrivablePath(path: {steps: PathSteps}): boolean {
-    return path.steps.every((step) => !step.event.type.startsWith(DELAYED_EVENT_PREFIX));
+    return path.steps.every((step) => !step.event.type.startsWith(DELAYED_EVENT_PREFIX) || step.event.type === RESEND_PAUSE_OVER_EVENT.type);
 }
 
 /**
@@ -656,4 +734,13 @@ function getWalkedPaths() {
 }
 
 export default getWalkedPaths;
-export {actorDoneEventType, actorErrorEventType, createActorDoneEvent, getDrivingJourneyPaths, getMfaShortestPaths, isAutoDrivenEvent, mfaMachineWithLifecycleEvents};
+export {
+    actorDoneEventType,
+    actorErrorEventType,
+    createActorDoneEvent,
+    getDrivingJourneyPaths,
+    getMfaShortestPaths,
+    isAutoDrivenEvent,
+    mfaMachineWithLifecycleEvents,
+    RESEND_PAUSE_OVER_EVENT,
+};

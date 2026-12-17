@@ -819,6 +819,22 @@ const translations: TranslationDeepObject<typeof en> = {
             thankYouForConfirming: 'Vielen Dank für Ihre Bestätigung, dass Sie die Transaktion veranlasst haben. Bitte versuchen Sie es beim Händler erneut.',
             ifYouCloseWeWillFreezeCard: 'Wenn Sie diesen Bildschirm schließen, müssen wir Ihre Karte sperren. Sie müssen sie entsperren, um sie wieder nutzen zu können.',
         },
+        unconfirmed: {
+            retrying: 'Verbindung unterbrochen. Neuer Versuch…',
+            title: 'Wir konnten nicht bestätigen, dass es geklappt hat',
+            retrySubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Versuche es erneut, um sicherzugehen, dass es erledigt ist.',
+            checkSubtitle:
+                'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist es möglicherweise bereits erledigt. Bitte prüfe das, bevor du es erneut versuchst.',
+            decision: {
+                title: 'Wir konnten deine Entscheidung nicht bestätigen',
+                retrySubtitle: 'Die Verbindung wurde beim Senden unterbrochen, daher ist sie möglicherweise bereits gespeichert. Versuche es erneut, um das zu prüfen.',
+            },
+            cardOrder: {
+                title: 'Wir konnten deine Kartenbestellung nicht bestätigen',
+                checkSubtitle:
+                    'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist deine Karte möglicherweise bereits unterwegs. Prüfe deine Karte in der Brieftasche, bevor du erneut bestellst.',
+            },
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',
             pleaseDownloadMobileApp: `Diese Aktion wird auf deinem Gerät nicht unterstützt. Bitte lade die Expensify-App aus dem <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> oder dem <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> herunter und versuche es erneut.`,

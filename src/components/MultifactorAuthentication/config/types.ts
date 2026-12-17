@@ -117,6 +117,15 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
      * `callback` then runs with `isCancelConfirmed` set, so it can skip what the cancel already did.
      */
     onCancel?: (payload: MultifactorAuthenticationScenarioAdditionalParams<MultifactorAuthenticationScenario> | undefined) => Promise<MFAError>;
+
+    /** Whether running the action twice is safe: again with a fresh challenge, or as a re-sent copy next to the first one. */
+    idempotent?: true;
+
+    /**
+     * Copy for the screen shown when the app can't tell whether the action went through. `retrySubtitle` shows next to
+     * "Try again" and `checkSubtitle` when no retry is offered. Whatever is left out falls back to the generic copy.
+     */
+    unconfirmedCopy?: {title: TranslationPaths; retrySubtitle?: TranslationPaths; checkSubtitle?: TranslationPaths};
 };
 
 /**

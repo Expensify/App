@@ -71,9 +71,16 @@ const ServerFailureScreen = createScreenWithDefaults(
 export default {
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM, CONST.MULTIFACTOR_AUTHENTICATION.TYPE.PASSKEYS],
     action: setPersonalDetailsAndShipExpensifyCardsWithPIN,
+    // Not idempotent: an order that runs twice leaves a duplicate chat message and false ship errors, so the user checks the card page instead.
+    unconfirmedCopy: {
+        title: 'multifactorAuthentication.unconfirmed.cardOrder.title',
+        checkSubtitle: 'multifactorAuthentication.unconfirmed.cardOrder.checkSubtitle',
+    },
 
-    callback: async (isSuccessful, _callbackInput, payload) => {
-        if (isSuccessful && isSetPINOrderCardPayload(payload)) {
+    callback: async (isSuccessful, callbackInput, payload) => {
+        // An unconfirmed order goes to the card page too, where the refreshed card shows whether it shipped.
+        const isUnconfirmed = callbackInput.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNCONFIRMED;
+        if ((isSuccessful || isUnconfirmed) && isSetPINOrderCardPayload(payload)) {
             clearDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM);
             Navigation.closeRHPFlow();
             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(payload.cardID)), ROUTES.SETTINGS_WALLET));

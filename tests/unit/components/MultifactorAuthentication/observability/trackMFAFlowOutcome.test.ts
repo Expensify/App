@@ -106,6 +106,20 @@ describe('trackMFAFlowOutcome', () => {
         );
     });
 
+    it.each([
+        {description: 'a flow the user left without knowing its result', reason: REASON.LOCAL_ERRORS.UNCONFIRMED},
+        {description: 'a signed challenge the server refused', reason: REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED},
+    ])('classifies $description as anomalous', ({reason}) => {
+        // Given a flow that failed with a reason the re-send introduced
+        const context = buildContext({isSuccessful: false, error: createLocalMFAError(reason, 'failed')});
+
+        // When its outcome is tracked
+        trackMFAFlowOutcome(context);
+
+        // Then the error event says so, because neither is expected in a healthy flow
+        expect(mockCaptureMessage).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({extra: expect.objectContaining({failureClassification: 'anomalous'})}));
+    });
+
     it('keeps the body out of the fallback log when reporting itself throws', () => {
         // The fallback logs the whole context, so the body has to be gone before the tracker's own
         // try block runs - otherwise a Sentry outage uploads card secrets to the application logs.

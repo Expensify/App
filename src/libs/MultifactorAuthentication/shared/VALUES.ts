@@ -15,6 +15,7 @@ const BACKEND_MESSAGE = {
     TRANSACTION_ALREADY_APPROVED: 'Transaction already approved',
     TRANSACTION_ALREADY_DENIED: 'Transaction already denied',
     TRANSACTION_ALREADY_REVIEWED: 'Transaction already reviewed',
+    /** The server refused the signed challenge, e.g. as unknown, expired or already used: Auth deletes it when the command it was signed for ends. */
     AUTHENTICATION_REQUIRED: 'Authentication required',
     UNAUTHORIZED: 'Unauthorized',
     INVALID_SIGNED_CHALLENGE: 'Invalid signed challenge',
@@ -50,6 +51,8 @@ const REASON = {
         ALREADY_DENIED_DENY_ATTEMPTED: 'Client: Already denied, deny attempted',
         ALREADY_DENIED_APPROVE_ATTEMPTED: 'Client: Already denied, approve attempted',
         ALREADY_REVIEWED: 'Client: Transaction already reviewed',
+        /** The server refused the signed challenge, e.g. because an earlier copy of the same request already used it. */
+        AUTHENTICATION_REQUIRED: 'Client: Authentication required',
         /** Unrecognized 4xx response from the backend with no specific handler. */
         UNRECOGNIZED: 'Client: Unrecognized client error',
     },
@@ -74,6 +77,8 @@ const REASON = {
          * may or may not have run the command.
          */
         NO_RESPONSE: 'Local: No response from the server',
+        /** The user left without knowing whether the scenario action went through. */
+        UNCONFIRMED: 'Local: Scenario action result unconfirmed',
         /** Updating the local passkey credential list failed before backend registration. */
         LOCAL_CREDENTIAL_UPDATE_FAILED: 'Local: Failed to update passkey credentials',
         WEBAUTHN: {
@@ -205,6 +210,11 @@ const API_RESPONSE_MAP = {
     CREATE_DIGITAL_WALLET: {},
 } as const;
 
+/** Every command that verifies a signed challenge can answer these, so they apply behind the command's own map. */
+const SIGNED_CHALLENGE_CLIENT_ERRORS = {
+    [BACKEND_MESSAGE.AUTHENTICATION_REQUIRED]: REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED,
+} as const;
+
 type DeepLeafValues<T> = T extends Record<string, unknown> ? DeepLeafValues<T[keyof T]> : T;
 type ReasonValue = DeepLeafValues<typeof REASON>;
 
@@ -252,14 +262,19 @@ const MAX_RECOVERY_ATTEMPTS = 1;
 /** How many times one flow may request the authorization challenge again after its answer was lost. */
 const MAX_CHALLENGE_RETRIES = 1;
 
+/** How many times one signed request may be re-sent after its answer was lost. */
+const MAX_RESENDS = 1;
+
 /** Known errors that should rarely happen and may indicate a bug or unexpected state. Logged at 'error' level. Any reason not in either set is treated as UNCLASSIFIED (e.g. missing reason). */
 const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
     REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE,
+    REASON.CLIENT_ERRORS.AUTHENTICATION_REQUIRED,
     REASON.CLIENT_ERRORS.UNRECOGNIZED,
     REASON.SERVER_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE,
     REASON.LOCAL_ERRORS.NO_RESPONSE,
+    REASON.LOCAL_ERRORS.UNCONFIRMED,
     REASON.LOCAL_ERRORS.UNHANDLED_EXCEPTION,
     REASON.LOCAL_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.SIGNATURE_MISSING,
@@ -318,6 +333,10 @@ const MFA_STATE = {
     EXECUTING_SCENARIO_ACTION: 'executingScenarioAction',
     AWAITING_RESULT: 'awaitingResult',
     CANCELLING_IN_FLIGHT: 'cancellingInFlight',
+    RESEND_PENDING: 'resendPending',
+    AWAITING_RESEND: 'awaitingResend',
+    WAITING_TO_RESEND: 'waitingToResend',
+    DECISION_UNCONFIRMED: 'decisionUnconfirmed',
     OUTCOME: 'outcome',
     FINALIZING_OUTCOME: 'finalizingOutcome',
     SUCCESS: 'success',
@@ -364,6 +383,7 @@ const SHARED_VALUES = {
         VALIDATE_CODE: 'validateCode',
     },
     API_RESPONSE_MAP,
+    SIGNED_CHALLENGE_CLIENT_ERRORS,
     BACKEND_MESSAGE,
     SIGNED_CHALLENGE_FAILURE_MESSAGES,
     REASON,
@@ -374,6 +394,7 @@ const SHARED_VALUES = {
     CREDENTIAL_FAILURES_REQUIRING_LOCAL_DELETION,
     MAX_RECOVERY_ATTEMPTS,
     MAX_CHALLENGE_RETRIES,
+    MAX_RESENDS,
 
     /**
      * Specifically meaningful values for `multifactorAuthenticationPublicKeyIDs` in the `account` Onyx key.
@@ -430,6 +451,9 @@ const SHARED_VALUES = {
         OUTCOME_SCREEN: 'MultifactorAuthenticationOutcomeScreen',
         OUTCOME_CONFIRM_BUTTON: 'MultifactorAuthenticationOutcomeConfirmButton',
         PROMPT_CONFIRM_BUTTON: 'MultifactorAuthenticationPromptConfirmButton',
+        UNCONFIRMED_SCREEN: 'MultifactorAuthenticationUnconfirmedScreen',
+        UNCONFIRMED_RETRY_BUTTON: 'MultifactorAuthenticationUnconfirmedRetryButton',
+        UNCONFIRMED_CLOSE_BUTTON: 'MultifactorAuthenticationUnconfirmedCloseButton',
         CANCEL_DIALOG_CONFIRM_BUTTON: 'MultifactorAuthenticationCancelDialogConfirmButton',
         CANCEL_DIALOG_DISMISS_BUTTON: 'MultifactorAuthenticationCancelDialogDismissButton',
         VALIDATE_CODE_INPUT: 'MultifactorAuthenticationValidateCodeInput',

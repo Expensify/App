@@ -51,6 +51,8 @@ const ReviewServerFailureScreen = createScreenWithDefaults(
 export default {
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM, CONST.MULTIFACTOR_AUTHENTICATION.TYPE.PASSKEYS],
     action: confirmRecognizedTransaction,
+    // A repeated confirmation answers "already reviewed" and changes nothing.
+    idempotent: true,
     successScreen: <TryAgainSuccessScreen />,
     defaultClientFailureScreen: <ReviewClientFailureScreen />,
     defaultServerFailureScreen: <ReviewServerFailureScreen />,

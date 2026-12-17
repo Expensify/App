@@ -3296,6 +3296,8 @@ const SENTRY_LABEL = {
         NO_ELIGIBLE_METHODS_SETTINGS_LINK: 'MultifactorAuthentication-NoEligibleMethodsSettingsLink',
         REVOKE_OTHER_DEVICES: 'MultifactorAuthentication-RevokeOtherDevices',
         OUTCOME_CLOSE: 'MultifactorAuthentication-OutcomeClose',
+        UNCONFIRMED_TRY_AGAIN: 'MultifactorAuthentication-UnconfirmedTryAgain',
+        UNCONFIRMED_CLOSE: 'MultifactorAuthentication-UnconfirmedClose',
         VALIDATE_CODE_VERIFY: 'MultifactorAuthentication-ValidateCodeVerify',
         RESEND_VALIDATION_CODE: 'MultifactorAuthentication-ResendValidationCode',
     },

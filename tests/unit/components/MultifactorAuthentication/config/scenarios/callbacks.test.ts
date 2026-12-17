@@ -81,6 +81,7 @@ const PERSONAL_DETAILS = {
 
 const SUCCESS_RESPONSE: MultifactorAuthenticationScenarioResponse = {httpStatusCode: 200, reason: undefined, message: undefined};
 const CANCELED_ERROR = createLocalMFAError(REASON.LOCAL_ERRORS.CANCELED, 'user canceled');
+const UNCONFIRMED_ERROR = createLocalMFAError(REASON.LOCAL_ERRORS.UNCONFIRMED, 'closed unconfirmed');
 
 type RunScenarioOptions = {
     scenarioResponse?: MultifactorAuthenticationScenarioResponse;
@@ -230,6 +231,17 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
             expect(clearDraftValues).not.toHaveBeenCalled();
             expect(Navigation.navigate).not.toHaveBeenCalled();
         });
+
+        it('lands the user on the card page when the order is unconfirmed, so they can see whether it shipped', async () => {
+            // Given the user closed the flow without knowing whether the order went through
+            // When the callback runs
+            const output = await runScenario(SCENARIO.SET_PIN_ORDER_CARD, {error: UNCONFIRMED_ERROR, payload});
+
+            // Then it opens the card page like a success would, because only the refreshed card can tell
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN});
+            expect(Navigation.closeRHPFlow).toHaveBeenCalled();
+            expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(CARD_ID), ROUTES.SETTINGS_WALLET));
+        });
     });
 
     describeScenario(SCENARIO.CHANGE_PIN, () => {
@@ -265,6 +277,15 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
 
             expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN});
             expect(fireAndForgetDenyTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID});
+        });
+
+        it('sends no deny when the user closes an unconfirmed approve, since it may have gone through', async () => {
+            // Given the user closed the flow without knowing whether the approve went through
+            // When the callback runs
+            await runScenario(SCENARIO.AUTHORIZE_TRANSACTION, {error: UNCONFIRMED_ERROR, payload});
+
+            // Then no cleanup deny goes out, because it could deny a transaction the user never asked to deny
+            expect(fireAndForgetDenyTransaction).not.toHaveBeenCalled();
         });
 
         it.each([

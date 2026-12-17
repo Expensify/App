@@ -110,12 +110,20 @@ export default {
     // Allowed methods are hardcoded here. useNavigateToForcedTransactionReview also gates the 3DS review on them.
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM, CONST.MULTIFACTOR_AUTHENTICATION.TYPE.PASSKEYS],
     action: authorizeTransaction,
+    // A repeated approve answers "already approved" or "already denied".
+    idempotent: true,
+    unconfirmedCopy: {
+        title: 'multifactorAuthentication.unconfirmed.decision.title',
+        retrySubtitle: 'multifactorAuthentication.unconfirmed.decision.retrySubtitle',
+    },
 
     // AuthorizeTransaction's callback navigates to the outcome screen, but if it knows the user is going to see an error outcome, we explicitly deny the transaction to make sure the user can't re-approve it on another device.
-    // A confirmed cancel already sent its deny from `onCancel`, so no second one goes out then.
+    // A confirmed cancel already sent its deny from `onCancel`, so no second one goes out then. Neither does one for an
+    // unconfirmed approve: it may have gone through, and the user closed without asking to deny it.
     callback: async (isSuccessful, callbackInput, payload) => {
+        const isUnconfirmed = callbackInput.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNCONFIRMED;
         // isAuthorizeTransactionPayload is a type guard - we know that payload here will always be an AuthorizeTransaction Payload, but the type guard lets Typescript guarantee it
-        if (!isSuccessful && !callbackInput.isCancelConfirmed && isAuthorizeTransactionPayload(payload)) {
+        if (!isSuccessful && !callbackInput.isCancelConfirmed && !isUnconfirmed && isAuthorizeTransactionPayload(payload)) {
             fireAndForgetDenyTransaction({transactionID: payload.transactionID});
         }
 

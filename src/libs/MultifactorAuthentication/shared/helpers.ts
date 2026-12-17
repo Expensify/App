@@ -82,7 +82,8 @@ function parseHttpResponse(
 } {
     const httpStatusCode = Number(jsonCode ?? 0);
     const category = categorizeHttpStatus(httpStatusCode);
-    const reason = resolveReason(responseMap, category, message) ?? getFallbackReason(category);
+    const sharedReason = category === VALUES.HTTP_STATUS.CLIENT_ERROR && message ? findReasonByBackendMessage(VALUES.SIGNED_CHALLENGE_CLIENT_ERRORS, message) : undefined;
+    const reason = resolveReason(responseMap, category, message) ?? sharedReason ?? getFallbackReason(category);
 
     return {httpStatusCode, reason, message};
 }
