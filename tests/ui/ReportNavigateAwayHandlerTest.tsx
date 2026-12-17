@@ -6,6 +6,7 @@ import {SidePanelActionsContext} from '@components/SidePanel/SidePanelContextPro
 import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {registerMovedReportID} from '@libs/PreexistingReportIDMapping';
 
 import ReportNavigateAwayHandler from '@pages/inbox/ReportNavigateAwayHandler';
 
@@ -23,12 +24,17 @@ const THREAD_REPORT_ID = '200';
 const PARENT_REPORT_ID = '100';
 const CONCIERGE_REPORT_ID = '300';
 const PREEXISTING_REPORT_ID = '400';
+const REPLACED_REPORT_ID = '7400000000000001';
+
+let mockReportID = THREAD_REPORT_ID;
+const mockSetParams = jest.fn();
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
     return {
         ...actualNav,
-        useRoute: () => ({key: 'Report-test', name: 'Report', params: {reportID: '200'}}),
+        useRoute: () => ({key: 'Report-test', name: 'Report', params: {reportID: mockReportID}}),
+        useNavigation: () => ({setParams: mockSetParams}),
         useIsFocused: () => true,
     };
 });
@@ -73,6 +79,8 @@ describe('ReportNavigateAwayHandler', () => {
     afterEach(async () => {
         jest.restoreAllMocks();
         mockOpenSidePanel.mockClear();
+        mockSetParams.mockClear();
+        mockReportID = THREAD_REPORT_ID;
         await Onyx.clear();
     });
 
@@ -130,5 +138,61 @@ describe('ReportNavigateAwayHandler', () => {
         // Then the main pane moves to the parent and Help is left alone
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(PARENT_REPORT_ID));
         expect(mockOpenSidePanel).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {title: 'the main pane', isInSidePanel: false},
+        {title: 'Help', isInSidePanel: true},
+    ])('shows the preexisting chat in $title when a screen still has the ID of a replaced one', async ({isInSidePanel}) => {
+        // Given a screen with an optimistic chat whose messages already moved, while the chat itself is still stored
+        registerMovedReportID(REPLACED_REPORT_ID, PREEXISTING_REPORT_ID);
+        mockReportID = REPLACED_REPORT_ID;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPLACED_REPORT_ID}`, {reportID: REPLACED_REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
+        });
+        renderHandler(isInSidePanel);
+        await waitForBatchedUpdatesWithAct();
+        expect(mockSetParams).not.toHaveBeenCalled();
+        expect(mockOpenSidePanel).not.toHaveBeenCalled();
+
+        // When the optimistic chat is removed
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPLACED_REPORT_ID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the screen moves to the preexisting chat, because nothing is loaded under the old ID anymore
+        const moveScreen = isInSidePanel ? mockOpenSidePanel : mockSetParams;
+        expect(moveScreen.mock.calls).toEqual([[{reportID: PREEXISTING_REPORT_ID}]]);
+
+        // Then the user isn't sent to Concierge, because the chat wasn't deleted
+        expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
+    it('shows the preexisting expense report when the optimistic one on the screen is replaced', async () => {
+        // Given an optimistic expense report on the screen
+        registerMovedReportID(REPLACED_REPORT_ID, PREEXISTING_REPORT_ID);
+        mockReportID = REPLACED_REPORT_ID;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPLACED_REPORT_ID}`, {
+                reportID: REPLACED_REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                parentReportID: PARENT_REPORT_ID,
+                parentReportActionID: '1',
+            });
+        });
+        renderHandler(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the server replaces it and it is removed
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPLACED_REPORT_ID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the screen moves to the preexisting expense report instead of the parent chat, where a deleted one sends the user
+        expect(mockSetParams.mock.calls).toEqual([[{reportID: PREEXISTING_REPORT_ID}]]);
+        expect(navigateSpy).not.toHaveBeenCalled();
     });
 });

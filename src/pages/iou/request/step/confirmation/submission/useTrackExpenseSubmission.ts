@@ -160,6 +160,7 @@ function useTrackExpenseSubmission({
         onExpenseWriteWillStart?.();
 
         const optimisticSelfDMReportID = selfDMReport?.reportID ?? generateReportID();
+        const optimisticCreatedReportActionID = rand64();
 
         // When the destination resolved to the current user/self-DM, force the self-DM as the chat (clearing any
         // non-self route report) so getTrackExpenseInformation defaults to the self-DM instead of the route report.
@@ -267,6 +268,7 @@ function useTrackExpenseSubmission({
                     formatPhoneNumber,
                 },
                 optimisticChatReportID: optimisticSelfDMReportID,
+                optimisticCreatedReportActionID,
                 optimisticTransactionID: lastOptimisticTransactionID,
                 isASAPSubmitBetaEnabled,
                 currentUser: {accountID: currentUserPersonalDetails.accountID, email},

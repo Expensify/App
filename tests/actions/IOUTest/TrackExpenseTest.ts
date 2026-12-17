@@ -2116,6 +2116,25 @@ describe('actions/IOU/TrackExpense', () => {
             expect(reports?.[`${ONYXKEYS.COLLECTION.REPORT}${optimisticSelfDMReportID}`]?.chatType).toBe(CONST.REPORT.CHAT_TYPE.SELF_DM);
         });
 
+        it('should leave no partial self-DM report behind when the write that creates it fails', async () => {
+            // Given no self-DM report and a server that rejects the expense
+            const optimisticSelfDMReportID = 'optimistic-self-dm-43';
+            mockFetch?.fail?.();
+
+            // When an expense that creates the self-DM is tracked
+            trackExpense({
+                ...getDefaultTrackExpenseParams(undefined, {amount: 3000, merchant: 'Failed SelfDM Test'}),
+                optimisticChatReportID: optimisticSelfDMReportID,
+            });
+            await waitForBatchedUpdates();
+            await waitForBatchedUpdates();
+
+            // Then the report is removed completely, because the next expense would otherwise use the leftover fields as an existing chat
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSelfDMReportID}`)).toBeUndefined();
+
+            mockFetch?.succeed?.();
+        });
+
         it('should create the optimistic transaction under the UI-provided optimisticTransactionID when there is no existing transaction', async () => {
             const optimisticTransactionID = 'optimistic-txn-99';
 

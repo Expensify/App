@@ -120,6 +120,17 @@ describe('deepReplaceKeysAndValues', () => {
         expect(deepReplaceKeysAndValues(input, 'oldVal', 'newVal')).toStrictEqual(expected);
     });
 
+    test('replaces a value that a string holds more than once', () => {
+        // Given a parameter sent as JSON, where several items have the same value
+        const input = {tasks: JSON.stringify([{parentReportID: 'oldVal'}, {parentReportID: 'oldVal'}])};
+
+        // When the value is replaced
+        const result = deepReplaceKeysAndValues(input, 'oldVal', 'newVal');
+
+        // Then no item keeps the old one, because the server would reject it
+        expect(result).toStrictEqual({tasks: JSON.stringify([{parentReportID: 'newVal'}, {parentReportID: 'newVal'}])});
+    });
+
     test('preserves a File property', () => {
         const file = new File(['content'], 'test.txt');
 

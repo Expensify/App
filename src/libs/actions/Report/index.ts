@@ -112,6 +112,7 @@ import {
     isPolicyMember,
     isSubmitAndClose,
 } from '@libs/PolicyUtils';
+import {getAnsweredReportID} from '@libs/PreexistingReportIDMapping';
 import processReportIDDeeplink from '@libs/processReportIDDeeplink';
 import Pusher from '@libs/Pusher';
 import type {UserIsLeavingRoomEvent, UserIsTypingEvent} from '@libs/Pusher/types';
@@ -3650,7 +3651,7 @@ function readNewestAction(reportID: string | undefined, isReportActionsLoaded: b
         WRITE_COMMANDS.READ_NEWEST_ACTION,
         parameters,
         {optimisticData},
-        (request) => request.command === WRITE_COMMANDS.READ_NEWEST_ACTION && request.data?.reportID === parameters.reportID,
+        (request) => request.command === WRITE_COMMANDS.READ_NEWEST_ACTION && request.data?.reportID === getAnsweredReportID(reportID),
     );
 
     if (shouldResetUnreadMarker) {

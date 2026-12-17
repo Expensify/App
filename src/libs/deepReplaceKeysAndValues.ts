@@ -6,7 +6,7 @@ function transformRecord(target: object, oldVal: string, newVal: string): Record
     for (const [key, entryValue] of Object.entries(target)) {
         // Object.entries() returns any for an object input, so bind the value to unknown before transforming it.
         const val: unknown = entryValue;
-        const newKey = key.replace(oldVal, newVal);
+        const newKey = key.replaceAll(oldVal, newVal);
 
         if (val instanceof File || val instanceof Blob) {
             newObj[newKey] = val;
@@ -24,7 +24,7 @@ function transformRecord(target: object, oldVal: string, newVal: string): Record
         }
 
         if (typeof val === 'string') {
-            newObj[newKey] = val.replace(oldVal, newVal);
+            newObj[newKey] = val.replaceAll(oldVal, newVal);
             continue;
         }
 
@@ -40,7 +40,7 @@ function transformReplaceableValue(target: unknown, oldVal: string, newVal: stri
     }
 
     if (typeof target === 'string') {
-        return target.replace(oldVal, newVal);
+        return target.replaceAll(oldVal, newVal);
     }
 
     if (typeof target !== 'object') {

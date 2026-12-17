@@ -8,6 +8,7 @@ import {
 import type {AnyRequestMatcher, EnablePolicyFeatureCommand} from '@libs/actions/RequestConflictUtils';
 import Log from '@libs/Log';
 import {waitForIdle as waitForSequentialQueueIdle} from '@libs/Network/SequentialQueue';
+import {getAnsweredReportID} from '@libs/PreexistingReportIDMapping';
 
 import {getOngoingRequest, getLength as getPersistedRequestsLength} from '@userActions/PersistedRequests';
 
@@ -230,6 +231,8 @@ function paginate<TRequestType extends ApiRequestType, TCommand extends CommandO
     const request: PaginatedRequest<TKey> = {
         ...prepareRequest(command, type, apiCommandParameters, onyxData, conflictResolver),
         ...config,
+        // The request data is sent with this ID, so the page has to be saved under it too
+        resourceID: type === CONST.API_REQUEST_TYPE.WRITE ? getAnsweredReportID(config.resourceID) : config.resourceID,
         isPaginated: true,
     };
 

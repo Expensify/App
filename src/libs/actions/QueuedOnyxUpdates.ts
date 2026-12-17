@@ -15,6 +15,14 @@ import Onyx from 'react-native-onyx';
 let queuedOnyxUpdates: AnyOnyxUpdate[] = [];
 let currentAccountID: number | undefined;
 
+type PreexistingReportsMove = (updates: AnyOnyxUpdate[]) => AnyOnyxUpdate[];
+let moveToPreexistingReports: PreexistingReportsMove | undefined;
+
+/** Registered by replaceOptimisticReportWithActualReport, because importing it here would be a dependency cycle. */
+function registerPreexistingReportsMove(move: PreexistingReportsMove) {
+    moveToPreexistingReports = move;
+}
+
 // Queued WRITE updates only land in Onyx when flushQueue() runs, so we track a promise that settles with that
 // flush. OnyxUpdates.apply uses it to hold the lastUpdateID watermark back until the data is actually applied.
 let flushPromise: Promise<void> | null = null;
@@ -87,6 +95,7 @@ function flushQueue(): Promise<void> {
 
         copyUpdates = copyUpdates.filter((update) => preservedKeys.has(update.key as OnyxKey));
     }
+    copyUpdates = moveToPreexistingReports?.(copyUpdates) ?? copyUpdates;
     // Each request's operation (see Request.ts) ended when its response was queued, and applying the queued updates is separate work that can cause frame drops, so it needs its own operation.
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
@@ -111,4 +120,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty, registerPreexistingReportsMove};

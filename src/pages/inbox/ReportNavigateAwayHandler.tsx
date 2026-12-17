@@ -11,7 +11,8 @@ import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
-import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {PlatformStackNavigationProp, PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import {getMovedReportID} from '@libs/PreexistingReportIDMapping';
 import {isDeletedParentAction} from '@libs/ReportActionsUtils';
 import {isAdminRoom, isAnnounceRoom, isGroupChat, isMoneyRequest, isMoneyRequestReport, isMoneyRequestReportPendingDeletion, isPolicyExpenseChat} from '@libs/ReportUtils';
 
@@ -28,7 +29,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useIsFocused, useRoute} from '@react-navigation/native';
+import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
@@ -66,6 +67,7 @@ function isEmpty(report: OnyxEntry<OnyxTypes.Report>): boolean {
  */
 function ReportNavigateAwayHandler() {
     const route = useRoute<ReportScreenRoute>();
+    const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
 
     const isFocused = useIsFocused();
@@ -190,7 +192,8 @@ function ReportNavigateAwayHandler() {
         const isRemovalExpectedForReportType =
             isEmpty(report) &&
             (isMoneyRequest(prevReport) ||
-                isMoneyRequestReport(prevReport) ||
+                // The effect below moves the screen of a replaced expense report to the preexisting one
+                (isMoneyRequestReport(prevReport) && getMovedReportID(reportIDFromRoute) === reportIDFromRoute) ||
                 // Own workspace chats are excluded: a vacation delegate split sends a temporary
                 // Onyx SET that wipes the report — the chat was never intentionally removed.
                 // See issue #84248.
@@ -227,6 +230,19 @@ function ReportNavigateAwayHandler() {
         deletedParentAction,
         prevDeletedParentAction,
     ]);
+
+    // The replace action moves only the focused screen, and any other screen with the old ID would load forever
+    useEffect(() => {
+        const movedReportID = getMovedReportID(reportIDFromRoute);
+        if (!!report?.reportID || movedReportID === reportIDFromRoute) {
+            return;
+        }
+        if (isInSidePanel) {
+            openSidePanelAwayFromReport(movedReportID);
+            return;
+        }
+        navigation.setParams({reportID: movedReportID});
+    }, [report?.reportID, reportIDFromRoute, isInSidePanel, navigation]);
 
     // Navigate on deletion
     useEffect(() => {

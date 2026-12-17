@@ -1,19 +1,23 @@
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
+import {getMovedReportID, getPreexistingReportIDsFromUpdates, isUpdateOfReports, registerMovedReportID, replaceReportIDsInUpdate} from '@libs/PreexistingReportIDMapping';
+import {isCreatedAction, isMoneyRequestAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport, isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Report, ReportActions} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
+import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {registerPreexistingReportsMove} from './QueuedOnyxUpdates';
 import {openReport, saveReportDraftComment} from './Report';
 
 /**
@@ -36,6 +40,7 @@ import {openReport, saveReportDraftComment} from './Report';
  * 3. Transfer any draft comment from the optimistic report to the preexisting report
  * 4. Clean up associated data like parent report actions for money request reports
  *
+ * The report actions move earlier, together with the updates that carry the `preexistingReportID`, see moveToPreexistingReports.
  */
 
 let allReportDraftComments: Record<string, string | undefined> = {};
@@ -88,10 +93,19 @@ function refetchParentOneTransactionReport(parentReportID: string, hasReportActi
 /**
  * The main pane and Help can both show the optimistic report. Only the focused composer can have text newer than the saved draft,
  * so the saved draft is copied first and the focused composer overwrites it. The callback runs once, after the last composer finishes.
+ * Without a composer, for example when the user is blocked from chat, nothing would answer the event, so the saved draft is copied here.
  */
-function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: string, reportToCopyDraftTo: string, callback: () => void) {
+function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: string, reportToCopyDraftTo: string, draftReportComment: string | undefined, callback: () => void) {
     const eventName = `switchToPreExistingReport_${reportID}`;
     let pendingComposerCount = DeviceEventEmitter.listenerCount(eventName);
+    if (pendingComposerCount === 0) {
+        if (!draftReportComment) {
+            callback();
+            return;
+        }
+        saveReportDraftComment(reportToCopyDraftTo, draftReportComment, callback);
+        return;
+    }
     const isSharedWithOtherComposer = pendingComposerCount > 1;
     if (isSharedWithOtherComposer) {
         saveReportDraftComment(reportToCopyDraftTo, allReportDraftComments[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`] ?? null);
@@ -110,10 +124,92 @@ function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: st
     });
 }
 
+/** The server replaces an optimistic expense report together with its preview in the parent chat, so both are removed instead of moved. */
+function isOptimisticExpenseReportWithPreview(report: OnyxEntry<Report>): boolean {
+    return isMoneyRequestReport(report) && !!report?.parentReportID && !!report.parentReportActionID;
+}
+
+/** Whether the preexisting report already has its own version of the action, so moving this one would show it twice. */
+function hasPreexistingVersion(action: ReportAction, preexistingReportIDs: ReadonlyMap<string, string>): boolean {
+    if (isCreatedAction(action)) {
+        return true;
+    }
+    const isChildReportReplaced = !!action.childReportID && preexistingReportIDs.has(action.childReportID);
+    return isChildReportReplaced && (isReportPreviewAction(action) || (isMoneyRequestAction(action) && !!action.isOptimisticAction));
+}
+
+/**
+ * Moves the actions of the reports that the updates replace, together with the updates themselves. Both have to land in one write:
+ * an update merged into an action that has moved already, or has not moved yet, leaves that action pending forever.
+ */
+function moveToPreexistingReports(updates: AnyOnyxUpdate[]): AnyOnyxUpdate[] {
+    const preexistingReportIDs = getPreexistingReportIDsFromUpdates(updates);
+    if (preexistingReportIDs.size === 0) {
+        return updates;
+    }
+
+    const reportIDsToMove = new Map<string, string>();
+    const movedActions: AnyOnyxUpdate[] = [];
+    for (const [reportID, preexistingReportID] of preexistingReportIDs) {
+        registerMovedReportID(reportID, preexistingReportID);
+        if (isOptimisticExpenseReportWithPreview(allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`])) {
+            continue;
+        }
+        reportIDsToMove.set(reportID, preexistingReportID);
+        const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        movedActions.push({onyxMethod: Onyx.METHOD.MERGE, key, value: allReportActions?.[key] ?? {}});
+    }
+
+    return [...movedActions, ...updates].flatMap((update) => {
+        const value: unknown = update.value;
+        // A rejected creation must not remove the report before it is replaced, but one the user deleted is never replaced
+        if (isUpdateOfReports(update, ONYXKEYS.COLLECTION.REPORT, reportIDsToMove)) {
+            const isDeleted = !allReports?.[String(update.key)]?.reportID;
+            return value || isDeleted ? update : [];
+        }
+        // The messages of the preexisting report may not be loaded yet
+        if (isUpdateOfReports(update, ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE, reportIDsToMove)) {
+            return update;
+        }
+        if (!value || typeof value !== 'object' || !isUpdateOfReports(update, ONYXKEYS.COLLECTION.REPORT_ACTIONS, reportIDsToMove)) {
+            return replaceReportIDsInUpdate(update, reportIDsToMove);
+        }
+        const storedActions = allReportActions?.[String(update.key)];
+        const actionsToMove = Object.entries(value).filter(([reportActionID, updatedAction]: [string, OnyxEntry<ReportAction>]) => {
+            const action = storedActions?.[reportActionID] ?? updatedAction;
+            // Merging a partial update of an action that is no longer stored would add an entry without a name
+            return !!action?.actionName && !hasPreexistingVersion(action, preexistingReportIDs);
+        });
+        // Saving an empty list would make the messages of the preexisting report look loaded
+        return actionsToMove.length > 0 ? replaceReportIDsInUpdate({...update, value: Object.fromEntries(actionsToMove)}, reportIDsToMove) : [];
+    });
+}
+
+/** Points the reports created under the optimistic report, such as the threads of its expenses, to the preexisting report. */
+function moveChildReports(reportID: string) {
+    for (const childReport of Object.values(allReports ?? {})) {
+        // A child that is being replaced too is merged into its own preexisting report
+        if (!childReport || childReport.preexistingReportID || (childReport.parentReportID !== reportID && childReport.chatReportID !== reportID)) {
+            continue;
+        }
+        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReport.reportID}`, {
+            parentReportID: getMovedReportID(childReport.parentReportID),
+            chatReportID: getMovedReportID(childReport.chatReportID),
+        });
+    }
+}
+
 function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
-    const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
+    const {reportID, preexistingReportID, parentReportActionID} = report;
+    const parentReportID = getMovedReportID(report.parentReportID);
 
     if (!reportID || !preexistingReportID) {
+        return;
+    }
+
+    // Requests already sent with the preexisting ID are answered with that same ID, so there is nothing left to replace
+    if (reportID === preexistingReportID) {
+        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {preexistingReportID: null});
         return;
     }
 
@@ -154,12 +250,21 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     ...report,
                     reportID: preexistingReportID,
                     preexistingReportID: null,
+                    parentReportID: parentReportID ?? existingReport?.parentReportID,
+                    chatReportID: getMovedReportID(report.chatReportID) ?? existingReport?.chatReportID,
+                    iouReportID: getMovedReportID(report.iouReportID) ?? existingReport?.iouReportID,
                     errors: existingReport?.errors,
                     errorFields: existingReport?.errorFields,
                     pendingFields: existingReport?.pendingFields,
                 };
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
+                // Only the browser tab that moved the messages continues, because another tab could save its older copies of the child reports
+                if (getMovedReportID(reportID) === preexistingReportID) {
+                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, null);
+                    moveChildReports(reportID);
+                }
 
                 if (!parentReportActionID) {
                     // DMs and group-DMs don't have parent actions, so we only need to merge report data and preserve existing participants
@@ -168,6 +273,11 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         // Replacing the existing report's participants to avoid duplicates
                         participants: existingReport?.participants ?? report.participants,
                     });
+
+                    // Otherwise SELF_DM_REPORT_ID keeps pointing to the deleted optimistic self DM, so later writes create another one.
+                    if (isSelfDM(report)) {
+                        Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, preexistingReportID);
+                    }
                 } else {
                     // Thread reports have parent actions that need their childReportID updated to point to the preexisting thread
                     Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, mergedReport);
@@ -251,7 +361,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
 
                 // The report screen will listen to this event and transfer the draft comment to the existing report
                 // This will allow the newest draft comment to be transferred to the existing report
-                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, draftReportComment, callback);
 
                 return;
             }
@@ -280,22 +390,12 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             }
 
             // Help can still show the report with its composer, so that composer saves its live text first
-            if (DeviceEventEmitter.listenerCount(`switchToPreExistingReport_${reportID}`) > 0) {
-                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
-                return;
-            }
-
-            // In case the user is not on the report screen, we will transfer the report draft comment directly to the existing report
-            // after that clear the optimistically created report
-            if (!draftReportComment) {
-                callback();
-                return;
-            }
-
-            saveReportDraftComment(reportToCopyDraftTo, draftReportComment, callback);
+            emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, draftReportComment, callback);
         },
     });
 }
+
+registerPreexistingReportsMove(moveToPreexistingReports);
 
 // Reports are observed only to detect preexistingReportID and run replacement; no UI subscribes, so connectWithoutView() is used.
 Onyx.connectWithoutView({
