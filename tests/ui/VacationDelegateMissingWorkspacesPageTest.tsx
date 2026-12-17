@@ -8,7 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 import Text from '@components/Text';
 
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {formatPhoneNumber} from '@libs/LocalePhoneNumber';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -164,9 +164,9 @@ function renderPage(shouldIncludeBackRoute = false) {
 }
 
 async function seedVacationDelegate(policyDiff?: VacationDelegatePolicyDiff, delegate: string = DELEGATE_EMAIL) {
-    // The real 305 policy-diff-warning response never writes NVP errors (see VacationDelegate.ts), so this
-    // page is only ever reached with errors already null. It also puts the saved delegate back and parks the pick
-    // in pendingDelegate, so seed that shape.
+    // The policy diff response never writes NVP errors (see VacationDelegate.ts), so this page is only ever
+    // reached with errors already null. The saved delegate stays in delegate and the pick waits in
+    // pendingDelegate, so seed that shape.
     await act(async () => {
         await Onyx.merge(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {
             creator: CREATOR_EMAIL,
@@ -179,7 +179,6 @@ async function seedVacationDelegate(policyDiff?: VacationDelegatePolicyDiff, del
 }
 
 describe('VacationDelegateMissingWorkspacesPage', () => {
-    let apiSideEffectSpy: jest.SpyInstance;
     let apiReadSpy: jest.SpyInstance;
     let apiWriteSpy: jest.SpyInstance<Promise<void>, ApiWriteCall>;
 
@@ -194,11 +193,9 @@ describe('VacationDelegateMissingWorkspacesPage', () => {
         });
         await TestHelper.signInWithTestUser(CREATOR_ACCOUNT_ID, CREATOR_EMAIL);
 
-        // Mocked only after signing in: TestHelper.signInWithTestUser relies on the real
-        // API.write/makeRequestWithSideEffects to apply the SESSION/PERSONAL_DETAILS_LIST onyxData
-        // from its mocked XHR responses. Mocking them earlier silently no-ops that Onyx application,
-        // leaving useCurrentUserPersonalDetails() stuck on its default (unauthenticated) value.
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve());
+        // Mocked only after signing in: TestHelper.signInWithTestUser relies on the real API.write to apply the
+        // SESSION/PERSONAL_DETAILS_LIST onyxData from its mocked XHR responses. Mocking it earlier silently no-ops
+        // that Onyx application, leaving useCurrentUserPersonalDetails() stuck on its default (unauthenticated) value.
         // require('@libs/API') is untyped (any), so the spy has to be re-typed here for mock.calls to be readable.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve()) as jest.SpyInstance<Promise<void>, ApiWriteCall>;
@@ -230,7 +227,7 @@ describe('VacationDelegateMissingWorkspacesPage', () => {
     });
 
     it('renders the not found page when there is no policy diff', async () => {
-        // Given no policy diff is seeded, which is the shape the NVP has when the page is reached without a pending 305
+        // Given no policy diff is seeded, which is the shape the NVP has when the page is reached without a policy diff response
         await seedVacationDelegate(undefined);
         renderPage();
         await waitForBatchedUpdatesWithAct();
@@ -320,11 +317,10 @@ describe('VacationDelegateMissingWorkspacesPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then an AddMembersToWorkspace write is sent for that workspace, followed by SetVacationDelegate with the
-        // override flag, and both go through the persisted write queue rather than a side-effect request, so going
-        // offline mid-flow cannot invite the delegate without also setting them
+        // override flag, and both go through the persisted write queue, so going offline mid-flow cannot invite the
+        // delegate without also setting them
         expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE, expect.objectContaining({policyID: ADMIN_POLICY_ID}), expect.anything());
         expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_VACATION_DELEGATE, expect.objectContaining({overridePolicyDiffWarning: true}), expect.anything());
-        expect(apiSideEffectSpy).not.toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE, expect.anything(), expect.anything());
     });
 
     it('stays usable offline instead of blocking the step, since every button it offers is a persisted write', async () => {
@@ -540,7 +536,7 @@ describe('VacationDelegateMissingWorkspacesPage', () => {
     });
 
     it('sends the clear after datetime picked on the form again and closes the flow', async () => {
-        // Given a 305 that parked a pick made with a clear after date, since the form step is gone by the time this step saves it
+        // Given a policy diff response that parked a pick made with a clear after date, since the form step is gone by the time this step saves it
         const clearAfter = '2026-10-02 06:59:59';
         await seedVacationDelegate({adminPolicies: [], nonAdminPolicies: [MEMBER_POLICY_ID]});
         await act(async () => {
