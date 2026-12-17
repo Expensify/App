@@ -4284,6 +4284,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/members/:accountID/category-visibility',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/category-visibility` as const,
     },
+    WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY: {
+        route: 'workspaces/:policyID/members/:accountID/tag-visibility/:orderWeight',
+        getRoute: (policyID: string, accountID: number, orderWeight: number) => `workspaces/${policyID}/members/${accountID}/tag-visibility/${orderWeight}` as const,
+    },
     WORKSPACE_MEMBER_WORK_ARRANGEMENT: {
         route: 'workspaces/:policyID/members/:accountID/work-arrangement',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/work-arrangement` as const,

@@ -18,6 +18,7 @@ import type {
     SetPolicyShowTagGLCodesParams,
     UpdatePolicyTagGLCodeParams,
     SetPolicyRequiresTag,
+    SetPolicyMemberTagVisibilityParams,
 } from '@libs/API/parameters';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ApiUtils from '@libs/ApiUtils';
@@ -26,6 +27,7 @@ import fileDownload from '@libs/fileDownload';
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import {getMemberVisibilityPatches} from '@libs/MemberVisibilityUtils';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {goBackWhenEnableFeature} from '@libs/PolicyUtils';
@@ -39,13 +41,13 @@ import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} fr
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ImportedSpreadsheet, Policy, PolicyTag, PolicyTagLists, RecentlyUsedTags, Report, ReportAction} from '@src/types/onyx';
+import type {ImportedSpreadsheet, Policy, PolicyEmployee, PolicyEmployeeList, PolicyTag, PolicyTagLists, RecentlyUsedTags, Report, ReportAction} from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import lodashCloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
@@ -428,7 +430,7 @@ function deletePolicyTags(
         return;
     }
 
-    const policyTagsOptimisticData: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
+    const policyTagsOptimisticData: Record<string, Record<string, NullishDeep<PolicyTag>>> = {
         [policyTag.name]: {
             tags: buildTagUpdates<Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>(tagsToDelete, () => ({
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
@@ -612,7 +614,7 @@ function renamePolicyTag(
         },
     };
 
-    const policyTagsOptimisticData: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
+    const policyTagsOptimisticData: Record<string, Record<string, NullishDeep<PolicyTag>>> = {
         [tagListKey]: {
             tags: {
                 [oldTagName]: null,
@@ -1459,6 +1461,119 @@ function setPolicyTagApprover(policy: OnyxEntry<Policy>, tag: string, approver: 
     API.write(WRITE_COMMANDS.SET_POLICY_TAG_APPROVER, parameters, onyxData);
 }
 
+/**
+ * Sets which of one tag list's tags the given members can use. Saving replaces the members' allowed tags in that list
+ * with the given ones. The API takes the list's name, while Onyx keys the list by its entry key, which can differ.
+ *
+ * The pending state and any error go on the members, under the list's own field, so each list's row on member details
+ * shows its own state and the Tags page doesn't get red dots.
+ */
+function setPolicyMemberTagVisibility(
+    policyID: string,
+    accountIDs: number[],
+    tagListOrderWeight: number,
+    tags: string[],
+    policyTags: OnyxEntry<PolicyTagLists>,
+    policyMemberAccountIDs: number[],
+    memberLogins: string[],
+) {
+    const tagListEntry = PolicyUtils.getTagListEntryByOrderWeight(policyTags, tagListOrderWeight);
+    if (!tagListEntry) {
+        return;
+    }
+    const [tagListKey, tagList] = tagListEntry;
+    const fieldKey = PolicyUtils.getTagVisibilityFieldKey(tagList.name);
+
+    const optimisticTags: Record<string, NullishDeep<PolicyTag>> = {};
+    const successTags: Record<string, NullishDeep<PolicyTag>> = {};
+    const failureTags: Record<string, NullishDeep<PolicyTag>> = {};
+
+    const visibleToPatches = getMemberVisibilityPatches(tagList.tags, accountIDs, tags, policyMemberAccountIDs);
+    for (const [tagName, {optimisticVisibleTo, failureVisibleTo}] of Object.entries(visibleToPatches)) {
+        optimisticTags[tagName] = {
+            visibleTo: optimisticVisibleTo,
+            pendingFields: {visibleTo: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        successTags[tagName] = {
+            pendingFields: {visibleTo: null},
+        };
+        failureTags[tagName] = {
+            visibleTo: failureVisibleTo,
+            pendingFields: {visibleTo: null},
+        };
+    }
+
+    const buildEmployeeList = (employee: PolicyEmployee): PolicyEmployeeList => Object.fromEntries(memberLogins.map((login) => [login, employee]));
+
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_TAGS | typeof ONYXKEYS.COLLECTION.POLICY> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+                value: {[tagListKey]: {tags: optimisticTags}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    employeeList: buildEmployeeList({
+                        pendingFields: {[fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                        errorFields: {[fieldKey]: null},
+                    }),
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+                value: {[tagListKey]: {tags: successTags}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    employeeList: buildEmployeeList({pendingFields: {[fieldKey]: null}}),
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+                value: {[tagListKey]: {tags: failureTags}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    employeeList: buildEmployeeList({
+                        pendingFields: {[fieldKey]: null},
+                        errorFields: {[fieldKey]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                    }),
+                },
+            },
+        ],
+    };
+
+    const parameters: SetPolicyMemberTagVisibilityParams = {
+        policyID,
+        accountIDList: JSON.stringify(accountIDs),
+        tagListName: tagList.name,
+        tags: JSON.stringify(tags),
+    };
+
+    API.write(WRITE_COMMANDS.SET_POLICY_MEMBER_TAG_VISIBILITY, parameters, onyxData);
+}
+
+function clearPolicyMemberTagVisibilityError(policyID: string, memberLogin: string, tagListName: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {
+            [memberLogin]: {errorFields: {[PolicyUtils.getTagVisibilityFieldKey(tagListName)]: null}},
+        },
+    });
+}
+
 function downloadTagsCSV(policyID: string, onDownloadFailed: () => void, translate: LocalizedTranslate) {
     const finalParameters = enhanceParameters(WRITE_COMMANDS.EXPORT_TAGS_CSV, {
         policyID,
@@ -1507,6 +1622,8 @@ export {
     setWorkspaceTagEnabled,
     setPolicyTagGLCode,
     setPolicyTagApprover,
+    setPolicyMemberTagVisibility,
+    clearPolicyMemberTagVisibilityError,
     importPolicyTags,
     downloadTagsCSV,
     downloadMultiLevelTagsCSV,

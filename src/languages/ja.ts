@@ -8317,6 +8317,16 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 other: `${count} 件のカテゴリ`,
             }),
             categoryVisibilityRequiredModal: {title: 'メンバーには少なくとも 1 つのカテゴリーが必要です', description: 'このメンバーが使用できるカテゴリを少なくとも 1 つ選択してください。'},
+            tagVisibility: (tagListName: string) => `${tagListName} の表示`,
+            allTags: 'すべてのタグ',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 件のタグ',
+                other: `${count} 件のタグ`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'メンバーには少なくとも 1 つのタグが必要です',
+                description: (tagListName: string) => `このメンバーが使用できる ${tagListName} タグを少なくとも 1 つ選択してください。`,
+            },
             changeOfficeLocation: 'オフィスの所在地を変更',
             changeWorkArrangement: '勤務形態を変更',
             editCategoryVisibility: 'カテゴリの表示を編集',

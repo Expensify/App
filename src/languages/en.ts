@@ -9226,6 +9226,16 @@ const translations = {
                 title: 'Members must have at least one category',
                 description: 'Select at least one category this member can use.',
             },
+            tagVisibility: (tagListName: string) => `${tagListName} visibility`,
+            allTags: 'All tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                other: `${count} tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Members must have at least one tag',
+                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+            },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
             editCategoryVisibility: 'Edit category visibility',

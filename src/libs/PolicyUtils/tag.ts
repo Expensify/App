@@ -2,10 +2,12 @@
  * Helpers for a policy's tags: tag-list lookup, parent-tag matching for dependent tags, tag names, and GL codes.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import {getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
 import getTagArrayFromName from '@libs/TransactionUtils/getTagArrayFromName';
 
 import CONST from '@src/CONST';
-import type {Policy, PolicyTagLists, PolicyTags} from '@src/types/onyx';
+import type {Policy, PolicyTag, PolicyTagLists, PolicyTags} from '@src/types/onyx';
+import type {TagVisibilityFieldKey} from '@src/types/onyx/PolicyEmployee';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -301,6 +303,39 @@ function getCountOfEnabledTagsOfList(policyTags: PolicyTags | undefined): number
     }
     return Object.values(policyTags).filter((policyTag) => policyTag.enabled).length;
 }
+
+/**
+ * Returns true when the tag is visible to everyone or to this member.
+ */
+function isTagVisibleToMember(tag: PolicyTag | undefined, accountID: number): boolean {
+    return isVisibleToMember(tag, accountID);
+}
+
+/**
+ * Returns the names of the list's enabled tags the member can use: those visible to everyone, or to the member explicitly.
+ */
+function getMemberVisibleTagNames(policyTagList: ValueOf<PolicyTagLists> | undefined, accountID: number): string[] {
+    return getMemberVisibleNames(policyTagList?.tags, accountID);
+}
+
+/**
+ * Returns the tag lists whose visibility can be set per member, in orderWeight order. Visibility isn't supported for
+ * dependent tags, so there are none then, and a list with no enabled tag has nothing to restrict.
+ */
+function getTagVisibilityLists(policy: OnyxEntry<Policy>, policyTagLists: OnyxEntry<PolicyTagLists>): Array<ValueOf<PolicyTagLists>> {
+    if (hasDependentTags(policy, policyTagLists)) {
+        return [];
+    }
+    return getTagLists(policyTagLists).filter((tagList) => getCountOfEnabledTagsOfList(tagList.tags) > 0);
+}
+
+/**
+ * The member field that holds the pending state and errors of their visibility for one tag list, so each list's row
+ * shows its own state.
+ */
+function getTagVisibilityFieldKey(tagListName: string): TagVisibilityFieldKey {
+    return `tagVisibility_${tagListName}`;
+}
 /**
  * Gets count of required tag lists of a policy
  */
@@ -394,6 +429,10 @@ export {
     escapeTagName,
     isDefaultTagName,
     getCountOfEnabledTagsOfList,
+    isTagVisibleToMember,
+    getMemberVisibleTagNames,
+    getTagVisibilityLists,
+    getTagVisibilityFieldKey,
     getCountOfRequiredTagLists,
     isMultiLevelTags,
     hasDependentTags,
