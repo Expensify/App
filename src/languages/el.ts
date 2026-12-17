@@ -2072,6 +2072,10 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Δεν μπορείτε να επισημάνετε αυτήν την αναφορά ως ολοκληρωμένη, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να συνεχίσετε.',
+            heldCorporateCardExpensesDescription:
+                'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή οι δαπάνες εταιρικών καρτών της που είναι σε αναμονή δεν μπορούν να μετακινηθούν από αυτήν την κατάσταση κάρτας. Αφαιρέστε την αναμονή για να την υποβάλετε.',
+            heldCorporateCardExpensesMarkAsDoneDescription:
+                'Δεν μπορείτε να επισημάνετε αυτήν την αναφορά ως ολοκληρωμένη, επειδή οι δαπάνες εταιρικών καρτών της που είναι σε αναμονή δεν μπορούν να μετακινηθούν από αυτήν την κατάσταση κάρτας. Αφαιρέστε την αναμονή για να συνεχίσετε.',
             reportsNotSubmittedTitle: 'Υποβολή αναφορών',
             reportsNotMarkedAsDoneTitle: 'Σημειώστε τις αναφορές ως ολοκληρωμένες',
             reportsNotSubmittedDescription: 'Αυτές οι αναφορές δεν ήταν δυνατό να υποβληθούν. Ελέγξτε ότι τα έξοδα δεν είναι σε αναμονή ή σε εκκρεμότητα και δοκιμάστε ξανά.',
@@ -6852,6 +6856,8 @@ ${amount} για ${merchant} - ${date}`,
                 inviteEmployees: 'Προσκαλέστε υπαλλήλους και ορίστε εγκρίσεις',
                 inviteEmployeesDescription:
                     'Εισαγάγετε εγγραφές εργαζομένων από το NetSuite και προσκαλέστε εργαζόμενους σε αυτόν τον χώρο εργασίας. Η ροή έγκρισης θα οριστεί από προεπιλογή σε έγκριση από τον διευθυντή και μπορεί να ρυθμιστεί περαιτέρω στη σελίδα *Μέλη*.',
+                inviteEmployeesWithApproversDescription:
+                    'Εισαγάγετε εγγραφές εργαζομένων από το NetSuite και προσκαλέστε εργαζόμενους σε αυτόν τον χώρο εργασίας. Το NetSuite ορίζει τους εγκρίνοντές τους, οπότε οι ροές έγκρισής σας διαχειρίζονται στο NetSuite.',
                 autoCreateEntities: 'Αυτόματη δημιουργία υπαλλήλων/προμηθευτών',
                 enableCategories: 'Ενεργοποίηση νέων εισαγόμενων κατηγοριών',
                 customFormID: 'Προσαρμοσμένο αναγνωριστικό φόρμας',
@@ -7258,6 +7264,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             settlementAccount: {
                 label: 'Λογαριασμός διακανονισμού κάρτας Expensify',
                 description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο Rillet.',
+            },
+            settlementStream: {
+                sync: (currency: string) => `Συγχρονισμός διακανονισμών κάρτας Expensify σε ${currency}`,
+                description: (currency: string) => `Θα δημιουργούμε κάθε διακανονισμό σε ${currency} ως τραπεζική συναλλαγή στον παρακάτω λογαριασμό.`,
+                selectAccountFirst: 'Επιλέξτε έναν τραπεζικό λογαριασμό για να το ενεργοποιήσετε.',
+                selectActiveAccount: (currency: string) => `Επιλέξτε έναν ενεργό τραπεζικό λογαριασμό σε ${currency} για να ενεργοποιήσετε τον συγχρονισμό.`,
+                bankAccount: {
+                    label: (currency: string) => `λογαριασμός διακανονισμού ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον τραπεζικό λογαριασμό σε ${currency} από τον οποίο καταβάλλονται οι διακανονισμοί της Κάρτας Expensify.`,
+                },
             },
             syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών συγκεντρωτικής χρέωσης ταξιδιών',
             travelBillingSettlementAccount: {
@@ -8592,6 +8608,13 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Διαθέσιμοι νέοι ρόλοι',
                 subtitle:
                     '<label-text>Δώστε στα μέλη ακριβώς το επίπεδο πρόσβασης που χρειάζονται με τους νέους ρόλους <strong>μόνο έγκρισης</strong> και <strong>επισκέπτη</strong>.</label-text>',
+            },
+            memberDetailsPage: {
+                memberDetails: 'Στοιχεία μέλους',
+                workflow: 'Ροή εργασιών',
+                expenseDetails: 'Λεπτομέρειες εξόδων',
+                addAName: 'Προσθέστε ένα όνομα',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Λήγει σε ${lastFour}`,
             },
         },
         card: {
@@ -10324,7 +10347,7 @@ ${reportName}`,
                 describeRulePlaceholder: 'Αποκλεισμός όλων των δαπανών άνω των 2.000 $',
                 selectTemplateOrDescribe: 'Επιλέξτε ένα πρότυπο ή περιγράψτε έναν κανόνα για να συνεχίσετε',
                 describe: 'Περιγραφή',
-                describeRule: 'Περιγράψτε τον κανόνα σας με απλά λόγια και ο Concierge θα τον δημιουργήσει για εσάς',
+                describeRule: 'Περιγράψτε τον κανόνα σας και αφήστε το Concierge να τον δημιουργήσει για εσάς',
                 describeRuleInputLabel: 'Περιγράψτε τον κανόνα',
                 promptErrors: {
                     unsupported: 'Αυτός ο κανόνας δεν υποστηρίζεται ακόμη — το δουλεύουμε. Δοκιμάστε προς το παρόν έναν διαφορετικό κανόνα.',
@@ -12248,7 +12271,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: 'Περιγράψτε την αναζήτησή σας',
-                description: 'Περιγράψτε στα απλά αγγλικά ποιες δαπάνες θέλετε να δείτε και θα εφαρμόσουμε αυτόματα τα κατάλληλα φίλτρα.',
+                description: 'Περιγράψτε ποιες δαπάνες θέλετε να βλέπετε και θα εφαρμόσουμε αυτόματα τα κατάλληλα φίλτρα.',
                 inputLabel: 'Περιγράψτε την αναζήτησή σας',
                 buttonText: 'Εφαρμογή',
             },
@@ -12298,6 +12321,7 @@ ${reportName}`,
             paidBy: 'Πληρώθηκε από',
             paid: 'Πληρωμένο',
             exported: 'Έγινε εξαγωγή',
+            exportFailed: 'Η εξαγωγή απέτυχε',
             posted: 'Καταχωρισμένο',
             withdrawn: 'Ανακλήθηκε',
             billable: 'Χρεώσιμη',
@@ -12985,6 +13009,7 @@ ${reportName}`,
         odometer: {
             startReading: 'Ξεκινήστε την ανάγνωση',
             endReading: 'Τέλος ανάγνωσης',
+            startAndEndReadings: (startReading: string, endReading: string) => `Έναρξη χιλιομετρητή: ${startReading}, λήξη: ${endReading}`,
             saveForLater: 'Αποθήκευση για αργότερα',
             totalDistance: 'Συνολική απόσταση',
             startTitle: 'Φωτογραφία αρχής χιλιομετρητή',
@@ -14040,6 +14065,7 @@ ${reportName}`,
         basicExport: 'Βασική εξαγωγή',
         currentView: 'Τρέχουσα προβολή',
         currentViewGroupsOnly: 'Τρέχουσα προβολή (μόνο ομάδες)',
+        expensifyCardSettlements: 'Διακανονισμοί Κάρτας Expensify',
         reportLevelExport: 'Όλα τα δεδομένα - σε επίπεδο αναφοράς',
         expenseLevelExport: 'Όλα τα δεδομένα - επίπεδο δαπάνης',
         multipleTaxExport: 'Καναδική εξαγωγή πολλαπλών φόρων',

@@ -236,7 +236,11 @@ function ConfirmationReceiptThumbnail({
                 ))}
             {shouldShowReceiptPageCount && (
                 <Badge
-                    text={translate('receipt.pageCount', {page: CONST.RECEIPT.FIRST_PDF_PAGE, pageCount: effectiveReceiptPageCount})}
+                    text={
+                        isPhotoPageReceipt
+                            ? translate('common.currentOfTotal', {current: CONST.RECEIPT.FIRST_PDF_PAGE, total: effectiveReceiptPageCount})
+                            : translate('receipt.pageCount', {page: CONST.RECEIPT.FIRST_PDF_PAGE, pageCount: effectiveReceiptPageCount})
+                    }
                     badgeStyles={[styles.receiptPageCountBadge, styles.pointerEventsNone]}
                 />
             )}

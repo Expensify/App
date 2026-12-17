@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -34,6 +34,10 @@ jest.mock('@components/BookTravelButton', () => {
     };
 });
 
+// Lets a test see whether the empty report warning opened, without rendering the modal
+const mockShowConfirmModal = jest.fn(() => new Promise(() => {}));
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal, closeModal: jest.fn()}));
+
 // Wrapper component with OnyxListItemProvider
 function Wrapper({children, queryJSON, defaultQueryJSON}: {children: React.ReactNode; queryJSON?: SearchQueryJSON; defaultQueryJSON?: SearchQueryJSON}) {
     const searchContext = useContext(SearchQueryContext);
@@ -64,6 +68,8 @@ const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
 
 describe('EmptySearchView', () => {
     afterEach(async () => {
+        // Unmount before clearing Onyx, or that change re-renders the view with the real hooks some tests mocked
+        cleanup();
         jest.restoreAllMocks();
         jest.clearAllMocks();
         await act(async () => {
@@ -536,6 +542,40 @@ describe('EmptySearchView', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByText(translateLocal('search.searchResults.emptyReportResults.title'))).toBeVisible();
+        });
+
+        it('should warn about an empty report that the Search results leave out when Create report is pressed', async () => {
+            // Given the user has an open empty report on their workspace, and a Search is open whose results don't include that report
+            // Reports in this view come from the Search results, so this checks that Create report reads the live report instead
+            const policy = createPolicy();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}emptyReport`, {
+                    reportID: 'emptyReport',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    policyID: policy.id,
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                });
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create report
+            fireEvent.press(await screen.findByText(translateLocal('quickAction.createReport')));
+
+            // Then the empty report warning opens, because the check reads the report from live data
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: `${translateLocal('report.newReport.emptyReportConfirmationTitle')} `})));
         });
     });
 

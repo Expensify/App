@@ -17,7 +17,7 @@ import type {
     SettlementStreamOfflineFeedbackKey,
 } from '@src/types/onyx/Policy';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 /**
  * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
@@ -36,6 +36,17 @@ function hasUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined
                 cardSettings?.paymentBankAccountID
             ),
     );
+}
+
+function hasUKEUExpensifyCardProgram(cardSettings: OnyxEntry<ExpensifyCardSettings>, currency: string): boolean {
+    // The UK/EU program is read on its own, because settings at the root of the feed belong to the US program
+    const ukEuCardSettings = cardSettings?.[CONST.COUNTRY.GB];
+    if (!ukEuCardSettings?.paymentBankAccountID) {
+        return false;
+    }
+
+    // Older UK/EU feeds have no currency saved. Both streams are offered then, and the admin sets up the one that applies.
+    return !ukEuCardSettings.currency || ukEuCardSettings.currency.toUpperCase() === currency;
 }
 
 /**
@@ -57,16 +68,7 @@ function isUKEUExpensifyCardSettlementStreamAvailable(
         return false;
     }
 
-    return Object.values(allCardSettings ?? {}).some((cardSettings) => {
-        // The UK/EU program is read on its own, because settings at the root of the feed belong to the US program
-        const ukEuCardSettings = cardSettings?.[CONST.COUNTRY.GB];
-        if (!ukEuCardSettings?.paymentBankAccountID) {
-            return false;
-        }
-
-        // Older UK/EU feeds have no currency saved. Both streams are offered then, and the admin sets up the one that applies.
-        return !ukEuCardSettings.currency || ukEuCardSettings.currency.toUpperCase() === currency;
-    });
+    return Object.values(allCardSettings ?? {}).some((cardSettings) => hasUKEUExpensifyCardProgram(cardSettings, currency));
 }
 
 function isSettlementStreamCurrency(currency: string | undefined): currency is SettlementStreamCurrency {
@@ -128,6 +130,7 @@ export {
     getSettlementStreamAccountOptions,
     getSettlementStreamFeedbackKey,
     getSettlementStreamKey,
+    hasUKEUExpensifyCardProgram,
     hasUSExpensifyCardProgram,
     isSettlementStreamAccountSetting,
     isSettlementStreamCurrency,

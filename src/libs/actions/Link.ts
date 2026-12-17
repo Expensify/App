@@ -529,7 +529,12 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
             return;
         }
         if (focusedSearchReportActionRoute && reportLinkRouteParams?.reportActionID) {
-            Navigation.setParams({reportActionID: reportLinkRouteParams.reportActionID}, focusedSearchReportActionRoute.routeKey, focusedSearchReportActionRoute.navigatorKey);
+            // The link is to one of the report's own comments, so no expense thread holds it
+            Navigation.setParams(
+                {reportActionID: reportLinkRouteParams.reportActionID, transactionThreadReportID: undefined},
+                focusedSearchReportActionRoute.routeKey,
+                focusedSearchReportActionRoute.navigatorKey,
+            );
             return;
         }
         if (shouldCloseRHP) {
