@@ -396,7 +396,7 @@ async function authorizeTransaction({transactionID, signedChallenge, authenticat
     }
 }
 
-async function sendDenyTransaction({transactionID}: DenyTransactionParams) {
+async function requestDenyTransaction({transactionID}: DenyTransactionParams) {
     try {
         const response = await makeRequestWithSideEffects(
             SIDE_EFFECT_REQUEST_COMMANDS.DENY_TRANSACTION,
@@ -419,6 +419,23 @@ async function sendDenyTransaction({transactionID}: DenyTransactionParams) {
         Log.hmmm('[MFA] Failed to deny transaction', {error});
         return parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.DENY_TRANSACTION, undefined);
     }
+}
+
+/**
+ * Sends a deny and treats it as lost when no answer comes within `DENY_REQUEST_TIMEOUT_MS`, so a request that hangs
+ * can't hold the caller for as long as the platform keeps it open. The request itself isn't aborted.
+ */
+function sendDenyTransaction(params: DenyTransactionParams): ReturnType<typeof requestDenyTransaction> {
+    return new Promise((resolve) => {
+        const timeoutID = setTimeout(() => {
+            Log.hmmm('[MFA] Deny transaction timed out', {transactionID: params.transactionID});
+            resolve(parseMFAResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.DENY_TRANSACTION));
+        }, CONST.MULTIFACTOR_AUTHENTICATION.DENY_REQUEST_TIMEOUT_MS);
+        requestDenyTransaction(params).then((result) => {
+            clearTimeout(timeoutID);
+            resolve(result);
+        });
+    });
 }
 
 /** Resolves with whether the device is online before `deadline` (a timestamp), waiting for it until then. */

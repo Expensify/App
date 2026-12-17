@@ -22,6 +22,8 @@ const TRANSACTION_ID = 'txn-deny';
 // A failed request resolves with an empty response instead of rejecting.
 const LOST = undefined;
 const DENIED = {jsonCode: 200, message: undefined};
+// A request the platform keeps open, e.g. under full packet loss.
+const HANGING = new Promise<undefined>(() => {});
 
 const makeRequestMock = jest.mocked(makeRequestWithSideEffects);
 
@@ -194,23 +196,96 @@ describe('denyTransaction', () => {
             expect(await isLocalDecisionKept()).toBe(false);
         });
 
-        it('does not re-send a deny whose answer was lost only after the re-send window', async () => {
-            // Given the deny hangs online past the re-send window before its answer is lost
-            let loseAnswer: (response: undefined) => void = () => {};
-            makeRequestMock.mockReturnValueOnce(
-                new Promise((resolve) => {
-                    loseAnswer = resolve;
-                }),
-            );
+        it('gives up on the re-send when the network is back in time but the re-sent deny hangs, before the flow stops waiting', async () => {
+            // Given the device is offline when the deny's answer is lost, and the re-sent deny will hang
+            let notifyNetworkChange: (() => void) | undefined;
+            jest.mocked(subscribe).mockImplementationOnce((callback) => {
+                notifyNetworkChange = callback;
+                return () => {};
+            });
+            jest.mocked(getIsOffline).mockReturnValue(true);
+            makeRequestMock.mockResolvedValueOnce(LOST).mockReturnValueOnce(HANGING);
+            const startedAt = Date.now();
 
             const resultPromise = denyTransaction({transactionID: TRANSACTION_ID});
-            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_RESEND_WINDOW_MS);
-            loseAnswer(LOST);
+            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_RESEND_WINDOW_MS - 1);
 
-            // Then nothing is re-sent, even though the device is online
+            // When the device is back online at the last moment and the re-sent deny gets no answer
+            jest.mocked(getIsOffline).mockReturnValue(false);
+            notifyNetworkChange?.();
+            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_REQUEST_TIMEOUT_MS);
+
+            // Then the deny settles as lost while the cancelling flow still waits for it, so the flow never times out with the local decision kept
             const result = await resultPromise;
-            expect(makeRequestMock).toHaveBeenCalledTimes(1);
             expect(result.reason).toBe(REASON.LOCAL_ERRORS.NO_RESPONSE);
+            expect(Date.now() - startedAt).toBeLessThan(CONST.MULTIFACTOR_AUTHENTICATION.CANCEL_TIMEOUT_MS);
+            expect(await isLocalDecisionKept()).toBe(false);
+        });
+    });
+
+    describe('when the request hangs', () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        it('keeps waiting for the answer until the request timeout', async () => {
+            // Given the deny gets no answer yet
+            makeRequestMock.mockReturnValueOnce(HANGING);
+            const settled = jest.fn();
+            denyTransaction({transactionID: TRANSACTION_ID}).then(settled);
+
+            // When almost the whole request timeout passes
+            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_REQUEST_TIMEOUT_MS - 1);
+
+            // Then the deny is still waiting and nothing was re-sent
+            expect(settled).not.toHaveBeenCalled();
+            expect(makeRequestMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('re-sends a deny that hangs once its request times out', async () => {
+            // Given the first deny hangs and the second one is answered
+            makeRequestMock.mockReturnValueOnce(HANGING).mockResolvedValueOnce(DENIED);
+
+            // When the request timeout passes
+            const resultPromise = denyTransaction({transactionID: TRANSACTION_ID});
+            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_REQUEST_TIMEOUT_MS);
+
+            // Then the deny goes out again instead of waiting for the platform to give up on the first one
+            const result = await resultPromise;
+            expect(makeRequestMock).toHaveBeenCalledTimes(2);
+            expect(result.reason).toBe(REASON.FLOW_OUTCOMES.TRANSACTION_DENIED);
+            expect(await isLocalDecisionKept()).toBe(true);
+        });
+
+        it('gives up and forgets the local decision when the re-sent deny hangs too', async () => {
+            // Given both denies hang
+            makeRequestMock.mockReturnValueOnce(HANGING).mockReturnValueOnce(HANGING);
+
+            // When both request timeouts pass
+            const resultPromise = denyTransaction({transactionID: TRANSACTION_ID});
+            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_REQUEST_TIMEOUT_MS * 2);
+
+            // Then the flow sees a lost answer, and the Review can come back while the transaction is still pending
+            const result = await resultPromise;
+            expect(makeRequestMock).toHaveBeenCalledTimes(2);
+            expect(result.reason).toBe(REASON.LOCAL_ERRORS.NO_RESPONSE);
+            expect(await isLocalDecisionKept()).toBe(false);
+        });
+
+        it('forgets the local decision of a deny sent without waiting once its request times out', async () => {
+            // Given a cleanup deny hangs
+            makeRequestMock.mockReturnValueOnce(HANGING);
+
+            // When the request timeout passes
+            fireAndForgetDenyTransaction({transactionID: TRANSACTION_ID});
+            await jest.advanceTimersByTimeAsync(CONST.MULTIFACTOR_AUTHENTICATION.DENY_REQUEST_TIMEOUT_MS);
+
+            // Then the Review can come back while the transaction is still pending
+            expect(makeRequestMock).toHaveBeenCalledTimes(1);
             expect(await isLocalDecisionKept()).toBe(false);
         });
     });

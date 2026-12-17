@@ -453,9 +453,16 @@ const SHARED_VALUES = {
 
     /**
      * How long after a deny was first sent it can still be sent again when its answer was lost. Later the user may have
-     * decided again. Stays within `CANCEL_TIMEOUT_MS`, so no re-send starts after the flow stopped waiting for the deny.
+     * decided again.
      */
     DENY_RESEND_WINDOW_MS: 30 * 1000,
+
+    /**
+     * How long one deny request waits for its answer before it counts as lost. A deny needs no challenge and a repeated
+     * one answers "already denied", so it can be sent again sooner than a scenario action. With `DENY_RESEND_WINDOW_MS`
+     * it stays within `CANCEL_TIMEOUT_MS`, so the deny settles before the flow stops waiting for it.
+     */
+    DENY_REQUEST_TIMEOUT_MS: 15 * 1000,
 
     /** Why the flow re-sent a scenario action, reported with the flow outcome. */
     RESEND_REASON: {
