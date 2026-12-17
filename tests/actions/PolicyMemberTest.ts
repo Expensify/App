@@ -2022,6 +2022,45 @@ describe('actions/PolicyMember', () => {
             expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS)).toBe(false);
         });
 
+        it('should keep only the members the server failed to remove when submitting their Expensify Card expenses partly fails', async () => {
+            // Given a workspace with Expensify Cards and two members whose removal was blocked by their Expensify Card expenses
+            const policyID = '56790';
+            const ownerEmail = 'owner@gmail.com';
+            const removedEmail = 'removed@gmail.com';
+            const failedEmail = 'failed@gmail.com';
+            const errorMessage = "Couldn't submit report 123";
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                areExpensifyCardsEnabled: true,
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [removedEmail]: {email: removedEmail, role: CONST.POLICY.ROLE.USER},
+                    [failedEmail]: {email: failedEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When we choose to submit their expenses and remove them, and the server removes one but can't submit the other's expenses
+            mockFetch?.mockAPICommand?.(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, () => ({
+                jsonCode: 666,
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                        value: {employeeList: {[removedEmail]: null, [failedEmail]: {errors: {[DateUtils.getMicroseconds()]: errorMessage}}}},
+                    },
+                ],
+            }));
+            Member.removeMembers(policy, [removedEmail, failedEmail], {[removedEmail]: 2, [failedEmail]: 3}, true);
+            await waitForBatchedUpdates();
+
+            // Then the removed member stays gone instead of coming back, and the other member keeps only the server's error
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[removedEmail]).toBeUndefined();
+            expect(Object.values(policyResult?.employeeList?.[failedEmail]?.errors ?? {})).toEqual([errorMessage]);
+        });
+
         it('should ask the server to submit the Expensify Card expenses when told to', async () => {
             // Given a workspace with a member who has blocking Expensify Card expenses
             const policyID = '67890';
