@@ -4,7 +4,6 @@ import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption, WorkspaceMemberBulkActionType} from '@components/ButtonWithDropdownMenu/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MessagesRow from '@components/MessagesRow';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {TableHandle} from '@components/Table';
 import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import type {WorkspaceMemberRowData, WorkspaceMembersTableColumnKey} from '@components/Tables/WorkspaceMembersTable';
@@ -30,6 +29,7 @@ import {useAllPersonalDetails, usePersonalDetail} from '@hooks/usePersonalDetail
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
+import useRemoveMembersConfirmation from '@hooks/useRemoveMembersConfirmation';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useSearchBackPress from '@hooks/useSearchBackPress';
@@ -201,6 +201,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const filteredMembers = useWorkspaceMembers(policy);
 
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, policyMemberEmailsToAccountIDs);
     const prevPolicyMemberEmailsToAccountIDs = usePrevious(policyMemberEmailsToAccountIDs);
     const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
 
@@ -392,19 +393,16 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        showConfirmModal({
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
-            prompt: confirmModalPrompt,
-            confirmText: translate('common.remove'),
-            cancelText: translate('common.cancel'),
-        }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM) {
-                return;
-            }
-
-            removeUsers();
-        });
+        confirmRemoveMembers(
+            {
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
+                prompt: confirmModalPrompt,
+                confirmText: translate('common.remove'),
+                cancelText: translate('common.cancel'),
+            },
+            removeUsers,
+        );
     };
 
     /** Opens the member details page */
