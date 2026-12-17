@@ -577,7 +577,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                                 );
                                             }}
                                         >
-                                            {isTagRequired && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+                                            {isTagRequired && !tagForDisplay && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
                                         </MenuItemField>
                                     </MenuItem.Highlight>
                                 );
