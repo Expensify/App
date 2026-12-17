@@ -1,17 +1,12 @@
 /**
  * The Tax section of Add rate for UK rates: its header and `Reclaim VAT on fuel` toggle, with the fields for the chosen
- * kind of rate as children. Also exports the section's note row and the government rate's fuel band table.
+ * kind of rate as children. Also exports the government rate's fuel band table.
  */
-import Icon from '@components/Icon';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
 
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
-
-import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -24,10 +19,6 @@ type DistanceRateTaxSectionProps = {
     onToggleReclaimVAT: (isOn: boolean) => void;
 
     children?: React.ReactNode;
-};
-
-type DistanceRateTaxNoteProps = {
-    children: React.ReactNode;
 };
 
 type FuelBandTaxReclaimable = {
@@ -75,25 +66,6 @@ function DistanceRateTaxSection({isReclaimVATOn, onToggleReclaimVAT, children}: 
     );
 }
 
-/** What saving changes outside the rate, shown under the toggle */
-function DistanceRateTaxNote({children}: DistanceRateTaxNoteProps) {
-    const styles = useThemeStyles();
-    const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['Info']);
-
-    return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.mt4]}>
-            <Icon
-                src={icons.Info}
-                fill={theme.icon}
-                width={variables.iconSizeNormal}
-                height={variables.iconSizeNormal}
-            />
-            <Text style={[styles.textLabelSupporting, styles.flex1]}>{children}</Text>
-        </View>
-    );
-}
-
 /** The fuel band rates a government rate adds, with what each one reclaims tax on */
 function FuelBandTaxTable({fuelBands}: FuelBandTaxTableProps) {
     const styles = useThemeStyles();
@@ -123,4 +95,4 @@ function FuelBandTaxTable({fuelBands}: FuelBandTaxTableProps) {
 }
 
 export default DistanceRateTaxSection;
-export {DistanceRateTaxNote, FuelBandTaxTable};
+export {FuelBandTaxTable};
