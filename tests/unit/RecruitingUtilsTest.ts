@@ -36,6 +36,7 @@ const {TAGS, STAGES, OFFICES} = CONST.MERGE.ATS_FILTER_TYPE;
 const POLICY_ID = 'ABC123';
 const GREENHOUSE: MergeATSProviderSlug = 'greenhouse';
 const ASHBY: MergeATSProviderSlug = 'ashby';
+const LEVER: MergeATSProviderSlug = 'lever';
 const STUB_ICON: IconAsset = {uri: 'stub'};
 const APPROVER_LOGIN = 'approver@test.com';
 const ERROR_TIMESTAMP = 123;
@@ -106,6 +107,7 @@ function makeGetRecruitingCardsParams(overrides: Partial<GetRecruitingCardsParam
         icons: {Download: STUB_ICON},
         translate: translateLocal,
         formatPhoneNumber,
+        isBetaEnabled: () => true,
         ...overrides,
     };
 }
@@ -454,6 +456,71 @@ describe('getRecruitingCards', () => {
             expect(card?.icon).toBe(provider.iconUrl);
             expect(card?.setupLink).toContain(`integration=${slug}`);
         }
+    });
+
+    it('offers the waitlist for an unreleased provider to users outside its beta', () => {
+        // Given a user who is not on any beta and a workspace with no ATS connection
+        const isBetaEnabled = () => false;
+
+        // When the cards are built
+        const cards = getRecruitingCards(makeGetRecruitingCardsParams({isBetaEnabled}));
+
+        // Then the unreleased provider gets the waitlist while a released provider stays connectable
+        expect(cards.find((card) => card.key === `merge_ats_${GREENHOUSE}`)?.waitlistIntegration).toBe(GREENHOUSE);
+        expect(cards.find((card) => card.key === `merge_ats_${ASHBY}`)?.waitlistIntegration).toBeUndefined();
+    });
+
+    it('lets users on the provider beta connect an unreleased provider', () => {
+        // Given a user on the provider's beta
+        const isBetaEnabled = (beta: string) => beta === CONST.BETAS.MERGE_ATS;
+
+        // When the Greenhouse card is built
+        const card = getGreenhouseCard({isBetaEnabled});
+
+        // Then it offers the connect flow instead of the waitlist
+        expect(card?.waitlistIntegration).toBeUndefined();
+    });
+
+    it('keeps an unreleased provider connected for a workspace outside its beta', () => {
+        // Given a workspace already connected to Greenhouse and a user who is not on the beta
+        const policy = makeMergeATSPolicy({config: {integration: GREENHOUSE}});
+
+        // When the Greenhouse card is built
+        const card = getGreenhouseCard({policy, isBetaEnabled: () => false});
+
+        // Then the card stays connected and does not fall back to the waitlist
+        expect(card?.isConnected).toBe(true);
+        expect(card?.waitlistIntegration).toBeUndefined();
+    });
+
+    it('never offers a connect card for a provider to users outside its beta', () => {
+        // Given every provider that is still behind a beta, and a user on none of them
+        const gatedSlugs = Object.entries(MERGE_ATS_PROVIDERS)
+            .filter(([, provider]) => 'beta' in provider)
+            .map(([slug]) => slug);
+
+        // When the cards are built
+        const cards = getRecruitingCards(makeGetRecruitingCardsParams({isBetaEnabled: () => false}));
+
+        // Then each gated provider either offers its waitlist or has no card at all
+        for (const slug of gatedSlugs) {
+            const card = cards.find((c) => c.key === `merge_ats_${slug}`);
+            expect(card === undefined || card.waitlistIntegration === slug).toBe(true);
+        }
+    });
+
+    it('shows a provider without a waitlist only to users on its beta', () => {
+        // Given Lever, which is behind its own beta and has no waitlist
+        const getLeverCard = (isBetaEnabled: (beta: string) => boolean) =>
+            getRecruitingCards(makeGetRecruitingCardsParams({isBetaEnabled})).find((card) => card.key === `merge_ats_${LEVER}`);
+
+        // When the cards are built for a user outside its beta, and for one on it
+        const cardOutsideBeta = getLeverCard(() => false);
+        const cardOnBeta = getLeverCard((beta) => beta === CONST.BETAS.MERGE_ATS_LEVER);
+
+        // Then only the user on the beta sees it, as a connect card
+        expect(cardOutsideBeta).toBeUndefined();
+        expect(cardOnBeta?.waitlistIntegration).toBeUndefined();
     });
 
     it('leaves a disconnected card without state or config rows', () => {

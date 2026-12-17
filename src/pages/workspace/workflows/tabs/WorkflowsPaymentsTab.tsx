@@ -1,8 +1,7 @@
 import ConnectionStatusBadge from '@components/ConnectionStatusBadge';
 import ConnectionStatusMessage from '@components/ConnectionStatusMessage';
-import Hoverable from '@components/Hoverable';
+import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
-import type {BankName} from '@components/Icon/BankIconsUtils';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -20,7 +19,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
@@ -58,16 +56,14 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {TupleToUnion} from 'type-fest';
-
+import {primaryLoginSelector} from '@selectors/Account';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import WorkflowsSectionCard from './WorkflowsSectionCard';
-
-type CurrencyType = TupleToUnion<typeof CONST.DIRECT_REIMBURSEMENT_CURRENCIES>;
 
 type WorkflowsPaymentsTabProps = {
     policyID: string;
@@ -82,24 +78,15 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const {showConfirmModal} = useConfirmModal();
     const {isOffline} = useNetwork();
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
-    const {isBetaEnabled} = usePermissions();
-    const isCollectDepositAccountsBetaEnabled = isBetaEnabled(CONST.BETAS.COLLECT_DEPOSIT_ACCOUNTS);
 
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
-        selector: guidedSetupAndTourStatusSelector,
-    });
-    const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
-    const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
 
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID, login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const isUserReimburser = account?.primaryLogin !== undefined && (policy?.achAccount?.reimburser ?? policy?.owner) === account?.primaryLogin;
+    const isUserReimburser = primaryLogin !== undefined && (policy?.achAccount?.reimburser ?? policy?.owner) === primaryLogin;
     const {
         canWrite: canWritePayments,
         showReadOnlyModal,
@@ -151,13 +138,9 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const bankTitle = addressName.includes(CONST.MASKED_PAN_PREFIX) ? bankName : addressName;
     const bankAccountID = isBankAccountFullySetup ? policy?.achAccount?.bankAccountID : bankAccountConnectedToWorkspace?.methodID;
     const state = isBankAccountFullySetup ? (policy?.achAccount?.state ?? '') : (bankAccountConnectedToWorkspace?.accountData?.state ?? '');
-    // eslint-disable-next-line rulesdir/no-default-id-values
-    const [unlockRequestedAt] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${bankAccountID ?? CONST.DEFAULT_NUMBER_ID}`);
-    const [initiatingBankAccountUnlock] = useOnyx(ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK);
     const isAccountInSetupState = isBankAccountPartiallySetup(state);
     const isBusinessBankAccountLocked = state === CONST.BANK_ACCOUNT.STATE.LOCKED;
     const canChangePayer = canWritePayments && !isAccountInSetupState;
-    const hasOtherEligibleExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, bankAccountID).length > 0;
 
     const shouldShowBankAccount = (!!isBankAccountFullySetup || !!bankAccountConnectedToWorkspace) && getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
     const shouldShowPayer = shouldShowBankAccount || getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
@@ -165,7 +148,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const isBankAccountPendingDelete = bankAccountPendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     const bankIcon = getBankIcon({
-        bankName: bankName as BankName,
+        bankName,
         isCard: false,
         styles,
     });
@@ -205,7 +188,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             showLockedAccountModal();
             return;
         }
-        if (!isCurrencySupportedForGlobalReimbursement((policy?.outputCurrency ?? '') as CurrencyType)) {
+        if (!isCurrencySupportedForGlobalReimbursement(policy?.outputCurrency)) {
             if (!isPolicyAdmin(policy, currentUserLogin)) {
                 showAddBankAccountPermissionModal();
                 return;
@@ -234,18 +217,26 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
         });
     };
 
-    const handleBankAccountPress = () => {
+    const pressBankAccount = async () => {
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
         }
         // User who is reimburser can initiate unlocking process
         if (state === CONST.BANK_ACCOUNT.STATE.LOCKED && bankAccountID && isUserReimburser) {
+            const [unlockRequestedAt, conciergeReportID, initiatingBankAccountUnlock, introSelected, onboarding] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${bankAccountID}`,
+                ONYXKEYS.CONCIERGE_REPORT_ID,
+                ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.NVP_ONBOARDING,
+            ]);
             if (unlockRequestedAt) {
                 showUnlockAlreadyRequestedModal(showConfirmModal, translate);
                 return;
             }
             pressLockedBankAccount(bankAccountID, translate, conciergeReportID ?? undefined, delegateAccountID, initiatingBankAccountUnlock);
+            const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
             navigateToConciergeChat({
                 conciergeReportID: conciergeReportID ?? undefined,
                 introSelected,
@@ -257,6 +248,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             return;
         }
 
+        const hasOtherEligibleExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, bankAccountID).length > 0;
         // A non-reimburser can't edit or unlock the workspace's connected account, so if they have another
         // eligible existing account and no setup in progress, let them link it (change the workspace's account).
         if (!isUserReimburser && hasOtherEligibleExistingAccounts && !shouldShowContinueModal) {
@@ -269,30 +261,6 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             backTo: workflowsBackTo,
         });
     };
-
-    const bankAccountMenuItemProps: React.ComponentProps<typeof MenuItem> = {
-        title: bankTitle,
-        description: getPaymentMethodDescription(CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, accountData, translate),
-        onPress: canInteractWithBankAccountRow ? handleBankAccountPress : undefined,
-        displayInDefaultIconColor: true,
-        icon: bankIcon.icon,
-        iconHeight: bankIcon.iconHeight ?? bankIcon.iconSize,
-        iconWidth: bankIcon.iconWidth ?? bankIcon.iconSize,
-        iconStyles: bankIcon.iconStyles,
-        titleStyle: isBankAccountPendingDelete ? styles.offlineFeedbackDeleted : undefined,
-        descriptionTextStyle: isBankAccountPendingDelete ? styles.offlineFeedbackDeleted : undefined,
-        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT,
-        shouldGreyOutWhenDisabled: !policy?.pendingFields?.reimbursementChoice,
-        disabled: !canWritePayments || isBankAccountPendingDelete,
-        shouldShowRightIcon: canWritePayments && !isBankAccountPendingDelete,
-        interactive: canInteractWithBankAccountRow,
-        descriptionAddon: bankConnectionStatusAddon,
-        shouldRemoveBackground: true,
-        shouldRemoveHoverBackground: true,
-        wrapperStyle: styles.ph0,
-        brickRoadIndicator: bankConnectionMessage ? undefined : bankConnectionBrickRoadIndicator,
-    };
-    const bankAccountMenuItem = <MenuItem {...bankAccountMenuItemProps} />;
 
     const updateReimbursementChoice = (isEnabled: boolean) => {
         let newReimbursementChoice;
@@ -372,26 +340,55 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                             <View style={[styles.sectionMenuItemTopDescription, styles.mt5, styles.pb1, styles.pt1]}>
                                 <Text style={[styles.textLabelSupportingNormal, styles.colorMuted]}>{translate('workflowsPayerPage.paymentAccount')}</Text>
                             </View>
-                            <Hoverable>
-                                {(isHovered) => (
-                                    <View style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3, isHovered && styles.hoveredComponentBG]}>
-                                        {bankAccountMenuItem}
-                                        {!!bankConnectionMessage && (
-                                            <View style={styles.mb2}>
-                                                <ConnectionStatusMessage
-                                                    message={bankConnectionMessage}
-                                                    actionText={bankConnectionActionText}
-                                                    onActionPress={canWritePayments && canPerformBankAccountAction ? handleBankAccountPress : undefined}
-                                                    actionSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT_CONNECTION_ACTION}
-                                                    isActionDisabled={!canInteractWithBankAccountRow}
-                                                    statusTone="danger"
-                                                    shouldIncludeHorizontalPadding={false}
+                            <MenuItem.Group style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3]}>
+                                <MenuItem.Root
+                                    onPress={canInteractWithBankAccountRow ? callIfAuthenticated(pressBankAccount, session) : undefined}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT}
+                                    isDisabled={(!canWritePayments || isBankAccountPendingDelete) && !policy?.pendingFields?.reimbursementChoice}
+                                    style={styles.ph0}
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <View style={[styles.popoverMenuIcon, bankIcon.iconStyles]}>
+                                                <Icon
+                                                    src={bankIcon.icon}
+                                                    height={bankIcon.iconHeight ?? bankIcon.iconSize}
+                                                    width={bankIcon.iconWidth ?? bankIcon.iconSize}
                                                 />
                                             </View>
-                                        )}
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title style={isBankAccountPendingDelete && styles.offlineFeedbackDeleted}>{bankTitle}</MenuItem.Title>
+                                            <View style={[styles.flexRow, styles.alignItemsCenter]}>
+                                                {bankConnectionStatusAddon}
+                                                <Text style={[styles.flex1, !!bankConnectionStatusAddon && styles.ml2, isBankAccountPendingDelete && styles.offlineFeedbackDeleted]}>
+                                                    <MenuItem.Description>
+                                                        {getPaymentMethodDescription(CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, accountData, translate)}
+                                                    </MenuItem.Description>
+                                                </Text>
+                                            </View>
+                                        </MenuItem.Content>
+                                        <MenuItem.Trailing>
+                                            {!bankConnectionMessage && !!bankConnectionBrickRoadIndicator && <MenuItem.BrickRoadIndicator status={bankConnectionBrickRoadIndicator} />}
+                                            {canWritePayments && !isBankAccountPendingDelete && <MenuItem.Chevron />}
+                                        </MenuItem.Trailing>
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
+                                {!!bankConnectionMessage && (
+                                    <View style={styles.mb2}>
+                                        <ConnectionStatusMessage
+                                            message={bankConnectionMessage}
+                                            actionText={bankConnectionActionText}
+                                            onActionPress={canWritePayments && canPerformBankAccountAction ? pressBankAccount : undefined}
+                                            actionSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT_CONNECTION_ACTION}
+                                            isActionDisabled={!canInteractWithBankAccountRow}
+                                            statusTone="danger"
+                                            shouldIncludeHorizontalPadding={false}
+                                        />
                                     </View>
                                 )}
-                            </Hoverable>
+                            </MenuItem.Group>
                         </OfflineWithFeedback>
                     ) : (
                         canWritePayments && (
@@ -470,75 +467,73 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                         </OfflineWithFeedback>
                     )}
                     <WorkspaceWiseGlobalReimbursementsBanner policyID={policyID} />
-                    {isCollectDepositAccountsBetaEnabled && (
-                        <ToggleSettingOptionRow
-                            title={translate('workflowsPage.collectEmployeeBankDetails')}
-                            subtitle={translate('workflowsPage.collectEmployeeBankDetailsDescription')}
-                            switchAccessibilityLabel={translate('workflowsPage.collectEmployeeBankDetails')}
-                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.COLLECT_EMPLOYEE_BANK_DETAILS_SWITCH}
-                            wrapperStyle={[styles.mt6, styles.pt6, styles.borderTop]}
-                            shouldPlaceSubtitleBelowSwitch
-                            titleStyle={styles.pv2}
-                            isActive={!!policy?.isCollectDepositAccountsEnabled}
-                            onToggle={(isEnabled: boolean) => toggleCollectDepositAccounts(policyID, isEnabled, policy?.isCollectDepositAccountsEnabled)}
-                            pendingAction={policy?.pendingFields?.isCollectDepositAccountsEnabled}
-                            errors={getLatestErrorField(policy ?? {}, CONST.POLICY.COLLECTION_KEYS.IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED)}
-                            onCloseError={() => clearPolicyErrorField(policyID, CONST.POLICY.COLLECTION_KEYS.IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED)}
-                            disabled={!canWritePayments}
-                            disabledAction={withPaymentsReadOnlyFallback()}
-                            showLockIcon={!canWritePayments}
-                            subMenuItems={
-                                <OfflineWithFeedback
-                                    errors={reimbursementCountriesErrors}
-                                    onClose={() => clearPolicyErrorField(policyID, CONST.POLICY.COLLECTION_KEYS.REIMBURSEMENT_COUNTRIES)}
+                    <ToggleSettingOptionRow
+                        title={translate('workflowsPage.collectEmployeeBankDetails')}
+                        subtitle={translate('workflowsPage.collectEmployeeBankDetailsDescription')}
+                        switchAccessibilityLabel={translate('workflowsPage.collectEmployeeBankDetails')}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.COLLECT_EMPLOYEE_BANK_DETAILS_SWITCH}
+                        wrapperStyle={[styles.mt6, styles.pt6, styles.borderTop]}
+                        shouldPlaceSubtitleBelowSwitch
+                        titleStyle={styles.pv2}
+                        isActive={!!policy?.isCollectDepositAccountsEnabled}
+                        onToggle={(isEnabled: boolean) => toggleCollectDepositAccounts(policyID, isEnabled, policy?.isCollectDepositAccountsEnabled)}
+                        pendingAction={policy?.pendingFields?.isCollectDepositAccountsEnabled}
+                        // The section card already dims this row via reimbursementChoice, so skip its own dim to avoid stacking opacity
+                        shouldDisableOpacity={!!policy?.pendingFields?.reimbursementChoice}
+                        errors={getLatestErrorField(policy ?? {}, CONST.POLICY.COLLECTION_KEYS.IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED)}
+                        onCloseError={() => clearPolicyErrorField(policyID, CONST.POLICY.COLLECTION_KEYS.IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED)}
+                        disabled={!canWritePayments}
+                        disabledAction={withPaymentsReadOnlyFallback()}
+                        showLockIcon={!canWritePayments}
+                        subMenuItems={
+                            <OfflineWithFeedback
+                                errors={reimbursementCountriesErrors}
+                                onClose={() => clearPolicyErrorField(policyID, CONST.POLICY.COLLECTION_KEYS.REIMBURSEMENT_COUNTRIES)}
+                            >
+                                <MenuItemSectionRoot
+                                    onPress={
+                                        canWritePayments
+                                            ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_REIMBURSEMENT_COUNTRIES.getRoute(policyID)), session)
+                                            : undefined
+                                    }
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BUSINESS_BANK_ACCOUNT_COUNTRIES}
+                                    style={styles.mt3}
                                 >
-                                    <MenuItemSectionRoot
-                                        onPress={
-                                            canWritePayments
-                                                ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_REIMBURSEMENT_COUNTRIES.getRoute(policyID)), session)
-                                                : undefined
-                                        }
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BUSINESS_BANK_ACCOUNT_COUNTRIES}
-                                        style={styles.mt3}
-                                    >
-                                        <MenuItem.Row>
-                                            <MenuItemField.Content name={translate('workflowsPage.businessBankAccountCountries')}>
-                                                {!!reimbursementCountryNames && (
-                                                    <MenuItem.FieldValue
-                                                        numberOfLines={0}
-                                                        accessibilityLabel={reimbursementCountryNames}
-                                                    >
-                                                        <Text>
-                                                            {reimbursementCountries.map((country, index) => (
-                                                                <Text key={country.countryISO}>
-                                                                    {index > 0 ? ', ' : ''}
-                                                                    <Text
-                                                                        style={[
-                                                                            isOffline && !!country.pendingAction && styles.colorMuted,
-                                                                            isOffline &&
-                                                                                country.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-                                                                                styles.offlineFeedbackDeleted,
-                                                                        ]}
-                                                                    >
-                                                                        {country.name}
-                                                                    </Text>
+                                    <MenuItem.Row>
+                                        <MenuItemField.Content name={translate('workflowsPage.businessBankAccountCountries')}>
+                                            {!!reimbursementCountryNames && (
+                                                <MenuItem.FieldValue
+                                                    numberOfLines={0}
+                                                    accessibilityLabel={reimbursementCountryNames}
+                                                >
+                                                    <Text>
+                                                        {reimbursementCountries.map((country, index) => (
+                                                            <Text key={country.countryISO}>
+                                                                {index > 0 ? ', ' : ''}
+                                                                <Text
+                                                                    style={[
+                                                                        isOffline && !!country.pendingAction && styles.colorMuted,
+                                                                        isOffline && country.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && styles.offlineFeedbackDeleted,
+                                                                    ]}
+                                                                >
+                                                                    {country.name}
                                                                 </Text>
-                                                            ))}
-                                                        </Text>
-                                                    </MenuItem.FieldValue>
-                                                )}
-                                            </MenuItemField.Content>
-                                            <MenuItem.Trailing>
-                                                {!isEmptyObject(reimbursementCountriesErrors) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
-                                                {canWritePayments && <MenuItem.Chevron />}
-                                            </MenuItem.Trailing>
-                                        </MenuItem.Row>
-                                        <MenuItem.HelpText message={translate('workflowsPage.businessBankAccountCountriesDescription')} />
-                                    </MenuItemSectionRoot>
-                                </OfflineWithFeedback>
-                            }
-                        />
-                    )}
+                                                            </Text>
+                                                        ))}
+                                                    </Text>
+                                                </MenuItem.FieldValue>
+                                            )}
+                                        </MenuItemField.Content>
+                                        <MenuItem.Trailing>
+                                            {!isEmptyObject(reimbursementCountriesErrors) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                                            {canWritePayments && <MenuItem.Chevron />}
+                                        </MenuItem.Trailing>
+                                    </MenuItem.Row>
+                                    <MenuItem.HelpText message={translate('workflowsPage.businessBankAccountCountriesDescription')} />
+                                </MenuItemSectionRoot>
+                            </OfflineWithFeedback>
+                        }
+                    />
                 </>
             }
             isActive={getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO}

@@ -16,7 +16,7 @@ import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import type {ForwardedFSClassProps, FSClass} from '@libs/Fullstory/types';
 import type {BrickRoad} from '@libs/WorkspacesSettingsUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -38,7 +38,7 @@ type SummaryItem = {
     description: string;
 
     /** The answer shown in the row */
-    title: string;
+    title: string | undefined;
 
     /** Whether the chevron is shown on the right of the row */
     shouldShowRightIcon: boolean;
@@ -148,6 +148,9 @@ type ConfirmationStepProps = SubPageProps &
         /** The error message to display */
         error?: string;
 
+        /** FullStory class of `error` and of the rows' errors, for an error that repeats personal data. Readable by default, since most errors are text we write. */
+        errorFSClass?: FSClass;
+
         /** Shows "Please fix the errors in the form before continuing" above Confirm, for rows whose answers need fixing before Confirm can send them */
         isFixErrorsAlertVisible?: boolean;
 
@@ -164,6 +167,9 @@ type ConfirmationStepProps = SubPageProps &
 
         /** Drawn between the rows and Confirm, such as a terms checkbox the user ticks before confirming */
         children?: ReactNode;
+
+        /** Keeps Confirm enabled offline, for a step whose `onNext` explains offline why it cannot go on. Off by default, so Confirm waits for a connection. */
+        isConfirmEnabledWhenOffline?: boolean;
     };
 
 function ConfirmationStep({
@@ -175,6 +181,7 @@ function ConfirmationStep({
     onfidoLinksTitle,
     isLoading,
     error,
+    errorFSClass,
     isFixErrorsAlertVisible = false,
     onFixTheErrorsLinkPressed,
     onNext,
@@ -183,9 +190,11 @@ function ConfirmationStep({
     shouldAnnounceSubmitState = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
     children,
+    isConfirmEnabledWhenOffline = false,
 }: ConfirmationStepProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const ConfirmButton = isConfirmEnabledWhenOffline ? Button : ButtonDisabledWhenOffline;
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
     const {paddingBottom: safeAreaInsetPaddingBottom} = useSafeAreaPaddings();
@@ -204,6 +213,19 @@ function ConfirmationStep({
         shouldAnnounceOnWeb: finishedSubmitCount > 1,
         announcementKey: finishedSubmitCount,
     });
+
+    // Masking does not cover attributes, and Text copies its string into the accessibility label on Android
+    const renderError = (message: string) =>
+        errorFSClass ? (
+            <Text
+                fsClass={errorFSClass}
+                accessibilityLabel=""
+            >
+                {message}
+            </Text>
+        ) : (
+            message
+        );
 
     const renderRow = (row: SummaryGroupRow) => {
         if ('kind' in row && row.kind === 'label') {
@@ -224,27 +246,23 @@ function ConfirmationStep({
                     key={row.id}
                     style={[styles.ph5, styles.mt2]}
                     type="error"
-                    messages={{error: row.title}}
+                    messages={{error: renderError(row.title)}}
                 />
             );
         }
         if ('kind' in row) {
-            // MenuItemAvatarNavigation takes no FullStory class, so the mask goes on a View around it
             return (
-                <View
+                <MenuItemAvatarNavigation
                     key={row.id}
-                    fsClass={forwardedFSClass}
-                >
-                    <MenuItemAvatarNavigation
-                        sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
-                        testID={row.id}
-                        title={row.title}
-                        description={row.description}
-                        accountID={CONST.DEFAULT_NUMBER_ID}
-                        avatarSource={row.avatarSource}
-                        onPress={row.onPress}
-                    />
-                </View>
+                    sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.EDIT}
+                    testID={row.id}
+                    title={row.title}
+                    description={row.description}
+                    accountID={CONST.DEFAULT_NUMBER_ID}
+                    avatarSource={row.avatarSource}
+                    onPress={row.onPress}
+                    forwardedFSClass={forwardedFSClass}
+                />
             );
         }
         const {id, description, title, shouldShowRightIcon, onPress, interactive, disabled, brickRoadIndicator, errorText, testID, accessibilityLabel} = row;
@@ -269,6 +287,7 @@ function ConfirmationStep({
                     <MenuItem.HelpText
                         message={errorText}
                         isError
+                        forwardedFSClass={errorFSClass}
                     />
                 )}
             </MenuItem.Root>
@@ -319,7 +338,7 @@ function ConfirmationStep({
                     <DotIndicatorMessage
                         textStyles={[styles.formError]}
                         type="error"
-                        messages={{error}}
+                        messages={{error: renderError(error)}}
                     />
                 )}
                 <FormAlertWrapper
@@ -327,7 +346,7 @@ function ConfirmationStep({
                     onFixTheErrorsLinkPressed={onFixTheErrorsLinkPressed}
                 >
                     {() => (
-                        <ButtonDisabledWhenOffline
+                        <ConfirmButton
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             size={CONST.BUTTON_SIZE.LARGE}
                             isLoading={isLoading}
@@ -337,7 +356,7 @@ function ConfirmationStep({
                             sentryLabel={CONST.SENTRY_LABEL.CONFIRMATION_STEP.CONFIRM}
                         >
                             <Button.Text>{translate('common.confirm')}</Button.Text>
-                        </ButtonDisabledWhenOffline>
+                        </ConfirmButton>
                     )}
                 </FormAlertWrapper>
             </View>

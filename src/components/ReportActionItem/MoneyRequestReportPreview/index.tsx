@@ -1,14 +1,16 @@
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import TransactionPreview from '@components/ReportActionItem/TransactionPreview';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
+import {clearPendingRHPWidth} from '@components/WideRHPContextProvider/pendingRHPWidths';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsScreenVisible from '@hooks/useIsScreenVisible';
 import useNetwork from '@hooks/useNetwork';
 import useNewTransactions from '@hooks/useNewTransactions';
 import useOnyx from '@hooks/useOnyx';
-import usePolicy from '@hooks/usePolicy';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionViolations from '@hooks/useTransactionViolations';
@@ -16,10 +18,14 @@ import useTransactionViolations from '@hooks/useTransactionViolations';
 import {createTransactionThreadReport, openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {CAROUSEL_SOURCE, clearActiveTransactionIDsForSource, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {canUseSingleExpenseTableView} from '@libs/MoneyRequestReportUtils';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
+import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 import {
     getAllReportActions,
+    getExpenseCreationIOUActionForTransactionID,
+    getExpenseCreationTransactionID,
     getIOUActionForReportID,
-    getIOUActionForTransactionID,
     getOriginalMessage,
     isDeletedAction,
     isMoneyRequestAction,
@@ -37,9 +43,9 @@ import {contextMenuRef} from '@pages/inbox/report/ContextMenu/ReportActionContex
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {fullPolicySnapshotLastModifiedSelector} from '@src/selectors/Policy';
-import {hasOnceLoadedReportActionsSelector, isLoadingInitialReportActionsSelector, pendingNewTransactionIDsSelector} from '@src/selectors/ReportMetaData';
-import type {Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
+import {fullPolicySnapshotLastModifiedSelector, reportPreviewPolicySelector} from '@src/selectors/Policy';
+import {hasOnceLoadedReportActionsSelector, isLoadingInitialReportActionsSelector, pendingNewTransactionsSelector} from '@src/selectors/ReportMetaData';
+import type {PersonalDetailsList, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 
 import type {ListRenderItem} from '@shopify/flash-list';
 import type {LayoutChangeEvent} from 'react-native';
@@ -63,6 +69,20 @@ function isLiveIOUAction(reportAction: OnyxEntry<ReportAction>): reportAction is
     return !!reportAction && !isDeletedAction(reportAction) && reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
+/**
+ * Paying, approving or rejecting an expense adds more IOU actions for the same transaction, and their threads show a
+ * system message instead of the expense. Any of them can be cached before the action that created the expense, so only
+ * that action counts. A sent-money report has no such action, but its pay action makes the report open instead of the
+ * expense before this is asked.
+ */
+function getExpenseIOUAction(transaction: Transaction): OnyxEntry<ReportAction> {
+    const firstIOUAction = getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+    if (!firstIOUAction || !!getExpenseCreationTransactionID(firstIOUAction)) {
+        return firstIOUAction;
+    }
+    return getExpenseCreationIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}), transaction.transactionID);
+}
+
 function MoneyRequestReportPreview({
     iouReportID,
     iouReport,
@@ -80,13 +100,13 @@ function MoneyRequestReportPreview({
     const StyleUtils = useStyleUtils();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
-    const {markReportRHPWidth, unmarkReportRHPWidth} = useWideRHPActions();
-    const personalDetailsList = usePersonalDetails();
+    const {markReportRHPWidth} = useWideRHPActions();
     const {email: currentUserEmail, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
     const [invoiceReceiverPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(invoiceReceiverPolicyID)}`);
-    const invoiceReceiverPersonalDetail = chatReport?.invoiceReceiver && 'accountID' in chatReport.invoiceReceiver ? personalDetailsList?.[chatReport.invoiceReceiver.accountID] : null;
+    const invoiceReceiverAccountID = chatReport?.invoiceReceiver && 'accountID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.accountID : undefined;
+    const [invoiceReceiverPersonalDetail] = usePersonalDetail(invoiceReceiverAccountID);
     const reportTransactionsCollection = useReportTransactionsCollection(iouReportID);
     const {isOffline} = useNetwork();
     // Full set of the report's transactions (matches ReportUtils' `getReportTransactions`). Used for the receipt/scan/
@@ -101,7 +121,9 @@ function MoneyRequestReportPreview({
     const [hasIOUReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReportID)}`, {
         selector: hasReportActionsSelector,
     });
-    const pendingExpenseTransactionRef = useRef<{transaction: Transaction; originRoute: string; conciergeChat: OnyxEntry<Report>} | null>(null);
+    const pendingExpenseTransactionRef = useRef<{transaction: Transaction; originRoute: string; conciergeChat: OnyxEntry<Report>; hasCompletedGuidedSetupFlow: boolean | undefined} | null>(
+        null,
+    );
     // Subscribing to the whole action list re-rendered every card on each write, and a split writes a burst of
     // them. Narrow it to the one action a deferred press is waiting for, so nothing pending means nothing changes.
     const pendingPressActionCountSelector = (reportActions: OnyxEntry<ReportActions>) => {
@@ -120,14 +142,15 @@ function MoneyRequestReportPreview({
     const transactionsWithReceipts = getTransactionsWithReceipts(allReportTransactions);
     const hasNonReimbursableTransactions = hasNonReimbursableTransactionsTransactionUtils(allReportTransactions);
     const areAllRequestsBeingSmartScanned = areAllRequestsBeingSmartScannedReportUtils(action, allReportTransactions);
-    const policy = usePolicy(policyID);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(policyID)}`, {selector: reportPreviewPolicySelector});
     const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(policyID)}`, {
         selector: fullPolicySnapshotLastModifiedSelector,
     });
     const lastTransaction = transactions?.at(0);
-    const lastTransactionViolations = useTransactionViolations(lastTransaction?.transactionID);
+    const lastTransactionViolations = useTransactionViolations(lastTransaction?.transactionID, true, undefined, policy?.id === iouReport?.policyID ? policy : undefined);
     const isTrackExpenseAction = isTrackExpenseActionReportActionsUtils(action);
     const isSplitBillAction = isSplitBillActionReportActionsUtils(action);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const widthsRef = useRef<{currentWidth: number | null; currentWrapperWidth: number | null}>({currentWidth: null, currentWrapperWidth: null});
     const [widths, setWidths] = useState({currentWidth: 0, currentWrapperWidth: 0});
@@ -158,6 +181,13 @@ function MoneyRequestReportPreview({
     const reportPreviewStyles = StyleUtils.getMoneyRequestReportPreviewStyle(shouldUseNarrowLayout, transactions.length, widths.currentWidth, widths.currentWrapperWidth);
     const shouldShowPayerAndReceiver =
         !(!isIOUReport(iouReport) && action.childType !== CONST.REPORT.TYPE.IOU) && transactions.some((transaction) => (Number(transaction?.modifiedAmount) || transaction?.amount) < 0);
+
+    // A single-expense report shows its expense itself, so pressing the expense opens the report. In the table view the
+    // report lists it as a row instead, so the press opens the expense, as it does on a report with several expenses.
+    // The report actions are read when the press is handled, because a sent-money report keeps showing its expense and
+    // only its pay action tells it apart.
+    const isExpenseShownByReport = () =>
+        transactions.length <= 1 && !(shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(iouReport, transactions, Object.values(getAllReportActions(iouReportID))));
 
     // The expenses a press on this preview can page through, in the order the preview shows them.
     const getOpenableTransactionIDs = () =>
@@ -211,33 +241,37 @@ function MoneyRequestReportPreview({
     const [hasOnceLoadedReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${chatReportID}`, {
         selector: hasOnceLoadedReportActionsSelector,
     });
-    const [pendingNewTransactionIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${chatReportID}`, {
-        selector: pendingNewTransactionIDsSelector,
+    const [pendingNewTransactions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${chatReportID}`, {
+        selector: pendingNewTransactionsSelector,
     });
     const isFocused = useIsFocused();
-    // Transactions arrive in batches and `useNewTransactions` would diff each batch as newly added expenses.
-    // Withhold the list until every transaction the report claims has arrived.
-    const expectedTransactionCount = iouReport?.transactionCount ?? 0;
-    const isDeliveryComplete = allReportTransactions.length >= expectedTransactionCount;
-    // Adding an expense raises `transactionCount` the moment it happens, before its transaction reaches Onyx.
-    // That would briefly make the check above false again and discard the list we compare against, so once
-    // every expected transaction has arrived we keep comparing from then on.
-    const [hasCompletedDelivery, setHasCompletedDelivery] = useState(false);
-    if (isDeliveryComplete && !hasCompletedDelivery) {
-        setHasCompletedDelivery(true);
-    }
-    const transactionsForDiff = isDeliveryComplete || hasCompletedDelivery ? transactions : undefined;
-    const newTransactions = useNewTransactions(hasOnceLoadedReportActions, transactionsForDiff, pendingNewTransactionIDs, chatReportID, isFocused);
-    // Don't surface the highlight while the preview is covered — it'd animate the one-shot off-screen and be missed.
-    const isReportVisible = shouldUseNarrowLayout ? isFocused : true;
-    const newTransactionIDs = new Set(isReportVisible ? newTransactions.map((transaction) => transaction.transactionID) : []);
+    const isReportVisible = useIsScreenVisible();
+    const newTransactions = useNewTransactions({
+        hasOnceLoadedReportActions,
+        transactions,
+        arrivedTransactionCount: allReportTransactions.length,
+        expectedTransactionCount: iouReport?.transactionCount ?? 0,
+        transactionsReportID: iouReportID,
+        pendingNewTransactions,
+        railReportID: chatReportID,
+        isReportVisible,
+    });
+    const newTransactionIDs = new Set(newTransactions.map((transaction) => transaction.transactionID));
 
     const transactionPreviewContainerStyles = [styles.h100, reportPreviewStyles.transactionPreviewCarouselStyle];
 
-    const resolveChildReportID = (transaction: Transaction, conciergeChat: OnyxEntry<Report>) => {
-        let transactionIOUAction = getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+    const resolveChildReportID = (
+        transaction: Transaction,
+        conciergeChat: OnyxEntry<Report>,
+        personalDetails: OnyxEntry<PersonalDetailsList>,
+        hasCompletedGuidedSetupFlow: boolean | undefined,
+    ) => {
+        let transactionIOUAction = getExpenseIOUAction(transaction);
         if (transactionIOUAction && !isLiveIOUAction(transactionIOUAction)) {
-            const liveIOUAction = getIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}).filter(isLiveIOUAction), transaction.transactionID);
+            const liveIOUAction = getExpenseCreationIOUActionForTransactionID(
+                Object.values(getAllReportActions(transaction.reportID) ?? {}).filter(isLiveIOUAction),
+                transaction.transactionID,
+            );
             if (!liveIOUAction) {
                 return undefined;
             }
@@ -260,7 +294,8 @@ function MoneyRequestReportPreview({
                     currentUserAccountID,
                     iouReport,
                     iouReportAction: transactionIOUAction,
-                    personalDetails: personalDetailsList,
+                    personalDetails,
+                    hasCompletedGuidedSetupFlow,
                     fullPolicySnapshotLastModified,
                 })?.reportID;
             }
@@ -310,9 +345,9 @@ function MoneyRequestReportPreview({
             const seeded = setActiveTransactionIDs(openableTransactionIDs, {source: carouselSource});
             markReportRHPWidth(childReportID, 'wide');
             const release = () => {
-                unmarkReportRHPWidth(childReportID);
-                // Only clears if the report still carries our hint, so it can't undo one set by the report itself.
-                unmarkReportRHPWidth(iouReportID, 'super-wide');
+                // Drops the widths this press left, so a later visit to either report isn't widened by them.
+                clearPendingRHPWidth(childReportID);
+                clearPendingRHPWidth(iouReportID);
                 seeded.then(() => {
                     if (getActiveTransactionIDs().ids !== openableTransactionIDs) {
                         return;
@@ -352,7 +387,7 @@ function MoneyRequestReportPreview({
             cascadeTimerRef.current = null;
         }
 
-        if (transactions.length <= 1) {
+        if (isExpenseShownByReport()) {
             openReportFromPreview();
             return;
         }
@@ -362,11 +397,20 @@ function MoneyRequestReportPreview({
             return;
         }
 
-        // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself
-        const conciergeReportID = await Onyx.get(ONYXKEYS.CONCIERGE_REPORT_ID);
+        // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself.
+        // The onboarding flag rides along in the same multiGet, so a press costs no extra round trip, and resolveChildReportID needs
+        // it even when the report actions are already cached. The stored flag is passed as-is, not the selector value, which answers
+        // `true` for an NVP with no flag and would skip the guided setup.
+        const [conciergeReportID, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_ONBOARDING]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-        const isIOUActionLoaded = !!getIOUActionForReportID(transaction.reportID, transaction.transactionID);
-        const childReportID = resolveChildReportID(transaction, conciergeChat);
+        const hasCompletedGuidedSetupFlow = onboarding?.hasCompletedGuidedSetupFlow;
+        const personalDetails = getAllPersonalDetails();
+        const isIOUActionLoaded = !!getExpenseIOUAction(transaction);
+        // A lone expense gets here only in the table view, where a sent-money report still opens itself. Only an IOU report
+        // can be a sent-money report, and only its pay action shows that, so leave the expense's thread unresolved, because
+        // resolving it can create a thread. The press then waits for the report actions to load below, or opens the report offline.
+        const shouldWaitForSentMoneyCheck = !isIOUActionLoaded && !!iouReportID && transactions.length <= 1 && isIOUReport(iouReport);
+        const childReportID = shouldWaitForSentMoneyCheck ? undefined : resolveChildReportID(transaction, conciergeChat, personalDetails, hasCompletedGuidedSetupFlow);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {
             if (!isIOUActionLoaded && iouReportID) {
@@ -379,6 +423,7 @@ function MoneyRequestReportPreview({
                     introSelected,
                     conciergeChat,
                     currentUserAccountID,
+                    hasCompletedGuidedSetupFlow,
                     hasReportActions: !!hasIOUReportActions,
                     fullPolicySnapshot,
                 });
@@ -388,8 +433,16 @@ function MoneyRequestReportPreview({
         }
 
         if (!isIOUActionLoaded && iouReportID && !isOffline) {
-            pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat};
-            openReport({reportID: iouReportID, introSelected, conciergeChat, currentUserAccountID, hasReportActions: !!hasIOUReportActions, fullPolicySnapshot});
+            pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat, hasCompletedGuidedSetupFlow};
+            openReport({
+                reportID: iouReportID,
+                introSelected,
+                conciergeChat,
+                currentUserAccountID,
+                hasCompletedGuidedSetupFlow,
+                hasReportActions: !!hasIOUReportActions,
+                fullPolicySnapshot,
+            });
             return;
         }
 
@@ -405,8 +458,15 @@ function MoneyRequestReportPreview({
             pendingExpenseTransactionRef.current = null;
             return;
         }
-        const pendingTransaction = pendingPress.transaction;
-        const childReportID = resolveChildReportID(pendingTransaction, pendingPress.conciergeChat);
+        // The press may have come before the report actions loaded, when a sent-money report looks like any other
+        // single-expense report. Check whether the report opens instead before resolving the expense's thread,
+        // because resolving it can create a thread that never opens.
+        if (isExpenseShownByReport()) {
+            pendingExpenseTransactionRef.current = null;
+            openReportFromPreview();
+            return;
+        }
+        const childReportID = resolveChildReportID(pendingPress.transaction, pendingPress.conciergeChat, getAllPersonalDetails(), pendingPress.hasCompletedGuidedSetupFlow);
         if (childReportID) {
             pendingExpenseTransactionRef.current = null;
             navigateToExpense(childReportID, pendingPress.originRoute);
@@ -414,7 +474,7 @@ function MoneyRequestReportPreview({
         }
         pendingExpenseTransactionRef.current = null;
         openReportFromPreview();
-    }, [pendingPressActionCount, isFocused, isLoadingInitialIOUReportActions, navigateToExpense, openReportFromPreview, resolveChildReportID]);
+    }, [pendingPressActionCount, isFocused, isLoadingInitialIOUReportActions, navigateToExpense, openReportFromPreview, resolveChildReportID, isExpenseShownByReport]);
 
     useEffect(
         () => () => {

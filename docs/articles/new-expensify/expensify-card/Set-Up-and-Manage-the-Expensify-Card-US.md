@@ -71,7 +71,9 @@ You can issue virtual or physical cards to employees:
    - **When enabled:** Both dates are required. The card activates at 12:00 AM local time on the Start date and expires at 11:59 PM local time on the End date.
    - **When disabled:** The card does not expire automatically.
 8. Name the card for easier tracking
-9. Click **Issue card** to confirm
+9. For physical cards, choose **Prompt cardholder** to have the employee provide their shipping address, or **Enter address** to enter their name and shipping address yourself.
+10. Select **Next**. If prompted, enter the cardholder's phone number in the **Enter phone number** field, then select **Next**.
+11. Select **Issue card** to confirm.
 
 When issuing a card, you can also apply an existing Spend Rule or create a new one so the card has real-time spending controls from its first use. To learn more, [learn how to set up Expensify Card Spend Rules](/articles/new-expensify/expensify-card/Expensify-Card-Spend-Rules).
 

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {ColumnRole} from '@components/ImportColumn';
 import ImportSpreadsheetColumns from '@components/ImportSpreadsheetColumns';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
@@ -12,7 +12,8 @@ import usePolicy from '@hooks/usePolicy';
 
 import {applyCompanyCardColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import {getCSVFeedType} from '@libs/CardUtils';
-import {findDuplicate, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
+import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {goBackFromInvalidPolicy} from '@libs/PolicyUtils';
@@ -32,6 +33,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useEffect, useRef, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type CompanyCardsImportedPageProps = PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_IMPORTED>;
 
@@ -66,7 +68,6 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
     const policy = usePolicy(policyID);
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const feedDomainAccountID = addNewCard?.data?.domainAccountID ?? workspaceAccountID;
-    const [lastSelectedFeed] = useOnyx(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${policyID}`);
     const [workspaceCardFeeds] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${feedDomainAccountID}`);
     const [isImportingTransactions, setIsImportingTransactions] = useState(false);
     const {setIsClosing} = useCloseImportPage();
@@ -134,7 +135,7 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
             return errors;
         }
 
-        const duplicate = findDuplicate(columns);
+        const duplicate = findDuplicateColumnLabel(columns, columnRoles);
         if (duplicate) {
             errors.duplicates = translate('workspace.companyCards.addNewCard.csvErrors.duplicateColumns', duplicate);
             return errors;
@@ -160,6 +161,20 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
             errors.emptyValues = translate('spreadsheet.emptyMappedField', columnWithEmptyValues.text);
         }
 
+        const dateColumns = new Set<string>([CONST.CSV_IMPORT_COLUMNS.POSTED_DATE, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE]);
+        const columnWithInvalidDates = columnRoles.find((role) => {
+            if (!dateColumns.has(role.value)) {
+                return false;
+            }
+            const columnIndex = columns.indexOf(role.value);
+            const columnData = spreadsheet?.data?.at(columnIndex) ?? [];
+            const shouldAllowZeroDate = role.value === CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE;
+            return columnIndex >= 0 && columnData.some((value, index) => (!containsHeader || index > 0) && !!value?.trim() && hasInvalidCSVCalendarDate(value, shouldAllowZeroDate));
+        });
+        if (columnWithInvalidDates) {
+            errors.invalidDate = translate('common.error.invalidField', columnWithInvalidDates.text);
+        }
+
         return errors;
     };
 
@@ -182,10 +197,12 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
         }
 
         const columnNamesByIndex = Object.values(spreadsheet?.columns ?? {});
-        const columnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        const allColumnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        // Sparse workbooks can have thousands of ignored trailing columns. Keep internal gaps so mapped indexes do not move.
+        const columnMappings = allColumnMappings.slice(0, allColumnMappings.findLastIndex((column) => column !== CONST.CSV_IMPORT_COLUMNS.IGNORE) + 1);
 
         // Transform columns-based data to rows-based data.
-        const columns = spreadsheet?.data ?? [];
+        const columns = (spreadsheet?.data ?? []).slice(0, columnMappings.length);
         const rows: string[][] = [];
         if (columns.length > 0) {
             if (!spreadsheet?.containsHeader) {
@@ -200,6 +217,7 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
             }
         }
         setIsImportingTransactions(true);
+        const lastSelectedFeed = await Onyx.get(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${policyID}`);
         const importFinalModal = await importCSVCompanyCards({
             policyID,
             domainAccountID: feedDomainAccountID,
@@ -237,12 +255,13 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
                 enableEdgeToEdgeBottomSafeAreaPadding
                 shouldShowOfflineIndicatorInWideScreen
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('spreadsheet.importSpreadsheet')}
                     onBackButtonPress={() => Navigation.goBack(ROUTES.WORKSPACE_COMPANY_CARDS_IMPORT_SPREADSHEET.getRoute(policyID))}
                 />
                 <ImportSpreadsheetColumns
                     spreadsheetColumns={spreadsheetColumns}
+                    shouldSkipColumn={isEmptySpreadsheetColumn}
                     columnNames={columnNames}
                     importFunction={importTransactions}
                     errors={validationErrors}

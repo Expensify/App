@@ -12,6 +12,7 @@ import {isAllowedToApproveExpenseReport} from '@libs/ReportUtils';
 
 import DynamicReportChangeApproverPage from '@pages/DynamicReportChangeApproverPage';
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
+import ReportAddApproverPage from '@pages/ReportAddApproverPage';
 import {ReportReassignApproverPage} from '@pages/ReportReassignApproverPage';
 
 import CONST from '@src/CONST';
@@ -49,7 +50,7 @@ jest.mock('@pages/ErrorPage/NotFoundPage', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/withReportOrNotFound', () => () => (component: React.ComponentType) => component);
 jest.mock('@hooks/useDynamicBackPath', () => () => '');
 jest.mock('@hooks/useEnvironment', () => () => ({environmentURL: ''}));
-jest.mock('@hooks/useStrictPolicyRules', () => jest.fn(() => ({areStrictPolicyRulesEnabled: false, isLoadingSecurityGroup: false})));
+jest.mock('@hooks/useStrictPolicyRules', () => jest.fn(() => ({areStrictPolicyRulesEnabled: false})));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn(), dismissToPreviousRHP: jest.fn()}));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({
@@ -145,14 +146,11 @@ describe('ReportReassignApproverPage', () => {
         jest.clearAllMocks();
         mockUseStrictPolicyRules.mockReturnValue({
             areStrictPolicyRulesEnabled: false,
-            isLoadingSecurityGroup: false,
         });
         mockIsAllowedToApproveExpenseReport.mockImplementation((_report, accountID) => accountID !== SUBMITTER_ACCOUNT_ID);
     });
 
     it.each([
-        {role: CONST.POLICY.ROLE.USER, isCurrentApprover: true, strictRules: false, isLoadingSecurityGroup: true, isAllowed: false},
-        {role: CONST.POLICY.ROLE.ADMIN, isCurrentApprover: true, strictRules: false, isLoadingSecurityGroup: true, isAllowed: true},
         {
             role: CONST.POLICY.ROLE.USER,
             isCurrentApprover: true,
@@ -183,51 +181,25 @@ describe('ReportReassignApproverPage', () => {
             strictRules: true,
             isAllowed: true,
         },
-    ])(
-        'checks reassignment access for $role with current approver=$isCurrentApprover and strict rules=$strictRules',
-        ({role, isCurrentApprover, strictRules, isLoadingSecurityGroup = false, isAllowed}) => {
-            // Given the user's workspace role, report assignment, and domain restrictions
-            mockUseStrictPolicyRules.mockReturnValue({
-                areStrictPolicyRulesEnabled: strictRules,
-                isLoadingSecurityGroup,
-            });
-            const currentReport = {
-                ...report,
-                managerID: isCurrentApprover ? CURRENT_USER_ACCOUNT_ID : CURRENT_MANAGER_ACCOUNT_ID,
-            };
+    ])('checks reassignment access for $role with current approver=$isCurrentApprover and strict rules=$strictRules', ({role, isCurrentApprover, strictRules, isAllowed}) => {
+        // Given the user's workspace role, report assignment, and domain restrictions
+        mockUseStrictPolicyRules.mockReturnValue({
+            areStrictPolicyRulesEnabled: strictRules,
+        });
+        const currentReport = {
+            ...report,
+            managerID: isCurrentApprover ? CURRENT_USER_ACCOUNT_ID : CURRENT_MANAGER_ACCOUNT_ID,
+        };
 
-            // When the user opens the reassignment page directly
-            renderPage(buildPolicy(role), currentReport);
+        // When the user opens the reassignment page directly
+        renderPage(buildPolicy(role), currentReport);
 
-            // Then both the page and its shared list enforce the same permission
-            const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
-            expect(props?.shouldShowNotFoundView).toBe(!isAllowed);
-            if (role === CONST.POLICY.ROLE.USER && isAllowed) {
-                expect(props?.shouldRequirePolicyAdmin).toBe(false);
-            }
-        },
-    );
-
-    it('does not queue reassignment while security-group data is loading', () => {
-        // Given a current approver whose domain permissions are unresolved
-        mockUseStrictPolicyRules.mockReturnValue({areStrictPolicyRulesEnabled: false, isLoadingSecurityGroup: true});
-        renderPage(buildPolicy(CONST.POLICY.ROLE.USER), {...report, managerID: CURRENT_USER_ACCOUNT_ID});
+        // Then both the page and its shared list enforce the same permission
         const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
-        const approver = props?.allApprovers.at(0);
-        if (!approver) {
-            throw new Error('Expected an eligible replacement approver');
+        expect(props?.shouldShowNotFoundView).toBe(!isAllowed);
+        if (role === CONST.POLICY.ROLE.USER && isAllowed) {
+            expect(props?.shouldRequirePolicyAdmin).toBe(false);
         }
-
-        // When a selection and Save callback run before permissions resolve
-        act(() => props?.onSelectApprover?.([approver]));
-        const footer = mockApproverSelectionList.mock.calls.at(-1)?.[0].footerContent;
-        if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
-            throw new Error('Expected a submit button');
-        }
-        act(() => footer.props.onSubmit());
-
-        // Then the action cannot enqueue an optimistic reassignment
-        expect(addReportApprover).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -297,6 +269,66 @@ describe('ReportReassignApproverPage', () => {
             expect(Navigation.goBack).toHaveBeenCalledWith(`${ROUTES.REPORT_WITH_ID.getRoute(report.reportID)}/${DYNAMIC_ROUTES.REPORT_CHANGE_APPROVER.path}`, {compareParams: false});
             expect(Navigation.dismissToPreviousRHP).not.toHaveBeenCalled();
         }
+    });
+
+    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when approver eligibility or workflow changes', (Page) => {
+        // Given an open picker with a selected eligible approver
+        const policy = buildPolicy();
+        const page = (currentPolicy: Policy, currentReport = report) => (
+            <PersonalDetailsByLoginProvider>
+                <Page
+                    // @ts-expect-error Only the report, policy, and loading state are read by the unwrapped page.
+                    route={{params: {reportID: report.reportID}}}
+                    report={currentReport}
+                    policy={currentPolicy}
+                    isLoadingReportData={false}
+                />
+            </PersonalDetailsByLoginProvider>
+        );
+        const {rerender} = render(page(policy));
+        const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
+        const option = props?.allApprovers.at(0);
+        if (!props || !option) {
+            throw new Error('Expected an eligible approver');
+        }
+        expect(props.shouldShowNotFoundView).toBe(false);
+        expect(getSubmitButtonDisabled()).toBe(true);
+        act(() => props.onSelectApprover?.([option]));
+
+        // When another session assigns the report to the selected person, their choice disappears.
+        expect(getSubmitButtonDisabled()).toBe(false);
+        rerender(page(policy, {...report, managerID: Number(option.value)}));
+        // Then Save must reflect the same eligibility check as submission, and recover when eligibility returns.
+        expect(getSubmitButtonDisabled()).toBe(true);
+        expect(mockApproverSelectionList.mock.calls.at(-1)?.[0].allApprovers).not.toContainEqual(expect.objectContaining({value: option.value}));
+        rerender(page(policy));
+        expect(getSubmitButtonDisabled()).toBe(false);
+        // When the selected member is pending removal, Save must also stay disabled until that change is rolled back.
+        rerender(
+            page({
+                ...policy,
+                employeeList: {
+                    ...policy.employeeList,
+                    [ELIGIBLE_APPROVER_EMAIL]: {...policy.employeeList?.[ELIGIBLE_APPROVER_EMAIL], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            }),
+        );
+        expect(getSubmitButtonDisabled()).toBe(true);
+        rerender(page(policy));
+        expect(getSubmitButtonDisabled()).toBe(false);
+
+        // When the workspace switches to a dynamic external workflow
+        rerender(page({...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL}));
+
+        // Then the picker is unavailable and a submitted selection cannot write changes
+        const updatedProps = mockApproverSelectionList.mock.calls.at(-1)?.[0];
+        expect(updatedProps?.shouldShowNotFoundView).toBe(true);
+        const footer = updatedProps?.footerContent;
+        if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
+            throw new Error('Expected a submit button');
+        }
+        act(() => footer.props.onSubmit());
+        expect(addReportApprover).not.toHaveBeenCalled();
     });
 
     it('only lists members who can replace the current approver', () => {

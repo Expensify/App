@@ -4,13 +4,12 @@ import {getAllReportActions, isCreatedAction} from '@libs/ReportActionsUtils';
 import {getTransactionDetails, isMoneyRequestReport} from '@libs/ReportUtils';
 import {getIsFromGlobalCreate, isDistanceRequest, isPerDiemRequest, isTimeRequest} from '@libs/TransactionUtils';
 
-import {getAllPersonalDetails, getAllReports, getAllTransactionViolations} from '@userActions/IOU';
+import {getAllPersonalDetails, getAllTransactionViolations} from '@userActions/IOU';
 import {getMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {getReportPreviewReportAction} from '@userActions/IOU/MoneyRequestBuilder';
 import type {RequestMoneyInformation} from '@userActions/IOU/MoneyRequestBuilder';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt, ReceiptError} from '@src/types/onyx/Transaction';
@@ -18,7 +17,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import type {ReceiptRetryContext} from './types';
+import type {ReceiptRetryContext, ReceiptRetryDispatchContext} from './types';
 
 import isRetrySupported from './isRetrySupported';
 
@@ -112,7 +111,7 @@ function canBuildRetryPayload(context: ReceiptRetryContext): boolean {
 }
 
 /** Rebuilds the `RequestMoney` call behind a failed receipt upload from the records the failure left in Onyx. */
-function buildRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject): RequestMoneyInformation | undefined {
+function buildRetryPayload(context: ReceiptRetryDispatchContext, receiptFile: FileObject): RequestMoneyInformation | undefined {
     const {
         transaction,
         iouReport,
@@ -121,7 +120,8 @@ function buildRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject
         policyParams,
         isVendorMatchingBetaEnabled,
         rules,
-        conciergeReportID,
+        personalDetailsByLogins,
+        conciergeChat,
         isSelfTourViewed,
         isASAPSubmitBetaEnabled,
         isTrackIntentUser,
@@ -167,7 +167,8 @@ function buildRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject
         personalDetails: getAllPersonalDetails(),
         isVendorMatchingBetaEnabled,
         rules,
-        conciergeChat: conciergeReportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`] : undefined,
+        personalDetailsByLogins,
+        conciergeChat,
         isSelfTourViewed,
         isASAPSubmitBetaEnabled,
         isTrackIntentUser,

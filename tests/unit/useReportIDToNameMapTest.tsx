@@ -1,20 +1,27 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import useReportIDToNameMap, {
+import useReportIDToNameMap, {useMentionedReportIDToNameMap, useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
+
+import {
+    buildMentionedReportIDToNameMapFromReportNames,
     buildMentionedRoomPlaceholderMap,
     buildReportIDToNameMap,
+    buildReportIDToNameMapFromReportNames,
+    buildRoomPlaceholderMap,
     getMentionedReportIDs,
+    getMentionedReportIDsInReportActions,
     getReportIDToNameMapForRoomsInMarkdown,
-    useMentionedReportIDToNameMap,
-} from '@hooks/useReportIDToNameMap';
+} from '@libs/ReportIDToNameMapUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 function createReport(reportID: string, overrides: Partial<Report> = {}): Report {
@@ -274,6 +281,29 @@ describe('useMentionedReportIDToNameMap', () => {
     });
 });
 
+describe('useReportIDToNameMapForReportIDs', () => {
+    it('maps only the given reports and updates when one of them is renamed', async () => {
+        // Given two reports, of which a description mentions only the first
+        const [adminsRoomID, announceRoomID] = ['1', '2'];
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${adminsRoomID}`, createReport(adminsRoomID, {reportName: '#admins'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${announceRoomID}`, createReport(announceRoomID, {reportName: '#announce'}));
+        const {result} = renderHook(() => useReportIDToNameMapForReportIDs([adminsRoomID]));
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        expect(result.current).toEqual({[adminsRoomID]: '#admins'});
+
+        // When the mentioned report is renamed
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${adminsRoomID}`, {reportName: '#renamed'});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the header shows the new name, and the report that isn't mentioned is still left out
+        expect(result.current).toEqual({[adminsRoomID]: '#renamed'});
+    });
+});
+
 describe('buildReportIDToNameMap', () => {
     const adminsRoomID = '1';
     const announceRoomID = '2';
@@ -358,5 +388,134 @@ describe('buildMentionedRoomPlaceholderMap', () => {
 
         // Then nothing is mapped
         expect(map).toEqual({});
+    });
+});
+
+describe('buildRoomPlaceholderMap', () => {
+    it('maps every given reportID to a room placeholder', () => {
+        // Given reportIDs collected from descriptions whose text is never shown
+        // When building the placeholder map
+        const map = buildRoomPlaceholderMap(['1', '2']);
+
+        // Then each room gets a name that starts with #, so converting the descriptions doesn't log a missing report name
+        expect(Object.keys(map)).toEqual(['1', '2']);
+        expect(Object.values(map).every((name) => name.startsWith('#'))).toBe(true);
+    });
+});
+
+describe('getMentionedReportIDsInReportActions', () => {
+    it('returns the rooms mentioned in every message fragment of every action, once each', () => {
+        // Given two actions, one with several fragments, that mention the same room more than once
+        const firstAction = createMock<ReportAction>({
+            message: [
+                {type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'a <mention-report reportID="1"></mention-report>', text: 'a'},
+                {type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'b <mention-report reportID="2"></mention-report>', text: 'b'},
+            ],
+        });
+        const secondAction = createMock<ReportAction>({
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'c <mention-report reportID="1"></mention-report>', text: 'c'}],
+        });
+
+        // When reading the mentioned reportIDs, with a missing action as LHN rows pass when there is no swapped action
+        const reportIDs = getMentionedReportIDsInReportActions([firstAction, undefined, secondAction]);
+
+        // Then each room is looked up once, so the LHN text and thread names name all of them
+        expect(reportIDs).toEqual(['1', '2']);
+    });
+
+    it('returns the rooms mentioned in the descriptions that room and workspace description changelogs store', () => {
+        // Given a room description changelog and a workspace description changelog, whose message HTML doesn't hold the descriptions
+        const roomDescriptionAction = createMock<ReportAction>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION,
+            originalMessage: {description: 'see <mention-report reportID="1"></mention-report>'},
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'changed the room description', text: ''}],
+        });
+        const workspaceDescriptionAction = createMock<ReportAction>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION,
+            originalMessage: {oldDescription: 'was <mention-report reportID="2"></mention-report>', newDescription: 'now <mention-report reportID="3"></mention-report>'},
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'changed the workspace description', text: ''}],
+        });
+
+        // When reading the mentioned reportIDs
+        const reportIDs = getMentionedReportIDsInReportActions([roomDescriptionAction, workspaceDescriptionAction]);
+
+        // Then the rooms in the descriptions are looked up, because the LHN builds the changelog text from them
+        expect(reportIDs).toEqual(['1', '2', '3']);
+    });
+
+    it('reads the text of a fragment whose HTML is empty', () => {
+        // Given a fragment with empty HTML, which the text helpers replace with its text before converting it
+        const reportAction = createMock<ReportAction>({
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: 'see <mention-report reportID="1"></mention-report>'}],
+        });
+
+        // When reading the mentioned reportIDs
+        const reportIDs = getMentionedReportIDsInReportActions([reportAction]);
+
+        // Then the room in the text is looked up, so the converted text names it instead of showing #Hidden
+        expect(reportIDs).toEqual(['1']);
+    });
+});
+
+describe('buildMentionedReportIDToNameMapFromReportNames', () => {
+    it('maps only the mentioned rooms that have a name', () => {
+        // Given derived report names for more reports than the action mentions
+        const [namedRoomID, otherRoomID, unnamedRoomID, unloadedRoomID] = ['1', '2', '3', '4'];
+        const reportNames = {[namedRoomID]: {reportName: '#one', rawReportName: '#one'}, [otherRoomID]: {reportName: '#two', rawReportName: '#two'}, [unnamedRoomID]: {reportName: ''}};
+        const reportAction = createMock<ReportAction>({
+            message: [
+                {
+                    type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
+                    html: `<mention-report reportID="${namedRoomID}"></mention-report> <mention-report reportID="${unnamedRoomID}"></mention-report> <mention-report reportID="${unloadedRoomID}"></mention-report>`,
+                    text: '',
+                },
+            ],
+        });
+
+        // When building the map for the rooms the action mentions, one of which has no name and one of which isn't loaded
+        const map = buildMentionedReportIDToNameMapFromReportNames(reportNames, [reportAction]);
+
+        // Then only the named room is mapped, so rooms the action doesn't mention aren't copied and no room gets an empty name
+        expect(map).toEqual({[namedRoomID]: '#one'});
+    });
+
+    it('prefers the raw name and falls back to the display name for entries restored without one', () => {
+        // Given an archived room whose display name has the archived suffix, and a room whose entry was saved by an older version without a raw name
+        const [archivedRoomID, restoredRoomID] = ['1', '2'];
+        const reportNames = {[archivedRoomID]: {reportName: '#archived (archived) ', rawReportName: '#archived'}, [restoredRoomID]: {reportName: '#restored'}};
+        const reportAction = createMock<ReportAction>({
+            message: [
+                {
+                    type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
+                    html: `<mention-report reportID="${archivedRoomID}"></mention-report> <mention-report reportID="${restoredRoomID}"></mention-report>`,
+                    text: '',
+                },
+            ],
+        });
+
+        // When building the map for the rooms the action mentions
+        const map = buildMentionedReportIDToNameMapFromReportNames(reportNames, [reportAction]);
+
+        // Then the archived room keeps its raw name, and the restored room is still named instead of being left out, which would render as #Hidden
+        expect(map).toEqual({[archivedRoomID]: '#archived', [restoredRoomID]: '#restored'});
+    });
+});
+
+describe('buildReportIDToNameMapFromReportNames', () => {
+    it('maps only the given reportIDs that have a name, preferring the raw name', () => {
+        // Given derived report names for an archived room, a room restored without a raw name, an unrelated room and an unnamed report
+        const [archivedRoomID, restoredRoomID, otherRoomID, unnamedRoomID, unloadedRoomID] = ['1', '2', '3', '4', '5'];
+        const reportNames = {
+            [archivedRoomID]: {reportName: '#archived (archived) ', rawReportName: '#archived'},
+            [restoredRoomID]: {reportName: '#restored'},
+            [otherRoomID]: {reportName: '#other', rawReportName: '#other'},
+            [unnamedRoomID]: {reportName: ''},
+        };
+
+        // When building the map for the rooms a description mentions
+        const map = buildReportIDToNameMapFromReportNames(reportNames, [archivedRoomID, restoredRoomID, unnamedRoomID, unloadedRoomID]);
+
+        // Then the welcome message names the rooms the same way the rendered description does, and no room gets an empty name
+        expect(map).toEqual({[archivedRoomID]: '#archived', [restoredRoomID]: '#restored'});
     });
 });

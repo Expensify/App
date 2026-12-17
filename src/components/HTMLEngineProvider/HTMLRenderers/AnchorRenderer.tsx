@@ -17,12 +17,13 @@ import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import CONST from '@src/CONST';
 
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {Writable} from 'type-fest';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import {Str} from 'expensify-common';
 import React, {useContext} from 'react';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getTextContent, isLinkColumnAnchor} from './TableRowLink';
@@ -114,10 +115,11 @@ function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
 
         if (tnode.classes.includes('no-style-link')) {
             // If the link has a class of a no-style-link, we don't apply any styles
-            linkStyle = {...(style as TextStyle)};
-            delete linkStyle.color;
-            delete linkStyle.textDecorationLine;
-            delete linkStyle.textDecorationColor;
+            const noStyleLinkStyle: Writable<TextStyle> = {...(style as TextStyle)};
+            delete noStyleLinkStyle.color;
+            delete noStyleLinkStyle.textDecorationLine;
+            delete noStyleLinkStyle.textDecorationColor;
+            linkStyle = noStyleLinkStyle;
         }
 
         return (

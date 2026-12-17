@@ -170,6 +170,7 @@ export default function TableRow({
 
     const animatedHighlightStyle = useAnimatedHighlightStyle({
         shouldHighlight: !!item?.shouldAnimateInHighlight,
+        highlightKey: item?.keyForList,
         highlightColor: theme.messageHighlightBG,
         backgroundColor: theme.transparent,
     });
@@ -200,7 +201,7 @@ export default function TableRow({
         !shouldAllowTextSelection && styles.userSelectNone,
         !isFirstRow && styles.borderTop,
         isLastRow && styles.tableBottomRadius,
-        item.selected && [styles.activeComponentBG, {borderColor: theme.buttonHoveredBG}],
+        item.selected && [styles.activeComponentBG, {borderColor: theme.borderSelected}],
         rowHeightStyle,
     ];
 
@@ -436,6 +437,7 @@ export default function TableRow({
                             {!!offlineWithFeedback?.errors && (
                                 <ErrorMessageRow
                                     errors={offlineWithFeedback.errors}
+                                    errorRowStyles={offlineWithFeedback.errorRowStyles}
                                     dismissError={offlineWithFeedback.dismissError}
                                     onDismiss={offlineWithFeedback.onClose}
                                 />

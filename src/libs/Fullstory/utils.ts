@@ -141,7 +141,7 @@ function getOnboardingStep(onboardingPath: string | undefined, hasCompletedOnboa
     }
 }
 
-function getUserRole(activePolicies: Policy[]): FullstoryUserVars['user_role'] {
+function getUserRole(activePolicies: readonly Policy[]): FullstoryUserVars['user_role'] {
     const highestRole = getHighestPolicyRole(activePolicies);
 
     // Fullstory calls a workspace member 'member' rather than 'user'
@@ -152,7 +152,7 @@ function getUserRole(activePolicies: Policy[]): FullstoryUserVars['user_role'] {
     return highestRole;
 }
 
-function getPlanType(policies: Policy[]): FullstoryUserVars['plan_type'] {
+function getPlanType(policies: readonly Policy[]): FullstoryUserVars['plan_type'] {
     if (policies.some(isControlPolicy)) {
         return 'control';
     }

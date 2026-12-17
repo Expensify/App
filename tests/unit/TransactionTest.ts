@@ -19,12 +19,13 @@ import {
 import * as API from '@libs/API';
 import type {ChangeTransactionsReportParams} from '@libs/API/parameters';
 import DateUtils from '@libs/DateUtils';
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {setForceOffline} from '@libs/NetworkState';
 import * as NextStepUtils from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
 import {isRecord} from '@libs/ObjectUtils';
-import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
+import {getIOUActionForTransactionID, getOriginalMessage} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -34,7 +35,7 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {ReportCollectionDataSet, ReportNextStep} from '@src/types/onyx/Report';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {WaypointCollection} from '@src/types/onyx/Transaction';
+import type {TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -2261,7 +2262,10 @@ describe('Transaction', () => {
             mockAPIWrite.mockRestore();
         });
 
-        it('should auto-select a valid distance rate when the current rate is disabled on the destination workspace', async () => {
+        it('should auto-select a valid distance rate when the current rate is disabled on a different destination workspace', async () => {
+            // Given a move between workspaces, so the destination must select a rate
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${FAKE_OLD_REPORT_ID}`, {reportID: FAKE_OLD_REPORT_ID, policyID: 'otherPolicy', type: CONST.REPORT.TYPE.EXPENSE});
+            await loadReports();
             const policyID = '101';
             const disabledRateID = 'disabled_rate';
             const enabledRateID = 'enabled_rate';
@@ -2328,6 +2332,7 @@ describe('Transaction', () => {
                 [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction,
             };
 
+            // When the disabled rate is moved to the destination workspace
             changeTransactionsReport({
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [transaction.transactionID],
@@ -2346,6 +2351,7 @@ describe('Transaction', () => {
             });
             await waitForBatchedUpdates();
 
+            // Then the enabled destination rate is selected
             const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe(enabledRateID);
         });
@@ -2512,6 +2518,448 @@ describe('Transaction', () => {
             const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             // Rate should remain unchanged since it was already valid
             expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe(validRateID);
+        });
+
+        describe('commuter exclusion of a distance expense moving to another workspace', () => {
+            const SOURCE_POLICY_ID = '201';
+            const DESTINATION_POLICY_ID = '202';
+            const SOURCE_RATE_ID = 'source_rate';
+            const DESTINATION_RATE_ID = 'destination_rate';
+            const DESTINATION_RATE = 6550;
+            const SOURCE_COMMUTER_EXCLUSION: TransactionCustomUnit = {
+                customUnitRateID: SOURCE_RATE_ID,
+                commuterExclusion: 2,
+                reimbursableDistance: 8,
+                commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+            };
+
+            function buildDestinationPolicy(commuterExclusions?: Policy['commuterExclusions'], rateID = DESTINATION_RATE_ID, unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES): Policy {
+                return {
+                    ...createRandomPolicy(Number(DESTINATION_POLICY_ID), CONST.POLICY.TYPE.TEAM),
+                    id: DESTINATION_POLICY_ID,
+                    outputCurrency: 'USD',
+                    commuterExclusions,
+                    customUnits: {
+                        distanceUnit: {
+                            attributes: {unit},
+                            customUnitID: 'distanceUnit',
+                            defaultCategory: '',
+                            enabled: true,
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            rates: {
+                                [rateID]: {
+                                    currency: 'USD',
+                                    customUnitRateID: rateID,
+                                    enabled: true,
+                                    name: 'Default Rate',
+                                    rate: DESTINATION_RATE,
+                                },
+                            },
+                        },
+                    },
+                };
+            }
+
+            // Moves a 10 mi map distance expense from a report on another workspace onto a report on the destination workspace
+            async function moveDistanceExpense(customUnit: TransactionCustomUnit, destinationPolicy: Policy) {
+                const transaction = generateTransaction({
+                    reportID: FAKE_OLD_REPORT_ID,
+                    amount: -500,
+                    currency: 'USD',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                    comment: {
+                        type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                        customUnit: {
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                            quantity: 10,
+                            ...customUnit,
+                        },
+                    },
+                });
+                const oldExpenseReport = {
+                    ...createExpenseReport(Number(FAKE_OLD_REPORT_ID)),
+                    reportID: FAKE_OLD_REPORT_ID,
+                    policyID: SOURCE_POLICY_ID,
+                    ownerAccountID: CURRENT_USER_ID,
+                    currency: 'USD',
+                };
+                const newExpenseReport = {
+                    ...createExpenseReport(Number(FAKE_NEW_REPORT_ID)),
+                    reportID: FAKE_NEW_REPORT_ID,
+                    policyID: DESTINATION_POLICY_ID,
+                    ownerAccountID: CURRENT_USER_ID,
+                    currency: 'USD',
+                };
+                const oldIOUAction = createIOUAction(transaction);
+
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${FAKE_OLD_REPORT_ID}`, oldExpenseReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${FAKE_NEW_REPORT_ID}`, newExpenseReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FAKE_OLD_REPORT_ID}`, {[oldIOUAction.reportActionID]: oldIOUAction});
+
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled: false,
+                    transactionIDs: [transaction.transactionID],
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: CURRENT_USER_ID,
+                    email: 'test@example.com',
+                    currentUserPersonalDetails,
+                    newReport: newExpenseReport,
+                    policy: destinationPolicy,
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                    policyTagList: undefined,
+                    reports: {
+                        ...reports,
+                        [`${ONYXKEYS.COLLECTION.REPORT}${FAKE_OLD_REPORT_ID}`]: oldExpenseReport,
+                        [`${ONYXKEYS.COLLECTION.REPORT}${FAKE_NEW_REPORT_ID}`]: newExpenseReport,
+                    },
+                    transactionViolations: {},
+                    isTrackIntentUser: false,
+                    cardList: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                return getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            }
+
+            function getExpectedAmount(miles: number) {
+                return -DistanceRequestUtils.getDistanceRequestAmount(
+                    DistanceRequestUtils.convertToDistanceInMeters(miles, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                    CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    DESTINATION_RATE,
+                );
+            }
+
+            it('removes the exclusion and prices the full distance on a workspace without commuter exclusions', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
+                // When it moves to a workspace without commuter exclusions
+                const movedTransaction = await moveDistanceExpense(SOURCE_COMMUTER_EXCLUSION, buildDestinationPolicy());
+
+                // Then the preview drops the exclusion and prices all 10 mi at the new workspace's rate, as the server does
+                expect(movedTransaction?.comment?.customUnit?.customUnitRateID).toBe(DESTINATION_RATE_ID);
+                expect(movedTransaction?.comment?.customUnit?.commuterExclusion).toBeUndefined();
+                expect(movedTransaction?.comment?.customUnit?.reimbursableDistance).toBeUndefined();
+                expect(movedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBeUndefined();
+                expect(movedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
+            });
+
+            it("applies the new workspace's fixed commuter exclusion", async () => {
+                // Given a 10 mi expense without a commuter exclusion
+                // When it moves to a workspace that excludes 3 mi of every trip
+                const movedTransaction = await moveDistanceExpense(
+                    {customUnitRateID: SOURCE_RATE_ID},
+                    buildDestinationPolicy({
+                        method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                        fixedDistance: 3,
+                        fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    }),
+                );
+
+                // Then the preview takes 3 mi out and prices the remaining 7 mi
+                expect(movedTransaction?.comment?.customUnit?.commuterExclusion).toBe(3);
+                expect(movedTransaction?.comment?.customUnit?.reimbursableDistance).toBe(7);
+                expect(movedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE);
+                expect(movedTransaction?.modifiedAmount).toBe(getExpectedAmount(7));
+            });
+
+            it('keeps the saved exclusion on a workspace that excludes commutes by home and office', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
+                // When it moves to a workspace that excludes commutes by home and office, which only the server can match
+                const movedTransaction = await moveDistanceExpense(SOURCE_COMMUTER_EXCLUSION, buildDestinationPolicy({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}));
+
+                // Then the preview keeps the saved exclusion and prices the 8 mi it leaves until the server responds
+                expect(movedTransaction?.comment?.customUnit?.commuterExclusion).toBe(2);
+                expect(movedTransaction?.comment?.customUnit?.reimbursableDistance).toBe(8);
+                expect(movedTransaction?.modifiedAmount).toBe(getExpectedAmount(8));
+            });
+
+            it('converts the saved exclusion to the unit of a home and office workspace that measures kilometers', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
+                // When it moves to a kilometer workspace that excludes commutes by home and office, which only the server can match
+                const movedTransaction = await moveDistanceExpense(
+                    SOURCE_COMMUTER_EXCLUSION,
+                    buildDestinationPolicy({method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}, DESTINATION_RATE_ID, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS),
+                );
+
+                // Then the saved exclusion moves to kilometers with the trip, so the preview prices the same 8 mi in kilometers
+                expect(movedTransaction?.comment?.customUnit).toMatchObject({
+                    distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    quantity: 16.09,
+                    commuterExclusion: 3.22,
+                    reimbursableDistance: 12.87,
+                });
+                expect(movedTransaction?.modifiedAmount).toBe(
+                    -DistanceRequestUtils.getDistanceRequestAmount(
+                        DistanceRequestUtils.convertToDistanceInMeters(12.87, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS),
+                        CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                        DESTINATION_RATE,
+                    ),
+                );
+            });
+
+            it('reprices an expense whose rate the new workspace also has when the exclusion changes', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion, on a rate the
+                // destination workspace also has
+                // When it moves to that workspace, which has no commuter exclusions
+                const movedTransaction = await moveDistanceExpense({...SOURCE_COMMUTER_EXCLUSION, customUnitRateID: DESTINATION_RATE_ID}, buildDestinationPolicy());
+
+                // Then the rate is kept, but the exclusion is removed and all 10 mi are priced
+                expect(movedTransaction?.comment?.customUnit?.customUnitRateID).toBe(DESTINATION_RATE_ID);
+                expect(movedTransaction?.comment?.customUnit?.commuterExclusion).toBeUndefined();
+                expect(movedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
+            });
+        });
+
+        describe('distance rate selection on workspace changes', () => {
+            const SOURCE_POLICY_ID = 'sourcePolicy';
+            const DESTINATION_POLICY_ID = 'destinationPolicy';
+
+            function createDistancePolicy(
+                policyID: string,
+                rates: Record<string, {rate: number; enabled?: boolean; endDate?: string}>,
+                unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            ): Policy {
+                return {
+                    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                    id: policyID,
+                    outputCurrency: 'USD',
+                    customUnits: {
+                        distanceUnit: {
+                            attributes: {unit},
+                            customUnitID: 'distanceUnit',
+                            defaultCategory: '',
+                            enabled: true,
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            rates: Object.fromEntries(
+                                Object.entries(rates).map(([customUnitRateID, {rate, enabled = true, endDate}], index) => [
+                                    customUnitRateID,
+                                    {currency: 'USD', customUnitRateID, enabled, name: customUnitRateID, rate, index, endDate},
+                                ]),
+                            ),
+                        },
+                    },
+                };
+            }
+
+            function createDistanceTransaction(reportID: string, customUnitRateID: string): Transaction {
+                return generateTransaction({
+                    reportID,
+                    amount: -500,
+                    currency: 'USD',
+                    merchant: '10.00 mi @ $0.50 / mi',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                    comment: {
+                        type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                        customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, quantity: 10},
+                    },
+                });
+            }
+
+            async function moveDistanceExpense(transaction: Transaction, policies: Record<string, Policy>, sourcePolicyID?: string) {
+                const mockAPIWrite = jest.spyOn(API, 'write');
+                const destinationReport = {
+                    ...createExpenseReport(Number(FAKE_NEW_REPORT_ID)),
+                    reportID: FAKE_NEW_REPORT_ID,
+                    policyID: DESTINATION_POLICY_ID,
+                    ownerAccountID: CURRENT_USER_ID,
+                    currency: 'USD',
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                };
+                if (sourcePolicyID) {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${FAKE_OLD_REPORT_ID}`, {reportID: FAKE_OLD_REPORT_ID, policyID: sourcePolicyID, type: CONST.REPORT.TYPE.EXPENSE});
+                }
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${FAKE_NEW_REPORT_ID}`, destinationReport);
+                await loadReports();
+
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled: false,
+                    transactionIDs: [transaction.transactionID],
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: CURRENT_USER_ID,
+                    email: CURRENT_USER_EMAIL,
+                    currentUserPersonalDetails,
+                    newReport: destinationReport,
+                    policy: policies[DESTINATION_POLICY_ID],
+                    policies: Object.fromEntries(Object.entries(policies).map(([id, policy]) => [`${ONYXKEYS.COLLECTION.POLICY}${id}`, policy])),
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                    policyTagList: undefined,
+                    reports,
+                    transactionViolations: {},
+                    isTrackIntentUser: false,
+                    cardList: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                const [, params, data] = TestHelper.getRequiredWriteCall(mockAPIWrite.mock.calls, 0);
+                if (!isChangeTransactionsReportParams(params)) {
+                    throw new Error('Expected ChangeTransactionsReport params');
+                }
+                if (!isCapturedOnyxData(data)) {
+                    throw new Error('Expected ChangeTransactionsReport Onyx data');
+                }
+                const threadData = readProperty(parseJSONRecord(params.transactionIDToReportActionAndThreadData, 'transaction threads'), transaction.transactionID);
+                const actions = (data?.optimisticData ?? [])
+                    .filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS))
+                    .flatMap((update) => {
+                        const value: unknown = update.value;
+                        return isRecord(value) ? Object.values(value) : [];
+                    });
+                const modifiedExpenseActions = actions.filter(
+                    (action): action is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE> =>
+                        isRecord(action) && action.actionName === CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                );
+                const movedAction = actions.find((action) => isRecord(action) && action.reportActionID === readProperty(threadData, 'movedReportActionID'));
+                mockAPIWrite.mockRestore();
+                return {
+                    threadData,
+                    modifiedExpenseActions,
+                    movedAction,
+                    data,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
+                    violations: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`),
+                };
+            }
+
+            it.each(['disabledRate', 'deletedRate'])('preserves an invalid %s when moving between reports on the same workspace', async (rateID) => {
+                // Given a workspace expense with a disabled or deleted rate
+                const transaction = createDistanceTransaction(FAKE_OLD_REPORT_ID, rateID);
+                const policies = {[DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {defaultRate: {rate: 67}, disabledRate: {rate: 50, enabled: false}})};
+
+                // When its report changes without changing workspace
+                const result = await moveDistanceExpense(transaction, policies, DESTINATION_POLICY_ID);
+
+                // Then the invalid rate and amount stay unchanged and the violation remains visible
+                expect(result.transaction?.comment?.customUnit?.customUnitRateID).toBe(rateID);
+                expect(result.transaction?.amount).toBe(-500);
+                expect(result.violations?.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY)).toBe(true);
+                expect(result.modifiedExpenseActions).toHaveLength(0);
+                expect(readProperty(result.threadData, 'modifiedExpenseReportActionID')).toBeUndefined();
+            });
+
+            it('preserves the disabled rate when an unreported expense returns to its workspace', async () => {
+                // Given an unreported expense that still carries its original workspace rate
+                const transaction = createDistanceTransaction(CONST.REPORT.UNREPORTED_REPORT_ID, 'disabledRate');
+                const policies = {[DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {defaultRate: {rate: 67}, disabledRate: {rate: 50, enabled: false}})};
+
+                // When it moves back to that workspace
+                const result = await moveDistanceExpense(transaction, policies);
+
+                // Then the disabled rate does not cause a workspace change or repricing
+                expect(result.transaction?.comment?.customUnit?.customUnitRateID).toBe('disabledRate');
+                expect(result.transaction?.amount).toBe(-500);
+                expect(result.modifiedExpenseActions).toHaveLength(0);
+            });
+
+            it.each([FAKE_OLD_REPORT_ID, CONST.REPORT.UNREPORTED_REPORT_ID])('matches the source rate and preserves an edited amount when moving from report %s', async (reportID) => {
+                // Given an expense with a disabled source rate and a manually overridden amount
+                const transaction = {...createDistanceTransaction(reportID, 'sourceRate'), modifiedAmount: -900};
+                const policies = {
+                    [SOURCE_POLICY_ID]: createDistancePolicy(SOURCE_POLICY_ID, {sourceRate: {rate: 50, enabled: false}}),
+                    [DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {defaultRate: {rate: 67}, matchingRate: {rate: 50}}),
+                };
+
+                // When another workspace has an eligible equivalent rate
+                const result = await moveDistanceExpense(transaction, policies, reportID === FAKE_OLD_REPORT_ID ? SOURCE_POLICY_ID : undefined);
+
+                // Then only the rate ID changes, not the expense's price or merchant
+                expect(result.transaction?.comment?.customUnit?.customUnitRateID).toBe('matchingRate');
+                expect(result.transaction?.modifiedAmount).toBe(-900);
+                expect(result.transaction?.merchant).toBe(transaction.merchant);
+                expect(result.transaction?.modifiedMerchant).toBeUndefined();
+                expect(result.modifiedExpenseActions).toHaveLength(0);
+            });
+
+            it.each([
+                {reportID: FAKE_OLD_REPORT_ID, destinationUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, shouldMatch: true},
+                {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, destinationUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, shouldMatch: true},
+                {reportID: FAKE_OLD_REPORT_ID, destinationUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, shouldMatch: false},
+                {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, destinationUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, shouldMatch: false},
+            ])('uses the stored expense unit when moving from report $reportID to $destinationUnit rates', async ({reportID, destinationUnit, shouldMatch}) => {
+                // Given a miles expense whose source workspace has since switched to kilometers
+                const transaction = {...createDistanceTransaction(reportID, 'sourceRate'), modifiedAmount: -900};
+                const policies = {
+                    [SOURCE_POLICY_ID]: createDistancePolicy(SOURCE_POLICY_ID, {sourceRate: {rate: 50, enabled: false}}, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS),
+                    [DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {defaultRate: {rate: 67}, sameValueRate: {rate: 50}}, destinationUnit),
+                };
+
+                // When moving to a workspace whose rate unit may match the expense but not the source workspace
+                const result = await moveDistanceExpense(transaction, policies, reportID === FAKE_OLD_REPORT_ID ? SOURCE_POLICY_ID : undefined);
+
+                // Then only a genuinely equivalent rate preserves the edited amount and avoids a rate-change message
+                expect(result.transaction?.comment?.customUnit?.customUnitRateID).toBe(shouldMatch ? 'sameValueRate' : 'defaultRate');
+                expect(result.transaction?.comment?.customUnit?.distanceUnit).toBe(destinationUnit);
+                expect(result.transaction?.comment?.customUnit?.quantity).toBe(shouldMatch ? 10 : 16.09);
+                expect(result.transaction?.modifiedAmount).toBe(shouldMatch ? -900 : -1078);
+                expect(result.transaction?.merchant).toBe(transaction.merchant);
+                if (shouldMatch) {
+                    expect(result.transaction?.modifiedMerchant).toBeUndefined();
+                } else {
+                    expect(result.transaction?.modifiedMerchant).not.toBe(transaction.merchant);
+                }
+                expect(result.modifiedExpenseActions).toHaveLength(shouldMatch ? 0 : 1);
+            });
+
+            it('reprices a fallback and sends one Concierge action ordered after the move, with cleanup on success and failure', async () => {
+                // Given an expense with no equivalent rate on the destination
+                const transaction = createDistanceTransaction(FAKE_OLD_REPORT_ID, 'sourceRate');
+                const policies = {
+                    [SOURCE_POLICY_ID]: createDistancePolicy(SOURCE_POLICY_ID, {sourceRate: {rate: 50}}),
+                    [DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {defaultRate: {rate: 67}}),
+                };
+
+                // When the expense changes workspace
+                const result = await moveDistanceExpense(transaction, policies, SOURCE_POLICY_ID);
+
+                // Then the optimistic message and the API share an ID so the server replaces the message
+                expect(result.transaction?.modifiedAmount).toBe(-670);
+                expect(result.modifiedExpenseActions).toHaveLength(1);
+                const action = result.modifiedExpenseActions.at(0);
+                if (!action) {
+                    throw new Error('Expected a Concierge rate adjustment');
+                }
+                expect(action?.actorAccountID).toBe(CONST.ACCOUNT_ID.CONCIERGE);
+                expect(getOriginalMessage(action)).toEqual(expect.objectContaining({oldAmount: 500, amount: 670, oldMerchant: transaction.merchant}));
+                expect(readProperty(result.threadData, 'modifiedExpenseReportActionID')).toBe(action?.reportActionID);
+                expect(action?.created).toBe(DateUtils.addMillisecondsFromDateTime(String(readProperty(result.movedAction, 'created')), 1));
+                expect(result.data.successData).toEqual(expect.arrayContaining([expect.objectContaining({value: {[action.reportActionID]: {pendingAction: null}}})]));
+                expect(result.data.failureData).toEqual(expect.arrayContaining([expect.objectContaining({value: {[action.reportActionID]: null}})]));
+            });
+
+            it.each([
+                {endDate: '2026-03-14', shouldReprice: true},
+                {endDate: '2026-03-15', shouldReprice: false},
+            ])('distinguishes an expired fallback from an eligible match ending $endDate', async ({endDate, shouldReprice}) => {
+                // Given an edited expense and an equivalent destination rate whose eligibility depends on the date
+                const transaction = {...createDistanceTransaction(FAKE_OLD_REPORT_ID, 'sourceRate'), created: '2026-03-15', modifiedAmount: -900};
+                const policies = {
+                    [SOURCE_POLICY_ID]: createDistancePolicy(SOURCE_POLICY_ID, {sourceRate: {rate: 50}}),
+                    [DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {destinationRate: {rate: 50, endDate}}),
+                };
+
+                // When the expense moves to the new workspace
+                const result = await moveDistanceExpense(transaction, policies, SOURCE_POLICY_ID);
+
+                // Then only a valid match preserves the override; expired fallback rates still reprice
+                expect(result.transaction?.modifiedAmount).toBe(shouldReprice ? -500 : -900);
+                expect(result.modifiedExpenseActions).toHaveLength(shouldReprice ? 1 : 0);
+            });
+
+            it('keeps the violation when the destination has no enabled rates', async () => {
+                // Given a destination with only a disabled rate
+                const transaction = createDistanceTransaction(FAKE_OLD_REPORT_ID, 'sourceRate');
+                const policies = {[DESTINATION_POLICY_ID]: createDistancePolicy(DESTINATION_POLICY_ID, {disabledRate: {rate: 67, enabled: false}})};
+
+                // When a distance expense moves there
+                const result = await moveDistanceExpense(transaction, policies, SOURCE_POLICY_ID);
+
+                // Then no rate can be selected and the user is still prompted to fix the violation
+                expect(result.transaction?.comment?.customUnit?.customUnitRateID).toBe('sourceRate');
+                expect(result.violations?.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY)).toBe(true);
+                expect(result.modifiedExpenseActions).toHaveLength(0);
+            });
         });
 
         describe('when all matching items are selected (jsonQuery + hash)', () => {
@@ -3881,6 +4329,108 @@ describe('Transaction', () => {
 
             const optimisticViolations = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`);
             expect(optimisticViolations).toEqual([]);
+
+            await mockFetch.resume();
+        });
+
+        it('should only mark the transactions that have the DUPLICATED_TRANSACTION violation as dismissed', async () => {
+            // Given a duplicate review of two transactions where only the draft one has the violation, as happens when the other one is on a paid report
+            const flaggedTransactionID = 'dismissTxnFlagged';
+            const unflaggedTransactionID = 'dismissTxnUnflagged';
+            const flaggedTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${flaggedTransactionID}` as const;
+            const unflaggedTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${unflaggedTransactionID}` as const;
+            const testerEmail = 'tester@example.com';
+            const duplicateViolations: TransactionViolation[] = [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: 'warning'}];
+            const flaggedTransaction = generateTransaction({transactionID: flaggedTransactionID, reportID: FAKE_OLD_REPORT_ID});
+            const unflaggedTransaction = generateTransaction({transactionID: unflaggedTransactionID, reportID: FAKE_NEW_REPORT_ID});
+
+            mockFetch.pause();
+            await Onyx.merge(flaggedTransactionKey, flaggedTransaction);
+            await Onyx.merge(unflaggedTransactionKey, unflaggedTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${flaggedTransactionID}`, duplicateViolations);
+
+            // When the user keeps all of them
+            dismissDuplicateTransactionViolation({
+                transactionIDs: [flaggedTransactionID, unflaggedTransactionID],
+                dismissedPersonalDetails: {login: testerEmail, accountID: CURRENT_USER_ID},
+                expenseReport: newReport,
+                policy: undefined,
+                isASAPSubmitBetaEnabled: false,
+                allTransactions: {[flaggedTransactionKey]: flaggedTransaction, [unflaggedTransactionKey]: unflaggedTransaction},
+                currentTransactionViolations: [
+                    {transactionID: flaggedTransactionID, violations: duplicateViolations},
+                    {transactionID: unflaggedTransactionID, violations: []},
+                ],
+                isTrackIntentUser: false,
+                personalDetailsByLogins: CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then only the flagged transaction gets the dismissal, because a dismissal left on the other one would hide a violation the server raises on it later
+            const optimisticFlaggedTransaction = await getOnyxValue(flaggedTransactionKey);
+            const optimisticUnflaggedTransaction = await getOnyxValue(unflaggedTransactionKey);
+            expect(optimisticFlaggedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.DUPLICATED_TRANSACTION]?.[testerEmail]).toEqual(expect.any(Number));
+            expect(optimisticUnflaggedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.DUPLICATED_TRANSACTION]).toBeUndefined();
+
+            await mockFetch.resume();
+        });
+
+        it('should only add the dismissed violation report action to the transactions that have the DUPLICATED_TRANSACTION violation', async () => {
+            // Given a duplicate review of two transactions with their own threads, where only one of them has the violation
+            const flaggedTransactionID = 'dismissActionTxnFlagged';
+            const unflaggedTransactionID = 'dismissActionTxnUnflagged';
+            const flaggedThreadReportID = 'threadDismissFlagged';
+            const unflaggedThreadReportID = 'threadDismissUnflagged';
+            const flaggedTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${flaggedTransactionID}` as const;
+            const unflaggedTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${unflaggedTransactionID}` as const;
+            const duplicateViolations: TransactionViolation[] = [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: 'warning'}];
+            const flaggedTransaction = generateTransaction({transactionID: flaggedTransactionID, reportID: FAKE_OLD_REPORT_ID});
+            const unflaggedTransaction = generateTransaction({transactionID: unflaggedTransactionID, reportID: FAKE_NEW_REPORT_ID});
+            const buildIOUAction = (transaction: Transaction, childReportID: string) => ({
+                reportActionID: rand64(),
+                reportID: transaction.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childReportID,
+                actorAccountID: CURRENT_USER_ID,
+                created: DateUtils.getDBTime(),
+                originalMessage: {
+                    IOUTransactionID: transaction.transactionID,
+                    amount: transaction.amount,
+                    currency: transaction.currency,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            });
+            const flaggedIOUAction = buildIOUAction(flaggedTransaction, flaggedThreadReportID);
+            const unflaggedIOUAction = buildIOUAction(unflaggedTransaction, unflaggedThreadReportID);
+
+            mockFetch.pause();
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FAKE_OLD_REPORT_ID}`, {[flaggedIOUAction.reportActionID]: flaggedIOUAction});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FAKE_NEW_REPORT_ID}`, {[unflaggedIOUAction.reportActionID]: unflaggedIOUAction});
+
+            // When the user keeps all of them
+            dismissDuplicateTransactionViolation({
+                transactionIDs: [flaggedTransactionID, unflaggedTransactionID],
+                dismissedPersonalDetails: {login: 'tester@example.com', accountID: CURRENT_USER_ID},
+                expenseReport: newReport,
+                policy: undefined,
+                isASAPSubmitBetaEnabled: false,
+                allTransactions: {[flaggedTransactionKey]: flaggedTransaction, [unflaggedTransactionKey]: unflaggedTransaction},
+                currentTransactionViolations: [
+                    {transactionID: flaggedTransactionID, violations: duplicateViolations},
+                    {transactionID: unflaggedTransactionID, violations: []},
+                ],
+                isTrackIntentUser: false,
+                personalDetailsByLogins: CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then only the flagged transaction's thread gets the optimistic action, because the server does not add one to the other thread and it would disappear on success
+            const flaggedThreadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${flaggedThreadReportID}`);
+            const unflaggedThreadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${unflaggedThreadReportID}`);
+            expect(Object.values(flaggedThreadActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION)).toHaveLength(1);
+            expect(Object.values(unflaggedThreadActions ?? {})).toHaveLength(0);
 
             await mockFetch.resume();
         });

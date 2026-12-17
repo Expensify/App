@@ -2,27 +2,28 @@ import AnimatedSubmitButton from '@components/AnimatedSubmitButton';
 import {ReportSubmitToPopoverAnchor, useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useConfirmSubmitReportViolations from '@hooks/useConfirmSubmitReportViolations';
+import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import {useGetPersonalDetailsByLogin, usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     shouldBlockSubmitDueToDeletedWorkspace,
     shouldBlockSubmitDueToPreventSelfApproval,
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
-import {getTransactionViolations, hasOnlyPendingCardTransactions, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {filterRulesForPolicy} from '@libs/RuleUtils';
+import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -32,6 +33,7 @@ import type {TransactionViolations} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 
 import {useReportPreviewActions, useReportPreviewAnimationState, useReportPreviewData, useReportPreviewTransactionViolations} from './MoneyRequestReportPreviewContext';
@@ -82,11 +84,14 @@ function SubmitActionButtonContent() {
         delegateAccountID,
     } = useReportPreviewActionButtonData(iouReportID);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, iouReport?.policyID)});
     const isChatReportArchived = useReportIsArchived(iouReport?.chatReportID);
     const [chatArchiveReason] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReport?.chatReportID)}`, {selector: getArchiveReason});
+    const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReportID)}`, {
+        selector: isCardStatementReportSelector,
+    });
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const submitterPersonalDetailsByLogin = usePersonalDetailsByLogins([submitterLogin]);
+    const [submitterPersonalDetails] = usePersonalDetail(iouReport?.ownerAccountID);
 
     const {transactionViolations} = useReportPreviewTransactionViolations();
 
@@ -99,10 +104,11 @@ function SubmitActionButtonContent() {
     // preview context exposes the raw slice, so apply the same filter here or the two Submit buttons disagree on dismissed
     // violations. This stays a pure computation over data already in scope; calling the hook instead would duplicate its
     // Onyx subscriptions for every preview on screen.
+    const transactionsByID = getTransactionsByID(transactions);
     const filteredTransactionViolations: Record<string, TransactionViolations> = {};
     for (const transactionViolationKey of Object.keys(transactionViolations ?? {})) {
         const transactionID = transactionViolationKey.split('_').at(1) ?? '';
-        const transaction = transactions.find((reportTransaction) => reportTransaction.transactionID === transactionID);
+        const transaction = transactionsByID.get(transactionID);
         filteredTransactionViolations[transactionViolationKey] =
             getTransactionViolations(transaction, transactionViolations, currentUserEmail, currentUserAccountID, iouReport, submitterLogin, policy) ?? [];
     }
@@ -114,8 +120,7 @@ function SubmitActionButtonContent() {
         rules,
     });
 
-    const confirmSubmitReportViolations = useConfirmSubmitReportViolations({
-        reportID: iouReportID,
+    const confirmSubmitReportViolations = useConfirmSubmitViolations({
         report: iouReport,
         policy,
         shouldShowMarkAsDoneCopy,
@@ -123,7 +128,7 @@ function SubmitActionButtonContent() {
         violationsCollection: filteredTransactionViolations,
     });
 
-    const isBlockSubmitDueToPreventSelfApproval = shouldBlockSubmitDueToPreventSelfApproval(iouReport, policy, rules, submitterPersonalDetailsByLogin);
+    const isBlockSubmitDueToPreventSelfApproval = shouldBlockSubmitDueToPreventSelfApproval(iouReport, policy, rules, submitterPersonalDetails);
     const isBlockSubmitDueToStrictPolicyRules = shouldBlockSubmitDueToStrictPolicyRules(
         iouReport?.reportID,
         filteredTransactionViolations,
@@ -146,13 +151,9 @@ function SubmitActionButtonContent() {
             return;
         }
 
-        if (hasOnlyPendingCardTransactions(transactions)) {
-            showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
-            return;
-        }
-
-        if (hasOnlyHeldExpenses(transactions)) {
-            showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (submitBlockReason) {
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
         }
 

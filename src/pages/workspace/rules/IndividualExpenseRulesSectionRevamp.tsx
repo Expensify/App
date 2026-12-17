@@ -8,6 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useRequiredFieldsList from '@hooks/useRequiredFieldsList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
@@ -17,13 +18,12 @@ import {
     setPolicyRequireCompanyCardsEnabled,
     setWorkspaceEReceiptsEnabled,
 } from '@libs/actions/Policy/Policy';
-import {openPolicyTagsPage} from '@libs/actions/Policy/Tag';
 import Navigation from '@libs/Navigation/Navigation';
-import {getTagListLabel, getTagLists, hasPerTagListRequired, isAttendeeTrackingEnabled, isCollectPolicy, isMaxExpenseAmountSet, tryNavigateToControlPolicyUpgrade} from '@libs/PolicyUtils';
+import {isAttendeeTrackingEnabled, isCollectPolicy, isMaxExpenseAmountSet, tryNavigateToControlPolicyUpgrade} from '@libs/PolicyUtils';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import variables from '@styles/variables';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -33,7 +33,8 @@ import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import React, {useEffect} from 'react';
+import {authTokenTypeSelector} from '@selectors/Session';
+import React from 'react';
 import {View} from 'react-native';
 
 import PublicReceiptVisibilityToggle from './PublicReceiptVisibilityToggle';
@@ -69,11 +70,11 @@ function IndividualExpenseRulesSectionRevamp({policyID, canWriteRules}: Individu
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const policy = usePolicy(policyID);
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     // Every toggle here owes a locked-out member the read-only modal, the way the pre-revamp section gave all four of
     // them. Splitting this section out dropped it, so a member saw a lock with nothing explaining it. Only the modal is
     // taken from the hook: its `canWrite` is the `canWriteRules` prop already.
     const {withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
     const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'Coins', 'CreditCard', 'Receipt', 'ReceiptCheck', 'Task', 'Cash', 'Users', 'Eye']);
 
     const policyCurrency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
@@ -141,31 +142,7 @@ function IndividualExpenseRulesSectionRevamp({policyID, canWriteRules}: Individu
     const isRequireCompanyCardsLocked = !canWriteRules || isCollect || !areAnyCardsEnabled;
     const shouldExplainMissingCards = canWriteRules && !isCollect && !areAnyCardsEnabled;
 
-    useEffect(() => {
-        // The subtitle names the required tag lists, and only the Tags pages fetch them, so it would otherwise read
-        // stale until Tags is opened. This section mounts only while the General tab is active.
-        openPolicyTagsPage(policyID);
-    }, [policyID]);
-
-    const tagLists = getTagLists(policyTags);
-
-    // Name the tag lists the way the Require fields page rows do, instead of a generic "Tag".
-    const requiredTagLabels = (() => {
-        const genericTagLabel = translate('common.tag');
-
-        if (hasPerTagListRequired(policy, policyTags)) {
-            return tagLists.filter((tagList) => tagList.required).map((tagList) => getTagListLabel(tagList.name, genericTagLabel));
-        }
-
-        if (!policy?.requiresTag) {
-            return [];
-        }
-
-        // One flag covers every level, so a list name only fits when there is exactly one list.
-        return [tagLists.length === 1 ? getTagListLabel(tagLists.at(0)?.name, genericTagLabel) : genericTagLabel];
-    })();
-
-    const requiredFieldsList = [policy?.requiresCategory && translate('common.category'), ...requiredTagLabels].filter(Boolean).join(', ');
+    const requiredFieldsList = useRequiredFieldsList(policyID);
 
     let prohibitedExpensesText;
     const prohibitedExpensesList = Object.values(CONST.POLICY.PROHIBITED_EXPENSES)
@@ -240,31 +217,38 @@ function IndividualExpenseRulesSectionRevamp({policyID, canWriteRules}: Individu
     ];
 
     const renderMenuItems = (items: BasicRuleMenuItem[]) =>
-        items.map((item) => (
-            <OfflineWithFeedback
-                pendingAction={item.pendingAction}
-                key={item.key}
-            >
-                <MenuItem
-                    title={item.title}
-                    description={item.description}
-                    icon={item.icon}
-                    iconWidth={variables.iconSizeNormal}
-                    iconHeight={variables.iconSizeNormal}
-                    shouldIconUseAutoWidthStyle
-                    shouldShowBasicTitle
-                    innerContainerStyle={styles.gap5}
-                    titleStyle={[styles.ml0, !item.description && styles.colorMuted]}
-                    descriptionTextStyle={[styles.ml0, styles.breakWord]}
-                    shouldShowRightIcon={canWriteRules}
-                    onPress={() => handleMenuItemPress(item)}
-                    interactive={canWriteRules}
-                    wrapperStyle={[styles.sectionMenuItemTopDescription]}
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.INDIVIDUAL_EXPENSES_MENU_ITEM}
-                    numberOfLinesDescription={1}
-                />
-            </OfflineWithFeedback>
-        ));
+        items.map((item) => {
+            const onPress = canWriteRules ? callIfAuthenticated(() => handleMenuItemPress(item), session) : undefined;
+            return (
+                <OfflineWithFeedback
+                    key={item.key}
+                    pendingAction={item.pendingAction}
+                >
+                    <MenuItem.Root
+                        onPress={onPress}
+                        style={styles.sectionMenuItemTopDescription}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.INDIVIDUAL_EXPENSES_MENU_ITEM}
+                    >
+                        <MenuItem.Row>
+                            <MenuItem.Leading>
+                                <View style={styles.mr2}>
+                                    <MenuItem.IconNarrow src={item.icon} />
+                                </View>
+                            </MenuItem.Leading>
+                            <MenuItem.Content>
+                                <MenuItem.Title style={[styles.fontWeightNormal, !item.description && styles.colorMuted]}>{item.title}</MenuItem.Title>
+                                {!!item.description && <MenuItem.Description numberOfLines={1}>{item.description}</MenuItem.Description>}
+                            </MenuItem.Content>
+                            {!!onPress && (
+                                <MenuItem.Trailing>
+                                    <MenuItem.Chevron />
+                                </MenuItem.Trailing>
+                            )}
+                        </MenuItem.Row>
+                    </MenuItem.Root>
+                </OfflineWithFeedback>
+            );
+        });
 
     return (
         <Section

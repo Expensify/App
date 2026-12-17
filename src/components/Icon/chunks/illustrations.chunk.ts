@@ -46,6 +46,7 @@ import LaptopWithSecondScreenSync from '@assets/images/laptop-with-second-screen
 import LaptopWithSecondScreenX from '@assets/images/laptop-with-second-screen-x.svg';
 // Multifactor Authentication Illustrations
 import ApprovedTransactionHand from '@assets/images/multifactorAuthentication/approved-transaction-hand.svg';
+import CardPosRefresh from '@assets/images/multifactorAuthentication/card-pos-refresh.svg';
 import CardReader from '@assets/images/multifactorAuthentication/card-reader.svg';
 import DeniedTransactionHand from '@assets/images/multifactorAuthentication/denied-transaction-hand.svg';
 import EncryptionMan from '@assets/images/multifactorAuthentication/encryption-man.svg';
@@ -85,6 +86,7 @@ import MushroomTopHat from '@assets/images/product-illustrations/mushroom-top-ha
 import NotebookGremlin from '@assets/images/product-illustrations/notebook-gremlin.svg';
 import PaymentHands from '@assets/images/product-illustrations/payment-hands.svg';
 import PlanetWithMobileApp from '@assets/images/product-illustrations/planet-with-mobile-app.svg';
+import ReceiptInLasso from '@assets/images/product-illustrations/receipt-in-lasso.svg';
 import ReceiptWranglerSpaceCowgirl from '@assets/images/product-illustrations/receipt-wrangler-space-cowgirl.svg';
 import ReceiptsStackedOnPin from '@assets/images/product-illustrations/receipts-stacked-on-pin.svg';
 import RocketBlue from '@assets/images/product-illustrations/rocket--blue.svg';
@@ -123,6 +125,7 @@ import BankX from '@assets/images/simple-illustrations/simple-illustration__bank
 import BankCoin from '@assets/images/simple-illustrations/simple-illustration__bankcoin.svg';
 import Binoculars from '@assets/images/simple-illustrations/simple-illustration__binoculars.svg';
 import BlueShield from '@assets/images/simple-illustrations/simple-illustration__blueshield.svg';
+import Bookmark from '@assets/images/simple-illustrations/simple-illustration__bookmark.svg';
 import BriefcaseHandshake from '@assets/images/simple-illustrations/simple-illustration__briefcase-handshake.svg';
 import Briefcase from '@assets/images/simple-illustrations/simple-illustration__briefcase.svg';
 import Broom from '@assets/images/simple-illustrations/simple-illustration__broom.svg';
@@ -156,6 +159,7 @@ import EmailAddress from '@assets/images/simple-illustrations/simple-illustratio
 import EmptyShelves from '@assets/images/simple-illustrations/simple-illustration__empty-shelves.svg';
 import Encryption from '@assets/images/simple-illustrations/simple-illustration__encryption.svg';
 import EnvelopeReceipt from '@assets/images/simple-illustrations/simple-illustration__envelopereceipt.svg';
+import ExpensifyCardX from '@assets/images/simple-illustrations/simple-illustration__expensifycard-x.svg';
 import F1Flags from '@assets/images/simple-illustrations/simple-illustration__f1-flags.svg';
 import FastMoney from '@assets/images/simple-illustrations/simple-illustration__fastmoney.svg';
 import Filters from '@assets/images/simple-illustrations/simple-illustration__filters.svg';
@@ -210,6 +214,7 @@ import ReceiptWrangler from '@assets/images/simple-illustrations/simple-illustra
 import ReceiptPartners from '@assets/images/simple-illustrations/simple-illustration__receipt.svg';
 import ReceiptUpload from '@assets/images/simple-illustrations/simple-illustration__receiptupload.svg';
 import ReportReceipt from '@assets/images/simple-illustrations/simple-illustration__report-receipt.svg';
+import Report from '@assets/images/simple-illustrations/simple-illustration__report.svg';
 import Rules from '@assets/images/simple-illustrations/simple-illustration__rules.svg';
 import SendMoney from '@assets/images/simple-illustrations/simple-illustration__sendmoney.svg';
 import ShieldYellow from '@assets/images/simple-illustrations/simple-illustration__shield.svg';
@@ -321,6 +326,7 @@ const Illustrations = {
     NotebookGremlin,
     PaymentHands,
     PlanetWithMobileApp,
+    ReceiptInLasso,
     ReceiptWranglerSpaceCowgirl,
     ReceiptsStackedOnPin,
     RocketBlue,
@@ -369,6 +375,7 @@ const Illustrations = {
     BankX,
     Coins,
     CardDenied,
+    ExpensifyCardX,
     CardIntoWallet,
     CreditCardsNew,
     FolderOpen,
@@ -393,6 +400,7 @@ const Illustrations = {
     ReceiptWrangler,
     ReceiptUpload,
     TravelAlerts,
+    Report,
     ReportReceipt,
     Rules,
     Stopwatch,
@@ -430,6 +438,7 @@ const Illustrations = {
     Alert,
     Approval,
     Binoculars,
+    Bookmark,
     Buildings,
     CalculatorMoney,
     CalendarMonthly,
@@ -493,6 +502,7 @@ const Illustrations = {
     OpenPadlockGreen,
     ApprovedTransactionHand,
     DeniedTransactionHand,
+    CardPosRefresh,
     RunOutOfTime,
     HumptyDumpty,
     EncryptionMan,

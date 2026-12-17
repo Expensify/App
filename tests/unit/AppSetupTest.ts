@@ -17,11 +17,14 @@ jest.mock('@src/setup/platformSetup', () => jest.fn());
 jest.mock('@src/setup/telemetry', () => jest.fn());
 
 describe('app setup', () => {
-    it('registers pagination synchronously after initializing Onyx', () => {
+    it('initializes Onyx before registering pagination synchronously', () => {
+        // Given pagination reads from Onyx during setup.
         const onyxInitSpy = jest.spyOn(Onyx, 'init');
 
+        // When app setup initializes Onyx before registering pagination.
         const setupResult = appSetup();
 
+        // Then pagination can use the initialized store immediately.
         expect(setupResult).toBeUndefined();
         expect(platformSetup).toHaveBeenCalledTimes(1);
         const [onyxInitOrder] = onyxInitSpy.mock.invocationCallOrder;

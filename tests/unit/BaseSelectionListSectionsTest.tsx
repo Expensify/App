@@ -1,6 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import BaseSelectionList from '@components/SelectionList/BaseSelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import BaseSelectionListWithSections from '@components/SelectionList/SelectionListWithSections/BaseSelectionListWithSections';
@@ -72,6 +73,9 @@ jest.mock('@shopify/flash-list', () => {
 
     return {FlashList};
 });
+
+// Only web lists are listboxes, so the list's own role is checked with the web helper
+jest.mock('@components/SelectionList/utils/getListboxRole', () => jest.requireActual<Record<string, unknown>>('@components/SelectionList/utils/getListboxRole/index.web'));
 
 type BaseSelectionListSections<TItem extends ListItem> = {
     sections: SelectionListWithSectionsProps<TItem>['sections'];
@@ -383,5 +387,69 @@ describe('BaseSelectionList', () => {
         );
 
         expect(screen.queryByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}0`)).toBeNull();
+    });
+
+    describe('option role', () => {
+        function renderList(shouldUseOptionRole?: boolean, listFooterContent?: React.JSX.Element) {
+            return render(
+                <OnyxListItemProvider>
+                    <BaseSelectionListWithSections
+                        sections={[{data: mockSections, sectionIndex: 0}]}
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={onSelectRowMock}
+                        shouldUseOptionRole={shouldUseOptionRole}
+                        listFooterContent={listFooterContent}
+                    />
+                </OnyxListItemProvider>,
+            );
+        }
+
+        function getListboxes() {
+            return screen.UNSAFE_queryAllByProps({role: CONST.ROLE.LISTBOX}).filter((element) => typeof element.type === 'string');
+        }
+
+        function getRowRoles() {
+            return mockSections.map((item) => screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`).props.role as unknown);
+        }
+
+        it('makes the list a listbox of options by default', () => {
+            // Given a single-select list that does not set shouldUseOptionRole, like every picker
+            // When it renders
+            renderList();
+
+            // Then the list is a listbox and every row is one of its options, so screen readers announce each row's position and selection
+            expect(getListboxes()).toHaveLength(1);
+            expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.OPTION));
+        });
+
+        it('keeps the rows as buttons outside a listbox when they are not choices', () => {
+            // Given a list whose rows are fields that open an editor, like the recipient row on the expense confirmation
+            // When it renders
+            renderList(false);
+
+            // Then the list is not a listbox and its rows stay buttons, which a row variant gets from its list without forwarding a prop
+            expect(getListboxes()).toHaveLength(0);
+            expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.BUTTON));
+        });
+
+        it("does not pass the list's role to a list rendered in its footer", () => {
+            // Given a list whose rows are not choices, with another list in its footer, like the Report field dropdown on the expense confirmation
+            const footerRow = {text: 'Footer row', keyForList: 'footer-row'};
+
+            // When it renders
+            renderList(
+                false,
+                <BaseSelectionList
+                    data={[footerRow]}
+                    ListItem={SingleSelectListItem}
+                    onSelectRow={onSelectRowMock}
+                />,
+            );
+
+            // Then the footer list is still a listbox of options, because only the outer list's own rows take its value
+            expect(getListboxes()).toHaveLength(1);
+            expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${footerRow.keyForList}`).props.role).toBe(CONST.ROLE.OPTION);
+            expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.BUTTON));
+        });
     });
 });

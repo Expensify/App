@@ -1,5 +1,9 @@
 import type {TextStyle} from 'react-native';
 
+type FontStyle = NonNullable<TextStyle['fontStyle']>;
+
+type FontWeight = NonNullable<TextStyle['fontWeight']>;
+
 type FontFamilyKey =
     | 'SYSTEM'
     | 'MONOSPACE'
@@ -16,10 +20,11 @@ type FontFamilyKey =
 
 type FontFamily = {
     fontFamily: string;
-    fontStyle?: TextStyle['fontStyle'];
-    fontWeight?: TextStyle['fontWeight'];
+    fontStyle?: FontStyle;
+    fontWeight?: FontWeight;
 };
 
 type FontFamilyStyles = Record<FontFamilyKey, FontFamily>;
 
 export default FontFamilyStyles;
+export type {FontWeight};
