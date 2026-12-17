@@ -486,9 +486,10 @@ describe('SequentialQueue', () => {
             previousUpdateID,
             onyxData: [{key: ONYXKEYS.NVP_PRIORITY_MODE, onyxMethod: Onyx.METHOD.SET, value: CONST.PRIORITY_MODE.GSD}],
         };
-        jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({...deferredResponse, shouldPauseQueue: true});
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({...deferredResponse, shouldPauseQueue: true});
         SequentialQueue.push(deferredRequest);
         await waitForBatchedUpdates();
+        processSpy.mockRestore();
 
         // When the gap fetch got queued behind earlier writes, so the queue unpauses before the deferred response is replayed
         SequentialQueue.unpause();
