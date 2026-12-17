@@ -412,7 +412,10 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             });
 
         if (shouldUpgradeToPhoto) {
-            startPhotoCapture(photoOutput, shouldDetectDocument ? (image) => snapshotCropped.then((isSnapshotCropped) => enhanceUpgradePhoto(image, isSnapshotCropped, outline)) : undefined);
+            startPhotoCapture(
+                photoOutput,
+                shouldDetectDocument ? (image, path) => snapshotCropped.then((isSnapshotCropped) => enhanceUpgradePhoto(image, isSnapshotCropped, path, outline)) : undefined,
+            );
         }
     };
 
@@ -488,7 +491,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
 
                     {/* A row in landscape, so the bar still stretches to the full height as it did without the wrapper */}
                     <View
-                        style={[shouldUseLandscapeLayout && styles.flexRow, (isProcessingReceipt || !!capturedReceipt) && styles.opacity0]}
+                        style={shouldUseLandscapeLayout && styles.flexRow}
                         pointerEvents={isProcessingReceipt || capturedReceipt ? 'none' : 'auto'}
                     >
                         <ScannerControlsBar
@@ -501,7 +504,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                             hasFlash={hasFlash}
                             // Page capture keeps flash on the viewport, so the shutter is the only control under it.
                             setFlash={pageCapture ? undefined : setFlash}
-                            isShutterDisabled={!!pageCapture?.isFull}
+                            isShutterDisabled={!!pageCapture?.isFull || isProcessingReceipt || !!capturedReceipt}
                             setIsAttachmentPickerActive={setIsAttachmentPickerActiveAndHideToast}
                             onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
                             onPicked={onPicked}

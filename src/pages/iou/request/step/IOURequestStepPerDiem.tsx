@@ -10,11 +10,12 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
+import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getInitialPerDiemTargetReport, getSelectedWorkspacePolicyID} from '@libs/IOUUtils';
 import {getPerDiemCustomUnit, getPolicyByCustomUnitID} from '@libs/PolicyUtils';
-import {findSelfDMReportID, getPolicyExpenseChat} from '@libs/ReportUtils';
+import {getPolicyExpenseChat} from '@libs/ReportUtils';
 import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {getIOURequestPolicyID, setCustomUnitID, setMoneyRequestCategory, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
@@ -55,7 +56,7 @@ function IOURequestStepPerDiem({report, route, navigation, transaction, explicit
     const [customUnitPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => (!explicitPolicyID && reportPolicyID === CONST.POLICY.ID_FAKE ? getPolicyByCustomUnitID(transaction, policies)?.id : undefined),
     });
-    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
+    const {selfDMReport} = useResolvedSelfDMReport();
     // The only per diem workspace wins: a draft from global create can start on an auto-reporting default workspace without
     // per diem, and following it would leave the form loading rates that never come. Otherwise the workspace picked in the
     // form's "To" row wins, so the rates gate and the per diem unit follow it there, while the route report stays on the
