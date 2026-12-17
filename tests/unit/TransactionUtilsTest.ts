@@ -1,6 +1,7 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import DateUtils from '@libs/DateUtils';
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {translate as translateWithLocale} from '@libs/Localize';
 import {
     doesMoneyRequestDraftHaveUserInput,
@@ -1756,6 +1757,134 @@ describe('TransactionUtils', () => {
             expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBeCloseTo(4);
             expect(updatedTransaction.comment?.customUnit?.reimbursableDistance).toBeCloseTo(16);
             expect(updatedTransaction.modifiedAmount).toBe(160);
+        });
+
+        describe('when a distance expense moves to another day on a workspace that only excludes commutes on weekdays', () => {
+            const weekdaysOnlyPolicy: Policy = {
+                ...createRandomPolicy(0),
+                commuterExclusions: {
+                    method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE,
+                    isWeekdaysOnly: true,
+                },
+                customUnits: {
+                    distance: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitID: 'distance',
+                        rates: {rate: {customUnitRateID: 'rate', currency: CONST.CURRENCY.USD, rate: 10}},
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    },
+                },
+            };
+
+            // A 10 mile trip on Friday 2026-12-11, with part or all of it excluded as a commute
+            const buildFridayTrip = (commuterExclusion: number) =>
+                generateTransaction({
+                    created: '2026-12-11',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                    comment: {
+                        customUnit: {
+                            customUnitRateID: 'rate',
+                            distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                            quantity: 10,
+                            commuterExclusion,
+                            reimbursableDistance: 10 - commuterExclusion,
+                            commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE,
+                        },
+                    },
+                });
+
+            const moveTrip = (transaction: Transaction, created: string, isEditedByOwner = true) =>
+                TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
+                    transaction,
+                    isFromExpenseReport: true,
+                    policy: weekdaysOnlyPolicy,
+                    transactionChanges: {created},
+                    personalPolicyOutputCurrency: undefined,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    isEditedByOwner,
+                });
+
+            it('reimburses the whole trip right away when its owner moves a partial commute onto a weekend', () => {
+                // Given a trip with 3 of its 10 miles excluded, so it doesn't run straight between home and the office
+                const transaction = buildFridayTrip(3);
+
+                // When its owner moves it to Saturday
+                const updatedTransaction = moveTrip(transaction, '2026-12-12');
+
+                // Then the commute is added back before the backend responds, since a weekend trip like it is never a commute
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBeNull();
+                expect(updatedTransaction.comment?.customUnit?.reimbursableDistance).toBeNull();
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusionMethod).toBeNull();
+                expect(updatedTransaction.modifiedAmount).toBe(-100);
+            });
+
+            // A 10 mile trip on Saturday 2026-12-12 reimbursed in full, with the backend's preview of a 3 mile commute when given
+            const buildSaturdayTrip = (commuterExclusionPreview?: Transaction['commuterExclusionPreview']) =>
+                generateTransaction({
+                    created: '2026-12-12',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                    commuterExclusionPreview,
+                    comment: {
+                        customUnit: {
+                            customUnitRateID: 'rate',
+                            distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                            quantity: 10,
+                        },
+                    },
+                });
+            const threeMileCommutePreview = {
+                policyID: weekdaysOnlyPolicy.id,
+                hasExclusion: true,
+                isWholeTripExcluded: false,
+                commuteDistanceMeters: DistanceRequestUtils.convertToDistanceInMeters(3, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+            };
+
+            it('takes the commute off right away when its owner moves a weekend trip onto a weekday', () => {
+                // Given a Saturday trip whose preview says 3 of its miles are the member's commute
+                const transaction = buildSaturdayTrip(threeMileCommutePreview);
+
+                // When its owner moves it to Monday
+                const updatedTransaction = moveTrip(transaction, '2026-12-14');
+
+                // Then the commute is excluded before the backend responds, as it is on any weekday trip
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBe(3);
+                expect(updatedTransaction.comment?.customUnit?.reimbursableDistance).toBe(7);
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusionMethod).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE);
+                expect(updatedTransaction.modifiedAmount).toBe(-70);
+            });
+
+            it.each([
+                ['the app has no preview of the trip', undefined],
+                ['the preview was made for another workspace', {...threeMileCommutePreview, policyID: 'otherPolicy'}],
+            ])('keeps the full distance until the backend responds when %s', (_description, commuterExclusionPreview) => {
+                // Given a Saturday trip the app can't measure against the member's commute
+                const transaction = buildSaturdayTrip(commuterExclusionPreview);
+
+                // When its owner moves it to Monday
+                const updatedTransaction = moveTrip(transaction, '2026-12-14');
+
+                // Then the backend decides the exclusion
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBeUndefined();
+                expect(updatedTransaction.modifiedAmount).toBe(transaction.modifiedAmount);
+            });
+
+            it.each([
+                ['the whole trip is a commute, which it still is on a weekend if it runs between home and the office', 10, '2026-12-12', true],
+                ['the trip moves to another weekday', 3, '2026-12-14', true],
+                ['someone other than the owner moves it, since the backend only measures a trip against the home of its owner', 3, '2026-12-12', false],
+            ])('keeps the exclusion until the backend responds when %s', (_description, commuterExclusion, created, isEditedByOwner) => {
+                // Given a trip with some or all of its distance excluded
+                const transaction = buildFridayTrip(commuterExclusion);
+
+                // When it moves to another day
+                const updatedTransaction = moveTrip(transaction, created, isEditedByOwner);
+
+                // Then the app leaves the exclusion and the amount for the backend to decide
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBe(commuterExclusion);
+                expect(updatedTransaction.modifiedAmount).toBe(transaction.modifiedAmount);
+            });
         });
 
         it('should negate modifiedAmount when isFromExpenseReport is true', () => {

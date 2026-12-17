@@ -12822,8 +12822,20 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             systemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
                 `Usunięto ${distance} dojazdowych ${unit} na podstawie ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">ustawienia odległości w przestrzeni roboczej</a>` : 'ustawienia odległości w przestrzeni roboczej'}.`,
-            addedBackSystemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
-                `Dodano z powrotem ${distance} dojazdowych ${unit}, ponieważ dojazdy są wykluczane tylko w dni robocze zgodnie z ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">ustawieniami odległości w przestrzeni roboczej</a>` : 'ustawieniami odległości w przestrzeni roboczej'}.`,
+            dateChange: ({
+                dateFragment,
+                isAddedBack,
+                distance,
+                unit,
+                workspaceDistanceSettingsLink,
+            }: {
+                dateFragment: string;
+                isAddedBack: boolean;
+                distance: string;
+                unit: string;
+                workspaceDistanceSettingsLink: string;
+            }) =>
+                `${dateFragment}, co ${isAddedBack ? 'przywróciło' : 'usunęło'} ${distance} dojazdowych ${unit} zgodnie z ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">ustawieniami odległości w przestrzeni roboczej</a>` : 'ustawieniami odległości w przestrzeni roboczej'}`,
         },
     },
     gps: {

@@ -12542,8 +12542,20 @@ ${reportName}`,
             },
             systemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
                 `${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">ワークスペースの距離設定</a>` : 'ワークスペース距離設定'} に基づき、通勤距離 ${distance} ${unit} を削除しました。`,
-            addedBackSystemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
-                `${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">ワークスペースの距離設定</a>` : 'ワークスペースの距離設定'} では通勤は平日のみ除外されるため、通勤距離 ${distance} ${unit} を戻しました。`,
+            dateChange: ({
+                dateFragment,
+                isAddedBack,
+                distance,
+                unit,
+                workspaceDistanceSettingsLink,
+            }: {
+                dateFragment: string;
+                isAddedBack: boolean;
+                distance: string;
+                unit: string;
+                workspaceDistanceSettingsLink: string;
+            }) =>
+                `${dateFragment}（${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">ワークスペースの距離設定</a>` : 'ワークスペースの距離設定'}に基づき、通勤距離 ${distance} ${unit} を${isAddedBack ? '戻しました' : '削除しました'}）`,
         },
     },
     gps: {

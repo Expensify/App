@@ -1216,6 +1216,70 @@ describe('ModifiedExpenseMessage', () => {
             });
         });
 
+        describe('when the date change added back or removed commute distance', () => {
+            let environmentURL: string;
+            const commuterPolicyID = 'commuterPolicy';
+            const commuterPolicy = createMock<Policy>({id: commuterPolicyID});
+
+            beforeAll(async () => {
+                environmentURL = await getEnvironmentURL();
+            });
+
+            const buildDateChangeAction = (isAddedBack: boolean) => ({
+                ...createRandomReportAction(1),
+                actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                originalMessage: {
+                    created: '2026-12-12',
+                    oldCreated: '2026-12-11',
+                    commuterExclusionChange: {distance: '10.00', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, isAddedBack},
+                },
+            });
+
+            it('says the new date added the commute back, linking an admin to the workspace distance settings', () => {
+                // Given an admin of a workspace that only excludes commutes on weekdays
+                jest.mocked(isPolicyAdmin).mockReturnValue(true);
+
+                // When the date change that moved a distance expense onto a weekend is shown
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction: buildDateChangeAction(true),
+                    policy: commuterPolicy,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then it says how much commute distance the new date added back, and links to the setting behind it
+                expect(result).toBe(
+                    `changed the date to 2026-12-12 (previously 2026-12-11), which added back 10.00 commuter miles based on <a href="${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(commuterPolicyID)}">workspace distance settings</a>`,
+                );
+            });
+
+            it('says the new date removed the commute, without a link for a member', () => {
+                // Given a member, who can't open the workspace distance settings
+                jest.mocked(isPolicyAdmin).mockReturnValue(false);
+
+                // When the date change that moved a distance expense back to a weekday is shown
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction: buildDateChangeAction(false),
+                    policy: commuterPolicy,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then it names the settings as plain text
+                expect(result).toBe('changed the date to 2026-12-12 (previously 2026-12-11), which removed 10.00 commuter miles based on workspace distance settings');
+            });
+        });
+
         describe('when the created date was not changed', () => {
             const reportAction = {
                 ...createRandomReportAction(1),

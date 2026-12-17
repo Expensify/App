@@ -12735,8 +12735,20 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             systemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
                 `Rimossi ${distance} ${unit} per il pendolarismo in base a ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">impostazioni distanza spazio di lavoro</a>` : 'impostazioni distanza spazio di lavoro'}.`,
-            addedBackSystemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
-                `Riaggiunti ${distance} ${unit} di tragitto casa-lavoro perché gli spostamenti casa-lavoro sono esclusi solo nei giorni feriali nelle ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">impostazioni distanza spazio di lavoro</a>` : 'impostazioni distanza spazio di lavoro'}.`,
+            dateChange: ({
+                dateFragment,
+                isAddedBack,
+                distance,
+                unit,
+                workspaceDistanceSettingsLink,
+            }: {
+                dateFragment: string;
+                isAddedBack: boolean;
+                distance: string;
+                unit: string;
+                workspaceDistanceSettingsLink: string;
+            }) =>
+                `${dateFragment}, che ha ${isAddedBack ? 'riaggiunto' : 'rimosso'} ${distance} ${unit} di tragitto casa-lavoro in base alle ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">impostazioni distanza spazio di lavoro</a>` : 'impostazioni distanza spazio di lavoro'}`,
         },
     },
     gps: {

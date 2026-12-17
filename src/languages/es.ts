@@ -13130,8 +13130,20 @@ ${reportName}`,
             },
             systemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
                 `Se eliminaron ${distance} ${unit} de desplazamiento en base a ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">configuración de distancias del espacio de trabajo</a>` : 'ajustes de distancia del espacio de trabajo'}.`,
-            addedBackSystemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
-                `Se agregaron de nuevo ${distance} ${unit} de desplazamiento porque los desplazamientos solo se excluyen en días laborables según la ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">configuración de distancias del espacio de trabajo</a>` : 'configuración de distancias del espacio de trabajo'}.`,
+            dateChange: ({
+                dateFragment,
+                isAddedBack,
+                distance,
+                unit,
+                workspaceDistanceSettingsLink,
+            }: {
+                dateFragment: string;
+                isAddedBack: boolean;
+                distance: string;
+                unit: string;
+                workspaceDistanceSettingsLink: string;
+            }) =>
+                `${dateFragment}, lo que ${isAddedBack ? 'volvió a agregar' : 'eliminó'} ${distance} ${unit} de desplazamiento según la ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">configuración de distancias del espacio de trabajo</a>` : 'configuración de distancias del espacio de trabajo'}`,
         },
     },
     reportCardLostOrDamaged: {

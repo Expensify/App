@@ -13203,8 +13203,20 @@ const translations = {
             },
             systemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
                 `Removed ${distance} commuter ${unit} based on ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">workspace distance settings</a>` : 'workspace distance settings'}.`,
-            addedBackSystemMessage: ({distance, unit, workspaceDistanceSettingsLink}: {distance: string; unit: string; workspaceDistanceSettingsLink: string}) =>
-                `Added back ${distance} commuter ${unit} because commutes are only excluded on weekdays in ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">workspace distance settings</a>` : 'workspace distance settings'}.`,
+            dateChange: ({
+                dateFragment,
+                isAddedBack,
+                distance,
+                unit,
+                workspaceDistanceSettingsLink,
+            }: {
+                dateFragment: string;
+                isAddedBack: boolean;
+                distance: string;
+                unit: string;
+                workspaceDistanceSettingsLink: string;
+            }) =>
+                `${dateFragment}, which ${isAddedBack ? 'added back' : 'removed'} ${distance} commuter ${unit} based on ${workspaceDistanceSettingsLink ? `<a href="${workspaceDistanceSettingsLink}">workspace distance settings</a>` : 'workspace distance settings'}`,
         },
         odometer: {
             startReading: 'Start reading',

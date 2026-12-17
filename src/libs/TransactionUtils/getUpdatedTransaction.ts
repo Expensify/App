@@ -136,6 +136,7 @@ function getUpdatedTransaction({
     getCurrencySymbol,
     getCurrencyDecimals,
     rules,
+    isEditedByOwner = false,
 }: {
     translate: LocaleContextProps['translate'];
     transaction: Transaction;
@@ -151,6 +152,9 @@ function getUpdatedTransaction({
 
     /** Expense default rules, which is where a category's tax rate lives */
     rules?: OnyxCollection<Rule>;
+
+    /** Whether the member who owns the expense made the edit, since the backend only measures a trip against the owner's home */
+    isEditedByOwner?: boolean;
 }): Transaction {
     const isUnReportedExpense = transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
 
@@ -190,6 +194,44 @@ function getUpdatedTransaction({
     if (Object.hasOwn(transactionChanges, 'merchant')) {
         updatedTransaction.modifiedMerchant = transactionChanges.merchant;
         shouldStopSmartscan = true;
+    }
+
+    // The backend reprices the commute of a date edit the owner makes on an expense report, unless the edit also sets
+    // what the trip costs or the expense is a split, whose amount has to add up with the other splits
+    const canNewDateChangeCommuterExclusion =
+        isEditedByOwner && isFromExpenseReport && DistanceRequestUtils.canNewDateChangeCommuterExclusion(transactionChanges) && transaction.comment?.source !== CONST.IOU.TYPE.SPLIT;
+    const newCommuterExclusion = canNewDateChangeCommuterExclusion ? DistanceRequestUtils.getCommuterExclusionForNewDate(transaction, updatedTransaction, policy) : undefined;
+    const customUnit = transaction.comment?.customUnit;
+    const commuterExclusionRate =
+        newCommuterExclusion !== undefined && customUnit?.customUnitRateID
+            ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: customUnit.customUnitRateID, policy})
+            : undefined;
+
+    // The expense keeps its rate, so the backend only reprices it while that rate is still on the workspace in the
+    // expense's distance unit and currency
+    if (
+        newCommuterExclusion !== undefined &&
+        commuterExclusionRate?.currency &&
+        commuterExclusionRate.currency === getCurrency(transaction) &&
+        customUnit?.distanceUnit === commuterExclusionRate.unit
+    ) {
+        const reimbursableDistance = Math.max(0, (customUnit.quantity ?? 0) - newCommuterExclusion);
+        const reimbursableDistanceInMeters = DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, commuterExclusionRate.unit);
+        const amount = DistanceRequestUtils.getDistanceRequestAmount(reimbursableDistanceInMeters, commuterExclusionRate.unit, commuterExclusionRate.rate ?? 0);
+        const isExcluded = newCommuterExclusion > 0;
+        lodashSet(updatedTransaction, 'comment.customUnit.commuterExclusion', isExcluded ? newCommuterExclusion : null);
+        lodashSet(updatedTransaction, 'comment.customUnit.reimbursableDistance', isExcluded ? reimbursableDistance : null);
+        lodashSet(updatedTransaction, 'comment.customUnit.commuterExclusionMethod', isExcluded ? CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE : null);
+        updatedTransaction.modifiedAmount = -amount;
+        updatedTransaction.modifiedMerchant = getRecalculatedDistanceMerchant(
+            transaction,
+            reimbursableDistanceInMeters,
+            commuterExclusionRate.unit,
+            commuterExclusionRate.rate,
+            commuterExclusionRate.currency,
+            getCurrencySymbol,
+            translate,
+        );
     }
 
     if (Object.hasOwn(transactionChanges, 'waypoints')) {

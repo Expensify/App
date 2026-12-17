@@ -22,6 +22,7 @@ import {
     getOutstandingChildRequest,
     getParsedComment,
     getTransactionDetails,
+    isCurrentUserSubmitter,
     isExpenseReport,
     isInvoiceReport as isInvoiceReportReportUtils,
     isSelfDM,
@@ -562,6 +563,7 @@ function updateMultipleMoneyRequests({
             getCurrencySymbol,
             getCurrencyDecimals,
             rules,
+            isEditedByOwner: isCurrentUserSubmitter(iouReport, currentUserAccountID),
         });
         const isTransactionOnHold = isOnHold(transaction);
 

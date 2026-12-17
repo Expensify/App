@@ -587,7 +587,7 @@ function ActionContentRouter({
             </ReportActionItemBasicMessage>
         );
     }
-    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION) || isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK)) {
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION)) {
         // Only admins can open the workspace distance settings, so members get plain text instead of a link.
         const distanceSettingsPolicyID = policyRole === CONST.POLICY.ROLE.ADMIN ? policyID : undefined;
         return (

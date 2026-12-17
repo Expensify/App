@@ -2,10 +2,13 @@
  * Saves the date of a saved expense, from wherever it is edited. Both the date page and the inline picker on the
  * expense view save through here, so an edit in either leaves the expense in the same state.
  */
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
+import {isCurrentUserSubmitter, isExpenseReport} from '@libs/ReportUtils';
 import {isDistanceRequest} from '@libs/TransactionUtils';
 
 import {updateMoneyRequestDate} from '@userActions/IOU/UpdateMoneyRequest';
+import {getCommuterExclusionPreview} from '@userActions/Transaction';
 
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -37,6 +40,12 @@ type UseUpdateTransactionDateParams = {
 type UseUpdateTransactionDateResult = {
     /** Saves `created`, a `yyyy-MM-dd` date, to the expense */
     updateDate: (created: string) => Promise<void>;
+
+    /**
+     * Reads how much of the expense's trip is its owner's commute, so a new date that makes the workspace exclude the
+     * commute takes it off right away. Call it when the member starts picking a date.
+     */
+    loadCommuterExclusionPreview: () => void;
 };
 
 function useUpdateTransactionDate({transaction, updateParams: allUpdateParams, duplicates, isTrackExpense}: UseUpdateTransactionDateParams): UseUpdateTransactionDateResult {
@@ -73,7 +82,21 @@ function useUpdateTransactionDate({transaction, updateParams: allUpdateParams, d
         });
     };
 
-    return {updateDate};
+    const loadCommuterExclusionPreview = () => {
+        const {parentReport, currentUserAccountIDParam} = updateParams;
+        if (
+            !transactionID ||
+            isOffline ||
+            !isExpenseReport(parentReport) ||
+            !isCurrentUserSubmitter(parentReport, currentUserAccountIDParam) ||
+            !DistanceRequestUtils.shouldLoadCommuterExclusionPreviewForNewDate(transaction, effectivePolicy)
+        ) {
+            return;
+        }
+        getCommuterExclusionPreview(transactionID);
+    };
+
+    return {updateDate, loadCommuterExclusionPreview};
 }
 
 export default useUpdateTransactionDate;

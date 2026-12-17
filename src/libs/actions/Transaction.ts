@@ -6,6 +6,7 @@ import * as API from '@libs/API';
 import type {
     ChangeTransactionsReportParams,
     DismissViolationParams,
+    GetCommuterExclusionPreviewParams,
     GetDuplicateTransactionDetailsParams,
     GetRouteParams,
     MarkAsCashParams,
@@ -418,6 +419,16 @@ function getRoute(transactionID: string, waypoints: WaypointCollection, routeTyp
     }
 
     API.read(command, parameters, getOnyxDataForRouteRequest(transactionID, routeType));
+}
+
+/**
+ * Asks the backend how much of a saved distance expense's trip is the member's commute, which it stores on the
+ * expense as its commuter exclusion preview. Matching the trip against the member's home and office takes geocoding
+ * only the backend does, so the app reads it before the owner picks a new date that could make the commute excluded.
+ */
+function getCommuterExclusionPreview(transactionID: string) {
+    const parameters: GetCommuterExclusionPreviewParams = {transactionID};
+    API.read(READ_COMMANDS.GET_COMMUTER_EXCLUSION_PREVIEW, parameters);
 }
 /**
  * Updates all waypoints stored in the transaction specified by the provided transactionID.
@@ -2512,6 +2523,7 @@ export {
     saveWaypoint,
     removeWaypoint,
     getRoute,
+    getCommuterExclusionPreview,
     updateWaypoints,
     clearError,
     clearErrorWithOriginalTransactionError,

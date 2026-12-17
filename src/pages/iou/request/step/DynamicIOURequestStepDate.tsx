@@ -71,7 +71,7 @@ function DynamicIOURequestStepDate({
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
     const updateParams = useMoneyRequestUpdateParams(transactionID, report);
     const duplicates = useDuplicateTransactionsAndViolations(transactionID ? [transactionID] : []);
-    const {updateDate: updateSavedExpenseDate} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
+    const {updateDate: updateSavedExpenseDate, loadCommuterExclusionPreview} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isSplitBill = iouType === CONST.IOU.TYPE.SPLIT;
     const isSplitExpense = iouType === CONST.IOU.TYPE.SPLIT_EXPENSE;
@@ -137,6 +137,13 @@ function DynamicIOURequestStepDate({
         saveAndNavigateBack();
     };
 
+    const loadCommuterExclusionPreviewWhenCalendarOpens = (isCalendarVisible: boolean) => {
+        if (!isCalendarVisible || !isEditing || isEditingSplit) {
+            return;
+        }
+        loadCommuterExclusionPreview();
+    };
+
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DATE_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DATE_FORM> = {};
         if (!values[INPUT_IDS.MONEY_REQUEST_CREATED] || values[INPUT_IDS.MONEY_REQUEST_CREATED] === '') {
@@ -170,6 +177,7 @@ function DynamicIOURequestStepDate({
                     defaultValue={currentCreated}
                     maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
                     autoFocus
+                    onPickerVisibilityChange={loadCommuterExclusionPreviewWhenCalendarOpens}
                 />
             </FormProvider>
         </StepScreenWrapper>

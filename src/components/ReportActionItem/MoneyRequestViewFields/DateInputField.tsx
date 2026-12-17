@@ -44,7 +44,7 @@ type DateInputFieldProps = {
 function DateInputField({transaction, updateParams, duplicates, isTrackExpense, label, errorText = ''}: DateInputFieldProps) {
     const styles = useThemeStyles();
     const {isInNarrowPaneModal} = useResponsiveLayout();
-    const {updateDate} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
+    const {updateDate, loadCommuterExclusionPreview} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
     const savedDate = getFormattedCreated(transaction);
 
     const saveDate = (newDate: string) => {
@@ -56,6 +56,13 @@ function DateInputField({transaction, updateParams, duplicates, isTrackExpense, 
         updateDate(newDate);
     };
 
+    const loadCommuterExclusionPreviewWhenCalendarOpens = (isCalendarVisible: boolean) => {
+        if (!isCalendarVisible) {
+            return;
+        }
+        loadCommuterExclusionPreview();
+    };
+
     return (
         // `DatePicker` carries the vertical margin every field has, so this only adds the side margins.
         <View style={styles.mh4}>
@@ -65,6 +72,7 @@ function DateInputField({transaction, updateParams, duplicates, isTrackExpense, 
                 label={label}
                 maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
                 onInputChange={saveDate}
+                onPickerVisibilityChange={loadCommuterExclusionPreviewWhenCalendarOpens}
                 errorText={errorText}
                 shouldDeferShowUntilPositioned
                 sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD}

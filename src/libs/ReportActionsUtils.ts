@@ -73,7 +73,7 @@ import {isActionOfType, isDynamicExternalWorkflowApproveFailedAction, isModified
 import StringUtils from './StringUtils';
 import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
-import {getUnitTranslationKey, getWorkspaceAddressStreetLines} from './WorkspaceDisplayUtils';
+import {getCommuterDistanceForMessage, getWorkspaceAddressStreetLines} from './WorkspaceDisplayUtils';
 import {getReportFieldTypeTranslationKey} from './WorkspaceReportFieldUtils';
 
 type LastVisibleMessage = {
@@ -386,7 +386,6 @@ const SYSTEM_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS,
     CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED,
     CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION,
-    CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK,
     CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
     CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED,
     CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED,
@@ -6575,30 +6574,18 @@ function getPlaidBalanceFailureMessage(translate: LocalizedTranslate, action: On
     });
 }
 
-/**
- * Returns the message of a system action that took commuter distance off a distance expense, or added it back.
- * The workspace distance settings are only linked when `policyID` is passed.
- */
 function getCommuterExclusionMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>, policyID?: string): string {
-    const isAddedBack = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK);
-    if (!isAddedBack && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION)) {
+    if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION)) {
         return getReportActionText(action);
     }
 
     const {distance, unit} = getOriginalMessage(action) ?? {distance: '0', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES};
-    const distanceValue = Number(distance ?? 0);
-    const unitValue = unit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS ? CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS : CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
-    const commuterDistance = distanceValue.toFixed(CONST.DISTANCE_DECIMAL_PLACES);
-    const commuterUnit = translate(getUnitTranslationKey(unitValue));
-
     const workspaceDistanceSettingsLink = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policyID)}` : '';
-    const messageParams = {
-        distance: commuterDistance,
-        unit: commuterUnit,
-        workspaceDistanceSettingsLink,
-    };
 
-    return isAddedBack ? translate('distance.commuterExclusion.addedBackSystemMessage', messageParams) : translate('distance.commuterExclusion.systemMessage', messageParams);
+    return translate('distance.commuterExclusion.systemMessage', {
+        ...getCommuterDistanceForMessage(translate, distance, unit),
+        workspaceDistanceSettingsLink,
+    });
 }
 
 function getManagerOnVacation(action: OnyxEntry<ReportAction>): string | undefined {

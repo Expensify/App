@@ -463,6 +463,40 @@ describe('DistanceRequestUtils', () => {
         });
     });
 
+    describe('shouldLoadCommuterExclusionPreviewForNewDate', () => {
+        const weekdaysOnlyPolicy: Policy = {
+            ...FAKE_POLICY,
+            commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, isWeekdaysOnly: true},
+        };
+        const twoWaypoints = {waypoint0: {lat: 1, lng: 1}, waypoint1: {lat: 2, lng: 2}};
+        const buildTrip = (created: string, commuterExclusion?: number, iouRequestType: Transaction['iouRequestType'] = CONST.IOU.REQUEST_TYPE.DISTANCE_MAP): Transaction => ({
+            ...createRandomTransaction(1),
+            created,
+            iouRequestType,
+            comment: {waypoints: twoWaypoints, customUnit: {quantity: 10, commuterExclusion}},
+        });
+
+        it.each([
+            ['a weekend trip reimbursed in full', buildTrip('2026-12-12'), weekdaysOnlyPolicy, true],
+            ['a weekday trip, whose commute is already excluded', buildTrip('2026-12-11', 3), weekdaysOnlyPolicy, false],
+            ['a weekend trip straight between home and the office, which stays excluded', buildTrip('2026-12-12', 10), weekdaysOnlyPolicy, false],
+            ['an odometer trip, whose distance is reimbursed in full', buildTrip('2026-12-12', undefined, CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER), weekdaysOnlyPolicy, false],
+            [
+                'a weekend trip on a workspace that excludes commutes every day',
+                buildTrip('2026-12-12'),
+                {...weekdaysOnlyPolicy, commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}},
+                false,
+            ],
+        ])('decides whether to ask the backend for %s', (_description, transaction, policy, expected) => {
+            // Given a saved trip whose owner is about to pick a new date
+            // When the app decides whether to ask the backend for its commute
+            const shouldLoad = DistanceRequestUtils.shouldLoadCommuterExclusionPreviewForNewDate(transaction, policy);
+
+            // Then it only asks for a weekend trip that a weekday would take the commute off
+            expect(shouldLoad).toBe(expected);
+        });
+    });
+
     describe('getTransactionCommuterExclusionData', () => {
         const policyWithCommuterExclusion: Policy = {
             ...FAKE_POLICY,

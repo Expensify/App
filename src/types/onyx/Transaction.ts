@@ -667,7 +667,7 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         routes?: Routes;
 
-        /** Server preview of whether this trip is a commute the workspace excludes, for the confirmation screen */
+        /** Server preview of whether this trip is a commute the workspace excludes, for the confirmation screen and for a new date picked for a saved expense */
         commuterExclusionPreview?: CommuterExclusionPreview | null;
 
         transactionID: string;

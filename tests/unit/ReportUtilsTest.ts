@@ -35447,6 +35447,65 @@ describe('hold/unhold/reject optimistic builders set delegateAccountID', () => {
     });
 });
 
+describe('buildOptimisticModifiedExpenseReportAction for a date change of a distance expense', () => {
+    // A 10 mile trip on Friday 2026-12-11 with 3 miles of commute excluded
+    const fridayTrip = {
+        ...createRandomTransaction(1),
+        created: '2026-12-11',
+        comment: {
+            customUnit: {
+                distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                quantity: 10,
+                commuterExclusion: 3,
+                reimbursableDistance: 7,
+                commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE,
+            },
+        },
+    };
+
+    it('says how much commute distance the new date added back', () => {
+        // Given the trip after its owner moved it to Saturday, which dropped the exclusion
+        const saturdayTrip = {...fridayTrip, modifiedCreated: '2026-12-12', comment: {customUnit: {distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, quantity: 10}}};
+
+        // When the optimistic date change is built
+        const reportAction = buildOptimisticModifiedExpenseReportAction(undefined, fridayTrip, {created: '2026-12-12'}, true, undefined, undefined, saturdayTrip);
+
+        // Then it carries the commute distance that came back, so it reads like the date change the backend posts
+        expect(getOriginalMessage(reportAction as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>)?.commuterExclusionChange).toEqual({
+            distance: '3.00',
+            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            isAddedBack: true,
+        });
+    });
+
+    it('says how much commute distance the new date took off', () => {
+        // Given a Saturday trip reimbursed in full, after its owner moved it to Monday, which took the commute off
+        const saturdayTrip = {...fridayTrip, created: '2026-12-12', comment: {customUnit: {distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, quantity: 10}}};
+        const mondayTrip = {...fridayTrip, modifiedCreated: '2026-12-14'};
+
+        // When the optimistic date change is built
+        const reportAction = buildOptimisticModifiedExpenseReportAction(undefined, saturdayTrip, {created: '2026-12-14'}, true, undefined, undefined, mondayTrip);
+
+        // Then it carries the commute distance that was removed, so it reads like the date change the backend posts
+        expect(getOriginalMessage(reportAction as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>)?.commuterExclusionChange).toEqual({
+            distance: '3.00',
+            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            isAddedBack: false,
+        });
+    });
+
+    it('leaves the commute out when the new date keeps the exclusion', () => {
+        // Given the trip after it moved to another weekday, which keeps the exclusion
+        const mondayTrip = {...fridayTrip, modifiedCreated: '2026-12-14'};
+
+        // When the optimistic date change is built
+        const reportAction = buildOptimisticModifiedExpenseReportAction(undefined, fridayTrip, {created: '2026-12-14'}, true, undefined, undefined, mondayTrip);
+
+        // Then only the date change is described
+        expect(getOriginalMessage(reportAction as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>)?.commuterExclusionChange).toBeUndefined();
+    });
+});
+
 describe('buildOptimisticModifiedExpenseReportAction sets delegateAccountID', () => {
     const DELEGATE_ACCOUNT_ID = 424242;
     const DELEGATE_LOGIN = 'copilot@example.com';
