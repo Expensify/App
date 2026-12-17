@@ -3,7 +3,6 @@ import ConnectionStatusBadge from '@components/ConnectionStatusBadge';
 import ConnectionStatusMessage from '@components/ConnectionStatusMessage';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
-import {useMenuItemConfig, useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
@@ -21,7 +20,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openExternalLink} from '@libs/actions/Link';
 import {getBankAccountState, hasBankAccountAllowDebit, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
-import getButtonState from '@libs/getButtonState';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -174,31 +172,6 @@ function isAccountNeedingAction(account: PaymentMethodItem) {
     return isAccountInSetupState(account) || !!account.isMissingPersonalInfo;
 }
 
-type PaymentMethodRightIconProps = {
-    src: IconAsset;
-
-    /** Whether the payment method's menu is open, which turns the icon green */
-    isMethodActive?: boolean;
-};
-
-function PaymentMethodRightIcon({src, isMethodActive}: PaymentMethodRightIconProps) {
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    const {isDisabled, isInteractive} = useMenuItemConfig();
-    const {isHovered, isPressed} = useMenuItemInteraction();
-
-    return (
-        <View style={[styles.menuItemTrailingIcon, isDisabled && styles.cursorDisabled]}>
-            <Icon
-                src={src}
-                fill={StyleUtils.getIconFillColor({buttonState: getButtonState({isActive: isHovered, isPressed, isComplete: isMethodActive, isDisabled, isInteractive})})}
-                width={variables.iconSizeNormal}
-                height={variables.iconSizeNormal}
-            />
-        </View>
-    );
-}
-
 function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems, listItemStyle}: PaymentMethodListItemProps) {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'DotIndicator', 'FreezeCard', 'QuestionMark']);
     const theme = useTheme();
@@ -326,9 +299,9 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
         // An arrow stays the dimmed chevron, while any other icon, like the three dots, follows the row's state
         rightIcon =
             iconRight && iconRight !== icons.ArrowRight ? (
-                <PaymentMethodRightIcon
+                <MenuItem.TrailingIcon
                     src={iconRight}
-                    isMethodActive={item.isMethodActive}
+                    isComplete={item.isMethodActive}
                 />
             ) : (
                 <MenuItem.Chevron />
