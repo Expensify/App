@@ -1,6 +1,5 @@
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
-import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import MenuItemAvatarNavigation from '@components/MenuItem/presets/MenuItemAvatarNavigation';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -171,22 +170,6 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
         assignWorkspaceCompanyCard(policy, domainOrWorkspaceAccountID, {...cardToAssign, cardholder, bankName}, cardholderAccountID, currentUserAccountID);
     };
 
-    const linkFeedToPolicy = async () => {
-        if (!companyCardFeedData?.domainID) {
-            return;
-        }
-
-        clearAssignCardErrorsAction();
-        setCardError(undefined);
-        setIsLinkingFeed(true);
-        try {
-            await linkCardFeedToPolicy(companyCardFeedData.domainID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, companyCardFeedData.country, getCompanyCardFeed(feed));
-        } catch {
-            setCardError(getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'));
-        }
-        setIsLinkingFeed(false);
-    };
-
     const editStep = (step: string) => {
         setAssignCardStepAndData({isEditing: true});
 
@@ -275,23 +258,6 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                         value={cardToAssign?.customCardName}
                     />
                     <View style={[styles.mh5, styles.pb5, styles.mt3, styles.flexGrow1, styles.justifyContentEnd]}>
-                        {isUnlinkedDomainFeed && (
-                            <View style={[styles.flexRow, styles.alignItemsCenter, styles.mb3]}>
-                                <DotIndicatorMessage
-                                    style={[styles.flex1, styles.mr3]}
-                                    messages={{error: translate('workspace.companyCards.feedNotLinkedError')}}
-                                    type="error"
-                                />
-                                <ButtonDisabledWhenOffline
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_LINK_FEED}
-                                    size={CONST.BUTTON_SIZE.SMALL}
-                                    isLoading={isLinkingFeed}
-                                    onPress={linkFeedToPolicy}
-                                >
-                                    <Button.Text>{translate('workspace.companyCards.linkFeed')}</Button.Text>
-                                </ButtonDisabledWhenOffline>
-                            </View>
-                        )}
                         <OfflineWithFeedback
                             shouldDisplayErrorAbove
                             errors={assignCard?.errors ?? cardError}
