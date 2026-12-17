@@ -1,4 +1,5 @@
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 
 import type {ComponentRef, ForwardedRef} from 'react';
 import type {ScrollViewProps as RNScrollViewProps} from 'react-native';
@@ -13,12 +14,6 @@ import useHorizontalSafeAreaBleed from './HorizontalSafeArea/useHorizontalSafeAr
 type ScrollViewProps = RNScrollViewProps & {
     addBottomSafeAreaPadding?: boolean;
     addOfflineIndicatorBottomSafeAreaPadding?: boolean;
-
-    /**
-     * Whether the scroll indicators stop at the horizontal safe area the scroll view reaches into. For a screen that
-     * draws something there, like an onboarding step with its back button in a foldable iPhone's vertical bar.
-     */
-    shouldKeepScrollIndicatorsInSafeArea?: boolean;
     ref?: ForwardedRef<ComponentRef<typeof RNScrollView>>;
 };
 
@@ -29,7 +24,6 @@ function ScrollView({
     addBottomSafeAreaPadding,
     addOfflineIndicatorBottomSafeAreaPadding,
     scrollIndicatorInsets: scrollIndicatorInsetsProp,
-    shouldKeepScrollIndicatorsInSafeArea = false,
     ref,
     ...props
 }: ScrollViewProps) {
@@ -48,9 +42,10 @@ function ScrollView({
         contentContainerStyle: bottomSafeAreaContentContainerStyle,
         horizontal: props.horizontal,
     });
-    // UIKit keeps the indicators at the scroll view's own edge, also where it reaches into the safe area. A screen that
-    // draws something there asks for them to stop at the safe area, so they don't run over it.
-    const shouldInsetIndicators = shouldKeepScrollIndicatorsInSafeArea && (!!bleedScrollIndicatorInsets.left || !!bleedScrollIndicatorInsets.right);
+    const hasVerticalBar = useHasVerticalBar();
+    // UIKit keeps the indicators at the scroll view's own edge, also where it reaches into the safe area. A foldable
+    // iPhone's vertical bar always holds something there, like a back button, so the indicators stop at the safe area.
+    const shouldInsetIndicators = hasVerticalBar && (!!bleedScrollIndicatorInsets.left || !!bleedScrollIndicatorInsets.right);
     const scrollIndicatorInsets = shouldInsetIndicators
         ? {
               ...scrollIndicatorInsetsProp,

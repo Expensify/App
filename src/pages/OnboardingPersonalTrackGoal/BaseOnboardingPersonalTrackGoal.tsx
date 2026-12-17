@@ -144,7 +144,6 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                 style={[styles.flex1, styles.flexGrow1, onboardingIsMediumOrLargerScreenWidth && styles.mt5, paddingHorizontal]}
                 onContentSizeChange={handleContentSizeChange}
                 keyboardShouldPersistTaps="handled"
-                shouldKeepScrollIndicatorsInSafeArea
             >
                 <View
                     ref={scrollContentRef}

@@ -7,9 +7,12 @@ import React from 'react';
 
 const SCROLL_VIEW_TEST_ID = 'scroll-view';
 
-// The side inset of a foldable iPhone's vertical bar on the right edge.
+// The side inset of a foldable iPhone's vertical bar on the right edge. A regular iPhone in landscape has a side inset too.
 const RIGHT_INSET = 84;
 
+let mockHasVerticalBar = false;
+
+jest.mock('@hooks/useHasVerticalBar', () => () => mockHasVerticalBar);
 jest.mock('@hooks/useSafeAreaInsets', () => () => ({top: 0, right: RIGHT_INSET, bottom: 0, left: 0}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true}));
 jest.mock(
@@ -24,8 +27,12 @@ function renderScreenScrollView(scrollView: React.ReactElement) {
 }
 
 describe('ScrollView scroll indicator insets', () => {
+    beforeEach(() => {
+        mockHasVerticalBar = false;
+    });
+
     it('leaves the indicators of a screen scroll view at its own edge, where UIKit puts them', () => {
-        // Given a screen with nothing in the safe area its scroll view reaches into
+        // Given a window with a side safe area but no vertical bar, like a regular iPhone in landscape
 
         // When the scroll view renders
         renderScreenScrollView(<ScrollView testID={SCROLL_VIEW_TEST_ID} />);
@@ -34,36 +41,52 @@ describe('ScrollView scroll indicator insets', () => {
         expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toBeUndefined();
     });
 
-    it('keeps the indicators out of the safe area the scroll view reaches into when the screen asks for it', () => {
-        // Given a screen scroll view with a margin of 20 beside a safe area of 84, so it reaches 64 into the safe area
+    it('keeps the indicators out of the vertical bar the scroll view reaches into', () => {
+        // Given a window with a vertical bar, and a screen scroll view with a margin of 20 beside the bar's safe area
+        // of 84, so it reaches 64 into the bar
+        mockHasVerticalBar = true;
 
-        // When its screen asks for the indicators to stay in the safe area
+        // When the scroll view renders without asking for anything, like the one inside a form
         renderScreenScrollView(
             <ScrollView
                 testID={SCROLL_VIEW_TEST_ID}
                 style={{marginHorizontal: 20}}
-                shouldKeepScrollIndicatorsInSafeArea
             />,
         );
 
-        // Then its indicators are inset by those 64, so they end at the safe area rather than over what is there, like
-        // the back button in the vertical bar
+        // Then its indicators are inset by those 64, so they end at the safe area rather than over what the bar
+        // holds, like the back button of an onboarding step
         expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toEqual({left: 0, right: RIGHT_INSET - 20});
     });
 
     it('adds the insets to the ones the caller gives', () => {
-        // Given a screen scroll view with its own indicator insets
+        // Given a window with a vertical bar
+        mockHasVerticalBar = true;
 
-        // When its screen asks for the indicators to stay in the safe area
+        // When a screen scroll view renders with its own indicator insets
         renderScreenScrollView(
             <ScrollView
                 testID={SCROLL_VIEW_TEST_ID}
                 scrollIndicatorInsets={{top: 8, right: 4}}
-                shouldKeepScrollIndicatorsInSafeArea
             />,
         );
 
         // Then the caller's insets are kept and the safe area is added on its side
         expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toEqual({top: 8, left: 0, right: RIGHT_INSET + 4});
+    });
+
+    it('leaves the indicators of a scroll view in a box alone', () => {
+        // Given a window with a vertical bar
+        mockHasVerticalBar = true;
+
+        // When a scroll view renders in a box within the screen, like a modal, where it doesn't reach into the bar
+        render(
+            <HorizontalSafeAreaContext.Provider value={HORIZONTAL_SAFE_AREA_PLACEMENT.BOX}>
+                <ScrollView testID={SCROLL_VIEW_TEST_ID} />
+            </HorizontalSafeAreaContext.Provider>,
+        );
+
+        // Then it gets no indicator insets, because its edge is already clear of the bar
+        expect(screen.getByTestId(SCROLL_VIEW_TEST_ID).props.scrollIndicatorInsets).toBeUndefined();
     });
 });
