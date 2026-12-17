@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Non è stato possibile pagare questa fattura. Riprova.',
     },
     common: {
+        dateSegments: {year: 'Anno', month: 'Mese', day: 'Giorno'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 giorno`,
             other: `${count} giorni`,
@@ -601,6 +602,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Spesa successiva',
         previousReport: 'Report precedente',
         nextReport: 'Report successivo',
+        showCalendar: (fieldName: string) => `Mostra il calendario per ${fieldName}`,
     },
     socials: {
         podcast: 'Seguici su Podcast',
@@ -10219,7 +10221,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 describeRulePlaceholder: 'Blocca tutte le spese superiori a 2.000 $',
                 selectTemplateOrDescribe: 'Seleziona un modello o descrivi una regola per continuare',
                 describe: 'Descrivi',
-                describeRule: 'Descrivi la tua regola con parole semplici e Concierge la creerà per te',
+                describeRule: 'Descrivi la tua regola e lascia che Concierge la crei per te',
                 describeRuleInputLabel: 'Descrivi la regola',
                 promptErrors: {
                     unsupported: 'Questa regola non è ancora supportata: ci stiamo lavorando. Per ora prova una regola diversa.',
@@ -11980,7 +11982,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             describeSearch: {
                 title: 'Descrivi la tua ricerca',
-                description: 'Descrivi in inglese semplice quali spese vuoi vedere e applicheremo automaticamente i filtri giusti.',
+                description: 'Descrivi quali spese vuoi vedere e applicheremo automaticamente i filtri giusti.',
                 inputLabel: 'Descrivi la tua ricerca',
                 buttonText: 'Applica',
             },

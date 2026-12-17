@@ -37,6 +37,7 @@ import type {NativeTabLayoutProps} from './NativeTabLayout';
 
 import MoreMenuStateContext from './MoreMenuStateContext';
 import RememberedReportsTabPressListener from './RememberedReportsTabPressListener';
+import {addCreateMenuOpenListener} from './useNativeTabBarCreateMenuState';
 
 const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];
 
@@ -223,6 +224,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // A screen opened over the tabs, such as a report from a notification, leaves the menu behind too, so Android back
     // goes to that screen rather than to the hidden menu.
     useEffect(() => moreNavigation?.getParent()?.addListener('blur', closeMoreMenu), [moreNavigation, closeMoreMenu]);
+
+    // The create button of a vertical bar sits outside the area whose press closes the menu, so the menu closes when the
+    // create menu opens instead.
+    useEffect(() => addCreateMenuOpenListener(closeMoreMenu), [closeMoreMenu]);
 
     // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
     const getTabBarItemIconWidths = () =>
