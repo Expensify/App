@@ -9,7 +9,7 @@ import {getGroupExcessWidth} from './getCappedColumnGroupWidths';
 import getFrozenColumnWidths from './getFrozenColumnWidths';
 import getResizableColumnLayout, {getAvailableColumnsWidth} from './getResizableColumnLayout';
 
-type PersistedColumnLayout = Omit<ResizableColumnLayout, 'uncappedColumnWidths'> & {
+type PersistedColumnLayout = Omit<ResizableColumnLayout, 'uncappedColumnWidths' | 'preSqueezeColumnWidths'> & {
     /** Layout to save after `columnKey` is dragged or reset. `null` when no resized column is left. */
     getStoredTableColumnWidths: (columnWidths: Record<string, number>, columnKey: string, isResized: boolean) => StoredTableColumnWidths | null;
 };
@@ -67,7 +67,7 @@ function getPersistedColumnLayout({
         }
     }
 
-    const {uncappedColumnWidths, ...layout} = getResizableColumnLayout({
+    const {uncappedColumnWidths, preSqueezeColumnWidths, ...layout} = getResizableColumnLayout({
         columns,
         resolvedColumnWidths,
         earlierColumnDeficits,
@@ -89,15 +89,19 @@ function getPersistedColumnLayout({
             }
 
             // Resizing a group column holds it, and resetting one lets the whole group narrow together again.
+            const isGroupColumnResized = groupColumnKeys.includes(columnKey);
             let nextHeldColumnKey = heldColumnKey;
-            if (groupColumnKeys.includes(columnKey)) {
+            if (isGroupColumnResized) {
                 nextHeldColumnKey = isResized ? columnKey : undefined;
             }
 
-            // Group columns are saved uncapped. Those before the held one are saved as shown, plus uncapped, to widen back later.
+            // Group columns are saved uncapped. Those before the held one are saved narrower, plus uncapped, to widen back later.
             const nextHeldIndex = nextHeldColumnKey ? groupColumnKeys.indexOf(nextHeldColumnKey) : -1;
             const uncappedGroupWidths: Record<string, number> = {};
             const earlierUncappedWidths: Record<string, number> = {};
+            const earlierSavedWidths: Record<string, number> = {};
+            let earlierNarrowingWidth = 0;
+            let hasNewEarlierColumn = false;
             for (const [index, groupColumnKey] of groupColumnKeys.entries()) {
                 const uncappedWidth = uncappedColumnWidths[groupColumnKey];
                 if (groupColumnKey === columnKey || uncappedWidth === undefined) {
@@ -106,17 +110,42 @@ function getPersistedColumnLayout({
 
                 if (index >= nextHeldIndex) {
                     uncappedGroupWidths[groupColumnKey] = uncappedWidth;
-                } else if (uncappedWidth > (columnWidths[groupColumnKey] ?? uncappedWidth)) {
+                    continue;
+                }
+
+                // A save that resizes no group column uses the widths from before the cap squeezed the group, so the next render squeezes it the same way.
+                const shownWidth = (isGroupColumnResized ? columnWidths[groupColumnKey] : preSqueezeColumnWidths[groupColumnKey]) ?? uncappedWidth;
+
+                // While the held column stays the same, a column keeps its saved width, so a save in a wider table doesn't raise it.
+                const frozenWidth = frozenColumnWidths[groupColumnKey];
+                const isSavedBefore = nextHeldColumnKey === heldColumnKey && earlierColumnDeficits[groupColumnKey] !== undefined && frozenWidth !== undefined;
+                const savedWidth = isSavedBefore ? Math.min(frozenWidth, shownWidth) : shownWidth;
+                earlierSavedWidths[groupColumnKey] = savedWidth;
+                if (uncappedWidth > savedWidth) {
                     earlierUncappedWidths[groupColumnKey] = uncappedWidth;
+
+                    // The saved width is only how far the column may narrow back. How narrow it is now comes from the shown width.
+                    earlierNarrowingWidth += uncappedWidth - shownWidth;
+                    hasNewEarlierColumn ||= !isSavedBefore;
                 }
             }
 
-            const nextColumnWidths = {...columnWidths, ...uncappedGroupWidths};
-            const totalDeficit = Object.entries(earlierUncappedWidths).reduce((total, [groupColumnKey, uncappedWidth]) => total + uncappedWidth - (nextColumnWidths[groupColumnKey] ?? 0), 0);
-            const heldNarrowingWidth =
-                cappedColumnGroup && totalDeficit > 0
-                    ? getGroupExcessWidth(columns, {...nextColumnWidths, ...earlierUncappedWidths}, cappedColumnGroup, availableColumnsWidth) - totalDeficit
-                    : undefined;
+            const nextColumnWidths = {...columnWidths, ...earlierSavedWidths, ...uncappedGroupWidths};
+            const previousHeldNarrowingWidth = storedTableColumnWidths?.heldNarrowingWidth;
+            let heldNarrowingWidth: number | undefined;
+            if (cappedColumnGroup && Object.keys(earlierUncappedWidths).length > 0) {
+                const excessWidth = getGroupExcessWidth(columns, {...nextColumnWidths, ...earlierUncappedWidths}, cappedColumnGroup, availableColumnsWidth);
+
+                // Saving another column doesn't change how much the held column and the ones after it gave, so that amount is kept.
+                // It only grows or shrinks with the overflow the save adds. A column saved narrower for the first time has no
+                // earlier amount, so then it is worked out from the shown widths.
+                if (!isGroupColumnResized && !hasNewEarlierColumn && previousHeldNarrowingWidth !== undefined) {
+                    const paintedExcessWidth = getGroupExcessWidth(columns, uncappedColumnWidths, cappedColumnGroup, availableColumnsWidth);
+                    heldNarrowingWidth = previousHeldNarrowingWidth + Math.max(excessWidth, 0) - Math.max(paintedExcessWidth, 0);
+                } else {
+                    heldNarrowingWidth = excessWidth - earlierNarrowingWidth;
+                }
+            }
 
             return {
                 availableColumnsWidth,

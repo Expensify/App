@@ -85,6 +85,9 @@ type ResizableColumnLayout = {
     /** `resolvedColumnWidths` before the capped group narrowed, so a save can keep that narrowing temporary. */
     uncappedColumnWidths: Record<string, number>;
 
+    /** `resolvedColumnWidths` before the cap narrowed the group, with the columns before the held one already at their saved width. */
+    preSqueezeColumnWidths: Record<string, number>;
+
     /** The narrowest width a drag may take a column to, for columns tighter than the default drag bound. */
     dragMinWidths: Record<string, number>;
 
@@ -148,6 +151,7 @@ function getResizableColumnLayout({
     }
 
     const uncappedColumnWidths = {...columnWidths};
+    let preSqueezeColumnWidths = uncappedColumnWidths;
 
     // Before the leftover goes to the growable column, so the room the group gives up stays with the columns after it.
     if (cappedColumnGroup) {
@@ -158,6 +162,7 @@ function getResizableColumnLayout({
                 getEarlierColumnWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey, deficits: earlierColumnDeficits, heldNarrowingWidth}),
             );
         }
+        preSqueezeColumnWidths = {...columnWidths};
         Object.assign(columnWidths, getCappedColumnGroupWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}));
     }
 
@@ -249,6 +254,7 @@ function getResizableColumnLayout({
         getResizedColumnWidths,
         resolvedColumnWidths: columnWidths,
         uncappedColumnWidths,
+        preSqueezeColumnWidths,
         dragMinWidths,
         getTargetColumnWidth,
     };
