@@ -3589,6 +3589,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
+            kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},
             directDebitRequired: {
                 headerTitle: 'Automatische incasso autoriseren',
                 title: 'Automatische incasso autoriseren',
@@ -8460,13 +8461,6 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             newRolesBanner: {
                 title: 'Nieuwe rollen beschikbaar',
                 subtitle: '<label-text>Geef leden precies de toegang die ze nodig hebben met de nieuwe rollen <strong>Alleen goedkeuren</strong> en <strong>Gast</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Lidgegevens',
-                workflow: 'Workflow',
-                expenseDetails: 'Declaratiegegevens',
-                addAName: 'Voeg een naam toe',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Eindigend op ${lastFour}`,
             },
         },
         card: {

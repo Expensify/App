@@ -3677,6 +3677,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
+            kycReviewError: {title: 'Problem z weryfikacją', description: 'Coś poszło nie tak po stronie naszego partnera płatniczego. Spróbuj ponownie.'},
             directDebitRequired: {
                 headerTitle: 'Autoryzuj polecenie zapłaty',
                 title: 'Autoryzuj polecenie zapłaty',
@@ -8547,13 +8548,6 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             newRolesBanner: {
                 title: 'Nowe role dostępne',
                 subtitle: '<label-text>Daj członkom dokładnie taki dostęp, jakiego potrzebują, dzięki nowym rolom <strong>Tylko zatwierdzanie</strong> i <strong>Gość</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Szczegóły członka',
-                workflow: 'Przepływ pracy',
-                expenseDetails: 'Szczegóły wydatku',
-                addAName: 'Dodaj nazwę',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Kończąca się cyframi ${lastFour}`,
             },
         },
         card: {

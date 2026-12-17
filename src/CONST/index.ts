@@ -1110,6 +1110,9 @@ const CONST = {
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
 
+        /** The value of that param when the form failed on Wise's side, so the user needs a new session of the form */
+        KYC_REVIEW_REDIRECT_STATUS_ERROR: 'error',
+
         /**
          * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
          * Routes can't import this constant, so the status route's query params and its param list spell it out too.
@@ -9231,6 +9234,7 @@ const CONST = {
             TAG_GL_CODE: 'tagglcode',
             AVERAGE_TIME: 'groupaverageduration',
         },
+        FEED_COLUMN_TRANSLATION_KEY: 'search.filters.feed',
         GROUP_BY: {
             FROM: 'from',
             CARD: 'card',
@@ -9339,6 +9343,11 @@ const CONST = {
                     column: this.TABLE_COLUMNS.CARD,
                     search: true,
                     reportView: true,
+                },
+                FEED: {
+                    column: this.TABLE_COLUMNS.FEED,
+                    search: true,
+                    reportView: false,
                 },
                 CATEGORY: {
                     column: this.TABLE_COLUMNS.CATEGORY,

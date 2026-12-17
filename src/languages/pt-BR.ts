@@ -3588,6 +3588,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Conta aprovada', heading: 'Aprovado para pagar no mundo todo', description: 'Pague membros onde quer que estejam.'},
             rejected: {title: 'Conta bancária rejeitada', heading: 'Nosso parceiro recusou sua conta bancária', description: 'Converse com o Concierge para mais informações.'},
+            kycReviewError: {title: 'Problema de verificação', description: 'Algo deu errado no lado do nosso parceiro de pagamentos. Tente novamente.'},
             directDebitRequired: {
                 headerTitle: 'Autorizar débito automático',
                 title: 'Autorizar débito automático',
@@ -8470,13 +8471,6 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             newRolesBanner: {
                 title: 'Novos cargos disponíveis',
                 subtitle: '<label-text>Dê aos membros apenas o acesso de que precisam com os novos papéis <strong>Apenas aprovar</strong> e <strong>Convidado</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Detalhes do membro',
-                workflow: 'Fluxo de trabalho',
-                expenseDetails: 'Detalhes da despesa',
-                addAName: 'Adicionar um nome',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Termina em ${lastFour}`,
             },
         },
         card: {

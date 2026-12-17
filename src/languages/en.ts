@@ -3664,6 +3664,10 @@ const translations = {
                 title: 'Verify additional info',
                 subtitle: 'Our payments partner needs more info directly. This should only take a couple of minutes.',
             },
+            kycReviewError: {
+                title: 'Verification issue',
+                description: "Something went wrong on our payments partner's side. Please try again.",
+            },
             directDebitRequired: {
                 headerTitle: 'Authorize direct debit',
                 title: 'Authorize direct debit',
@@ -9285,13 +9289,6 @@ const translations = {
             },
             officeLocation: 'Office location',
             officeLocationWithAddress: ({name, address}: {name: string; address: string}) => `${name} (${address})`,
-            memberDetailsPage: {
-                memberDetails: 'Member details',
-                workflow: 'Workflow',
-                expenseDetails: 'Expense details',
-                addAName: 'Add a name',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Ending in ${lastFour}`,
-            },
             categoryVisibility: 'Category visibility',
             allCategories: 'All categories',
             categoriesCount: ({count}: {count: number}) => ({

@@ -2187,6 +2187,7 @@ function getSortedReportActionsForDisplay(
     shouldIncludeInvisibleActions = false,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
+    currentUserAccountID?: number,
 ): ReportAction[] {
     const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
     if (canCache) {
@@ -2204,7 +2205,7 @@ function getSortedReportActionsForDisplay(
     if (shouldIncludeInvisibleActions) {
         filteredReportActions = Object.values(reportActions).filter(Boolean);
     } else {
-        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID);
+        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID);
     }
 
     const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
@@ -2222,6 +2223,7 @@ function getVisibleReportActionsForDisplay(
     canUserPerformWriteAction?: boolean,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
+    currentUserAccountID?: number,
 ): ReportAction[] {
     const visibleReportActions: ReportAction[] = [];
 
@@ -2235,7 +2237,7 @@ function getVisibleReportActionsForDisplay(
             continue;
         }
 
-        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData)) {
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
             visibleReportActions.push(reportAction);
         }
     }

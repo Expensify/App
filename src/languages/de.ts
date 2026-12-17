@@ -3608,6 +3608,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
+            kycReviewError: {title: 'Verifizierungsproblem', description: 'Bei unserem Zahlungspartner ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'},
             directDebitRequired: {
                 headerTitle: 'Lastschrift einrichten',
                 title: 'Lastschrift einrichten',
@@ -8537,13 +8538,6 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 title: 'Neue Rollen verfügbar',
                 subtitle:
                     '<label-text>Geben Sie Mitgliedern genau den Zugriff, den sie benötigen – mit den neuen Rollen <strong>Nur genehmigen</strong> und <strong>Gast</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Mitgliederdetails',
-                workflow: 'Workflow',
-                expenseDetails: 'Ausgabendetails',
-                addAName: 'Fügen Sie einen Namen hinzu',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Endet auf ${lastFour}`,
             },
         },
         card: {

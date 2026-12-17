@@ -3606,6 +3606,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Compte approuvé', heading: 'Approuvé pour être payé dans le monde entier', description: "Payez les membres où qu'ils soient."},
             rejected: {title: 'Compte bancaire rejeté', heading: 'Notre partenaire a rejeté votre compte bancaire', description: "Discutez avec Concierge pour plus d'informations."},
+            kycReviewError: {title: 'Problème de vérification', description: 'Un problème est survenu du côté de notre partenaire de paiement. Veuillez réessayer.'},
             directDebitRequired: {
                 headerTitle: 'Autoriser le prélèvement automatique',
                 title: 'Autoriser le prélèvement automatique',
@@ -8550,13 +8551,6 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 title: 'Nouveaux rôles disponibles',
                 subtitle:
                     '<label-text>Donnez aux membres uniquement l’accès dont ils ont besoin grâce aux nouveaux rôles <strong>Approbation uniquement</strong> et <strong>Invité</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Détails du membre',
-                workflow: 'Workflow',
-                expenseDetails: 'Détails de la dépense',
-                addAName: 'Ajouter un nom',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Se terminant par ${lastFour}`,
             },
         },
         card: {

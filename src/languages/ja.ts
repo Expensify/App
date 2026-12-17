@@ -3557,6 +3557,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
             rejected: {title: '銀行口座が拒否されました', heading: 'パートナーがあなたの銀行口座を拒否しました', description: '詳しくは Concierge にチャットでお問い合わせください。'},
+            kycReviewError: {title: '認証の問題', description: '支払いパートナー側で問題が発生しました。もう一度お試しください。'},
             directDebitRequired: {
                 headerTitle: '口座振替を承認する',
                 title: '口座振替を承認する',
@@ -8361,13 +8362,6 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             newRolesBanner: {
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'メンバー詳細',
-                workflow: 'ワークフロー',
-                expenseDetails: '経費の詳細',
-                addAName: '名前を追加',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `末尾番号：${lastFour}`,
             },
         },
         card: {

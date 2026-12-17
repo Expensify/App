@@ -3575,6 +3575,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Cuenta aprobada', heading: 'Aprobada para pagar en todo el mundo', description: 'Paga a los miembros estén donde estén.'},
             rejected: {title: 'Cuenta bancaria rechazada', heading: 'Nuestro socio rechazó tu cuenta bancaria', description: 'Chatea con Concierge para más información.'},
+            kycReviewError: {title: 'Problema de verificación', description: 'Algo ha fallado en nuestro proveedor de pagos. Por favor, inténtalo de nuevo.'},
             directDebitRequired: {
                 headerTitle: 'Autorizar la domiciliación bancaria',
                 title: 'Autorizar la domiciliación bancaria',
@@ -8455,13 +8456,6 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             newRolesBanner: {
                 title: 'Nuevos roles disponibles',
                 subtitle: '<label-text>Da a los miembros solo el acceso que necesitan con los nuevos roles de <strong>Solo aprobación</strong> e <strong>Invitado</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Detalles del miembro',
-                workflow: 'Flujo de trabajo',
-                expenseDetails: 'Detalles del gasto',
-                addAName: 'Añade un nombre',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Termina en ${lastFour}`,
             },
         },
         accounting: {
