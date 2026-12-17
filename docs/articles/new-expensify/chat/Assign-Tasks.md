@@ -1,15 +1,17 @@
 ---
-title: Assign a Task via Chat
+title: Assign Tasks
 description: Assign and track tasks in Expensify chats using the task creation and assignment features.
 keywords: [New Expensify, assign task, task management, chat task, task tracking, task badge]
 internalScope: Audience is all Expensify users. Covers assigning and tracking tasks in chat, does not cover workspace-level task reporting.
 ---
 
+# Assign Tasks
+
 You can create and assign tasks to yourself or other members directly within a chat. Tasks help keep conversations actionable and organized, especially in 1:1 or group chats.
 
 ---
 
-# Create a Task
+## How to create a Task
 
 1. Open a chat where you want to create the task.
 2. Click the **+** button next to the message field.
@@ -21,7 +23,7 @@ Tasks are always shared in the chat they are created in.
 
 ---
 
-# Edit a Task
+## How to edit a Task
 
 The task **creator** and the **assignee** can:
 
@@ -34,7 +36,7 @@ When a task is completed, it will be visibly marked as done in the chat and can 
 
 ---
 
-# Complete a Task
+## How to complete a Task
 
 The task creator or assignee can mark a task as complete.
 
