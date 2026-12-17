@@ -352,10 +352,25 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs);
     };
 
+    const showRequiresInternetModal = () => {
+        showConfirmModal({
+            title: translate('common.youAppearToBeOffline'),
+            prompt: translate('common.thisFeatureRequiresInternet'),
+            confirmText: translate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+            shouldHandleNavigationBack: true,
+        });
+    };
+
     /**
      * Show the modal to confirm removal of the selected members
      */
     const askForConfirmationToRemove = () => {
+        if (isOffline) {
+            close(showRequiresInternetModal);
+            return;
+        }
+
         const isRuleBotSelected = selectedEmployees.some((email) => isRuleBotEnforcingRules(policyMemberEmailsToAccountIDs[email], policy));
         if (isRuleBotSelected) {
             showRuleBotGuardModal('remove', policyID);
@@ -684,16 +699,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         }
 
         return options;
-    };
-
-    const showRequiresInternetModal = () => {
-        showConfirmModal({
-            title: translate('common.youAppearToBeOffline'),
-            prompt: translate('common.thisFeatureRequiresInternet'),
-            confirmText: translate('common.buttonConfirm'),
-            shouldShowCancelButton: false,
-            shouldHandleNavigationBack: true,
-        });
     };
 
     let secondaryActions: Array<DropdownOption<ValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>>>;
