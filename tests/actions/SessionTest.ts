@@ -30,7 +30,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import openExternalLink from '@libs/openExternalLink';
 import reauthenticate from '@libs/Reauthentication';
 
-import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
+import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.web.ts';
 
 import CONFIG from '@src/CONFIG';
 import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
@@ -87,7 +87,7 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 
 // Jest resolves `.native.ts` first, and the native module keeps the Cloudflare session in Onyx. These tests cover web, where it
 // lives in localStorage
-jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts'));
+jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.web.ts'));
 
 // Mocked to check that the sign in redirect clears the experience cookie, and to choose the host the sign out runs on
 jest.mock('@libs/ExperienceCookie', () => ({

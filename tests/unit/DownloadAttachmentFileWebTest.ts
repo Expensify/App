@@ -8,7 +8,7 @@ jest.mock('@libs/fileDownload', () => jest.fn(() => Promise.resolve()));
 const mockFileDownload = jest.mocked(fileDownload);
 
 // Jest resolves the iOS implementation by default, so the web one is loaded by its explicit file name.
-const downloadAttachmentFile = jest.requireActual<{default: DownloadAttachmentFile}>('@libs/fileDownload/downloadAttachmentFile/index.ts').default;
+const downloadAttachmentFile = jest.requireActual<{default: DownloadAttachmentFile}>('@libs/fileDownload/downloadAttachmentFile/index.web.ts').default;
 
 describe('downloadAttachmentFile (web)', () => {
     beforeEach(() => {

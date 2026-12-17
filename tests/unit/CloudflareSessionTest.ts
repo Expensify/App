@@ -6,7 +6,7 @@ import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/Pendi
 import type * as SessionCleanupModule from '@libs/SessionCleanup';
 
 import type * as SessionActionsModule from '@userActions/CloudflareSession.web';
-import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
+import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.web.ts';
 
 import CONST from '@src/CONST';
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
@@ -30,7 +30,7 @@ jest.mock('@libs/CloudflareAccess/Config', () => ({
     isQAAuthConfigured: jest.fn(() => true),
 }));
 
-jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts'));
+jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.web.ts'));
 
 jest.mock('@libs/CloudflareAccess/OAuthClient.web', () => ({
     __esModule: true,

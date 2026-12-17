@@ -50,7 +50,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 // Jest resolves the native variant by default, so each test picks the platform whose payment card step it checks.
 jest.mock('@hooks/useRunWithPaymentCard', () => {
-    const {default: useRunWithPaymentCardOnWeb} = jest.requireActual<typeof UseRunWithPaymentCardModule>('@hooks/useRunWithPaymentCard/index.ts');
+    const {default: useRunWithPaymentCardOnWeb} = jest.requireActual<typeof UseRunWithPaymentCardModule>('@hooks/useRunWithPaymentCard/index.web.ts');
     const {default: useRunWithPaymentCardOnNative} = jest.requireActual<typeof UseRunWithPaymentCardModule>('@hooks/useRunWithPaymentCard/index.native.ts');
     function useRunWithPaymentCardForPlatform() {
         const paymentCardOnWeb = useRunWithPaymentCardOnWeb();

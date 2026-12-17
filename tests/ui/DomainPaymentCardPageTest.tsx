@@ -66,7 +66,7 @@ jest.mock('@components/AddPaymentCard/PaymentCardForm', () => ({headerContent, f
 jest.mock('@userActions/Domain', () => ({setPrimaryContact: jest.fn(), toggleConsolidatedDomainBilling: jest.fn()}));
 jest.mock('@userActions/PaymentMethods', () => ({addSubscriptionPaymentCard: jest.fn(), clearPaymentCardFormErrorAndSubmit: jest.fn()}));
 // Jest resolves the native variant by default, so the test loads the web page that shows the card form.
-jest.mock('@pages/domain/Admins/DomainPaymentCardPage', () => jest.requireActual<typeof DomainPaymentCardPageModule>('@pages/domain/Admins/DomainPaymentCardPage/index.tsx'));
+jest.mock('@pages/domain/Admins/DomainPaymentCardPage', () => jest.requireActual<typeof DomainPaymentCardPageModule>('@pages/domain/Admins/DomainPaymentCardPage/index.web.tsx'));
 
 type DomainPaymentCardPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD>;
 

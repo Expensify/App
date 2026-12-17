@@ -1,6 +1,6 @@
 import * as NetworkStore from '@libs/Network/NetworkStore';
 import * as NativeSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.native';
-import type * as WebSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.ts';
+import type * as WebSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.web.ts';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,7 +37,7 @@ jest.mock('@libs/NetworkState', () => ({getIsOffline: () => mockIsOffline}));
 jest.mock('@userActions/PersistedRequests', () => ({getAllIncludingOngoing: () => mockInMemoryRequests}));
 jest.mock('@libs/Log', () => ({__esModule: true, default: {info: jest.fn(), hmmm: jest.fn()}}));
 
-const {shouldRedirectToSharedProductHost, redirectToSharedProductHost} = jest.requireActual<typeof WebSharedProductHostRedirect>('@libs/SharedProductHostRedirect/index.ts');
+const {shouldRedirectToSharedProductHost, redirectToSharedProductHost} = jest.requireActual<typeof WebSharedProductHostRedirect>('@libs/SharedProductHostRedirect/index.web.ts');
 
 const SIGNED_IN_SESSION: Session = {authToken: 'authToken', email: 'user+beta@example.com', accountID: 1};
 const EXPERIENCE_VALUES = [CONST.EXPERIENCE_COOKIE.VALUES.NEW, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC];
