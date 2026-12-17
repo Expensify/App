@@ -1,4 +1,5 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
+import SetDefaultWorkspaceFlow from '@components/SetDefaultWorkspaceFlow';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 import type {ThreeDotsMenuHandle} from '@components/ThreeDotsMenu/types';
 
@@ -8,7 +9,6 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
-import useSetDefaultWorkspace from '@hooks/useSetDefaultWorkspace';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearCopyPolicySettings} from '@libs/actions/Policy/CopyPolicySettings';
@@ -85,7 +85,6 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
     const wouldBlockDeletion = (amountOwed ?? 0) > 0 && ownedPaidPoliciesCounts?.active === 1;
 
     const [activeAction, setActiveAction] = useState<ActiveAction>();
-    const setDefaultWorkspace = useSetDefaultWorkspace();
 
     useEffect(() => {
         if (isLoadingBill) {
@@ -155,7 +154,7 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                     if (!item.policyID || !activePolicyID) {
                         return;
                     }
-                    setDefaultWorkspace(item.policyID);
+                    setActiveAction(CONST.POLICY.THREE_DOT_MENU_ACTION.SET_AS_DEFAULT);
                 },
                 // The upcoming hotel stays warning can open a modal, which iOS can't show while this menu is closing.
                 shouldCallAfterModalHide: true,
@@ -223,6 +222,12 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.LIST.THREE_DOT_MENU}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
             />
+            {activeAction === CONST.POLICY.THREE_DOT_MENU_ACTION.SET_AS_DEFAULT && (
+                <SetDefaultWorkspaceFlow
+                    policyID={item.policyID}
+                    onDismiss={() => setActiveAction(undefined)}
+                />
+            )}
             {activeAction === CONST.POLICY.THREE_DOT_MENU_ACTION.LEAVE && (
                 <LeaveWorkspaceFlow
                     policyID={item.policyID}
