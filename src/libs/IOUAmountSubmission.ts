@@ -796,6 +796,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
     }
 
     const parentReport = report?.parentReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
+    const parentReportNameValuePairs = report?.parentReportID ? allReportNVPs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`] : undefined;
 
     updateSavedExpenseAmount({
         translate,
@@ -821,7 +822,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         getCurrencySymbol,
         rules: args.rules,
         isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
-        parentReportNameValuePairs: report?.parentReportID ? allReportNVPs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`] : undefined,
+        parentReportNameValuePairs,
     });
     navigateBack();
 }
