@@ -7542,11 +7542,11 @@ async function fetchReportNames(reportIDs: string[]): Promise<Record<string, str
 
     try {
         // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Get returns report names outside onyxData.
-        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_LIST, {
-            returnValueList: 'reportListBeta',
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {
+            returnValueList: 'reportNames',
             reportIDList: reportIDs.join(','),
         });
-        return Object.fromEntries((response?.reportListBeta ?? []).map(({reportID, reportName}) => [String(reportID), reportName]));
+        return response?.reportNames ?? {};
     } catch {
         // The picker still works with report IDs when names cannot be loaded.
         return {};

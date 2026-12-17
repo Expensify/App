@@ -3529,10 +3529,10 @@ describe('ReportActionItem', () => {
             const fetchReportList = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(
                 didFetchNames
                     ? {
-                          reportListBeta: [
-                              {reportID: 789, reportName: 'Uncached trip'},
-                              {reportID: 790, reportName: 'Uncached invoice'},
-                          ],
+                          reportNames: Object.fromEntries([
+                              ['789', 'Uncached trip'],
+                              ['790', 'Uncached invoice'],
+                          ]),
                       }
                     : {jsonCode: 404},
             );
@@ -3599,7 +3599,7 @@ describe('ReportActionItem', () => {
                 expect(fetchReportList).not.toHaveBeenCalled();
             } else {
                 expect(fetchReportList).toHaveBeenCalledTimes(1);
-                expect(fetchReportList).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_LIST, {returnValueList: 'reportListBeta', reportIDList: '789,790'});
+                expect(fetchReportList).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {returnValueList: 'reportNames', reportIDList: '789,790'});
             }
             if (didFetchNames) {
                 expect(await screen.findByText(loadedReportLabel)).toBeOnTheScreen();
