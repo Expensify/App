@@ -865,6 +865,7 @@ describe('BankAccountUtils', () => {
             expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED, code))).toEqual({
                 labelKey: 'walletPage.bankAccountStatus.pending',
                 messageKey: 'walletPage.bankAccountStatus.validationFailedFallback',
+                requiresFixHandler: true,
                 tone: 'danger',
                 brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
             });

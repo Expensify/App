@@ -267,6 +267,7 @@ function getBankAccountConnectionStatus(accountData: AccountData | undefined, cu
             return {
                 labelKey: 'walletPage.bankAccountStatus.pending',
                 messageKey: 'walletPage.bankAccountStatus.validationFailedFallback',
+                requiresFixHandler: true,
                 tone: 'danger',
                 brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
             };
