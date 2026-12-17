@@ -9,8 +9,6 @@ internalScope: Audience is members looking for their own reports and approvers o
 
 All reports you have permission to view appear under **Spend > Reports**. If a report is missing, your permission to view it may have changed, or it may have been deleted. 
 
-First, confirm you’re signed in to the account where you created the report or were assigned to approve it. Check **Account > Profile > Contact methods** if you’re unsure which account you’re using.
-
 ## How to tell which reports you can view
 
 Which reports you can see in **Spend > Reports** depends on who created the report, whether it’s your turn to approve it, and your role on the workspace.
