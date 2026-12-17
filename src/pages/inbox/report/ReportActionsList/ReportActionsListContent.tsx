@@ -6,6 +6,7 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
@@ -45,13 +46,13 @@ import type {ReportActionsListProps} from './types';
 
 import ReportActionsListFloatingMessageCounter from './ReportActionsListFloatingMessageCounter';
 import useReportActionsListData from './useReportActionsListData';
+import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
-import useReportActionsListScroll from './useReportActionsListScroll';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
- * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScroll`). `ReportActionsSkeletonGuard`
+ * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScrollBehavior`). `ReportActionsSkeletonGuard`
  * mounts it only once content is ready, so those hooks never run while a skeleton shows.
  */
 function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) {
@@ -73,6 +74,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
@@ -124,33 +126,25 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     });
     const {listData, reportActionIDToDisplayIndex, unreadMarkerListIndex, focusRequestedReportActionID, draftAutoScrollKey, isDraftPendingCompletion} = reportActionsListData;
 
-    const {
-        listID,
-        listProps,
-        shouldBeAlignedToTop,
-        isFloatingMessageCounterVisible,
-        isActionBadgeAboveViewport,
-        isActionBadgeBelowViewport,
-        scrollToBottomAndMarkReportAsRead,
-        scrollToActionBadgeTarget,
-    } = useReportActionsListScroll({
-        reportID,
-        // Hidden surveys still prove that the selected page contains the newest action.
-        sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
-        renderedVisibleReportActions: listData,
-        reportActionIDToDisplayIndex,
-        hasScrolledOverThreshold,
-        markNewestActionAsRead,
-        completeSkippedMarkAsRead,
-        unreadMarkerReportActionID,
-        unreadMarkerReportActionIndex: unreadMarkerListIndex,
-        draftAutoScrollKey,
-        focusRequestedReportActionID,
-        actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
-        linkedReportActionID,
-        onScrolledOverThresholdChange: setHasScrolledOverThreshold,
-        onLayout: recordTimeToMeasureItemLayout,
-    });
+    const {listID, listProps, isFloatingMessageCounterVisible, isActionBadgeAboveViewport, isActionBadgeBelowViewport, scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget} =
+        useReportActionsListProps({
+            reportID,
+            // Hidden surveys still prove that the selected page contains the newest action.
+            sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
+            renderedVisibleReportActions: listData,
+            reportActionIDToDisplayIndex,
+            hasScrolledOverThreshold,
+            markNewestActionAsRead,
+            completeSkippedMarkAsRead,
+            unreadMarkerReportActionID,
+            unreadMarkerReportActionIndex: unreadMarkerListIndex,
+            draftAutoScrollKey,
+            focusRequestedReportActionID,
+            actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
+            linkedReportActionID,
+            onScrolledOverThresholdChange: setHasScrolledOverThreshold,
+            onLayout: recordTimeToMeasureItemLayout,
+        });
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 
@@ -257,7 +251,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderScrollComponent={renderActionSheetAwareScrollView}
                     contentContainerStyle={styles.chatContentScrollView}
                     ListHeaderComponent={listHeaderComponent}
-                    ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
+                    ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
                     // Android scrolls a focused input into view from where it would sit if its row were not flipped by the

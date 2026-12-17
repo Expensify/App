@@ -52,6 +52,8 @@ function getSearchErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): 
             return 'search.searchResults.invalidReportID';
         case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER:
             return 'search.searchResults.unsupportedFilter';
+        case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER_FOR_TYPE:
+            return 'search.searchResults.unsupportedFilterForType';
         default:
             return 'errorPage.wrongTypeSubtitle';
     }
