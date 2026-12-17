@@ -667,9 +667,8 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                         if (getTopmostFullScreenRoute()?.name === SCREENS.INSIGHTS) {
                             // Claims the read gate before navigating, so GetInsights waits for the delete. See https://github.com/Expensify/App/issues/108501
                             const {promise: deleteReleased, resolve: releaseDelete} = Promise.withResolvers<void>();
-                            if (deleteExpense(() => deleteReleased).action === 'redirected') {
-                                return;
-                            }
+                            // The split edit flow returned above, so this delete never redirects
+                            deleteExpense(() => deleteReleased);
 
                             afterDelete = () => {
                                 releaseDelete();
