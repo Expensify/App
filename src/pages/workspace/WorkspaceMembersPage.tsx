@@ -198,7 +198,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         getWorkspaceMembersEvent();
     }, [shouldShowMemberBankAccounts]);
 
-    const filteredMembers = useWorkspaceMembers(policy);
+    const [isRemovingMembers = false] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS);
+    const filteredMembers = useWorkspaceMembers(policy, isRemovingMembers);
 
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
     const confirmRemoveMembers = useRemoveMembersConfirmation(policy, policyMemberEmailsToAccountIDs);
@@ -551,6 +552,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             shouldShowEmployeePayrollID: shouldShowCustomField2Column,
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
             pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility ?? policyEmployee.pendingFields?.canUseTravel,
+            shouldHideOnDelete: !isRemovingMembers,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
