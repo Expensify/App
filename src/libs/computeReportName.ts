@@ -8,6 +8,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type {PersonalDetailsList, Policy, PolicyTagLists, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -18,7 +19,9 @@ import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport} from './BillUtils';
+import getBillPayHistoryText, {getBillPayHistoryParticipant} from './getBillPayHistoryText';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -973,6 +976,15 @@ function computeReportName({
     const reportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
     const parentReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const parentReportAction = isThread(report) ? reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`]?.[report.parentReportActionID] : undefined;
+
+    if (
+        parentReport &&
+        parentReportAction &&
+        isBillPayHistoryAction(parentReportAction, parentReport, isLinkedToBillSelector(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport.reportID}`]))
+    ) {
+        const participant = getBillPayHistoryParticipant(parentReport, parentReportAction, reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReport.reportID}`]);
+        return getBillPayHistoryText(participant, personalDetailsList, translate, formatPhoneNumber);
+    }
 
     const parentReportActionBasedName = computeReportNameBasedOnReportAction({
         translate,

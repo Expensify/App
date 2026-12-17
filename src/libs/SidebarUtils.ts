@@ -35,6 +35,7 @@ import type {ValueOf} from 'type-fest';
 
 import {isValid, startOfDay, subMonths} from 'date-fns';
 
+import type {BillPayHistoryParticipantInfo} from './getBillPayHistoryText';
 import type {OptionData} from './ReportUtils';
 
 import {isAnonymousUser} from './actions/Session';
@@ -807,6 +808,8 @@ function getOptionData({
     reportAttributes,
     oneTransactionThreadReport,
     reportNameValuePairs,
+    billProcessorAccountID,
+    billParticipant,
     personalDetails,
     policy,
     parentReportAction,
@@ -842,6 +845,8 @@ function getOptionData({
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
     reportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
+    billProcessorAccountID?: number;
+    billParticipant?: BillPayHistoryParticipantInfo;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     policy: OnyxEntry<Policy>;
     parentReportAction: OnyxEntry<ReportAction> | undefined;
@@ -1005,6 +1010,8 @@ function getOptionData({
     );
 
     result.alternateText = getReportAlternateText({
+        billProcessorAccountID,
+        billParticipant,
         report,
         lastAction,
         lastActionReport,

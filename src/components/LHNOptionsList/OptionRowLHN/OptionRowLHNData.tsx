@@ -13,6 +13,8 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import {useReportAttributesByID, useReportNameEntries} from '@hooks/useReportAttributes';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
+import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
+import {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
@@ -42,6 +44,8 @@ import {getDescription} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import {getMovedReportID} from '@src/libs/ModifiedExpenseMessage';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {getBillProcessorAccountIDSelector} from '@src/selectors/ReportAction';
+import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type {PersonalDetailsList, Report, ReportAction, ReportActions as ReportActionsType} from '@src/types/onyx';
 import type {SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
@@ -97,6 +101,8 @@ type OptionRowAccountIDsParams = {
     parentReportAction: OnyxEntry<ReportAction>;
     parentReportActionActorAccountID: number | undefined;
     invoiceChatReceiverAccountID: number | undefined;
+    billProcessorAccountID: number | undefined;
+    billParticipantAccountID: number | undefined;
     lastAction: OnyxEntry<ReportAction>;
     ownLastAction: OnyxEntry<ReportAction>;
     reimburserAccountID: number | undefined;
@@ -108,6 +114,8 @@ function getOptionRowAccountIDs({
     parentReportAction,
     parentReportActionActorAccountID,
     invoiceChatReceiverAccountID,
+    billProcessorAccountID,
+    billParticipantAccountID,
     lastAction,
     ownLastAction,
     reimburserAccountID,
@@ -122,6 +130,8 @@ function getOptionRowAccountIDs({
         parentReportActionActorAccountID,
         invoiceReceiverAccountIDSelector(report),
         invoiceChatReceiverAccountID,
+        billProcessorAccountID,
+        billParticipantAccountID,
         ...getActionAccountIDs(lastAction),
         ...getActionAccountIDs(ownLastAction),
         reimburserAccountID,
@@ -265,12 +275,17 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.TO)}`);
     const reportNames = useReportNameEntries(reportNameIDs);
+    const isBillPayHistory = isBillPayHistoryAction(lastAction, fullReport, isLinkedToBillSelector(reportNameValuePairs));
+    const billProcessorAccountID = isBillPayHistory ? getBillProcessorAccountIDSelector(reportActions) : undefined;
+    const billParticipant = isBillPayHistory ? getBillPayHistoryParticipant(fullReport, lastAction, reportActions) : undefined;
     const [personalDetails] = usePersonalDetailsByIDs(
         getOptionRowAccountIDs({
             report: fullReport,
             parentReportAction,
             parentReportActionActorAccountID,
             invoiceChatReceiverAccountID,
+            billProcessorAccountID,
+            billParticipantAccountID: billParticipant?.accountID,
             lastAction,
             ownLastAction,
             reimburserAccountID,
@@ -320,6 +335,8 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
                 reportAttributes,
                 oneTransactionThreadReport,
                 reportNameValuePairs,
+                billProcessorAccountID,
+                billParticipant,
                 personalDetails: personalDetails ?? EMPTY_PERSONAL_DETAILS,
                 policy,
                 parentReportAction,

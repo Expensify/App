@@ -30,9 +30,12 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
+import type {BillPayHistoryParticipantInfo} from './getBillPayHistoryText';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import {isBillPayHistoryAction} from './BillPayReportActionUtils';
+import getBillPayHistoryText, {getBillPayHistoryParticipant} from './getBillPayHistoryText';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
@@ -575,6 +578,7 @@ function getLastActorDisplayNameFromLastVisibleActions(
  * Get the last message text from the report directly or from other sources for special cases.
  */
 function getLastMessageTextForReport({
+    billParticipant,
     translate,
     convertToDisplayString,
     dateFnsLocale,
@@ -603,6 +607,7 @@ function getLastMessageTextForReport({
     lastActionTransaction,
     accountIDToName,
 }: {
+    billParticipant?: BillPayHistoryParticipantInfo;
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     dateFnsLocale: DateFnsLocale | undefined;
@@ -696,6 +701,9 @@ function getLastMessageTextForReport({
                 lastMessageTextFromReport = translate(`reportArchiveReasons.default`);
             }
         }
+    } else if (billParticipant || isBillPayHistoryAction(lastReportAction, report, false)) {
+        const participant = billParticipant ?? getBillPayHistoryParticipant(report, lastReportAction, undefined);
+        lastMessageTextFromReport = getBillPayHistoryText(participant, personalDetails, translate, formatPhoneNumber);
     } else if (isMoneyRequestAction(lastReportAction)) {
         const properSchemaForMoneyRequestMessage = getReportPreviewMessage(
             translate,
@@ -1325,6 +1333,8 @@ function getRoomWelcomeMessage({
 }
 
 type GetReportAlternateTextParams = {
+    billProcessorAccountID?: number;
+    billParticipant?: BillPayHistoryParticipantInfo;
     report: Report;
     lastAction: ReportAction | undefined;
     lastActionReport: OnyxEntry<Report>;
@@ -1370,6 +1380,8 @@ type GetReportAlternateTextParams = {
  * SidebarUtils.getOptionData so LHN and Search share a single implementation.
  */
 function getReportAlternateText({
+    billProcessorAccountID,
+    billParticipant,
     report,
     lastAction,
     lastActionReport,
@@ -1427,14 +1439,22 @@ function getReportAlternateText({
         return Object.values(getPersonalDetailsForAccountIDs(participantAccountIDsExcludeCurrentUser, personalDetails));
     };
 
-    const lastActorAccountID = getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
-    const lastActorDetails = getActorDetailsWithActionName(personalDetails, lastAction, lastActorAccountID);
+    const isBillPayHistory = !!billParticipant || isBillPayHistoryAction(lastAction, report, false);
+    const lastActorAccountID = isBillPayHistory
+        ? billProcessorAccountID || CONST.ACCOUNT_ID.CONCIERGE
+        : getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
+    // The stored person belongs to the receiver or vendor, so it cannot supply the processor's name.
+    const lastActorDetails =
+        isBillPayHistory && lastActorAccountID
+            ? (personalDetails?.[lastActorAccountID] ?? {accountID: lastActorAccountID})
+            : getActorDetailsWithActionName(personalDetails, lastAction, lastActorAccountID);
 
     const lastActorDisplayName = getLastActorDisplayName(lastActorDetails, currentUserAccountID, translate, formatPhoneNumber);
     // An empty precomputed text means "not computed yet", so `||` (not `??`) keeps the recompute fallback meaningful.
     const lastMessageTextFromReport =
         lastMessageTextFromReportProp ||
         getLastMessageTextForReport({
+            billParticipant,
             translate,
             convertToDisplayString,
             dateFnsLocale,
@@ -1464,7 +1484,8 @@ function getReportAlternateText({
         });
 
     const getLastActorDisplayNamePrefix = () =>
-        (lastMessageTextFromReport.length > 0 &&
+        (!isBillPayHistory &&
+            lastMessageTextFromReport.length > 0 &&
             getLastActorDisplayNameFromLastVisibleActions(
                 report,
                 lastActorDetails,

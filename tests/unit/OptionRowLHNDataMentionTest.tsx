@@ -147,6 +147,36 @@ describe('OptionRowLHNData mentions', () => {
         });
     });
 
+    it('shows the processor and receiver in a linked invoice preview', async () => {
+        // Given intake stores the submission under the vendor and only the creation names the processor
+        const invoice: Report = {reportID: dmChat.reportID, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: CURRENT_USER_ACCOUNT_ID, managerID: PAYEE_ACCOUNT_ID};
+        const created: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '601',
+            actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+            created: '2026-01-01 10:00:00.000',
+            originalMessage: {processor: MENTIONED_ACCOUNT_ID},
+        };
+        const submitted: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '602',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created: '2026-01-01 10:01:00.000',
+            originalMessage: {submittedTo: PAYEE_ACCOUNT_ID, amount: 1000, currency: CONST.CURRENCY.USD},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9878});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[created.reportActionID]: created, [submitted.reportActionID]: submitted});
+
+        // When the vendor sees the invoice in the inbox before anyone comments
+        renderRow();
+        await act(waitForBatchedUpdates);
+
+        // Then the preview names the processor even though they are not an invoice participant
+        expect(mockOnRowRender).toHaveBeenLastCalledWith('Three: sent this invoice to Email Two');
+    });
+
     it('shows the mentioned user in the preview of a chat whose last action is a report preview', async () => {
         // Given a DM whose last action is a report preview, and its only expense has a description that mentions another user
         // When the row renders

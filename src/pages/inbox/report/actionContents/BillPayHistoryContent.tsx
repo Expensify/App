@@ -24,7 +24,7 @@ function BillPayHistoryContent({reportID, reportActionID}: BillPayHistoryContent
     const {translate, formatPhoneNumber} = useLocalize();
     const [participants] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {selector: billPayParticipantsSelector});
     const [historyParticipant] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: (reportActions) => getBillPayHistoryParticipantSelector(reportActions, reportActionID),
+        selector: (reportActions) => getBillPayHistoryParticipantSelector(reportActions, reportActions?.[reportActionID]),
     });
 
     const participantNameSelector = (personalDetails: PersonalDetails | undefined) => getBillPayHistoryParticipantName(personalDetails, historyParticipant, translate, formatPhoneNumber);

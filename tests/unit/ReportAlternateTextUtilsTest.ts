@@ -2229,6 +2229,30 @@ describe('ReportAlternateTextUtils', () => {
             expect(lastMessage).toBe(Parser.htmlToText(getMovedTransactionMessage({translate: translateLocal, fromReportID, toReportID})));
         });
         describe('SUBMITTED action', () => {
+            it('previews an emailed bill with Concierge and the receiver', () => {
+                // Given email intake stored the submission under the receiver's account
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, {originalMessage: {submittedTo: 1}});
+
+                // When the inbox builds the preview before anyone comments
+                const preview = getAlternateText({report, lastAction, lastMessageTextFromReport: ''});
+
+                // Then both the author and the message should match the bill conversation
+                expect(preview).toBe('Concierge: sent this bill to Alice Aluminum');
+            });
+
+            it('previews a bill created in Classic with the bill message instead of submitted', () => {
+                // Given a bill created in Classic, whose submission is a plain SUBMITTED action rather than SUBMITTED_AND_CLOSED
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 1}});
+
+                // When the inbox builds the preview before anyone comments
+                const preview = getAlternateText({report, lastAction, lastMessageTextFromReport: ''});
+
+                // Then it shows the same message as the bill's history row
+                expect(preview).toBe('Concierge: sent this bill to Alice Aluminum');
+            });
+
             it('should return automatic submitted message if submitted via harvesting', async () => {
                 const report: Report = createRandomReport(0, undefined);
                 const submittedAction: ReportAction = {

@@ -71,8 +71,7 @@ function getBillProcessorAccountIDSelector(reportActions: OnyxEntry<ReportAction
     return getOriginalMessage(createdAction)?.processor;
 }
 
-function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, reportActionID: string) {
-    const action = reportActions?.[reportActionID];
+function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, action: OnyxEntry<ReportAction>) {
     const isCreatedAction = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED);
 
     // The creation action has no participant emails, so the creation row reads the sender from the submission action.

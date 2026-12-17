@@ -11,7 +11,7 @@ import type useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDet
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
-import {getBillPayHistoryMessage, getBillPayHistoryParticipantAccountID, getBillPayHistoryParticipantName, isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
+import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
 import {isMobileSafari} from '@libs/Browser';
 import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
@@ -20,6 +20,7 @@ import {getEnvironmentURL} from '@libs/Environment/Environment';
 import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getBillPayHistoryText, {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -248,8 +249,6 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import {billPayParticipantsSelector} from '@src/selectors/Report';
-import {getBillPayHistoryParticipantSelector} from '@src/selectors/ReportAction';
 import type {
     BankAccountList,
     CardList,
@@ -1272,16 +1271,13 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessageWithCleanedMentions(selection, reportIDToName, accountIDToName);
                 } else if (isBillPayHistoryAction(reportAction, originalReport, !!isInvoiceLinkedToBill)) {
                     // Match BillPayHistoryContent, which reads the report and actions that own the action
-                    const participants = billPayParticipantsSelector(originalReport);
-                    const historyParticipant = getBillPayHistoryParticipantSelector(originalReportActions, reportAction.reportActionID);
-                    const participantAccountID = getBillPayHistoryParticipantAccountID(participants, historyParticipant);
-                    const participant = getBillPayHistoryParticipantName(
-                        participantAccountID ? personalDetails?.[participantAccountID] : undefined,
-                        historyParticipant,
+                    const billPayText = getBillPayHistoryText(
+                        getBillPayHistoryParticipant(originalReport, reportAction, originalReportActions),
+                        personalDetails,
                         translate,
                         formatPhoneNumber,
                     );
-                    setClipboardText(Str.htmlDecode(getBillPayHistoryMessage(translate, participants.isInvoice, historyParticipant.isCreatedAction, participant)));
+                    setClipboardText(Str.htmlDecode(billPayText));
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
