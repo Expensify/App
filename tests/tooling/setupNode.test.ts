@@ -25,7 +25,7 @@ type Workflow = {
     jobs: Record<string, {steps: Step[]; strategy?: {matrix: Record<string, string[]>}}>;
 };
 
-const SETUP_NODE = './.github/actions/composite/setupNode';
+const SETUP_NODE = '$/.github/actions/composite/setupNode';
 const WORKER = 'web/cloudflare-worker';
 const RENDERER = 'server/victory-chart-renderer';
 const WORKSPACE_SELECTIONS = [[], ['worker'], ['renderer'], ['worker', 'renderer']];
