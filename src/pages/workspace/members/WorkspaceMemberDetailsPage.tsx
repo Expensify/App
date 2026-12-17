@@ -8,7 +8,6 @@ import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
@@ -41,6 +40,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
+import useRemoveMembersConfirmation from '@hooks/useRemoveMembersConfirmation';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -242,6 +242,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [hasSelfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {selector: Boolean});
     const member = policy?.employeeList?.[memberLogin];
     const prevMember = usePrevious(member);
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, Navigation.goBack);
+    const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
     const memberAvatarSource = details.avatar ?? (memberLogin ? getDefaultAvatarURL({accountID, accountEmail: addSMSDomainIfPhoneNumber(memberLogin)}) : undefined);
@@ -425,11 +427,14 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     }
 
     useEffect(() => {
-        if (!prevMember || prevMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || member?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+        const wasRemoved = canRemovalBeBlocked
+            ? !!prevMember && !member
+            : !!prevMember && prevMember.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+        if (!wasRemoved) {
             return;
         }
         Navigation.goBack();
-    }, [member?.pendingAction, prevMember]);
+    }, [canRemovalBeBlocked, member, prevMember]);
 
     // Function to remove a member and close the modal
     const removeMemberAndCloseModal = () => {
@@ -462,21 +467,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         removeMemberAndCloseModal();
     };
 
-    const showRemoveMemberModal = async () => {
-        const result = await showConfirmModal({
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMemberTitle'),
-            prompt: confirmModalPrompt,
-            confirmText: translate('common.remove'),
-            cancelText: translate('common.cancel'),
-        });
-
-        if (result.action !== ModalActions.CONFIRM) {
-            return;
-        }
-        removeUser();
-    };
-
     const askForConfirmationToRemove = () => {
         if (isRuleBotEnforcingRules(accountID, policy)) {
             showRuleBotGuardModal('remove', policyID);
@@ -493,7 +483,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             });
             return;
         }
-        showRemoveMemberModal();
+        confirmRemoveMembers(
+            {
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                title: translate('workspace.people.removeMemberTitle'),
+                prompt: confirmModalPrompt,
+                confirmText: translate('common.remove'),
+                cancelText: translate('common.cancel'),
+            },
+            removeUser,
+        );
     };
 
     const leaveOrRemoveMember = () => {
@@ -537,7 +536,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     };
 
     const shouldShowNotFoundPage =
-        !member || (member.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && prevMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        !member || (!canRemovalBeBlocked && member.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && prevMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
     if (shouldShowNotFoundPage) {
         return <NotFoundPage />;
@@ -588,6 +587,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             text: translate('workspace.people.removeWorkspaceMemberButtonTitle'),
             icon: icons.RemoveMembers,
             onSelected: leaveOrRemoveMember,
+            disabled: isOffline,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE,
         });
     }

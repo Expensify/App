@@ -1,0 +1,127 @@
+/**
+ * Confirms removing workspace members. Where outstanding Expensify Card expenses can block a removal, the confirmation
+ * stays open until the server responds, then asks whether to submit the blocked members' expenses and remove them.
+ */
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import RenderHTML from '@components/RenderHTML';
+
+import {close as closeVisibleModal} from '@libs/actions/Modal';
+import {clearBlockedMemberRemoval, removeMembers} from '@libs/actions/Policy/Member';
+import Navigation from '@libs/Navigation/Navigation';
+import {getDisplayNameForParticipant} from '@libs/ReportUtils';
+import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Policy} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
+
+import React, {useEffect, useRef} from 'react';
+import {View} from 'react-native';
+
+import useConfirmModal from './useConfirmModal';
+import useEnvironment from './useEnvironment';
+import useLocalize from './useLocalize';
+import useOnyx from './useOnyx';
+import usePrevious from './usePrevious';
+import useThemeStyles from './useThemeStyles';
+
+const REMOVE_MEMBERS_MODAL_ID = 'removeWorkspaceMembers';
+
+type RemoveMembersConfirmationOptions = Omit<Parameters<ReturnType<typeof useConfirmModal>['showConfirmModal']>[0], 'id' | 'isConfirmLoading' | 'shouldDisableConfirmButtonWhenOffline'>;
+
+function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEmailsToAccountIDs: Record<string, number>, onSubmitAndRemove?: () => void) {
+    const {translate, formatPhoneNumber} = useLocalize();
+    const styles = useThemeStyles();
+    const {environmentURL} = useEnvironment();
+    const {showConfirmModal, closeModal, closeModalByID} = useConfirmModal();
+    const [isRemovingMembers] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS);
+    const [blockedMemberRemoval] = useOnyx(ONYXKEYS.BLOCKED_MEMBER_REMOVAL);
+    const wasRemovingMembers = usePrevious(isRemovingMembers);
+
+    const isWaitingForRemovalRef = useRef(false);
+
+    const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
+
+    const showSubmitAndRemoveConfirmation = async (blockedEmails: string[]) => {
+        const blockedAccountIDs = blockedEmails.map((email) => policyMemberEmailsToAccountIDs[email]).filter((accountID) => accountID !== undefined);
+        const expensesRoute = ROUTES.SEARCH_ROOT.getRoute({
+            query: buildQueryStringFromFilterFormValues({
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                status: [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED, CONST.SEARCH.STATUS.EXPENSE.DRAFTS],
+                expenseType: [CONST.SEARCH.TRANSACTION_TYPE.CARD],
+                from: blockedAccountIDs.map(String),
+                policyID: policy?.id ? [policy.id] : [],
+            }),
+            searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+        });
+        const memberName = getDisplayNameForParticipant({accountID: blockedAccountIDs.at(0), formatPhoneNumber, hiddenTranslation: translate('common.hidden')});
+
+        const openBlockingExpenses = () => {
+            closeModal();
+            Navigation.navigate(expensesRoute);
+        };
+
+        const {action} = await showConfirmModal({
+            title: translate('workspace.people.removeMembersTitle', {count: blockedEmails.length}),
+            prompt: (
+                <View style={[styles.renderHTML, styles.flexRow]}>
+                    <RenderHTML
+                        html={translate('workspace.people.submitAndRemovePrompt', {count: blockedEmails.length, memberName, expensesLink: `${environmentURL}/${expensesRoute}`})}
+                        onLinkPress={openBlockingExpenses}
+                    />
+                </View>
+            ),
+            confirmText: translate('workspace.people.submitAndRemove'),
+            cancelText: translate('common.cancel'),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            shouldDisableConfirmButtonWhenOffline: true,
+        });
+        clearBlockedMemberRemoval();
+        if (action !== ModalActions.CONFIRM) {
+            return;
+        }
+        removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
+        onSubmitAndRemove?.();
+    };
+
+    useEffect(() => {
+        if (!isWaitingForRemovalRef.current || !wasRemovingMembers || isRemovingMembers) {
+            return;
+        }
+        isWaitingForRemovalRef.current = false;
+
+        const blockedEmails = blockedMemberRemoval?.policyID === policy?.id ? (blockedMemberRemoval?.emails ?? []) : [];
+        if (blockedEmails.length === 0) {
+            closeModalByID(REMOVE_MEMBERS_MODAL_ID);
+            return;
+        }
+
+        // The Remove modal is still open, so close it before showing "Submit and remove?"
+        closeVisibleModal(() => showSubmitAndRemoveConfirmation(blockedEmails), false);
+    }, [isRemovingMembers, wasRemovingMembers, blockedMemberRemoval?.policyID, blockedMemberRemoval?.emails, policy?.id, closeModalByID, showSubmitAndRemoveConfirmation]);
+
+    /**
+     * Shows the confirmation to remove members
+     */
+    const confirmRemoveMembers = async (options: RemoveMembersConfirmationOptions, removeSelectedMembers: () => void) => {
+        const {action} = await showConfirmModal({
+            ...options,
+            id: REMOVE_MEMBERS_MODAL_ID,
+            shouldDisableConfirmButtonWhenOffline: true,
+            // Keeps the Remove modal open with a spinner after it's confirmed
+            isConfirmLoading: canRemovalBeBlocked ? false : undefined,
+        });
+        if (action !== ModalActions.CONFIRM) {
+            return;
+        }
+        isWaitingForRemovalRef.current = canRemovalBeBlocked;
+        removeSelectedMembers();
+    };
+
+    return confirmRemoveMembers;
+}
+
+export default useRemoveMembersConfirmation;

@@ -27,6 +27,7 @@ import type BillingReceiptDetails from './BillingReceiptDetails';
 import type BillingStatus from './BillingStatus';
 import type BillingTakeoverPolicies from './BillingTakeoverPolicies';
 import type BlockedFromConcierge from './BlockedFromConcierge';
+import type BlockedMemberRemoval from './BlockedMemberRemoval';
 import type BlockedRoleChange from './BlockedRoleChange';
 import type BulkAction from './BulkAction';
 import type CancellationDetails from './CancellationDetails';
@@ -324,6 +325,7 @@ export type {
     BetaConfiguration,
     BetaOverrides,
     BlockedFromConcierge,
+    BlockedMemberRemoval,
     BlockedRoleChange,
     Card,
     CardList,

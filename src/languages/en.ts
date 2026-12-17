@@ -9387,6 +9387,12 @@ const translations = {
                 `You can't remove ${memberName} from this workspace. Please set a new reimburser in Workflows > Make or track payments, then try again.`,
             removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
                 `You can't remove ${memberName} from this workspace while they have an Expensify Card. Please deactivate their card in Workspace > Expensify Card, then try again.`,
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} has <a href="${expensesLink}">unsubmitted Expensify Card expenses</a>, so we couldn't remove them. We'll submit those expenses first, then remove ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} members</a> have unsubmitted Expensify Card expenses, so we couldn't remove them. We'll submit those expenses first, then remove them.`,
+            }),
+            submitAndRemove: 'Submit and remove',
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `If you remove ${memberName} from this workspace, we'll replace them as the preferred exporter with ${workspaceOwner}, the workspace owner.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
