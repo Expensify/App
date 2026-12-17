@@ -1,21 +1,18 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import NavigatorTabBarVisibilityProvider from '@components/Navigation/TabBarBottomContent/NavigatorTabBarVisibilityProvider';
 
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {bottomTabScreenLayoutWrapper} from '@libs/Navigation/PlatformStackNavigation/ScreenLayout';
 import type {TabNavigatorParamList} from '@libs/Navigation/types';
-import {Scheduler} from '@libs/Scheduler';
 import {getSpan} from '@libs/telemetry/activeSpans';
 
 import FreezeWrapper from '@navigation/AppNavigator/FreezeWrapper';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
-import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 /**
@@ -31,6 +28,7 @@ import {View} from 'react-native';
 import SearchFullscreenNavigator from './SearchFullscreenNavigator';
 import TabNavigatorBar from './TabNavigatorBar';
 import TabRootGestureController from './TabRootGestureController';
+import TabScreensPreload from './TabScreensPreload';
 import withSuspenseAndPreload from './withSuspenseAndPreload';
 
 type LazyFallbackProps = {
@@ -77,34 +75,6 @@ const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseA
 // Inbox is left out because AuthScreensInitHandler already mounts it in the background, which loads its chunk.
 const TAB_SCREEN_PRELOADS = [preloadHomePage, preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
 
-/** Loads the chunks one at a time, because together they hold up the Inbox chunk on a slow connection and its first open shows the spinner. */
-async function preloadTabScreens() {
-    for (const preload of TAB_SCREEN_PRELOADS) {
-        // eslint-disable-next-line no-await-in-loop -- loading one chunk at a time is the point, see the doc comment above
-        await preload();
-    }
-}
-
-/** Loads the lazy tab chunks at idle priority once the app is loaded. Its own component, so the Onyx read re-renders only this. */
-function TabScreensPreload() {
-    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-
-    useEffect(() => {
-        if (isLoadingApp !== false) {
-            return;
-        }
-        const task = Scheduler.scheduleWhenIdle(
-            () => {
-                preloadTabScreens();
-            },
-            {shouldUseFallbackTimer: false},
-        );
-        return () => task.cancel();
-    }, [isLoadingApp]);
-
-    return null;
-}
-
 const renderTabBar = ({state}: BottomTabBarProps) => <TabNavigatorBar state={state} />;
 
 const Tab = createBottomTabNavigator<TabNavigatorParamList>();
@@ -129,7 +99,7 @@ function TabNavigator() {
     return (
         <NavigatorTabBarVisibilityProvider>
             <TabRootGestureController />
-            <TabScreensPreload />
+            <TabScreensPreload preloads={TAB_SCREEN_PRELOADS} />
             <Tab.Navigator
                 backBehavior="fullHistory"
                 tabBar={renderTabBar}
