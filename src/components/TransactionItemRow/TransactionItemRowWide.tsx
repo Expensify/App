@@ -9,6 +9,7 @@ import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContex
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
+import EditableDateCell from '@components/Search/SearchList/ListItem/EditableDateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
@@ -26,6 +27,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {formatSearchFeedLabel} from '@libs/CardUtils';
 import getBase62ReportID from '@libs/getBase62ReportID';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
@@ -281,7 +283,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle]}
                     >
-                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
+                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(transactionItem, hasFilterValues, translate)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
@@ -307,7 +309,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle, styles.editableCellColumn]}
                     >
-                        <DateCell
+                        <EditableDateCell
                             canEdit={canEditDate}
                             date={createdAt}
                             onSave={onEditDate}
@@ -534,6 +536,15 @@ function TransactionItemRowWide({
                         style={[columnStyle]}
                     >
                         <TextCell text={cardName} />
+                    </View>
+                );
+            case CONST.SEARCH.TABLE_COLUMNS.FEED:
+                return (
+                    <View
+                        key={column}
+                        style={columnStyle}
+                    >
+                        <TextCell text={formatSearchFeedLabel(translate, transactionItem.feedLabel, transactionItem.feedName)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.ATTENDEES:
