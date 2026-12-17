@@ -55,10 +55,12 @@ let mockIsFloatingMessageCounterVisible = false;
 let mockIsActionBadgeAboveViewport = false;
 let mockIsActionBadgeBelowViewport = false;
 let mockShouldDisablePillTracking: boolean | undefined;
+let mockHasMessages: boolean | undefined;
 jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
     __esModule: true,
-    default: ({shouldDisablePillTracking}: {shouldDisablePillTracking?: boolean}) => {
+    default: ({shouldDisablePillTracking, hasMessages}: {shouldDisablePillTracking?: boolean; hasMessages?: boolean}) => {
         mockShouldDisablePillTracking = shouldDisablePillTracking;
+        mockHasMessages = hasMessages;
         return {
             isFloatingMessageCounterVisible: mockIsFloatingMessageCounterVisible,
             setIsFloatingMessageCounterVisible: mockSetIsFloatingMessageCounterVisible,
@@ -138,6 +140,7 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     isTransactionThread: () => mockIsTransactionThread,
     isSentMoneyReportAction: () => mockIsSentMoneyReportAction,
     isReportPreviewAction: () => mockIsReportPreviewAction,
+    isCreatedAction: (reportAction?: ReportAction) => reportAction?.actionName === jest.requireActual<{default: typeof CONST}>('@src/CONST').default.REPORT.ACTIONS.TYPE.CREATED,
     // This suite never builds a deleted report preview, so the real function reduces to the action's own errors.
     getVisibleReportActionErrors: (reportAction?: ReportAction) => reportAction?.errors ?? {},
 }));
@@ -149,6 +152,7 @@ const mockInvoiceType = CONST.REPORT.TYPE.INVOICE;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
+    isThread: (report?: Report) => !!(report?.parentReportID && report?.parentReportActionID),
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
     isInvoiceReport: (report?: Report) => report?.type === mockInvoiceType,
 }));
@@ -249,6 +253,7 @@ describe('useReportActionsScrollBehavior', () => {
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
+        mockHasMessages = undefined;
         mockIsTransactionThread = false;
         mockIsSentMoneyReportAction = false;
         mockIsReportPreviewAction = false;
@@ -329,11 +334,11 @@ describe('useReportActionsScrollBehavior', () => {
         });
 
         it('positions a linked newest answer at its beginning, including index zero', async () => {
-            // Given a preloaded reply is the newest action in its thread.
+            // Given the linked reply is the newest action in its thread.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
             const reply = makeAction(LINKED_ACTION_ID);
 
-            // When Explain opens that action, then explicitly position its top rather than defaulting to the chat bottom.
+            // When the link opens the thread, then scroll to the beginning of the reply.
             const {result} = await renderScroll({sortedVisibleReportActions: [reply], renderedVisibleReportActions: [reply]});
 
             expect(result.current.initialScrollKey).toBe(LINKED_ACTION_ID);
@@ -514,6 +519,29 @@ describe('useReportActionsScrollBehavior', () => {
 
             // Then scroll-based pill tracking is disabled so scrolling the hidden list cannot bring the Latest messages pill back
             expect(mockShouldDisablePillTracking).toBe(true);
+        });
+
+        it('hides the Latest messages pill in a chat that only has its welcome content', async () => {
+            // Given a chat whose only action is the CREATED one, which renders the welcome content
+            const created = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
+
+            // When the hook renders
+            await renderScroll({sortedVisibleReportActions: [created], renderedVisibleReportActions: [created]});
+
+            // Then the pill is turned off, as there is nothing newer than the welcome content to jump to
+            expect(mockHasMessages).toBe(false);
+        });
+
+        it('keeps the Latest messages pill in a thread with no replies', async () => {
+            // Given a thread whose only action is the CREATED one, which renders the parent message, the task or the expense instead of welcome content
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, parentReportID: '2', parentReportActionID: '3'});
+            const created = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
+
+            // When the hook renders
+            await renderScroll({sortedVisibleReportActions: [created], renderedVisibleReportActions: [created]});
+
+            // Then the pill stays available, as that content can be taller than the window
+            expect(mockHasMessages).toBe(true);
         });
     });
 

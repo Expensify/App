@@ -131,6 +131,7 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
                     </View>
                 }
                 featureName={featureName}
+                policyFeature={policyFeature}
                 displayName="DynamicWorkspaceCompanyCardAccountSelectCardPage"
                 data={searchedListOptions ?? []}
                 textInputOptions={{

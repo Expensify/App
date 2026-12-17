@@ -8,6 +8,17 @@ import {findFocusedRoute} from '@react-navigation/native';
 import getFullScreenUnderRHP from '../utils/getFullScreenUnderRHP';
 
 describe('dynamic settings RHP screens on a fresh load', () => {
+    it('opens account verification from the personal agent builder', () => {
+        // Given an owner verifying their primary login while creating a personal agent
+        const path = '/settings/agents/new-agent/custom/verify-account';
+
+        // When the router resolves the verification URL
+        const state = getAdaptedStateFromPath(path, undefined);
+
+        // Then the security code screen opens above the agent builder
+        expect(state && findFocusedRoute(state)?.name).toBe(SCREENS.SETTINGS.DYNAMIC_VERIFY_ACCOUNT);
+    });
+
     it.each([
         ['a report', '/r/123/app-download-links', NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, SCREENS.REPORT],
         ['an expense report', '/search/view/123/app-download-links', NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, SCREENS.SEARCH.ROOT],
