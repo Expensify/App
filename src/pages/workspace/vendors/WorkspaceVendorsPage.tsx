@@ -266,14 +266,14 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
 
     const addVendorButton = canCreateVendor ? (
         <Button
-            success
+            variant={CONST.BUTTON_VARIANT.SUCCESS}
             onPress={() => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_CREATE.getRoute(policyID))}
-            text={translate('workspace.vendors.addVendor')}
-            icon={icons.Plus}
-            innerStyles={[shouldUseNarrowLayout && styles.alignItemsCenter]}
             style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : undefined}
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ADD_VENDOR_BUTTON}
-        />
+        >
+            <Button.Icon src={icons.Plus} />
+            <Button.Text>{translate('workspace.vendors.addVendor')}</Button.Text>
+        </Button>
     ) : null;
 
     return (
