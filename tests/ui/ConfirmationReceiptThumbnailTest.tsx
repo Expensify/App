@@ -9,7 +9,7 @@ import React from 'react';
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
-        translate: jest.fn((key: string, params?: {pageCount?: number}) => `${key}:${params?.pageCount}`),
+        translate: jest.fn((key: string, params?: {pageCount?: number; total?: number}) => `${key}:${params?.pageCount ?? params?.total}`),
     })),
 );
 
@@ -112,8 +112,8 @@ describe('ConfirmationReceiptThumbnail', () => {
         // When page 1 finishes loading
         act(() => latestReceiptImageOnLoad?.());
 
-        // Then the badge counts the photos, like it does for a multi-page PDF
-        expect(screen.getByTestId('receipt-page-count-badge')).toHaveTextContent('receipt.pageCount:3');
+        // Then the badge counts the photos as "1 of 3", without "Page", since they aren't pages of a document
+        expect(screen.getByTestId('receipt-page-count-badge')).toHaveTextContent('common.currentOfTotal:3');
     });
 
     it('shows no page count badge for a one-photo receipt', () => {
