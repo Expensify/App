@@ -71,13 +71,6 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 
-// The role list waits for its dropdown to dismiss before saving, which never happens under Jest
-const mockDeferModalPresentation = jest.fn((presentModal: () => void) => presentModal());
-jest.mock('@libs/deferModalPresentationAfterPopoverDismiss', () => ({
-    __esModule: true,
-    default: (presentModal: () => void) => mockDeferModalPresentation(presentModal),
-}));
-
 const hasPendingOpacity = (style: unknown): boolean => {
     const entries: unknown[] = Array.isArray(style) ? style : [style];
     return entries.some((entry) => {
@@ -1629,11 +1622,13 @@ describe('WorkspaceMemberDetailsPage', () => {
 
     const openRoleDropdown = () => {
         const dropdown = renderFieldDropdown('member-role-menu-item');
-        const roleList: unknown = isValidElement<{children?: ReactNode}>(dropdown) ? dropdown.props.children : undefined;
+        const dropdownProps = isValidElement<{children?: ReactNode; onModalHide?: () => void}>(dropdown) ? dropdown.props : undefined;
+        const roleList: unknown = dropdownProps?.children;
         if (!isRoleSelectionList(roleList)) {
             throw new Error('The role field does not open a role list');
         }
-        return roleList.props;
+        // The dropdown never finishes closing under Jest, so tests call its hide callback themselves
+        return {...roleList.props, finishClosing: () => dropdownProps?.onModalHide?.()};
     };
 
     it('hides Remove from the More menu when the admin cannot remove the member', async () => {
@@ -1690,7 +1685,10 @@ describe('WorkspaceMemberDetailsPage', () => {
         if (!auditorItem) {
             throw new Error('Auditor is not offered');
         }
-        act(() => roleList.onSelectRow(auditorItem));
+        act(() => {
+            roleList.onSelectRow(auditorItem);
+            roleList.finishClosing();
+        });
 
         // Then the role is saved in place, with no page pushed
         expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
@@ -1701,11 +1699,6 @@ describe('WorkspaceMemberDetailsPage', () => {
 
     it('saves a role picked from the inline dropdown only once the dropdown has closed', async () => {
         const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
-        let saveAfterDropdownCloses: (() => void) | undefined;
-        mockDeferModalPresentation.mockImplementationOnce((presentModal) => {
-            saveAfterDropdownCloses = presentModal;
-        });
-
         // Given the admin is on a member's profile
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
@@ -1722,7 +1715,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         expect(updateRoleSpy).not.toHaveBeenCalled();
 
         // When the dropdown has closed
-        act(() => saveAfterDropdownCloses?.());
+        act(() => roleList.finishClosing());
 
         // Then the role is saved
         expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
@@ -1743,7 +1736,10 @@ describe('WorkspaceMemberDetailsPage', () => {
         if (!currentRoleItem) {
             throw new Error('The current role is not checked');
         }
-        act(() => roleList.onSelectRow(currentRoleItem));
+        act(() => {
+            roleList.onSelectRow(currentRoleItem);
+            roleList.finishClosing();
+        });
 
         // Then nothing is sent, since there is no change
         expect(updateRoleSpy).not.toHaveBeenCalled();
@@ -1853,6 +1849,32 @@ describe('WorkspaceMemberDetailsPage', () => {
         act(() => dropdown.onItemSelected?.({value: dropdown.items.at(0)?.value, text: '', keyForList: ''}));
 
         // Then nothing is saved
+        expect(setTravelAccessSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not save travel access picked after the admin lost edit access', async () => {
+        const setTravelAccessSpy = jest.spyOn(TravelActions, 'setPolicyTravelMemberAccess').mockImplementation(() => {});
+
+        // Given the admin has Travel access open for a member who can book travel
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {travelSettings: {spotnanaCompanyID: 'company1'}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        openFieldDropdown('member-travel-access-menu-item');
+
+        // When the member turns out to be still being added while the list is open, which the server can't change yet, and the admin picks No from it
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[invitedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+        const dropdown = openFieldDropdown('member-travel-access-menu-item');
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(1)?.value, text: '', keyForList: ''}));
+
+        // Then nothing is saved, the same as on the full Travel access page
         expect(setTravelAccessSpy).not.toHaveBeenCalled();
         unmount();
         await waitForBatchedUpdatesWithAct();

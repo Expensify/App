@@ -46,7 +46,7 @@ function MemberTravelAccessField({policy, memberLogin, accountID, canEdit}: Memb
 
     const saveTravelAccess = (value: string | undefined) => {
         const enabled = options.find((option) => option.keyForList === value)?.value;
-        if (enabled === undefined || enabled === canUseTravel) {
+        if (!canEdit || enabled === undefined || enabled === canUseTravel) {
             return;
         }
         setPolicyTravelMemberAccess(policy, [{email: memberLogin, accountID}], enabled);
