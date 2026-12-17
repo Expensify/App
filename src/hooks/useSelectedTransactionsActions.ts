@@ -689,7 +689,7 @@ function useSelectedTransactionsActions({
                 return typeof action?.actorAccountID === 'number' && typeof session?.accountID === 'number' && action.actorAccountID === session?.accountID;
             });
 
-        const canRemoveReportTransaction = canDeleteTransaction(report, rules, isReportArchived);
+        const canRemoveReportTransaction = canDeleteTransaction(report, rules, getCombinedReportActions(report?.reportID), isReportArchived);
 
         const shouldShowEditSplitOnDeleteAction = shouldOpenSplitExpenseEditFlowOnDelete(selectedTransactionIDs);
 

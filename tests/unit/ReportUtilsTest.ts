@@ -16480,6 +16480,83 @@ describe('ReportUtils', () => {
     });
 
     describe('canDeleteTransaction', () => {
+        describe('reportActions threading', () => {
+            const DELETE_APPROVER_ACCOUNT_ID = 842;
+            const DELETE_APPROVER_EMAIL = 'delete.approver@vikings.net';
+            const DELETE_POLICY_ID = 'delete-threading-policy';
+            const submittedAction: ReportAction = {...createRandomReportAction(941), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(942), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            /** Stores a report the current user submitted to its first approver. Its expenses can be deleted only until that approver forwards it. */
+            async function setUpSubmittedReport(cachedReportActions: ReportAction[]) {
+                const report: Report = {
+                    ...createRandomReport(943, undefined),
+                    policyID: DELETE_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: currentUserAccountID,
+                    managerID: DELETE_APPROVER_ACCOUNT_ID,
+                };
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail},
+                    [DELETE_APPROVER_ACCOUNT_ID]: {accountID: DELETE_APPROVER_ACCOUNT_ID, login: DELETE_APPROVER_EMAIL},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${DELETE_POLICY_ID}`, {
+                    id: DELETE_POLICY_ID,
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approver: DELETE_APPROVER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList: {[currentUserEmail]: {email: currentUserEmail, submitsTo: DELETE_APPROVER_EMAIL}},
+                });
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, Object.fromEntries(cachedReportActions.map((action) => [action.reportActionID, action])));
+                return report;
+            }
+
+            it('should allow deleting when the passed actions show no forward, even though the cached ones do', async () => {
+                // Given cached actions that already hold a forward after the submit, while the caller's list stops at the submit
+                const report = await setUpSubmittedReport([submittedAction, forwardedAction]);
+
+                // When the delete check gets the caller's list, Then deleting is allowed, because the report still awaits its first approver there
+                expect(canDeleteTransaction(report, undefined, [submittedAction])).toBe(true);
+
+                // And without a list it still reads the cache, where the forward blocks deleting
+                expect(canDeleteTransaction(report, undefined, undefined)).toBe(false);
+            });
+
+            it('should judge an expense action by the passed report actions', async () => {
+                // Given the current user's own expense on a report whose cached actions stop at the submit
+                const report = await setUpSubmittedReport([submittedAction]);
+                const transaction = createMock<Transaction>({transactionID: '944', reportID: report.reportID, comment: {}});
+                const iouAction: ReportAction = {
+                    ...createRandomReportAction(945),
+                    reportID: report.reportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    actorAccountID: currentUserAccountID,
+                    originalMessage: {IOUTransactionID: '944', amount: 530, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                const canDelete = (reportActions: ReportAction[]) =>
+                    canDeleteReportAction(
+                        iouAction,
+                        report.reportID,
+                        transaction,
+                        undefined,
+                        Object.fromEntries(reportActions.map((action) => [action.reportActionID, action])),
+                        currentUserAccountID,
+                        undefined,
+                        undefined,
+                        undefined,
+                    );
+
+                // When the passed actions stop at the submit too, Then the expense can be deleted
+                expect(canDelete([submittedAction])).toBe(true);
+
+                // And once they hold the forward the cache doesn't have yet, it can't, because the report moved past its first approver
+                expect(canDelete([submittedAction, forwardedAction])).toBe(false);
+            });
+        });
+
         it('should return true for a non-archived report', async () => {
             // Given a non-archived expense report
             const report: Report = {
@@ -16491,7 +16568,7 @@ describe('ReportUtils', () => {
             // When it's checked if the transactions can be deleted
             // Simulate how components determined if a report is archived by using this hook
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is true
             expect(result).toBe(true);
@@ -16508,7 +16585,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be deleted
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16524,7 +16601,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
 
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16541,7 +16618,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be deleted
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is true
             expect(result).toBe(true);
@@ -16574,7 +16651,7 @@ describe('ReportUtils', () => {
 
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${openReport.reportID}`, openReport);
 
-                expect(canDeleteTransaction(openReport, undefined, false)).toBe(true);
+                expect(canDeleteTransaction(openReport, undefined, undefined, false)).toBe(true);
             });
 
             it('should return false for closed report when workflow is disabled', async () => {
@@ -16587,7 +16664,7 @@ describe('ReportUtils', () => {
 
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${closedReport.reportID}`, closedReport);
 
-                expect(canDeleteTransaction(closedReport, undefined, false)).toBe(false);
+                expect(canDeleteTransaction(closedReport, undefined, undefined, false)).toBe(false);
             });
         });
     });

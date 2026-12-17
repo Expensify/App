@@ -3231,7 +3231,16 @@ function getChildReportNotificationPreference(reportAction: OnyxInputOrEntry<Rep
     return isActionCreator(reportAction) ? CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS : CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN;
 }
 
-function canAddOrDeleteTransactions(moneyRequestReport: OnyxEntry<Report>, rules: OnyxCollection<Rule>, isReportArchived = false): boolean {
+function canAddOrDeleteTransactions(
+    moneyRequestReport: OnyxEntry<Report>,
+    rules: OnyxCollection<Rule>,
+    isReportArchived = false,
+    /**
+     * Actions of `moneyRequestReport`, read to tell whether it was forwarded since its last submit. Optional while canAddTransaction
+     * leaves it out and falls back to the module cache, see https://github.com/Expensify/App/issues/66419.
+     */
+    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
+): boolean {
     if (!(isMoneyRequestReport(moneyRequestReport) || isInvoiceReport(moneyRequestReport)) || isReportArchived) {
         return false;
     }
@@ -3249,7 +3258,7 @@ function canAddOrDeleteTransactions(moneyRequestReport: OnyxEntry<Report>, rules
     if (isProcessingReport(moneyRequestReport) && isExpenseReport(moneyRequestReport)) {
         // TODO: Pass reportOwnerLogin in Part 13, once canAddOrDeleteTransactions takes it first.
         // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-        return isAwaitingFirstLevelApproval(moneyRequestReport, rules, undefined, undefined);
+        return isAwaitingFirstLevelApproval(moneyRequestReport, rules, undefined, undefined, reportActions);
     }
 
     if (isReportApproved({report: moneyRequestReport}) || isClosedReport(moneyRequestReport) || isSettled(moneyRequestReport?.reportID)) {
@@ -3343,9 +3352,16 @@ function shouldShowAddExpenseAction({
  * Return true if:
  * - report is a non-settled IOU
  * - report is a non-approved IOU
+ *
+ * @param reportActions - The report's own actions. Only its submit and forward actions are read, so repeated ones don't matter.
  */
-function canDeleteTransaction(moneyRequestReport: OnyxEntry<Report>, rules: OnyxCollection<Rule>, isReportArchived = false): boolean {
-    return canAddOrDeleteTransactions(moneyRequestReport, rules, isReportArchived);
+function canDeleteTransaction(
+    moneyRequestReport: OnyxEntry<Report>,
+    rules: OnyxCollection<Rule>,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
+    isReportArchived = false,
+): boolean {
+    return canAddOrDeleteTransactions(moneyRequestReport, rules, isReportArchived, reportActions);
 }
 
 /**
@@ -4159,13 +4175,15 @@ function canDeleteMoneyRequestReport({
 /**
  * Can only delete if the author is this user and the action is an ADD_COMMENT action or an IOU action in an unsettled report, or if the user is a
  * policy admin
+ *
+ * @param reportActions - Actions of the report `reportID` points to, which is the expense's own report for an expense and the previewed report for a report preview
  */
 function canDeleteReportAction(
     reportAction: OnyxInputOrEntry<ReportAction>,
     reportID: string | undefined,
     transaction: OnyxEntry<Transaction> | undefined,
     transactions: OnyxCollection<Transaction>,
-    childReportActions: OnyxCollection<ReportAction>,
+    reportActions: OnyxEntry<ReportActions>,
     currentUserAccountID: number,
     rules: OnyxCollection<Rule>,
     // The full list is needed because the report being checked is resolved below, from the narrowed reportID.
@@ -4194,7 +4212,7 @@ function canDeleteReportAction(
             if (!isEmptyObject(report) && (isMoneyRequestReport(report) || isInvoiceReport(report))) {
                 // TODO: Pass reportOwnerLogin in Part 12, once canDeleteTransaction takes it first.
                 // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                return canDeleteTransaction(report, rules, isReportArchived) && canCardTransactionBeDeleted;
+                return canDeleteTransaction(report, rules, reportActions, isReportArchived) && canCardTransactionBeDeleted;
             }
             if (isTrackExpenseAction(reportAction)) {
                 return canCardTransactionBeDeleted;
@@ -4207,7 +4225,7 @@ function canDeleteReportAction(
         return canDeleteMoneyRequestReport({
             report,
             reportTransactions: Object.values(transactions ?? {}).filter((t): t is Transaction => !!t),
-            reportActions: Object.values(childReportActions ?? {}).filter((action): action is ReportAction => !!action),
+            reportActions: Object.values(reportActions ?? {}),
             currentUserAccountID,
             rules,
             reportOwnerLogin: getLoginByAccountID(report.ownerAccountID, personalDetails),

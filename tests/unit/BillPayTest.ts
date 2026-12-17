@@ -544,8 +544,8 @@ describe('Bill Pay', () => {
 
         // When the owner checks whether they can delete the report or its expenses
         // Then only the expense report allows it, because a bill must keep the expenses of the vendor's invoice
-        expect(canDeleteTransaction(expenseReport, undefined)).toBe(true);
-        expect(canDeleteTransaction(bill, undefined)).toBe(false);
+        expect(canDeleteTransaction(expenseReport, undefined, undefined)).toBe(true);
+        expect(canDeleteTransaction(bill, undefined, undefined)).toBe(false);
         expect(
             canDeleteMoneyRequestReport({
                 report: expenseReport,

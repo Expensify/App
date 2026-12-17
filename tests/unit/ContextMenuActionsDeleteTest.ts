@@ -1,3 +1,6 @@
+// eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
+import * as ReportUtils from '@libs/ReportUtils';
+
 import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/ContextMenuActions';
 
 import CONST from '@src/CONST';
@@ -97,5 +100,35 @@ describe('ContextMenuActions delete action', () => {
 
         // Then Delete is hidden because Auth does not allow a member to delete an Expensify Card expense or its report
         expect(shouldShowDelete).toBe(false);
+    });
+
+    it.each([
+        {
+            target: "the expense's own report when its requester opens the menu",
+            requesterAccountID: 1,
+            expectedReportID: 'expense-report',
+            expectedActions: 'moneyRequestReportActions' as const,
+        },
+        {target: 'the previewed report when someone else opens it', requesterAccountID: 2, expectedReportID: 'previewed-report', expectedActions: 'childReportActions' as const},
+    ])('judges the delete by the actions of $target', ({requesterAccountID, expectedReportID, expectedActions}) => {
+        // Given a report preview that also carries its single expense, with different actions loaded for the expense's report and the previewed one
+        const payload = createMock<DeleteActionVisibilityPayload>({
+            type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION,
+            reportID: 'chat',
+            reportAction: {...createRandomReportAction(30), actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, childReportID: 'previewed-report'},
+            moneyRequestAction: {...createRandomReportAction(31), actionName: CONST.REPORT.ACTIONS.TYPE.IOU, actorAccountID: requesterAccountID, reportID: 'expense-report'},
+            currentUserAccountID: 1,
+            childReportActions: {preview: createRandomReportAction(32)},
+            moneyRequestReportActions: {expense: createRandomReportAction(33)},
+        });
+        const canDeleteSpy = jest.spyOn(ReportUtils, 'canDeleteReportAction').mockReturnValue(true);
+
+        // When the context menu decides whether to show Delete
+        deleteAction.shouldShow(payload);
+
+        // Then the report and the actions it is judged by belong together, because another report's forward would give the wrong answer
+        expect(canDeleteSpy.mock.calls.at(0)?.at(1)).toBe(expectedReportID);
+        expect(canDeleteSpy.mock.calls.at(0)?.at(4)).toBe(payload[expectedActions]);
+        canDeleteSpy.mockRestore();
     });
 });
