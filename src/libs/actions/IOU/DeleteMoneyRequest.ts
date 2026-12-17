@@ -91,7 +91,7 @@ type DeleteMoneyRequestFunctionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
-    /** Readiness barrier the API write waits on before applying its optimistic data, handed down by whoever navigates away first. */
+    /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
     writeBarrier?: WriteReadyBarrier;
 };
 

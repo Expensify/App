@@ -250,7 +250,7 @@ type DeleteTrackExpenseParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 
-    /** Readiness barrier the API write waits on before applying its optimistic data, handed down by whoever navigates away first. */
+    /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
     writeBarrier?: WriteReadyBarrier;
 };
 

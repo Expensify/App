@@ -151,7 +151,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
      * @param currentSearchHash - Current search hash for updating split transactions
      * @param isSingleTransactionView - Optional flag indicating if the deletion is from a single transaction view
      * @param fullyDeletedGroupKeys - Grouped-search group rows this delete wipes out entirely, keyed by transaction ID
-     * @param writeBarrier - Readiness barrier the API writes wait on before applying their optimistic data, for a caller that leaves the expense first
+     * @param writeBarrier - Delays the writes and their optimistic data until it settles. Meanwhile READs wait for them
      * @returns Result describing whether the delete redirected or deleted transaction threads
      */
     const deleteTransactions = (
