@@ -2083,6 +2083,7 @@ describe('actions/Duplicate', () => {
                 isTrackIntentUser: false,
                 formatPhoneNumber,
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             // Then the duplicate is planned with those current user details
