@@ -1427,6 +1427,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Dépenses signalées',
         noFlaggedExpensesInRange: 'Aucune dépense signalée dans cet intervalle',
+        editRule: 'Modifier la règle',
         biggestChanges: 'Principaux changements',
         noSpenderData: 'Aucune donnée sur les dépensiers pour cette période.',
         chartEmptyState: {
@@ -2067,6 +2068,10 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Vous ne pouvez pas soumettre cette note de frais, car toutes les dépenses sont en attente. Supprimez le blocage pour soumettre.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car toutes les dépenses sont en attente. Supprimez le blocage pour continuer.',
+            heldCorporateCardExpensesDescription:
+                'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
+            heldCorporateCardExpensesMarkAsDoneDescription:
+                'Vous ne pouvez pas marquer cette note de frais comme terminée, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour continuer.',
             reportsNotSubmittedTitle: 'Soumettre des notes de frais',
             reportsNotMarkedAsDoneTitle: 'Marquer les notes de frais comme terminées',
             reportsNotSubmittedDescription: "Ces notes de frais n'ont pas pu être soumises. Vérifiez qu'aucune dépense n'est en attente ou en suspens, puis réessayez.",
@@ -3912,9 +3917,22 @@ ${amount} pour ${merchant} - ${date}`,
         submitButton: 'Ajouter un workflow',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Choisir un flux de travail',
+        createNewWorkflow: 'Créer un nouveau flux de travail',
+        memberNewWorkflowHeader: 'Ajoutez d’autres approbateurs et confirmez.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Ajouter un nouveau flux de travail pour ${member} avec ${approver} comme premier approbateur.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} est le premier approbateur dans plus d’un flux de travail. Choisissez celui que ${member} doit rejoindre.`,
+        memberChangeDescription: ({member}: {member: string}) => `Modifier le premier approbateur déplace uniquement ${member} vers un autre flux de travail.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} rejoindra ce flux de travail.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} passera à ce nouveau flux de travail.`,
         title: 'Modifier le workflow d’approbation',
         deleteTitle: 'Supprimer le workflow d’approbation',
         deletePrompt: 'Voulez-vous vraiment supprimer ce workflow d’approbation ? Tous les membres suivront ensuite le workflow par défaut.',
+        hiddenRoutesTitle: 'Certaines notes de frais seront acheminées différemment',
+        hiddenRoutesPrompt:
+            'Ce flux de travail a été configuré avec des approbateurs qui envoient certaines notes de frais à d’autres approbateurs, en fonction du total de la note de frais. L’enregistrer conserve uniquement les approbateurs affichés ici, de sorte que chaque note de frais passera par eux.',
     },
     workflowsExpensesFromPage: {
         title: 'Dépenses de',
@@ -6024,6 +6042,9 @@ ${amount} pour ${merchant} - ${date}`,
             },
         },
         connections: {
+            activeConnections: 'Connexions actives',
+            otherConnections: 'Autres connexions',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label} : ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'Tous',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Comptabilité',
@@ -6123,6 +6144,7 @@ ${amount} pour ${merchant} - ${date}`,
             missingPerDiemUnit: 'Le per diem n’est pas configuré correctement sur cet espace de travail. Veuillez contacter Concierge pour obtenir de l’aide.',
         },
         qbd: {
+            companyFile: 'Fichier de société',
             exportOutOfPocketExpensesDescription: 'Définissez comment les dépenses hors poche sont exportées vers QuickBooks Desktop.',
             exportOutOfPocketExpensesCheckToggle: 'Marquer les chèques comme « imprimer plus tard »',
             exportDescription: 'Configurez comment les données Expensify sont exportées vers QuickBooks Desktop.',
@@ -6541,6 +6563,7 @@ ${amount} pour ${merchant} - ${date}`,
                 'Lorsque votre entreprise prend en charge le coût de conversion de devise pour un paiement effectué à l’étranger, nous comptabiliserons ce coût dans ce compte dans Sage Intacct sous forme d’écriture de journal.',
         },
         certinia: {
+            salesforceInstanceURL: 'URL de l’instance Salesforce',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -6764,6 +6787,8 @@ ${amount} pour ${merchant} - ${date}`,
                 inviteEmployees: 'Inviter les employés et définir les approbations',
                 inviteEmployeesDescription:
                     'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. Votre workflow d’approbation sera par défaut une approbation par le responsable et pourra être davantage configuré sur la page *Membres*.',
+                inviteEmployeesWithApproversDescription:
+                    'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. NetSuite définit leurs approbateurs, vos workflows d’approbation sont donc gérés dans NetSuite.',
                 autoCreateEntities: 'Créer automatiquement des employés/fournisseurs',
                 enableCategories: 'Activer les nouvelles catégories importées',
                 customFormID: 'ID de formulaire personnalisé',
@@ -7160,6 +7185,16 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un paiement sera généré dans ce compte.',
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchroniser les règlements de Carte Expensify en ${currency}`,
+                description: (currency: string) => `Nous créerons chaque règlement en ${currency} comme une transaction bancaire sur le compte ci-dessous.`,
+                selectAccountFirst: 'Sélectionnez un compte bancaire pour activer cette option.',
+                selectActiveAccount: (currency: string) => `Sélectionnez un compte bancaire actif en ${currency} pour activer cette option.`,
+                bankAccount: {
+                    label: (currency: string) => `Compte de règlement en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte bancaire en ${currency} à partir duquel les règlements de votre Carte Expensify sont effectués.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidée',
             travelBillingSettlementAccount: {
                 label: 'Compte de règlement de facturation de voyage consolidée',
@@ -8487,6 +8522,13 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 subtitle:
                     '<label-text>Donnez aux membres uniquement l’accès dont ils ont besoin grâce aux nouveaux rôles <strong>Approbation uniquement</strong> et <strong>Invité</strong>.</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'Détails du membre',
+                workflow: 'Workflow',
+                expenseDetails: 'Détails de la dépense',
+                addAName: 'Ajouter un nom',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Se terminant par ${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'Commencez par émettre votre première carte virtuelle ou physique.',
@@ -8563,6 +8605,11 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 deactivateConfirmation: 'La désactivation de cette carte entraînera le refus de toutes les futures transactions et est irréversible.',
             },
             searchRules: 'Rechercher une règle de dépense',
+            deactivatedCard: {
+                title: 'Carte désactivée',
+                heading: 'Carte désactivée. En émettre une nouvelle ?',
+                description: 'La carte a été désactivée avec succès. Voulez-vous émettre une nouvelle carte pour ce membre ?',
+            },
         },
         accounting: {
             settings: 'paramètres',
@@ -10527,6 +10574,9 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             syncNow: 'Synchroniser maintenant',
             disconnect: 'Déconnecter',
             disconnectTitle: (providerName: string) => `Déconnecter ${providerName}`,
+            manageConnection: 'Gérer la connexion',
+            manageConnectionTitle: (providerName: string) => `Gérer la connexion à ${providerName}`,
+            manageConnectionPrompt: (providerName: string) => `Vous vous reconnecterez à ${providerName}. Vos paramètres restent inchangés.`,
             disconnectPrompt: (providerName: string) => `Êtes-vous sûr de vouloir déconnecter ${providerName} ?`,
             lastSync: (relativeDate: string) => `Dernière synchronisation ${relativeDate}`,
             notSync: 'Non synchronisé',
@@ -11845,6 +11895,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Relevé de ${monthName} ${year}`,
+        notReadySubtitle: 'Ce relevé sera disponible une fois le mois terminé.',
     },
     keyboardShortcutsPage: {
         title: 'Raccourcis clavier',
@@ -11929,6 +11980,10 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
             emptyMissingReceiptResults: {title: 'Aucun reçu manquant', subtitle: 'Chaque brouillon et chaque dépense de carte en cours a un reçu.'},
+            emptyOutOfPolicyResults: {
+                title: 'Aucune dépense hors politique',
+                subtitle: 'Aucune dépense n’a été approuvée avec une violation de la politique au cours des 30 derniers jours.',
+            },
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12073,6 +12128,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             paidBy: 'Payé par',
             paid: 'Payé',
             exported: 'Exporté',
+            exportFailed: 'Échec de l’exportation',
             posted: 'Publié',
             withdrawn: 'Retiré',
             billable: 'Facturable',
@@ -12288,6 +12344,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             monthEndClose: 'Clôture de fin de mois',
             exceptions: 'Exceptions',
             missingReceipt: 'Reçu manquant',
+            audit: 'Audit',
+            outOfPolicy: 'Hors politique',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
@@ -12786,6 +12844,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         odometer: {
             startReading: 'Commencer la lecture',
             endReading: 'Fin de lecture',
+            startAndEndReadings: (startReading: string, endReading: string) => `Compteur kilométrique début : ${startReading}, fin : ${endReading}`,
             saveForLater: 'Enregistrer pour plus tard',
             totalDistance: 'Distance totale',
             startMessageWeb:
@@ -13850,6 +13909,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         conciergeWillSend: 'Concierge vous enverra le fichier sous peu.',
         currentView: 'Vue actuelle',
         currentViewGroupsOnly: 'Vue actuelle (groupes uniquement)',
+        expensifyCardSettlements: 'Règlements de la Carte Expensify',
         convertedCurrency: 'Devise convertie',
         taxCurrency: 'Devise de la taxe',
         totalPerAttendeeCurrency: 'Devise par participant',
