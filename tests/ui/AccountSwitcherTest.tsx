@@ -137,7 +137,6 @@ async function switchToDelegator() {
     await waitForBatchedUpdatesWithAct();
 }
 
-/** Opens the menu as a copilot and picks the account they act for, to switch back to their own */
 async function switchBack() {
     renderAccountSwitcherButton();
     await waitForBatchedUpdatesWithAct();
