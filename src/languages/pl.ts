@@ -10306,7 +10306,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 describeRulePlaceholder: 'Blokuj wszystkie wydatki powyżej 2000 $',
                 selectTemplateOrDescribe: 'Wybierz szablon lub opisz regułę, aby kontynuować',
                 describe: 'Opisz',
-                describeRule: 'Opisz swoją regułę własnymi słowami, a Concierge utworzy ją za Ciebie',
+                describeRule: 'Opisz swoją regułę, a Concierge utworzy ją za ciebie',
                 describeRuleInputLabel: 'Opisz regułę',
                 promptErrors: {
                     unsupported: 'Ta reguła nie jest jeszcze obsługiwana — pracujemy nad tym. Na razie spróbuj innej reguły.',

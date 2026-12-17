@@ -10219,7 +10219,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 describeRulePlaceholder: 'Blocca tutte le spese superiori a 2.000 $',
                 selectTemplateOrDescribe: 'Seleziona un modello o descrivi una regola per continuare',
                 describe: 'Descrivi',
-                describeRule: 'Descrivi la tua regola con parole semplici e Concierge la creerà per te',
+                describeRule: 'Descrivi la tua regola e lascia che Concierge la crei per te',
                 describeRuleInputLabel: 'Descrivi la regola',
                 promptErrors: {
                     unsupported: 'Questa regola non è ancora supportata: ci stiamo lavorando. Per ora prova una regola diversa.',
