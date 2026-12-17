@@ -1,4 +1,4 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import UserAvatar from '@components/Avatar/UserAvatar';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -91,15 +91,15 @@ describe('MoneyRequestAttendeeSelector', () => {
         if (!Row) {
             throw new Error('Missing attendee row');
         }
-        const guestRow = render(
+        render(
             <Row
                 item={typedGuest}
                 showTooltip={false}
                 onSelectRow={jest.fn()}
             />,
         );
-        expect(guestRow.getByTestId('MoneyRequestNameOnlyAttendeeRow')).toBeTruthy();
-        expect(guestRow.queryByTestId(name)).toBeNull();
+        expect(screen.getByTestId('MoneyRequestNameOnlyAttendeeRow')).toBeTruthy();
+        expect(screen.queryByTestId(name)).toBeNull();
         expect(jest.mocked(UserAvatar).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({source: getLetterAvatarURLForName(name)}));
     });
 
