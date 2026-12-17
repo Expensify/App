@@ -148,7 +148,6 @@ function makeAction(reportActionID: string): OnyxTypes.ReportAction {
 function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
     return {
         reportID: REPORT_ID,
-        shouldBeAlignedToTop: false,
         resetKey: REPORT_ID,
         visibleReportActions: [makeAction('1')],
         reportActionsLength: 1,
