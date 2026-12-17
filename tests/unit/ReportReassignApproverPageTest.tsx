@@ -324,7 +324,7 @@ describe('ReportReassignApproverPage', () => {
         }
     });
 
-    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when approver eligibility or workflow changes', (Page) => {
+    it.each([ReportAddApproverPage, ReportReassignApproverPage])('blocks an open %p picker when approver eligibility or workflow changes', async (Page) => {
         // Given an open picker with a selected eligible approver
         const policy = buildPolicy();
         const page = (currentPolicy: Policy, currentReport = report) => (
@@ -380,7 +380,11 @@ describe('ReportReassignApproverPage', () => {
         if (!React.isValidElement<{onSubmit: () => void}>(footer)) {
             throw new Error('Expected a submit button');
         }
-        act(() => footer.props.onSubmit());
+        // Save reads the stored rules before writing, so wait for that read to settle before checking nothing was written
+        await act(async () => {
+            footer.props.onSubmit();
+            await waitForBatchedUpdates();
+        });
         expect(addReportApprover).not.toHaveBeenCalled();
     });
 
