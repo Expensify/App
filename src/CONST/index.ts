@@ -5828,6 +5828,7 @@ const CONST = {
             CARD_ADMIN: 'cardAdmin',
             PEOPLE_ADMIN: 'peopleAdmin',
             PAYMENTS_ADMIN: 'paymentsAdmin',
+            INTEGRATION_ADMIN: 'integrationAdmin',
             APPROVE_ONLY: 'approveOnly',
         },
         APPROVE_ONLY_BLOCKED_REASONS: {

@@ -6040,6 +6040,8 @@ ${amount} για ${merchant} - ${date}`,
                         return 'Επεξεργαστής';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Διαχείριση κάρτας';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Διαχείριση ενσωματώσεων';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Διαχείριση χρηστών';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8585,6 +8587,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             cardAdmins: 'Διαχειριστές κάρτας',
             peopleAdmins: 'Διαχειριστές προσωπικού',
             paymentsAdmins: 'Διαχειριστές πληρωμών',
+            integrationAdmins: 'Διαχειριστές ενσωματώσεων',
             approvers: 'Εγκρίνοντες',
             auditors: 'Ελεγκτές',
             approveOnly: 'Μόνο έγκριση',
@@ -8778,6 +8781,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Προέκυψε σφάλμα με μια σύνδεση που έχει ρυθμιστεί στο Expensify Classic. [Μεταβείτε στο Expensify Classic για να διορθώσετε αυτό το ζήτημα.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Μεταβείτε στο Expensify Classic για να διαχειριστείτε τις ρυθμίσεις σας.',
+            errorODIntegrationNonAdmin:
+                'Παρουσιάστηκε σφάλμα με μια σύνδεση που έχει ρυθμιστεί στο Expensify Classic. Επικοινωνήστε με έναν διαχειριστή χώρου εργασίας για να επιλύσετε αυτό το πρόβλημα.',
+            goToODToSettingsNonAdmin:
+                'Η διαχείριση αυτής της σύνδεσης γίνεται στο Expensify Classic. Επικοινωνήστε με έναν διαχειριστή χώρου εργασίας για να διαχειριστείτε τις ρυθμίσεις της.',
             integrationWaitlist: {
                 comingSoon: 'Έρχεται σύντομα',
                 joinWaitlist: 'Εγγραφείτε στη λίστα αναμονής',

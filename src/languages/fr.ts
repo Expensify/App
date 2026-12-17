@@ -5969,6 +5969,8 @@ ${amount} pour ${merchant} - ${date}`,
                         return 'Éditeur';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Administrateur de carte';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Administrateur des intégrations';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Administrateur des personnes';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8517,6 +8519,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             cardAdmins: 'Administrateurs de cartes',
             peopleAdmins: 'Administrateurs des personnes',
             paymentsAdmins: 'Administrateurs des paiements',
+            integrationAdmins: 'Administrateurs des intégrations',
             members: 'Membres',
             workArrangement: 'Modalités de travail',
             officeBased: 'Basé au bureau',
@@ -8685,6 +8688,9 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Une erreur s’est produite avec une connexion configurée dans Expensify Classic. [Accédez à Expensify Classic pour corriger ce problème.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Accédez à Expensify Classic pour gérer vos paramètres.',
+            errorODIntegrationNonAdmin:
+                "Une erreur s'est produite avec une connexion configurée dans Expensify Classic. Contactez un administrateur de l'espace de travail pour résoudre ce problème.",
+            goToODToSettingsNonAdmin: "Cette connexion est gérée dans Expensify Classic. Contactez un administrateur de l'espace de travail pour gérer ses paramètres.",
             integrationWaitlist: {
                 comingSoon: 'Bientôt disponible',
                 joinWaitlist: 'Rejoindre la liste d’attente',

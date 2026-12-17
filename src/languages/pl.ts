@@ -6015,6 +6015,8 @@ ${amount} dla ${merchant} - ${date}`,
                         return 'Edytor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Administrator karty';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Administrator integracji';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Administrator osób';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8513,6 +8515,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             cardAdmins: 'Administratorzy kart',
             peopleAdmins: 'Administratorzy osób',
             paymentsAdmins: 'Administratorzy płatności',
+            integrationAdmins: 'Administratorzy integracji',
             members: 'Członkowie',
             workArrangement: 'Ustalenia dotyczące pracy',
             officeBased: 'Praca w biurze',
@@ -8681,6 +8684,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Wystąpił błąd z połączeniem skonfigurowanym w Expensify Classic. [Przejdź do Expensify Classic, aby rozwiązać ten problem.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Przejdź do Expensify Classic, aby zarządzać swoimi ustawieniami.',
+            errorODIntegrationNonAdmin: 'Wystąpił błąd połączenia skonfigurowanego w Expensify Classic. Skontaktuj się z administratorem obszaru roboczego, aby rozwiązać ten problem.',
+            goToODToSettingsNonAdmin: 'To połączenie jest zarządzane w Expensify Classic. Skontaktuj się z administratorem obszaru roboczego, aby zarządzać jego ustawieniami.',
             integrationWaitlist: {
                 comingSoon: 'Wkrótce dostępne',
                 joinWaitlist: 'Dołącz do listy oczekujących',

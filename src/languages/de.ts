@@ -5969,6 +5969,8 @@ ${amount} für ${merchant} – ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Kartenverwaltung';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integrationsadministrator';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Personenverwaltung';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8501,6 +8503,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             cardAdmins: 'Karten-Admins',
             peopleAdmins: 'Personaladministratoren',
             paymentsAdmins: 'Zahlungsadmins',
+            integrationAdmins: 'Integrationsadmins',
             members: 'Mitglieder',
             workArrangement: 'Arbeitsvereinbarung',
             officeBased: 'Bürobasiert',
@@ -8671,6 +8674,9 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Bei einer in Expensify Classic eingerichteten Verbindung ist ein Fehler aufgetreten. [Wechsle zu Expensify Classic, um dieses Problem zu beheben.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Wechsle zu Expensify Classic, um deine Einstellungen zu verwalten.',
+            errorODIntegrationNonAdmin:
+                'Bei einer in Expensify Classic eingerichteten Verbindung ist ein Fehler aufgetreten. Wende dich an einen Workspace-Admin, um das Problem zu beheben.',
+            goToODToSettingsNonAdmin: 'Diese Verbindung wird in Expensify Classic verwaltet. Wende dich an einen Workspace-Admin, um die Einstellungen zu verwalten.',
             integrationWaitlist: {
                 comingSoon: 'Demnächst verfügbar',
                 joinWaitlist: 'Warteliste beitreten',
