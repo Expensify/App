@@ -1,7 +1,10 @@
 import {reconnect} from '@libs/actions/Reconnect';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticate from '@libs/Reauthentication';
+
+import {getAllIncludingOngoing} from '@userActions/PersistedRequests';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Session from '@src/types/onyx/Session';
@@ -66,10 +69,16 @@ function deactivate() {
  * @param session the current session
  * @returns
  */
+function hasQueueDroppedReconnect(): boolean {
+    return isWaitingForReconnect && !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.RECONNECT_APP || request.command === WRITE_COMMANDS.OPEN_APP);
+}
+
 function activate(session: Session) {
-    if (!session || isSameSession(session) || getIsOffline()) {
+    // A ReconnectApp the queue dropped never refreshes the app data, so reopening the receipt tries again
+    if (!session || (isSameSession(session) && !hasQueueDroppedReconnect()) || getIsOffline()) {
         return;
     }
+    isWaitingForReconnect = false;
     currentActiveSession = session;
     active = true;
     timer = setTimeout(tryReconnect, TIMING_BEFORE_RECONNECT_MS);
