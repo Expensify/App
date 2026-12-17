@@ -134,6 +134,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
     existingTransactionDraft: OnyxEntry<Transaction>;
+
+    /** Draft of the chat's workspace, used when a split distance expense creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<Policy>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -246,6 +249,7 @@ function handleMoneyRequestStepDistanceNavigation({
     reusableDistanceRoutes,
     chatReportPreviewActions,
     existingTransactionDraft,
+    policyDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -484,6 +488,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         // The participants are built from the chat of `report`, so getMoneyRequestInformation always adds the expense to that chat
                         participantChatReportPreviewActions: undefined,
                         existingTransactionDraft,
+                        policyDraft,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
