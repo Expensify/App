@@ -23,6 +23,8 @@ const CARD_ID = '123';
 const PIN = '1357';
 // Different from the default country code, so the request can only get it from the stored value.
 const STORED_COUNTRY_CODE = 44;
+// What was stored when the step opened, before the account's country changed.
+const STALE_COUNTRY_CODE = 33;
 const PARAMS_MARKER = {marker: 'built-params'};
 
 let mockPIN = '';
@@ -44,7 +46,7 @@ jest.mock('@libs/actions/PersonalDetails', () => ({buildSetPersonalDetailsAndShi
 const UK_PHYSICAL_CARD: Partial<Card> = {bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {feedCountry: CONST.COUNTRY.GB}};
 const UK_VIRTUAL_CARD: Partial<Card> = {bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {feedCountry: CONST.COUNTRY.GB, isVirtual: true}};
 
-async function finishLastStep(card: Partial<Card>) {
+async function finishLastStep(card: Partial<Card>, countryCodeStoredAfterOpening?: number) {
     await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: card});
     render(
         <MissingPersonalDetailsContent
@@ -58,7 +60,13 @@ async function finishLastStep(card: Partial<Card>) {
     await waitForBatchedUpdatesWithAct();
 
     expect(useSubPage).toHaveBeenCalled();
-    const subPageConfig = jest.mocked(useSubPage).mock.lastCall;
+    // The callback from the first render, which would still hold the old country code if it had captured it
+    const subPageConfig = jest.mocked(useSubPage).mock.calls.at(0);
+    if (countryCodeStoredAfterOpening !== undefined) {
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.COUNTRY_CODE, countryCodeStoredAfterOpening);
+        });
+    }
     await act(async () => {
         await subPageConfig?.[0].onFinished();
     });
@@ -91,15 +99,15 @@ describe('MissingPersonalDetailsContent finishing the last step', () => {
             scenario: CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS,
             scenarioParams: {...PARAMS_MARKER, cardID: CARD_ID, isFromMissingDetailsFlow: true},
         },
-    ])('$title with the stored country code', async ({card, pin, scenario, scenarioParams}) => {
-        // Given a UK card and a country code the account stored, which differs from the default so the request can only get it from Onyx
+    ])('$title with the country code stored when the user finishes', async ({card, pin, scenario, scenarioParams}) => {
+        // Given a UK card and a country code stored when the step opened, which differs from the default so the request can only get it from Onyx
         mockPIN = pin;
-        await Onyx.set(ONYXKEYS.COUNTRY_CODE, STORED_COUNTRY_CODE);
+        await Onyx.set(ONYXKEYS.COUNTRY_CODE, STALE_COUNTRY_CODE);
 
-        // When the user finishes the last step
-        await finishLastStep(card);
+        // When the account's country code changes after the step opened, and then the user finishes the last step
+        await finishLastStep(card, STORED_COUNTRY_CODE);
 
-        // Then the request params are built for the stored country
+        // Then the request params are built for the country stored at that moment, not the one stored when the step opened
         expect(buildSetPersonalDetailsAndShipExpensifyCardsParams).toHaveBeenCalledWith(expect.anything(), STORED_COUNTRY_CODE);
         // And the multifactor scenario starts with those params for this card
         expect(mockExecuteScenario).toHaveBeenCalledWith(scenario, scenarioParams);

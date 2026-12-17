@@ -133,12 +133,14 @@ describe('useAutoCreateTrackWorkspace', () => {
             expectedGoal: CONST.ONBOARDING_PERSONAL_TRACK_GOALS.INVESTMENT_TRACKING,
         },
     ])('sends $title to the workspace and to completeOnboarding', async ({explicitGoal, expectedGoal}) => {
-        // Given a personal track user whose picked goal is stored in Onyx, which is stale when the caller sets a new one in the same tick
-        await Onyx.set(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL, CONST.ONBOARDING_PERSONAL_TRACK_GOALS.HOUSEHOLD_TRACKING);
-
-        // When the Track onboarding finishes
+        // Given a personal track user whose hook rendered while another goal was stored
+        await Onyx.set(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL, CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
         const {result} = renderHook(() => useAutoCreateTrackWorkspace());
-        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_PERSONAL, explicitGoal);
+        const autoCreateTrackWorkspace = result.current;
+
+        // When the stored goal changes after that render, and then the Track onboarding finishes through the callback from that render
+        await Onyx.set(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL, CONST.ONBOARDING_PERSONAL_TRACK_GOALS.HOUSEHOLD_TRACKING);
+        await autoCreateTrackWorkspace('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_PERSONAL, explicitGoal);
 
         // Then the goal reaches the workspace, so the backend records what the user chose
         expect(createWorkspaceSpy).toHaveBeenCalledWith(expect.objectContaining({personalTrackGoal: expectedGoal}));
@@ -146,16 +148,15 @@ describe('useAutoCreateTrackWorkspace', () => {
         expect(completeOnboardingSpy).toHaveBeenCalledWith(expect.objectContaining({personalTrackGoal: expectedGoal}));
     });
 
-    it('hands the Concierge chat to createWorkspace and completeOnboarding', async () => {
-        // Given the Concierge chat is stored under the Concierge report ID
-        await Onyx.multiSet({
-            [ONYXKEYS.CONCIERGE_REPORT_ID]: MOCK_CONCIERGE_REPORT_ID,
-            [`${ONYXKEYS.COLLECTION.REPORT}${MOCK_CONCIERGE_REPORT_ID}` as const]: MOCK_CONCIERGE_CHAT,
-        });
-
-        // When the Track onboarding creates a workspace and completes
+    it('hands the Concierge chat stored when it finishes to createWorkspace and completeOnboarding', async () => {
+        // Given the hook rendered when the Concierge report ID was known but its chat was not stored yet
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, MOCK_CONCIERGE_REPORT_ID);
         const {result} = renderHook(() => useAutoCreateTrackWorkspace());
-        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
+        const autoCreateTrackWorkspace = result.current;
+
+        // When the chat is stored after that render, and then the Track onboarding creates a workspace and completes through the callback from that render
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MOCK_CONCIERGE_REPORT_ID}`, MOCK_CONCIERGE_CHAT);
+        await autoCreateTrackWorkspace('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
 
         // Then both actions get the chat, so the welcome message is posted into the existing Concierge DM
         expect(createWorkspaceSpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat: MOCK_CONCIERGE_CHAT}));
@@ -180,15 +181,17 @@ describe('useAutoCreateTrackWorkspace', () => {
             expectedChat: undefined,
         },
     ])('$title', async ({onboarding, expectedChat}) => {
-        // Given a Concierge chat and an onboarding with the given merge state
+        // Given a Concierge chat and a hook rendered while no merge was pending
         await Onyx.multiSet({
             [ONYXKEYS.CONCIERGE_REPORT_ID]: MOCK_CONCIERGE_REPORT_ID,
-            [ONYXKEYS.NVP_ONBOARDING]: onboarding,
+            [ONYXKEYS.NVP_ONBOARDING]: {shouldValidate: false, shouldRedirectToClassicAfterMerge: false},
         });
-
-        // When the Track onboarding finishes
         const {result} = renderHook(() => useAutoCreateTrackWorkspace());
-        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
+        const autoCreateTrackWorkspace = result.current;
+
+        // When the onboarding gets the given merge state after that render, and then the Track onboarding finishes through the callback from that render
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, onboarding);
+        await autoCreateTrackWorkspace('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
 
         // Then navigation ran once, so the chat below belongs to that call
         expect(navigateSpy).toHaveBeenCalledTimes(1);

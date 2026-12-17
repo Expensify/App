@@ -520,9 +520,9 @@ describe('OnboardingPurpose Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should pass the stored onboarding data to completeOnboarding when a private-domain user with a name selects LOOKING_AROUND', async () => {
-        // Given a private-domain user signed in with a non-default account ID, whose name, onboarding workspace, company size,
-        // intro selection, tour state and Concierge and #admins chats are already stored, so every value completeOnboarding gets is distinguishable from its fallback
+    it('should pass the onboarding data stored when the user selects LOOKING_AROUND to completeOnboarding', async () => {
+        // Given a private-domain user signed in with a non-default account ID, whose #admins chat and Concierge chat ID were stored when the page opened,
+        // because the page subscribes to those two to build its keys, and whose other onboarding data is stored only after that
         const ACCOUNT_ID = 4242;
         const FIRST_NAME = 'Ada';
         const LAST_NAME = 'Lovelace';
@@ -539,6 +539,16 @@ describe('OnboardingPurpose Page', () => {
         await TestHelper.signInWithTestUser(ACCOUNT_ID, 'ada@private-domain.com');
 
         await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID, ADMINS_CHAT_REPORT_ID);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+        });
+
+        const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the name, onboarding workspace, company size, intro selection, tour state and Concierge chat are stored after the page opened,
+        // so each value is distinguishable from its fallback, and then the user selects LOOKING_AROUND, the only purpose that completes onboarding straight from this page
+        await act(async () => {
             await Onyx.merge(ONYXKEYS.ACCOUNT, {
                 isFromPublicDomain: false,
                 hasAccessibleDomainPolicies: true,
@@ -548,26 +558,19 @@ describe('OnboardingPurpose Page', () => {
                 lastName: LAST_NAME,
             });
             await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, ONBOARDING_POLICY_ID);
-            await Onyx.set(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID, ADMINS_CHAT_REPORT_ID);
             await Onyx.set(ONYXKEYS.ONBOARDING_COMPANY_SIZE, COMPANY_SIZE);
             await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, INTRO_SELECTED);
             await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true});
-            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`, {
                 reportID: CONCIERGE_REPORT_ID,
             });
         });
-
-        const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
-        await waitForBatchedUpdatesWithAct();
-
-        // When they select LOOKING_AROUND, the only purpose that completes onboarding straight from this page
         const user = userEvent.setup();
         await user.press(screen.getByLabelText(translatePurpose(CONST.ONBOARDING_CHOICES.LOOKING_AROUND)));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the stored name, onboarding workspace, #admins chat, company size, intro selection, tour state, Concierge chat and
-        // signed-in account still reach completeOnboarding, so the backend sets up onboarding for this user and not with fallbacks
+        // Then the name, onboarding workspace, #admins chat, company size, intro selection, tour state, Concierge chat and
+        // signed-in account reach completeOnboarding, so the backend sets up onboarding for this user and not with fallbacks
         expect(mockCompleteOnboarding).toHaveBeenCalledWith(
             expect.objectContaining({
                 engagementChoice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,

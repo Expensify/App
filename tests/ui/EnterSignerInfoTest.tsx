@@ -42,27 +42,34 @@ describe('EnterSignerInfo', () => {
         jest.mocked(useSubPage).mockReturnValue(createMock<ReturnType<typeof useSubPage>>({CurrentPage: () => null}));
     });
 
-    it('sends the stored signer draft, the signed-in email and the route bank account when the confirmation sub page finishes', async () => {
-        // Given the signer details typed into the earlier sub pages are only in the form draft, and the signer is signed in with their own email
-        await Onyx.multiSet({[ONYXKEYS.FORMS.ENTER_SINGER_INFO_FORM_DRAFT]: SIGNER_DRAFT, [ONYXKEYS.SESSION]: {email: SIGNER_EMAIL}});
+    it('sends the signer draft and email stored when the confirmation sub page finishes, not the ones stored when the page opened', async () => {
+        // Given the page opened with an earlier draft and another signed-in email
+        await Onyx.multiSet({
+            [ONYXKEYS.FORMS.ENTER_SINGER_INFO_FORM_DRAFT]: {[INPUT_IDS.SIGNER_FULL_NAME]: 'Stale Signer', [INPUT_IDS.SIGNER_JOB_TITLE]: 'Stale Title'},
+            [ONYXKEYS.SESSION]: {email: 'stale@company.com'},
+        });
         render(
             <EnterSignerInfo
                 {...createMock<React.ComponentProps<typeof EnterSignerInfo>>({route: {params: {policyID: 'ABC123', bankAccountID: String(BANK_ACCOUNT_ID), isCompleted: 'false'}}})}
             />,
         );
         await waitForBatchedUpdatesWithAct();
-
-        // When the user presses Confirm on the last sub page, which finishes the sub page flow
         expect(useSubPage).toHaveBeenCalled();
-        const subPageConfig = jest.mocked(useSubPage).mock.lastCall;
+        const firstRenderConfig = jest.mocked(useSubPage).mock.calls.at(0);
+
+        // When the signer details typed into the sub pages and the signed-in email change after the page opened, and the user presses Confirm on the last sub page
+        // through the callback from the first render, which would still hold the old values if it had captured them
         await act(async () => {
-            await subPageConfig?.[0].onFinished();
+            await Onyx.multiSet({[ONYXKEYS.FORMS.ENTER_SINGER_INFO_FORM_DRAFT]: SIGNER_DRAFT, [ONYXKEYS.SESSION]: {email: SIGNER_EMAIL}});
+        });
+        await act(async () => {
+            await firstRenderConfig?.[0].onFinished();
         });
 
         // Then the director information is saved for the bank account from the route, so it lands on the account being set up
         expect(saveCorpayOnboardingDirectorInformation).toHaveBeenCalledWith(expect.objectContaining({bankAccountID: BANK_ACCOUNT_ID}));
 
-        // And the inputs carry the stored draft values, the address joined into one line, and the signed-in email as the signer email
+        // And the inputs carry the draft values stored at that moment, the address joined into one line, and the signed-in email as the signer email
         const inputs = jest.mocked(saveCorpayOnboardingDirectorInformation).mock.lastCall?.[0].inputs ?? '{}';
         expect(JSON.parse(inputs)).toEqual({
             [INPUT_IDS.SIGNER_FULL_NAME]: 'Jane Doe',
