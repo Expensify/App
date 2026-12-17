@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     `maven-publish`
 }
@@ -9,6 +11,9 @@ val patchedVersion = getRequiredProperty("patchedVersion")
 val patchesHash = getRequiredProperty("patchesHash")
 val hermesVersion = getRequiredProperty("hermesVersion")
 val packageName = getRequiredProperty("packageName")
+val archiveClassifiers = JsonSlurper().parse(file("../archiveClassifiers.json")) as Map<*, *>
+
+fun getArchiveClassifier(kind: String, buildType: String): String = (archiveClassifiers[kind] as Map<*, *>)[buildType] as String
 
 configurations.maybeCreate("iosArtifacts")
 
@@ -19,10 +24,10 @@ fun addIosArtifact(classifierName: String) =
         classifier = classifierName
     }
 
-val coreDebugArtifact = addIosArtifact("reactnative-core-debug")
-val coreReleaseArtifact = addIosArtifact("reactnative-core-release")
-val coreDsymDebugArtifact = addIosArtifact("reactnative-core-dSYM-debug")
-val coreDsymReleaseArtifact = addIosArtifact("reactnative-core-dSYM-release")
+val coreDebugArtifact = addIosArtifact(getArchiveClassifier("frameworks", "debug"))
+val coreReleaseArtifact = addIosArtifact(getArchiveClassifier("frameworks", "release"))
+val coreDsymDebugArtifact = addIosArtifact(getArchiveClassifier("symbols", "debug"))
+val coreDsymReleaseArtifact = addIosArtifact(getArchiveClassifier("symbols", "release"))
 
 publishing {
     publications {

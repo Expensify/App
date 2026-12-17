@@ -32,21 +32,24 @@ import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigat
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {getLinkedTransactionID} from '@libs/ReportActionsUtils';
+import {isReportOwner} from '@libs/ReportUtils';
 import {doesDeleteNavigateBackUrlIncludeSpecificDuplicatesReview, getParentReportActionDeletionStatus, hasLoadedReportActions, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 import {getReviewNavigationRoute} from '@libs/TransactionPreviewUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
+import {isFromCreditCardImport} from '@libs/TransactionUtils';
+import {hasMultipleCardImports, wouldDeleteCardExpense} from '@libs/TransactionUtils/duplicates';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
-import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useFocusEffect, useRoute} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import DuplicateTransactionsList from './DuplicateTransactionsList';
 
@@ -71,17 +74,10 @@ function DynamicReviewPage() {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [transactionIDsList = getEmptyArray<string>()] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
-    // Read alongside the IDs so the fallback below can hand a snapshot-backed carousel back intact. The module
-    // mirror is empty after a reload (it only ever lives for one JS session), and rebuilding from the IDs alone
-    // dropped the hash and the descriptors, which is exactly the data the siblings are resolved from.
-    const [activeSnapshotHash] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH);
-    const [activeSiblingDescriptors] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // The whole carousel this screen is about to displace, so the restore effect below can hand it back exactly as
     // it was. The owner has to be the screen the carousel came from (Search, or a report's list): re-seeding the
@@ -110,8 +106,13 @@ function DynamicReviewPage() {
         }
     }
     transactions.sort((a, b) => new Date(a?.created ?? '').getTime() - new Date(b?.created ?? '').getTime());
-    const [selectedTransactionID, setSelectedTransactionID] = useState<string | undefined>(transactionID);
-    const defaultSelectedTransactionID = transactionID ?? transactions.at(0)?.transactionID;
+    const isCurrentUserReportOwner = isReportOwner(expenseReport, currentPersonalDetails.accountID);
+    const hasMultipleOwnerCardExpenses = isCurrentUserReportOwner && hasMultipleCardImports(transactions);
+    // Auth rejects the owner's merge when it deletes a card expense, so the card expense is the only one the owner can keep
+    const keepableCardTransactionID =
+        isCurrentUserReportOwner && !hasMultipleOwnerCardExpenses ? transactions.find((transaction) => isFromCreditCardImport(transaction))?.transactionID : undefined;
+    const [selectedTransactionID, setSelectedTransactionID] = useState<string | undefined>();
+    const defaultSelectedTransactionID = keepableCardTransactionID ?? transactionID ?? transactions.at(0)?.transactionID;
     const effectiveSelectedTransactionID = transactions.some((transaction) => transaction.transactionID === selectedTransactionID) ? selectedTransactionID : defaultSelectedTransactionID;
     const selectedTransaction = transactions.find((transaction) => transaction.transactionID === effectiveSelectedTransactionID);
     const [selectedTransactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedTransaction?.reportID}`);
@@ -123,18 +124,36 @@ function DynamicReviewPage() {
     const {hasSettledOrApprovedReport: hasSettledOrApprovedTransaction, hasUnloadedReport} = useDuplicateReportsStatus(transactions);
     // A duplicate that isn't loaded yet, or whose report isn't, may be approved or paid, and merging it fails server-side.
     const hasUnloadedTransaction = transactions.length < transactionIDs.length;
-    const canKeepSelected = !hasSettledOrApprovedTransaction && !hasUnloadedReport && !hasUnloadedTransaction;
+    const canKeepSelectedIfLoaded = !hasSettledOrApprovedTransaction && !hasUnloadedReport && !hasUnloadedTransaction;
+    // Only checked once Keep selected would otherwise show, so the card message never stacks on the paid or unavailable one
+    const isCardMergeBlocked = canKeepSelectedIfLoaded && hasMultipleOwnerCardExpenses;
+    const canKeepSelected = canKeepSelectedIfLoaded && !isCardMergeBlocked;
+    // With a single card expense the owner can still keep it, so Keep selected stays and only the cash rows are blocked
+    const isCardRemovalBlocked = canKeepSelected && isCurrentUserReportOwner && wouldDeleteCardExpense(effectiveSelectedTransactionID, transactions);
     const [isLoadingDuplicateDetails] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS}${transactionID}`);
     // Undefined means the fetch hasn't started yet, so a partial list isn't rendered for the first frame.
     const isLoadingDuplicates = !isOffline && (hasUnloadedTransaction || hasUnloadedReport) && isLoadingDuplicateDetails !== false;
-    const shouldShowUnavailableMessage = !hasSettledOrApprovedTransaction && !canKeepSelected;
+    const shouldShowUnavailableMessage = !hasSettledOrApprovedTransaction && !canKeepSelectedIfLoaded;
     useAccessibilityAnnouncement(translate('iou.someDuplicatesAreUnavailable'), shouldShowUnavailableMessage && !isLoadingDuplicates, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        politeness: 'polite',
+    });
+    useAccessibilityAnnouncement(translate('iou.cardDuplicatesCannotBeMerged'), isCardMergeBlocked, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        politeness: 'polite',
+    });
+    useAccessibilityAnnouncement(translate('iou.keepCardDuplicate'), isCardRemovalBlocked, {
         shouldAnnounceOnNative: true,
         shouldAnnounceOnWeb: true,
         politeness: 'polite',
     });
     const hasLoadedThreadReportActions = hasLoadedReportActions(reportLoadingState, isOffline);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
+    // When an admin opens the review without having opened the expense, only a thread stub (reportID, no parentReportID) is in Onyx.
+    // Treat the missing parent as deleted only once the thread's own actions have loaded; until then wait for the fetch instead of showing not-found.
+    const isThreadStub = !!report?.reportID && !report?.parentReportID;
     const {hasLoadedParentReportActions, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
@@ -142,7 +161,7 @@ function DynamicReviewPage() {
         parentReportLoadingState,
         isOffline,
         shouldRequireParentReportActionID: false,
-        shouldTreatMissingParentReportAsDeleted: true,
+        shouldTreatMissingParentReportAsDeleted: !isThreadStub || hasLoadedThreadReportActions,
     });
     const wasTransactionDeleted = isThreadReportDeletedForReview || wasParentActionDeleted;
     const isLoadingPage =
@@ -154,7 +173,7 @@ function DynamicReviewPage() {
     const shouldShowNotFound = !isNavigatingBackToDeletedReview && (wasTransactionDeleted || (!isLoadingPage && !transactionID));
 
     useEffect(() => {
-        if (!route.params.reportID || report?.reportID) {
+        if (!route.params.reportID || (report?.reportID && report?.parentReportID)) {
             return;
         }
         openReport({
@@ -168,6 +187,7 @@ function DynamicReviewPage() {
         });
     }, [
         report?.reportID,
+        report?.parentReportID,
         route.params.reportID,
         introSelected,
         conciergeChat,
@@ -213,24 +233,41 @@ function DynamicReviewPage() {
         }, []),
     );
 
-    const onPreviewPressed = (reportID: string, pressedTransactionID: string | undefined) => {
+    const onPreviewPressed = async (reportID: string, pressedTransactionID: string | undefined) => {
         // Capture the carousel we are about to displace before overwriting it, on the first press only, so the
         // restore effect re-seeds what was active when this screen mounted. setActiveTransactionIDs updates the
         // module mirror synchronously, so reading it afterwards would only ever return our own write back.
         if (!displacedCarouselRef.current) {
             const active = getActiveTransactionIDs();
-            displacedCarouselRef.current = {
-                ids: active.ids ?? transactionIDsList,
-                source: active.source ?? undefined,
-                snapshotHash: active.snapshotHash ?? activeSnapshotHash,
-                descriptors: active.descriptors ?? activeSiblingDescriptors,
-            };
+            if (active.ids) {
+                displacedCarouselRef.current = {
+                    ids: active.ids,
+                    source: active.source ?? undefined,
+                    snapshotHash: active.snapshotHash ?? undefined,
+                    descriptors: active.descriptors ?? undefined,
+                };
+            } else {
+                // The module mirror is empty in a tab that never seeded a carousel, but the stored keys can still hold one that
+                // another web tab wrote, since Onyx syncs storage across tabs. The two are written together, so the stored copy
+                // adds nothing while the mirror is set. Rebuilding from the IDs alone would drop the hash and the descriptors,
+                // which is exactly the data a snapshot-backed carousel resolves its siblings from.
+                const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                ]);
+                displacedCarouselRef.current = {
+                    ids: storedTransactionIDs ?? [],
+                    source: undefined,
+                    snapshotHash: storedSnapshotHash,
+                    descriptors: storedSiblingDescriptors,
+                };
+            }
         }
 
         const siblingTransactionIDsList = transactions.map((transaction) => transaction.transactionID);
-        setActiveTransactionIDs(siblingTransactionIDsList, {source: CAROUSEL_SOURCE.duplicateReview(transactionID)}).then(() => {
-            Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: Navigation.getActiveRoute(), anchorTransactionID: pressedTransactionID}));
-        });
+        await setActiveTransactionIDs(siblingTransactionIDsList, {source: CAROUSEL_SOURCE.duplicateReview(transactionID)});
+        Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: Navigation.getActiveRoute(), anchorTransactionID: pressedTransactionID}));
     };
 
     const currentTransactionViolations = transactionIDs.map((id) => ({
@@ -238,7 +275,8 @@ function DynamicReviewPage() {
         violations: allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`] ?? [],
     }));
 
-    const keepAll = () => {
+    const keepAll = async () => {
+        const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
         dismissDuplicateTransactionViolation({
             transactionIDs,
             dismissedPersonalDetails: currentPersonalDetails,
@@ -336,6 +374,8 @@ function DynamicReviewPage() {
                     >
                         {!!hasSettledOrApprovedTransaction && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.someDuplicatesArePaid')}</Text>}
                         {shouldShowUnavailableMessage && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.someDuplicatesAreUnavailable')}</Text>}
+                        {isCardMergeBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.cardDuplicatesCannotBeMerged')}</Text>}
+                        {isCardRemovalBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.keepCardDuplicate')}</Text>}
                         <DuplicateTransactionsList
                             transactions={transactions}
                             selectedTransactionID={effectiveSelectedTransactionID}
@@ -347,7 +387,7 @@ function DynamicReviewPage() {
                     <FixedFooter style={[styles.mtAuto, styles.gap3]}>
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_ALL_BUTTON}
-                            variant={hasSettledOrApprovedTransaction ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
+                            variant={hasSettledOrApprovedTransaction || isCardMergeBlocked ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
                             size={CONST.BUTTON_SIZE.LARGE}
                             onPress={keepAll}
                         >
@@ -359,7 +399,7 @@ function DynamicReviewPage() {
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 onPress={keepSelected}
-                                isDisabled={!selectedTransaction || !selectedTransactionReport}
+                                isDisabled={!selectedTransaction || !selectedTransactionReport || isCardRemovalBlocked}
                             >
                                 <Button.Text>{translate('iou.keepSelected')}</Button.Text>
                             </Button>
