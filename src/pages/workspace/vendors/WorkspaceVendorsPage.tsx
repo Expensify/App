@@ -266,7 +266,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
 
     const addVendorButton = canCreateVendor ? (
         <Button
-            variant={CONST.BUTTON_VARIANT.SUCCESS}
+            success
             onPress={() => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_CREATE.getRoute(policyID))}
             text={translate('workspace.vendors.addVendor')}
             icon={icons.Plus}

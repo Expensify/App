@@ -6155,6 +6155,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 createEntities: 'エンティティを自動作成',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `従業員のベンダーレコードが ${integrationName} にまだ存在しない場合に自動的に作成し、請求書をエクスポートする際に顧客も自動作成します。`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Expensify ACH を使用してレポートが支払われるたびに、対応する支払伝票が下記の ${integrationName} アカウントに作成されます。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 請求書支払口座`,
@@ -7885,6 +7888,13 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             emptySubtitle: '会計システムとの同期が完了すると、ここに取引先が表示されます。',
             findVendor: '取引先を検索',
             managedInAccountingSoftware: '取引先は次の場所で管理されます：',
+            addVendor: 'Add vendor',
+            createVendorFromSearch: (vendorName: string) => `Create “${vendorName}” vendor`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” is disabled. Enable it on the Vendors page to use it.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `We'll create this vendor in ${integrationName}.`,
+            vendorNameRequiredError: 'Vendor name is required',
+            existingVendorError: 'A vendor with this name already exists',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `We couldn't create “${vendorName}” in ${integrationName}.`,
             enableVendor: 'ベンダーを有効にする',
             enableVendors: 'ベンダーを有効にする',
             disableVendor: '取引先を無効にする',

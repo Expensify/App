@@ -286,6 +286,7 @@ function IOURequestStepVendor({
                   {
                       icon: expensifyIcons.Plus,
                       text: translate('workspace.vendors.addVendor'),
+                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ADD_VENDOR_BUTTON,
                       onSelected: () => setIsAddingVendor(true),
                   },
               ]

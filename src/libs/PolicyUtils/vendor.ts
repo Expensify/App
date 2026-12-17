@@ -755,7 +755,6 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 
 export {
     canCreatePolicyVendor,
-    canCreateQuickbooksOnlineVendors,
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,

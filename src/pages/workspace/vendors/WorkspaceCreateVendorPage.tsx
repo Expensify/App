@@ -1,37 +1,34 @@
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import usePolicyData from '@hooks/usePolicyData';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createPolicyVendor} from '@libs/actions/Policy/Vendor';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canCreatePolicyVendor} from '@libs/PolicyUtils';
-
-import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
-import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
-import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
+import type ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
 
 import VendorForm from './VendorForm';
 
-type WorkspaceCreateVendorPageProps = WithPolicyConnectionsProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.VENDOR_CREATE>;
+type WorkspaceCreateVendorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.VENDOR_CREATE>;
 
-function WorkspaceCreateVendorPage({policy, route}: WorkspaceCreateVendorPageProps) {
+function WorkspaceCreateVendorPage({route}: WorkspaceCreateVendorPageProps) {
     const {policyID} = route.params;
-    const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`);
+    const {policy, vendors: policyVendors} = usePolicyData(policyID);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -63,10 +60,10 @@ function WorkspaceCreateVendorPage({policy, route}: WorkspaceCreateVendorPagePro
                 testID="WorkspaceCreateVendorPage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.vendors.addVendor')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <Header>
+                    <Header.BackButton onPress={() => Navigation.goBack()} />
+                    <Header.Title title={translate('workspace.vendors.addVendor')} />
+                </Header>
                 <VendorForm
                     policyVendors={policyVendors}
                     integrationName={integrationName}
@@ -77,4 +74,4 @@ function WorkspaceCreateVendorPage({policy, route}: WorkspaceCreateVendorPagePro
     );
 }
 
-export default withPolicyConnections(WorkspaceCreateVendorPage);
+export default WorkspaceCreateVendorPage;

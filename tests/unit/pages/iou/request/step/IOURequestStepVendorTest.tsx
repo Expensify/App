@@ -40,6 +40,7 @@ jest.mock('@hooks/useThemeStyles', () => ({
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyIllustrations: () => ({Telescope: 1}),
+    useMemoizedLazyExpensifyIcons: () => ({Plus: 1}),
 }));
 
 jest.mock('@hooks/usePermissions', () => ({
