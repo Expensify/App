@@ -1,6 +1,11 @@
 import type {LinkEventMetadata, LinkSuccessMetadata} from 'react-native-plaid-link-sdk';
 import type {PlaidLinkOnEventMetadata, PlaidLinkOnSuccessMetadata} from 'react-plaid-link';
 
+/** What callers read from a Plaid Link error. Web passes the DOM's `ErrorEvent`, which has no type on iOS and Android. */
+type PlaidLinkError = {
+    message: string;
+};
+
 type PlaidLinkProps = {
     /** Plaid Link SDK public token used to initialize the Plaid SDK */
     token: string;
@@ -8,7 +13,8 @@ type PlaidLinkProps = {
     /** Callback to execute once the user taps continue after successfully entering their account information */
     onSuccess?: (args: {publicToken: string; metadata: PlaidLinkOnSuccessMetadata | LinkSuccessMetadata}) => void;
 
-    onError?: (error: ErrorEvent | null) => void;
+    /** Called on web when Plaid Link fails to load. The native SDK reports its errors through `onExit` instead. */
+    onError?: (error: PlaidLinkError | null) => void;
 
     /** Callback to execute when the user leaves the Plaid widget flow without entering any information */
     onExit?: () => void;
@@ -23,3 +29,4 @@ type PlaidLinkProps = {
 };
 
 export default PlaidLinkProps;
+export type {PlaidLinkError};
