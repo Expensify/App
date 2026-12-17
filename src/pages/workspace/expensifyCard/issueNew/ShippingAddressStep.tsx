@@ -2,6 +2,7 @@ import AddressFields from '@components/AddressFields';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import InfoNote from '@components/InfoNote';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -51,6 +52,7 @@ function ShippingAddressStep({policyID, stepNames, startStepIndex}: ShippingAddr
     const shippingAddress = issueNewCard?.data?.shippingAddress;
     const [street1, street2] = getStreetLines(shippingAddress?.addressStreet);
     const assigneeEmail = issueNewCard?.data?.assigneeEmail;
+    const replacedCardID = issueNewCard?.data?.replacedCardID ?? undefined;
     const defaultOption = shippingAddress ? CONST.EXPENSIFY_CARD.SHIPPING_ADDRESS_OPTION.ENTER_ADDRESS : CONST.EXPENSIFY_CARD.SHIPPING_ADDRESS_OPTION.PROMPT_CARDHOLDER;
     const defaultCountry = shippingAddress?.addressCountry ?? CONST.COUNTRY.US;
     const [selectedOption, setSelectedOption] = useState<string>(defaultOption);
@@ -61,8 +63,8 @@ function ShippingAddressStep({policyID, stepNames, startStepIndex}: ShippingAddr
     const shownStepNames = isPhoneNumberStepNext ? [...stepNamesWithoutPhoneNumber, String(stepNamesWithoutPhoneNumber.length + 1)] : stepNamesWithoutPhoneNumber;
 
     useEffect(() => {
-        openIssueNewCardShippingAddressStep(policyID, assigneeEmail);
-    }, [policyID, assigneeEmail]);
+        openIssueNewCardShippingAddressStep(policyID, assigneeEmail, replacedCardID);
+    }, [policyID, assigneeEmail, replacedCardID]);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ISSUE_NEW_EXPENSIFY_CARD_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.ISSUE_NEW_EXPENSIFY_CARD_FORM> => {
         if (values.shippingAddressOption !== CONST.EXPENSIFY_CARD.SHIPPING_ADDRESS_OPTION.ENTER_ADDRESS) {
@@ -172,6 +174,13 @@ function ShippingAddressStep({policyID, stepNames, startStepIndex}: ShippingAddr
                                 disableKeyboardShortcuts
                                 alternateNumberOfSupportedLines={2}
                             />
+                            {/* A prompted cardholder sets their own PIN, and the backend leaves this unset for cards that don't replace a UK/EU card */}
+                            {isEnteringAddress && issueNewCard?.canCopyReplacedCardPIN === false && (
+                                <InfoNote
+                                    text={translate('workspace.card.issueNewCard.randomPINNotice')}
+                                    style={[styles.mh5, styles.mt3]}
+                                />
+                            )}
                             {isEnteringAddress && (
                                 <View style={[styles.mh5, styles.mt3]}>
                                     <InputWrapper

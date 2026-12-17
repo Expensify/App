@@ -11,6 +11,7 @@ type CreateExpensifyCardParams = {
     cardRuleID?: string;
     cardRuleValue?: string;
     shippingAddress?: string;
+    replacedCardID?: number;
 };
 
 export default CreateExpensifyCardParams;

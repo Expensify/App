@@ -5049,6 +5049,26 @@ describe('shouldShowShippingAddressStep', () => {
         expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
         expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
     });
+
+    it('shows the step for a physical UK/EU card that replaces a deactivated card', () => {
+        // Given physical GBP and EUR cards that replace a deactivated card, so the backend gives them the old card's PIN or a random one
+        const gbpReplacement = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.GBP, replacedCardID: 1234};
+        const eurReplacement = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.EUR, replacedCardID: 1234};
+
+        // Then the admin can enter where each card ships
+        expect(shouldShowShippingAddressStep(gbpReplacement)).toBe(true);
+        expect(shouldShowShippingAddressStep(eurReplacement)).toBe(true);
+    });
+
+    it('hides the step for a virtual UK/EU replacement and a UK/EU card whose replaced card was cleared', () => {
+        // Given a virtual UK/EU replacement, which never ships, and a UK/EU card that no longer replaces a card since the admin picked another cardholder
+        const virtualReplacement = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL, currency: CONST.CURRENCY.GBP, replacedCardID: 1234};
+        const clearedReplacement = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.GBP, replacedCardID: null};
+
+        // Then neither gets the shipping address step
+        expect(shouldShowShippingAddressStep(virtualReplacement)).toBe(false);
+        expect(shouldShowShippingAddressStep(clearedReplacement)).toBe(false);
+    });
 });
 
 describe('getIssueNewCardDataFromCard', () => {
@@ -5074,8 +5094,9 @@ describe('getIssueNewCardDataFromCard', () => {
         // When the admin replaces it
         const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
 
-        // Then the new card gets the same details for the same cardholder, with no spend rule
+        // Then the new card gets the same details for the same cardholder, with no spend rule, and remembers the card it replaces
         expect(data).toMatchObject({
+            replacedCardID: 1234,
             assigneeEmail: 'alice@example.com',
             currency: CONST.CURRENCY.USD,
             cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
@@ -5098,7 +5119,8 @@ describe('getIssueNewCardDataFromCard', () => {
         // When the admin replaces it
         const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, '5678', 'America/Los_Angeles');
 
-        // Then the new card is virtual, gets the same calendar dates the issue card flow expects and copies the same spend rule
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects and copies the same spend rule, with no PIN to copy from the old card
+        expect(data.replacedCardID).toBeUndefined();
         expect(data).toMatchObject({
             cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
             validFrom: '2026-12-01',
@@ -5172,6 +5194,14 @@ describe('getIssueNewCardShippingStepCount', () => {
         expect(getIssueNewCardShippingStepCount(promptedCardholder)).toBe(1);
         expect(getIssueNewCardShippingStepCount(issueNewCard)).toBe(2);
         expect(getIssueNewCardShippingStepCount(cardholderWithPhoneNumber)).toBe(1);
+    });
+
+    it('adds the shipping address and phone number steps to a UK/EU replacement card', () => {
+        // Given a physical GBP card replacing a deactivated one, with an address the admin entered for a cardholder without a phone number
+        const ukEuReplacement = {...issueNewCard, data: {...issueNewCard.data, currency: CONST.CURRENCY.GBP, replacedCardID: 1234}};
+
+        // Then it gets the same shipping steps as a US card
+        expect(getIssueNewCardShippingStepCount(ukEuReplacement)).toBe(2);
     });
 });
 

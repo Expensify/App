@@ -1462,8 +1462,8 @@ function startIssueNewCardFlow(policyID: string | undefined) {
     API.read(READ_COMMANDS.START_ISSUE_NEW_CARD_FLOW, parameters);
 }
 
-/** Finds out whether the cardholder has a phone number for the shipping label, so we know if the admin needs to enter one */
-function openIssueNewCardShippingAddressStep(policyID: string | undefined, assigneeEmail: string | undefined) {
+/** Finds out whether the cardholder has a phone number for the shipping label, and whether a replaced UK/EU card has a PIN the new card can take */
+function openIssueNewCardShippingAddressStep(policyID: string | undefined, assigneeEmail: string | undefined, replacedCardID: number | undefined) {
     if (!assigneeEmail) {
         return;
     }
@@ -1471,6 +1471,7 @@ function openIssueNewCardShippingAddressStep(policyID: string | undefined, assig
     const parameters: OpenIssueNewCardShippingAddressStepParams = {
         policyID,
         assigneeEmail: addSMSDomainIfPhoneNumber(assigneeEmail),
+        replacedCardID,
     };
 
     API.read(READ_COMMANDS.OPEN_ISSUE_NEW_CARD_SHIPPING_ADDRESS_STEP, parameters);
@@ -1559,7 +1560,7 @@ function issueExpensifyCard(domainAccountID: number, policyID: string | undefine
 
     const spendRuleEnabled = !!data.spendRuleEnabled;
     const spendRuleOption = data.spendRuleOption ?? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING;
-    const {assigneeEmail, limit, limitType, cardTitle, cardType, validFrom, validThru, spendRuleValue, spendRuleID, shippingAddress} = data;
+    const {assigneeEmail, limit, limitType, cardTitle, cardType, validFrom, validThru, spendRuleValue, spendRuleID, shippingAddress, replacedCardID} = data;
     const normalizedAssigneeEmail = addSMSDomainIfPhoneNumber(assigneeEmail);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
@@ -1657,7 +1658,12 @@ function issueExpensifyCard(domainAccountID: number, policyID: string | undefine
     if (cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL) {
         API.write(
             WRITE_COMMANDS.CREATE_EXPENSIFY_CARD,
-            {...parameters, policyID, shippingAddress: shippingAddress && shouldShowShippingAddressStep(data) ? JSON.stringify(shippingAddress) : undefined},
+            {
+                ...parameters,
+                policyID,
+                shippingAddress: shippingAddress && shouldShowShippingAddressStep(data) ? JSON.stringify(shippingAddress) : undefined,
+                replacedCardID: replacedCardID ?? undefined,
+            },
             {
                 optimisticData,
                 successData,

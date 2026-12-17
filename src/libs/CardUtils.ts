@@ -1451,9 +1451,12 @@ function getDefaultCardName(cardholder?: string) {
     return `${cardholder}'s card`;
 }
 
-/** Admins can enter where a physical card ships only on the US program, since UK/EU cards need a PIN first */
+/** Admins can enter where a physical card ships on the US program. UK/EU cards need a PIN first, which only a replacement card gets from the backend. */
 function shouldShowShippingAddressStep(data: Partial<IssueNewCardData> | undefined): boolean {
-    return data?.cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL && data?.currency === CONST.CURRENCY.USD;
+    if (data?.cardType !== CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL) {
+        return false;
+    }
+    return data.currency === CONST.CURRENCY.USD || (!!data.replacedCardID && isCurrencySupportedForECards(data.currency));
 }
 
 /** Issue card flow data for a new card with the same details as the given card, so the admin can replace it in a few steps */
@@ -1478,6 +1481,8 @@ function getIssueNewCardDataFromCard(
         spendRuleEnabled: !!spendRuleID,
         spendRuleOption: spendRuleID ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING : undefined,
         spendRuleID,
+        // The backend copies a replaced card's PIN, which only a physical card has
+        replacedCardID: isVirtual ? undefined : card.cardID,
     };
 }
 
@@ -2315,13 +2320,13 @@ function hasVirtualExpensifyCardMissingPersonalDetails(cards: CardList | undefin
     }
     return hasAssignedCardMatching(cards, isActionableVirtualExpensifyCard);
 }
-const isCurrencySupportedForECards = (currency?: string) => {
+function isCurrencySupportedForECards(currency?: string) {
     if (!currency) {
         return false;
     }
     const supportedCurrencies: string[] = [CONST.CURRENCY.GBP, CONST.CURRENCY.EUR];
     return supportedCurrencies.includes(currency);
-};
+}
 
 function getFundIdFromSettingsKey(key: string) {
     const prefix = ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS;
