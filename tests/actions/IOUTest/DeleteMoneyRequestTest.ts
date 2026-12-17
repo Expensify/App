@@ -377,7 +377,10 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(tr).toBeFalsy();
         });
 
-        it('does not leave the expense stuck as pending when the delete fails after an earlier edit succeeded', async () => {
+        it.each([
+            ['right away', false],
+            ['behind a write barrier that opens after the edit succeeds', true],
+        ])('does not leave the expense stuck as pending when the delete sent %s fails after an earlier edit succeeded', async (_when, hasWriteBarrier) => {
             if (!transaction || !createIOUAction) {
                 throw new Error('Expected the expense and its IOU action to exist');
             }
@@ -418,7 +421,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const editedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             expect(editedTransaction?.pendingFields?.amount).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
 
-            // When the expense is deleted, the edit succeeds and the delete fails
+            // When the expense is deleted and the edit succeeds, before the barrier opens if there is one
+            const {promise: barrierOpened, resolve: openBarrier} = Promise.withResolvers<void>();
             deleteMoneyRequest({
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -435,9 +439,16 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 allTransactionViolationsParam: {},
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
                 currentUserEmail: TEST_USER_LOGIN,
+                writeBarrier: hasWriteBarrier ? () => barrierOpened : undefined,
             });
             await waitForBatchedUpdates();
             await mockFetch.resume();
+            await waitForBatchedUpdates();
+            const savedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(savedTransaction?.pendingFields?.amount).toBeFalsy();
+
+            // And the delete fails
+            openBarrier();
             await waitForBatchedUpdates();
 
             // Then the expense is restored with the edited amount and nothing pending
