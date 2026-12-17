@@ -5,6 +5,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ReceiptCropView from '@components/ReceiptCropView';
 import type {CropRect} from '@components/ReceiptCropView';
 import ReceiptScanningLine from '@components/ReceiptScanningLine';
+import ReceiptPageNavigatorOverlay from '@components/ReportActionItem/ReceiptPageNavigatorOverlay';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import TranslatedReceiptCard, {TranslatedReceiptCurrency} from '@components/TranslatedReceiptCard';
@@ -20,14 +21,17 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useReceiptTranslation from '@hooks/useReceiptTranslation';
+import useReceiptUpgradeCount from '@hooks/useReceiptUpgradeCount';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {detachReceipt, navigateToStartStepIfScanFileCannotBeRead, replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
+import {deleteDraftReceiptPage, replaceDraftReceiptPage} from '@libs/actions/IOU/ReceiptPages';
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
+import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
@@ -36,8 +40,10 @@ import getPlatform from '@libs/getPlatform';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import type {AttachmentModalScreensParamList} from '@libs/Navigation/types';
 import ReceiptStorage from '@libs/ReceiptStorage';
-import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
+import {addUpgradeFragment, removeUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
+import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
 import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
@@ -63,7 +69,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {ReceiptSource} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {RotationDegrees} from 'react-fast-pdf';
@@ -71,10 +76,32 @@ import type {RotationDegrees} from 'react-fast-pdf';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {getParentReportActionSelector, transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {Str} from 'expensify-common';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useDownloadAttachment from './hooks/useDownloadAttachment';
+
+// The viewer and each pending edit need the same URL until they finish reading the image.
+function createFetchedImage(source: string, uri: string) {
+    let readers = 1;
+
+    function release() {
+        readers -= 1;
+        if (readers === 0 && uri.startsWith('blob:')) {
+            URL.revokeObjectURL(uri);
+        }
+    }
+
+    return {
+        source,
+        uri,
+        release,
+        retain() {
+            readers += 1;
+            return release;
+        },
+    };
+}
 
 /** Each press turns the PDF a quarter turn counter-clockwise. */
 function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
@@ -90,8 +117,13 @@ function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
     }
 }
 
-function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
-    const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = route.params;
+/** The receipt screen and the two receipt preview screens share this content. */
+type ReceiptScreen = typeof SCREENS.TRANSACTION_RECEIPT | typeof SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW | typeof SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW;
+
+function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<ReceiptScreen>) {
+    // The params of the two preview screens fit the params of the receipt screen, which marks their extra fields optional.
+    const receiptParams: AttachmentModalScreensParamList[typeof SCREENS.TRANSACTION_RECEIPT] = route.params;
+    const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = receiptParams;
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -194,10 +226,24 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         };
     }, [isOdometerImage, odometerImage]);
 
+    // A draft receipt taken over several photos is shown one page at a time, and Rotate and Crop edit that page
+    const receiptPages = isDraftTransaction && !isOdometerImage ? getReceiptPages(transactionDraft?.receipt) : [];
+    const isMultiPageDraftReceipt = receiptPages.length > 1;
+    // A one-photo camera receipt is edited as a page too, so Rotate and Crop keep the camera mode that Add page needs
+    const shouldEditAsPage = isMultiPageDraftReceipt || (receiptPages.length === 1 && !!transactionDraft?.receipt?.cameraMode);
+    const [selectedPageIndex, setSelectedPageIndex] = useState(0);
+    // Deleting the last page leaves the selection past the end, so it falls back to the new last page
+    const pageIndex = Math.min(selectedPageIndex, Math.max(receiptPages.length - 1, 0));
+    const currentPage = isMultiPageDraftReceipt ? receiptPages.at(pageIndex) : undefined;
+
     // Use odometer image if imageType is provided (it's present only when we display odometer image) otherwise use receipt
-    const receiptSource = isDraftTransaction ? ReceiptStorage.resolve(transactionDraft?.receipt?.source) : tryResolveUrlFromApiRoot(receiptURIs.image ?? '');
+    const receiptSource = isDraftTransaction ? ReceiptStorage.resolve(currentPage?.source ?? transactionDraft?.receipt?.source) : tryResolveUrlFromApiRoot(receiptURIs.image ?? '');
     const source = isOdometerImage ? odometerImageSource : receiptSource;
-    const [sourceUri, setSourceUri] = useState<ReceiptSource>('');
+
+    const receiptUpgradeCount = useReceiptUpgradeCount(isDraftTransaction && !isOdometerImage && typeof source === 'string' ? source : undefined);
+    const addShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? addUpgradeFragment(uri, receiptUpgradeCount) : uri);
+    const removeShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? removeUpgradeFragment(uri) : uri);
+    const [fetchedImage, setFetchedImage] = useState<ReturnType<typeof createFetchedImage>>();
     const [loadedScanningImageUri, setLoadedScanningImageUri] = useState<string>();
 
     const parentReportAction = getParentReportActionSelector(parentReportActions, report?.parentReportActionID);
@@ -222,10 +268,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const shouldShowDeleteReceiptButton = canDeleteReceipt && !readonly && !isDraftTransaction && !transaction?.receipt?.isTestDriveReceipt;
 
     const isEReceipt = transaction && !hasReceiptSource(transaction) && hasEReceipt(transaction);
-    const fileName = (isOdometerImage ? odometerFilename : receiptFilename) ?? '';
+    const displayedReceiptFilename = currentPage?.filename ?? receiptFilename;
+    const fileName = (isOdometerImage ? odometerFilename : displayedReceiptFilename) ?? '';
     const isImage = !!fileName && Str.isImage(fileName);
     const isPDF = !!fileName && Str.isPDF(fileName);
-    const fileType = isOdometerImage ? odometerFileType : (transaction?.receipt?.type ?? CONST.IMAGE_FILE_FORMAT.JPEG);
+    const fileType = isOdometerImage ? odometerFileType : (currentPage?.type ?? transaction?.receipt?.type ?? CONST.IMAGE_FILE_FORMAT.JPEG);
     const isTrackExpenseActionValue = isTrackExpenseAction(parentReportAction);
     const iouType = iouTypeParam ?? (isTrackExpenseActionValue ? CONST.IOU.TYPE.TRACK : CONST.IOU.TYPE.SUBMIT);
 
@@ -267,26 +314,61 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const needsDownload = isAuthTokenRequired && typeof source === 'string';
+    // An expired session can still have a token while the displayed image requests reauthentication.
+    const hasUsableToken = !!session?.encryptedAuthToken && (isDelegateSession(session) || (!!session.creationDate && !isExpiredSession(session.creationDate)));
+    const sourceToFetch = needsDownload && isImage && hasUsableToken ? source : undefined;
+    const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
+    const retryFailedDownload = useRef<(() => Promise<void>) | null>(null);
+    const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
+    const sourceUri = needsDownload ? currentImage?.uri : source;
+
     useEffect(() => {
-        if (!source || !isImage) {
+        if (!sourceToFetch) {
             return;
         }
 
-        if (!isAuthTokenRequired || typeof source !== 'string') {
-            setSourceUri(source);
-            return;
+        let cancelled = false;
+        let image: ReturnType<typeof createFetchedImage> | undefined;
+
+        async function download(uri: string, failedToken?: string) {
+            const token = getAuthToken();
+            if (!token || token === failedToken) {
+                return;
+            }
+
+            retryFailedDownload.current = null;
+            try {
+                const localUri = await fetchImage(uri, token);
+                image = createFetchedImage(uri, localUri);
+                if (cancelled) {
+                    image.release();
+                    return;
+                }
+                setFetchedImage(image);
+            } catch {
+                if (cancelled) {
+                    return;
+                }
+                // The token may have changed while this request was in flight.
+                retryFailedDownload.current = () => download(uri, token);
+                await retryFailedDownload.current();
+            }
         }
 
-        if (!session?.encryptedAuthToken) {
-            return;
-        }
+        download(sourceToFetch);
 
-        fetchImage(source, session?.encryptedAuthToken)
-            .then((uri) => {
-                setSourceUri(uri);
-            })
-            .catch(() => setSourceUri(''));
-    }, [source, isAuthTokenRequired, session?.encryptedAuthToken, isDraftTransaction, isImage]);
+        return () => {
+            cancelled = true;
+            retryFailedDownload.current = null;
+            image?.release();
+            setFetchedImage(undefined);
+        };
+    }, [sourceToFetch]);
+
+    useEffect(() => {
+        retryFailedDownload.current?.();
+    }, [session?.encryptedAuthToken]);
 
     const receiptPath = transaction?.receipt?.source;
 
@@ -326,7 +408,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const shouldShowNotFoundPage =
         isTrackExpenseReportValue || isDraftTransaction || transaction?.reportID === CONST.REPORT.SPLIT_REPORT_ID || readonly ? !transaction : moneyRequestReportID !== transaction?.reportID;
 
-    let originalFileName = isDraftTransaction ? transaction?.receipt?.filename : receiptURIs?.filename;
+    let originalFileName = isDraftTransaction ? displayedReceiptFilename : receiptURIs?.filename;
     if (isOdometerImage) {
         originalFileName = odometerFile?.name;
     }
@@ -403,8 +485,10 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     if (shouldUseTransactionDraft(action)) {
                         setDraftHasUserEdits(transaction.transactionID);
                     }
+                } else if (shouldEditAsPage) {
+                    replaceDraftReceiptPage(transaction.transactionID, receiptPages, pageIndex, {source: durableUri, filename, type: fileType});
                 } else if (isDraftTransaction) {
-                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
+                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, file.type);
                 } else {
                     replaceReceipt({
                         isVendorMatchingBetaEnabled,
@@ -430,6 +514,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
+        const releaseImage = currentImage?.retain();
         setIsRotating(true);
         cropOrRotateImage(sourceUri, [{rotate: -90}], {
             compress: 1,
@@ -456,7 +541,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 }
 
                 const file = rotatedImage;
-                const rotatedFilename = file.name ?? receiptFilename;
+                const rotatedFilename = file.name ?? displayedReceiptFilename;
 
                 return applyDurableReceipt(imageUriResult, rotatedFilename, file, true).then(() => {
                     setIsRotating(false);
@@ -465,7 +550,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .catch((error: unknown) => {
                 setIsRotating(false);
                 logReceiptImageEditFailed({step: 'rotate', error});
-            });
+            })
+            .finally(releaseImage);
     };
 
     const shouldShowRotateAndCropReceiptButton =
@@ -496,6 +582,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
+        const releaseImage = currentImage?.retain();
         setIsCropSaving(true);
         cropOrRotateImage(
             sourceUri,
@@ -535,7 +622,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 }
 
                 const file = croppedImage;
-                const croppedFilename = file.name ?? receiptFilename;
+                const croppedFilename = file.name ?? displayedReceiptFilename;
 
                 return applyDurableReceipt(imageUriResult, croppedFilename, file, true).then(() => {
                     setIsCropSaving(false);
@@ -545,7 +632,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .catch((error: unknown) => {
                 setIsCropSaving(false);
                 logReceiptImageEditFailed({step: 'crop', error});
-            });
+            })
+            .finally(releaseImage);
     };
 
     const threeDotsMenuItems: ThreeDotsMenuItemFactory = ({file, source: innerSource, isLocalSource}) => {
@@ -554,8 +642,32 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             menuItems.push({
                 icon: expensifyIcons.Download,
                 text: translate('common.download'),
-                onSelected: () => onDownloadAttachment({source: innerSource, file}),
+                onSelected: () => onDownloadAttachment({source: removeShownUpgradeFragment(innerSource), file}),
+                shouldCallAfterModalHide: true,
                 sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.DOWNLOAD_RECEIPT,
+            });
+        }
+
+        // An edit that is still saving writes back the page list it started from, so a page deleted meanwhile would come back
+        if (isMultiPageDraftReceipt && !isRotating && !isCropSaving) {
+            menuItems.push({
+                icon: expensifyIcons.Trashcan,
+                text: translate('receipt.deleteImage'),
+                onSelected: async () => {
+                    const result = await showConfirmModal({
+                        title: translate('receipt.deleteImage'),
+                        prompt: translate('receipt.deleteImageConfirmation'),
+                        confirmText: translate('common.delete'),
+                        cancelText: translate('common.cancel'),
+                        buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                    });
+                    if (result.action !== ModalActions.CONFIRM || !transaction?.transactionID) {
+                        return;
+                    }
+                    deleteDraftReceiptPage(transaction.transactionID, receiptPages, pageIndex);
+                },
+                shouldCallAfterModalHide: true,
+                sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.DELETE_PAGE,
             });
         }
 
@@ -593,7 +705,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         return menuItems;
     };
 
-    const displayedImageUri = sourceUri || source;
+    const displayedImageUri = addShownUpgradeFragment(sourceUri || source);
     const shouldShowScanningLine = isTranslating && !isPDF && typeof displayedImageUri === 'string' && !!displayedImageUri;
     const isWaitingForScanningImage = shouldShowScanningLine && loadedScanningImageUri !== displayedImageUri;
 
@@ -717,6 +829,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                                               iouType,
                                               draftTransactionID ?? transaction?.transactionID,
                                               report?.reportID,
+                                              // Replace acts on the page on screen, like Rotate and Crop
+                                              isMultiPageDraftReceipt ? pageIndex + 1 : undefined,
                                           ),
                                       );
                             };
@@ -733,6 +847,18 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             </ScrollView>
         );
     }
+
+    // Drawn on the photo, where the expense shows its page badge, so it doesn't take a row under the photo
+    const pageNavigatorOverlay =
+        isMultiPageDraftReceipt && !isCropping && !isTranslating && !translatedReceiptRows ? (
+            <ReceiptPageNavigatorOverlay
+                imageUri={typeof displayedImageUri === 'string' ? displayedImageUri : undefined}
+                page={pageIndex + 1}
+                pageCount={receiptPages.length}
+                isLoading={isRotating || isCropSaving}
+                onChangePage={(page) => setSelectedPageIndex(page - 1)}
+            />
+        ) : undefined;
 
     let customAttachmentContent;
     if (translatedReceiptRows && !isCropping) {
@@ -760,7 +886,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     }
 
     const contentProps: AttachmentModalBaseContentProps = {
-        source,
+        source: addShownUpgradeFragment(source),
         originalFileName,
         report,
         headerTitle,
@@ -776,13 +902,15 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         shouldMinimizeMenuButton: false,
         footerActionButtons,
         customAttachmentContent,
+        // ReceiptPageNavigatorOverlay insets itself by the same padding to find the photo
         attachmentViewContainerStyles: [styles.pv5, styles.ph2],
+        attachmentOverlay: pageNavigatorOverlay,
         fallbackSource: expensifyIcons.AttachmentNotFound,
     };
 
     return (
         <ImageLoadEventContext.Provider value={isOdometerImage ? undefined : createReceiptImageLoadReporter(transaction, 'modal')}>
-            <AttachmentModalContainer
+            <AttachmentModalContainer<ReceiptScreen>
                 navigation={navigation}
                 contentProps={contentProps}
             />

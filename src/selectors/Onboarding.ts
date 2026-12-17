@@ -86,7 +86,7 @@ function guidedSetupAndTourStatusSelector(onboarding: OnyxValue<typeof ONYXKEYS.
 
 /**
  * Same as guidedSetupAndTourStatusSelector, plus the stored hasCompletedGuidedSetupFlow as-is (`undefined` when the NVP
- * has no flag). Pass the stored flag to openReport, so its own fallback still applies when the flag is missing instead of
+ * has no flag). Pass the stored flag to openReport, which treats a missing flag as onboarding still pending, rather than
  * the `true` that hasCompletedGuidedSetupFlowSelector answers for a missing flag, which would skip the guided setup.
  */
 function guidedSetupAndTourStatusWithStoredFlagSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {
@@ -114,8 +114,18 @@ function isLookingAroundUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NV
     return introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
 }
 
+/**
+ * Accounts that never get onboarding: a member of a group workspace, invited to NewDot, or migrated from OldDot.
+ * The onboarding guard and router skip these accounts, and AuthScreens uses it to pick ReconnectApp, so all three have to agree.
+ * Sessions that skip onboarding for any account are checked separately, in isOnboardingSkippedForSession.
+ */
+function isExemptFromOnboarding(hasNonPersonalPolicy: boolean | undefined, wasInvitedToNewDot: boolean | undefined, hasBeenAddedToNudgeMigration: boolean | undefined): boolean {
+    return !!hasNonPersonalPolicy || !!wasInvitedToNewDot || !!hasBeenAddedToNudgeMigration;
+}
+
 export {
     hasCompletedGuidedSetupFlowSelector,
+    isExemptFromOnboarding,
     tryNewDotOnyxSelector,
     hasSeenTourSelector,
     wasInvitedToNewDotSelector,
