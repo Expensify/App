@@ -1,20 +1,24 @@
 ---
 title: Manage Vendor Matching for Zoho Books
-description: Learn how to select vendors on non-reimbursable expenses and configure the default company card vendor for Zoho Books exports.
+description: Learn how Zoho Books vendor matching assigns vendors on non-reimbursable expenses and how to configure the default company card vendor for Zoho Books exports.
 keywords: [Zoho Books, vendor matching, expense vendor, non-reimbursable expenses, default vendor for all company cards, employee vendor]
-internalScope: Audience is workspace admins reviewing vendors for a configured Zoho Books connection. Covers expense-level vendor selection, company card vendor fallback, and the distinction from employee-vendor matching. Does not cover authorization, other export settings, or report export steps.
+internalScope: Audience is members and admins of workspaces connected to Zoho Books. Covers vendor selection on expenses, automatic matching, and the default company card vendor used at export.
 order: 4
 ---
 
 # Manage Vendor Matching for Zoho Books
 
-Review the **Vendor** assigned to a non-reimbursable expense before exporting it to Zoho Books. You can select an imported vendor or configure an optional default for company card expenses that have no vendor assigned.
+Vendor matching helps you get the right vendor on your non-reimbursable expenses before they export to Zoho Books. Expensify imports eligible vendors from Zoho Books and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or pick a vendor if the field is blank.
+
+Workspace admins can set a default vendor to use when an expense exports with the **Vendor** field blank.
 
 ## Who can manage Zoho Books vendors
 
-Workspace admins can configure the default vendor for a connected Zoho Books organization. Editing an expense's vendor also requires permission to edit that expense.
+In workspaces connected to Zoho Books, workspace admins can set the **Default vendor for all company cards**.
 
-The **Vendor** field is available on non-reimbursable expenses with a configured Zoho Books connection. It isn't shown on reimbursable expenses or invoices.
+All members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
+
+The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
 
 If your organization isn't connected yet, learn how to [connect to Zoho Books](/articles/new-expensify/connections/accounting/zoho-books/Connect-to-Zoho-Books).
 
@@ -26,7 +30,9 @@ If your organization isn't connected yet, learn how to [connect to Zoho Books](/
 4. Select the vendor you want to assign, or select **None** to clear the current selection.
 5. Select **Save**.
 
-Vendors come from your connected Zoho Books organization. If a vendor is missing, add or update it in Zoho Books, then sync the connection again.
+The vendor you select must still be active in Zoho Books.
+
+![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
 ## How to set a default company card vendor for Zoho Books
 
@@ -36,16 +42,38 @@ Vendors come from your connected Zoho Books organization. If a vendor is missing
 4. Select **Default vendor for all company cards**.
 5. Select a vendor from your imported Zoho Books vendor list.
 
-The default is optional. It doesn't replace a vendor already selected or matched on an expense.
+Setting a default is optional. When a company card expense exports to Zoho Books, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the workspace default, if one is configured.
 
-## How vendors are used when exporting to Zoho Books
+## How vendors are matched to expenses
 
-For company card expenses, Expensify uses:
+Expensify assigns vendors automatically in the following order:
 
-1. The vendor selected or matched on the expense.
-2. The **Default vendor for all company cards**, if the expense has no vendor.
-3. No vendor, if neither is set. Zoho Books allows these expenses to export without a vendor.
+- If a merchant rule specifies a vendor, Expensify assigns that vendor.
+- Otherwise, Expensify searches the workspace **Vendor** list for a match to the merchant name. For example, **STARBUCKS #456 DOWNTOWN** can match **Starbucks**.
+- If neither method assigns a vendor, the **Vendor** field stays blank unless a member selects one.
 
-Any selected vendor must still be active in Zoho Books.
+Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
 
-Reimbursable expenses use a different process: during report export, Expensify finds the employee's Zoho Books vendor by matching their email address. Selecting a company card vendor doesn't change that employee-vendor match. The employee vendor must use the same currency as the exported bill.
+Members can manually select a vendor from the searchable **Vendor** field on an expense at any time. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
+
+# FAQ
+
+## Do I have to set a vendor for a non-reimbursable expense?
+
+No. You can leave the **Vendor** field blank. If it’s still blank when a company card expense exports, Expensify uses the workspace default if one is configured. Expenses can also export to Zoho Books without a vendor.
+
+## What if a vendor is missing from the list?
+
+Vendors come from your connected Zoho Books organization. If a vendor is missing, add or update it in Zoho Books, then sync the connection again.
+
+## Who can see or edit the Vendor field on an expense?
+
+If you can view an expense, you can see its **Vendor** field. If you can edit the expense, you can also change its **Vendor** field.
+
+## Can a vendor be assigned on a reimbursable expense?
+
+No. The **Vendor** field only shows on non-reimbursable expenses.
+
+## Does manually assigning a vendor stop automatic matching?
+
+Yes. Once a member manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.

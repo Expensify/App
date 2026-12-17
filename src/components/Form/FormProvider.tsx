@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
 
 import {isSafari} from '@libs/Browser';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
@@ -175,6 +176,9 @@ function FormProvider({
     const inputRefs = useRef<InputRefs>({});
     const formWrapperRef = useRef<FormWrapperRef>(null);
     const touchedInputs = useRef<Record<string, boolean>>({});
+
+    // A ref rather than state, so an input reporting its own error cannot drive a render of the form it sits in
+    const inputValidationErrors = useRef<Record<string, string>>({});
     const [inputValues, setInputValues] = useState<Form>(() => ({...draftValues}));
     const previousDraftValues = useRef(draftValues);
 
@@ -221,6 +225,15 @@ function FormProvider({
             }
 
             const validateErrors: GenericFormInputErrors = validate?.(trimmedStringValues, translate) ?? {};
+
+            for (const [inputID, inputError] of Object.entries(inputValidationErrors.current)) {
+                // A rule the page wrote itself is the more specific one, so it keeps the field
+                if (!inputError || validateErrors[inputID]) {
+                    continue;
+                }
+
+                validateErrors[inputID] = inputError;
+            }
 
             if (!allowHTML) {
                 // Validate the input for html tags. It should supersede any other error unless
@@ -556,6 +569,10 @@ function FormProvider({
                         blurTransitionHandle.current?.cancel();
                         blurTransitionHandle.current = TransitionTracker.runAfterTransitions({
                             callback: () => {
+                                // A delayed blur must not change the shared layout after navigation or after focus moves to another input.
+                                if (!isFocusedRef.current || ComposerFocusManager.getActiveInput()) {
+                                    return;
+                                }
                                 setIsBlurred(true);
                             },
                             waitForUpcomingTransition: true,
@@ -602,7 +619,13 @@ function FormProvider({
     const fallbackAnnouncementMessage = !isGeneralAlertVisible ? firstFieldErrorMessage : '';
     const getErrorAnnouncementKey = useCallback(() => errorAnnouncementKey, [errorAnnouncementKey]);
     const getFallbackAnnouncementMessage = useCallback(() => fallbackAnnouncementMessage, [fallbackAnnouncementMessage]);
-    const value = useMemo(() => ({registerInput, getErrorAnnouncementKey, getFallbackAnnouncementMessage}), [registerInput, getErrorAnnouncementKey, getFallbackAnnouncementMessage]);
+    const setInputValidationError = useCallback((inputID: keyof Form, error: string) => {
+        inputValidationErrors.current[inputID] = error;
+    }, []);
+    const value = useMemo(
+        () => ({registerInput, getErrorAnnouncementKey, getFallbackAnnouncementMessage, setInputValidationError}),
+        [registerInput, getErrorAnnouncementKey, getFallbackAnnouncementMessage, setInputValidationError],
+    );
 
     const submitAndAnnounce = useCallback(() => {
         if (hasServerError) {

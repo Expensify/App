@@ -44,6 +44,7 @@ Filter reports by type, status, category, or date to find specific information.
    - **Date:** This month, last month
    - **Status:** Outstanding, Paid
    - **From:** You, or someone else
+   - **Transaction ID**: Find a specific expense by its transaction ID. Enter multiple IDs separated by commas to find several expenses.
    - **Converted amount:** Filter expenses by their amount in the workspace currency, or choose a currency to compare expenses in that currency.
    - **Paid by:** The member who paid the report. On both the **Expense** and **Expense Report** types, this sits directly below **Paid**.
 6. Click **View Results** to see the filtered results.
@@ -58,7 +59,7 @@ Purpose: The previous screenshot showed a Columns control that no longer exists 
 
 ## How to customize the Spend column view 
 
-On the web, you can customize which columns appear when viewing **Reports** or **Expenses** under **Explore**. This helps surface key details and tailor the view to your workflow.
+On web, you can customize which columns appear when viewing **Reports** or **Expenses** under **Explore**. This helps surface key details and tailor the view to your workflow. In a wide browser window, drag the right edge of a resizable column heading, such as **Merchant**, to adjust its width.
 
 To customize columns:
 
@@ -73,6 +74,7 @@ You can choose from a wide range of columns, including:
 
 - **Avatar** – The profile image of the report submitter
 - **Date** – When the report or expense was created
+- **Transaction ID** – The unique identifier for each expense, available in **Expenses**
 - **Submitted** – The date the report was submitted for approval
 - **Paid** – The date the report was paid
 - **Total** – The total amount of the report or expense
