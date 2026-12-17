@@ -34,17 +34,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearCompanyCardErrorField} from '@libs/actions/CompanyCards';
 import {openPolicyExpensifyCardsPage} from '@libs/actions/Policy/Policy';
 import navigateToCardTransactions from '@libs/CardNavigationUtils';
-import {
-    getAllCardsForWorkspace,
-    getCardFeedTextColor,
-    getCardFeedWithDomainID,
-    getCardHintText,
-    getIssueNewCardDataFromCard,
-    getTranslationKeyForLimitType,
-    isCardFrozen,
-    maskCard,
-    shouldShowShippingAddressStep,
-} from '@libs/CardUtils';
+import {getAllCardsForWorkspace, getCardFeedTextColor, getCardHintText, getCardFeedWithDomainID, getTranslationKeyForLimitType, isCardFrozen, maskCard} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -64,16 +54,7 @@ import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 
 import variables from '@styles/variables';
 
-import {
-    clearIssueNewCardFlow,
-    clearIssueNewCardFormData,
-    deactivateCard as deactivateCardAction,
-    freezeCard as freezeCardAction,
-    openCardDetailsPage,
-    setIssueNewCardStepAndData,
-    unfreezeCard as unfreezeCardAction,
-    updateSelectedExpensifyCardFeed,
-} from '@userActions/Card';
+import {deactivateCard as deactivateCardAction, freezeCard as freezeCardAction, openCardDetailsPage, unfreezeCard as unfreezeCardAction} from '@userActions/Card';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -167,10 +148,9 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
 
     const workspaceCard = workspaceCards?.[cardID];
     const card = workspaceCard ?? cardFromCardList;
-    const cardFundID = card?.fundID ? Number(card.fundID) : defaultFundID;
     const currency = useCurrencyForExpensifyCard({
         policyID,
-        fundID: cardFundID,
+        fundID: defaultFundID,
     });
     const [cardholder] = usePersonalDetail(card?.accountID);
     const cardholderLogin = cardholder?.login ?? '';
@@ -230,39 +210,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 return;
             }
 
-            // The issue card flow opens only from workspace pages, so quick settings only deactivates the card
-            if (isQuickSettingsFlow || !card) {
-                Navigation.goBack(undefined, {
-                    afterTransition: () => deactivateCardAction(defaultFundID, card),
-                });
-                return;
-            }
-
-            // The issue card flow issues on the selected feed, so the new card goes on the old card's feed
-            if (cardFundID !== defaultFundID) {
-                updateSelectedExpensifyCardFeed(cardFundID, policyID);
-            }
-
-            // The card leaves Onyx as soon as it's deactivated, so its details are saved for the new card first
-            const issueNewCardData = getIssueNewCardDataFromCard(
-                card,
-                cardholder?.login ?? '',
-                currency,
-                getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID,
-                cardholder?.timezone?.selected,
-            );
-
-            // An unfinished issue card flow can hold another member's shipping address
-            clearIssueNewCardFlow(policyID);
-            clearIssueNewCardFormData();
-            setIssueNewCardStepAndData({
-                policyID,
-                data: issueNewCardData,
-                step: shouldShowShippingAddressStep(issueNewCardData) ? CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS : CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
-                isChangeAssigneeDisabled: true,
-            });
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path, workspaceBackPath), {
-                forceReplace: true,
+            Navigation.goBack(undefined, {
                 afterTransition: () => deactivateCardAction(defaultFundID, card),
             });
         });
