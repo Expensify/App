@@ -1670,6 +1670,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Beleg-Optimierungen aktiviert',
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
+        autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',

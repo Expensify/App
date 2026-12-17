@@ -3243,6 +3243,7 @@ const CONST = {
         SPAN_ENTRY_TO_SCAN_READY: 'ManualEntryToScanReady',
         SPAN_SHUTTER_TO_CONFIRMATION: 'ManualShutterToConfirmation',
         SPAN_RECEIPT_CAPTURE: 'ManualReceiptCapture',
+        SPAN_RECEIPT_AUTO_CAPTURE_PENDING: 'ManualReceiptAutoCapturePending',
         SPAN_RECEIPT_PREPARE: 'ManualReceiptPrepare',
         SPAN_RECEIPT_UPGRADE: 'ManualReceiptUpgrade',
         SPAN_RECEIPT_ENHANCE: 'ManualReceiptEnhance',
@@ -3381,6 +3382,7 @@ const CONST = {
         ATTRIBUTE_IS_MULTI_SCAN: 'is_multi_scan',
         ATTRIBUTE_CAPTURE_METHOD: 'capture_method',
         ATTRIBUTE_FLASH_USED: 'flash_used',
+        ATTRIBUTE_CAPTURE_TRIGGER: 'capture_trigger',
         ATTRIBUTE_UPGRADE_ATTEMPTED: 'upgrade_attempted',
         ATTRIBUTE_UPGRADE_OUTCOME: 'upgrade_outcome',
         ATTRIBUTE_RECEIPT_ENHANCED: 'receipt_enhanced',
@@ -3406,6 +3408,13 @@ const CONST = {
         CAPTURE_METHOD: {
             PHOTO: 'photo',
             SNAPSHOT: 'snapshot',
+        },
+        CAPTURE_TRIGGER: {
+            MANUAL: 'manual',
+            AUTO: 'auto',
+        },
+        CAPTURE_CANCEL_REASON: {
+            GO_BACK: 'go_back',
         },
         UPGRADE_OUTCOME: {
             UPGRADED: 'upgraded',

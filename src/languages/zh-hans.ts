@@ -1607,6 +1607,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: '已开启收据增强',
         processingReceipt: '正在处理收据...',
         receiptCaptured: '已拍摄收据',
+        autoCaptureHoldStill: '请保持不动，正在拍摄收据',
         shutter: '拍照',
         gallery: '图库',
         deleteReceipt: '删除收据',

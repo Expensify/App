@@ -1663,6 +1663,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Bonverbeteringen ingeschakeld',
         processingReceipt: 'Bon verwerken...',
         receiptCaptured: 'Bon vastgelegd',
+        autoCaptureHoldStill: 'Stilhouden, bon wordt vastgelegd',
         shutter: 'Foto maken',
         gallery: 'Galerij',
         deleteReceipt: 'Bon verwijderen',

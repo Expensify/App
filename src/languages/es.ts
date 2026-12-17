@@ -1656,6 +1656,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Mejoras de recibos activadas',
         processingReceipt: 'Procesando recibo...',
         receiptCaptured: 'Recibo capturado',
+        autoCaptureHoldStill: 'No te muevas, capturando el recibo',
         shutter: 'Hacer foto',
         gallery: 'Galería',
         deleteReceipt: 'Eliminar recibo',
