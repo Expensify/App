@@ -1,3 +1,4 @@
+import getCollator from '@libs/CollatorUtils';
 import {
     areTransactionsEligibleForMerge,
     buildMergedTransactionData,
@@ -800,7 +801,7 @@ describe('MergeTransactionUtils', () => {
                             attendees: sourceAttendees,
                         },
                     };
-                    return getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
+                    return getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, getCollator('en').compare, translateLocal, mockGetCurrencyDecimals);
                 };
 
                 it('should not conflict when neither expense has attendees', () => {
@@ -850,9 +851,81 @@ describe('MergeTransactionUtils', () => {
 
                     expect(result.conflictFields).toContain('attendees');
                 });
+
+                it.each([undefined, ''])('should conflict when the same member has different guests with email %p', (email) => {
+                    // Given two expenses with the same member but different external guests
+                    const sam = {displayName: 'Sam Ortiz', avatarUrl: '', email};
+                    const quinn = {displayName: 'Quinn Park', avatarUrl: '', email};
+
+                    // When their attendee lists are compared for merging
+                    const result = merge([submitter, sam], [submitter, quinn]);
+
+                    // Then the user must choose a list rather than silently lose one guest
+                    expect(result.conflictFields).toContain('attendees');
+                    expect(result.mergeableData).not.toHaveProperty('attendees');
+                });
+
+                it('should merge the same guest regardless of name capitalization and attendee order', () => {
+                    // Given the same member and guest with different ordering and guest name formatting
+                    const guest = {displayName: 'Sam Ortiz', avatarUrl: 'https://example.com/SO.png'};
+
+                    // When the lists are compared, an absent email and an empty email represent the same guest
+                    const result = merge([submitter, guest], [{...guest, displayName: '  sam ORTIZ  ', email: ''}, submitter]);
+
+                    // Then the target list keeps its original guest capitalization and avatar without a conflict
+                    expect(result.conflictFields).not.toContain('attendees');
+                    expect(result.mergeableData.attendees).toEqual([submitter, guest]);
+                });
+
+                it.each([true, false])('should conflict when only one nonempty list includes a guest (guest on target: %p)', (isGuestOnTarget) => {
+                    // Given one expense with a guest and another with only the shared member
+                    const withGuest = [submitter, {displayName: 'Sam Ortiz', avatarUrl: ''}];
+
+                    // When merging in either direction
+                    const result = isGuestOnTarget ? merge(withGuest, [submitter]) : merge([submitter], withGuest);
+
+                    // Then the extra guest requires an explicit attendee choice
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it('should compare numerically equivalent guest names independently of list order', () => {
+                    // Given distinct guests whose names can compare equally under numeric locale collation
+                    const firstGuest = {displayName: 'Guest 1', avatarUrl: ''};
+                    const secondGuest = {displayName: 'Guest 01', avatarUrl: ''};
+
+                    // When the same guests appear in the opposite order
+                    const result = merge([firstGuest, secondGuest], [secondGuest, firstGuest]);
+
+                    // Then exact identity sorting recognizes the same list without a conflict
+                    expect(result.conflictFields).not.toContain('attendees');
+                });
+
+                it('should distinguish a member email from a guest with that name', () => {
+                    // Given a member and a name-only guest whose entered name matches the member email
+                    const guest = {displayName: submitter.email, avatarUrl: '', email: ''};
+
+                    // When their lists are compared
+                    const result = merge([submitter], [guest]);
+
+                    // Then their separate identities require a conflict even though the text matches
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it.each([true, false])('should keep guests when the other list is empty (guest on target: %p)', (isGuestOnTarget) => {
+                    // Given a guest-only list and an expense with no attendees
+                    const guests = [{displayName: 'Sam Ortiz', avatarUrl: '', email: ''}];
+
+                    // When merging in either direction
+                    const result = isGuestOnTarget ? merge(guests, []) : merge([], guests);
+
+                    // Then there is only one list to keep, and its guest is preserved
+                    expect(result.conflictFields).not.toContain('attendees');
+                    expect(result.mergeableData.attendees).toEqual([{displayName: 'Sam Ortiz', avatarUrl: ''}]);
+                });
             });
 
-            it('should automatically merge login-only attendees', () => {
+            it('should compare email-less attendees by name rather than an unsupported login property', () => {
+                // Given email-less attendees with different names but the same legacy login property
                 const targetTransaction = {
                     ...createRandomTransaction(0),
                     comment: {
@@ -868,9 +941,11 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
+                // When their supported attendee identities are compared
                 const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
-                expect(result.conflictFields).not.toContain('attendees');
+                // Then the legacy login must not hide the different guest names
+                expect(result.conflictFields).toContain('attendees');
             });
         });
 
