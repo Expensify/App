@@ -475,6 +475,8 @@ const translations = {
         clear: 'Clear',
         // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
         clearField: (fieldName: string) => `Clear ${fieldName}`,
+        // @context Screen reader label of the button inside a date field that opens the calendar. fieldName is the field's label, such as "Date" or "Date of birth".
+        showCalendar: (fieldName: string) => `Show calendar for ${fieldName}`,
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -643,6 +645,11 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
+        dateSegments: {
+            year: 'Year',
+            month: 'Month',
+            day: 'Day',
+        },
         locked: 'Locked',
         month: 'Month',
         week: 'Week',
@@ -11018,7 +11025,7 @@ const translations = {
                 describeRulePlaceholder: 'Block all spend above $2,000',
                 selectTemplateOrDescribe: 'Select a template or describe a rule to continue',
                 describe: 'Describe',
-                describeRule: 'Describe your rule in plain English and have Concierge build the rule for you',
+                describeRule: 'Describe your rule and have Concierge build the rule for you',
                 describeRuleInputLabel: 'Describe the rule',
                 promptErrors: {
                     unsupported: "That rule isn't supported yet — we're working on it. Please try a different rule for now.",
@@ -12491,7 +12498,7 @@ const translations = {
             },
             describeSearch: {
                 title: 'Describe your search',
-                description: "Describe what expenses you want to see in plain English, and we'll apply the right filters automatically.",
+                description: "Describe what expenses you want to see, and we'll apply the right filters automatically.",
                 inputLabel: 'Describe your search',
                 buttonText: 'Apply',
             },
