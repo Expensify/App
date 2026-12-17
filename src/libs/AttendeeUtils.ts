@@ -7,6 +7,7 @@ import type {Attendee} from '@src/types/onyx/IOU';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import sortAlphabetically from './sortAlphabetically';
+import {getLetterAvatarURLForName} from './UserAvatarUtils';
 
 function getNormalizedString(value?: string): string | undefined {
     const normalizedValue = value?.trim();
@@ -154,7 +155,7 @@ function enrichAndSortAttendees(
                 // intentional || to fall back when personalDetails has an empty string
                 displayName: pd?.displayName || a?.displayName,
                 // intentional || to fall back when personalDetails has an empty string
-                avatarUrl: freshAvatar || a?.avatarUrl,
+                avatarUrl: freshAvatar || a?.avatarUrl || (!a.email ? getLetterAvatarURLForName(a.displayName) : '') || '',
             };
         }),
         'displayName',

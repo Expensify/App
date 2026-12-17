@@ -170,6 +170,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Verwijderen',
         archived: 'gearchiveerd',
         contacts: 'Contacten',
+        external: 'Extern',
         recents: 'Recent',
         close: 'Sluiten',
         comment: 'Opmerking',

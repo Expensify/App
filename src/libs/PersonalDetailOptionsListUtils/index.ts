@@ -6,6 +6,7 @@ import {appendCountryCode, getPhoneNumberWithoutSpecialChars} from '@libs/LoginU
 import {optionsOrderBy, personalDetailsComparator, processSearchString} from '@libs/OptionsListUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
+import {getLetterAvatarURLForName} from '@libs/UserAvatarUtils';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -94,6 +95,24 @@ function createOption(
     return result;
 }
 
+/** Builds a stable selection identity separate from real accounts, without changing the entered name. */
+function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): OptionData {
+    const name = displayName.trim();
+    const login = `external-attendee:${name.toLowerCase()}`;
+    const accountID = generateAccountID(login);
+    return {
+        text: name,
+        alternateText: '',
+        login,
+        accountID,
+        keyForList: login,
+        searchText: deburr(name.toLocaleLowerCase()),
+        isNameOnlyAttendee: true,
+        isOptimisticPersonalDetail: true,
+        icons: [{source: avatarUrl || getLetterAvatarURLForName(name) || FallbackAvatar, name, type: CONST.ICON_TYPE_AVATAR, id: accountID}],
+    };
+}
+
 /**
  * We create a new user option if the following conditions are satisfied:
  * - There's no matching recent report and personal detail option
@@ -102,7 +121,7 @@ function createOption(
  * - The searchValue isn't the current personal detail login
  */
 function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, loginList = {}, loginsToExclude = {}, shouldAcceptName = false}: GetUserToInviteConfig): OptionData | null {
-    if (!searchValue) {
+    if (!searchValue.trim()) {
         return null;
     }
 
@@ -119,6 +138,10 @@ function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, log
 
     if ((!isValidEmail && !isValidPhoneNumber && !shouldAcceptName) || isInOptionToExclude || isCurrentUserLogin || hasInvalidCharacters) {
         return null;
+    }
+
+    if (shouldAcceptName && !isValidEmail && !isValidPhoneNumber) {
+        return createNameOnlyAttendeeOption(searchValue);
     }
 
     const inviteLogin = isValidPhoneNumber && parsedPhoneNumber.number?.e164 ? parsedPhoneNumber.number.e164 : searchValue.toLowerCase();
@@ -214,6 +237,15 @@ function filterUserToInvite(options: Omit<Options, 'userToInvite'>, currentUserL
     const {searchValue, countryCode, canInviteUser = true, loginsToExclude = {}} = config ?? {};
     if (!canInviteUser) {
         return null;
+    }
+
+    // A guest may share a contact's name, but must not duplicate a selected or recent external attendee.
+    if (config.shouldAcceptName) {
+        const nameOnlyOption = getUserToInviteOption(config);
+        if (nameOnlyOption?.isNameOnlyAttendee) {
+            const hasExistingGuest = [...options.selectedOptions, ...options.recentOptions].some((option) => option.accountID === nameOnlyOption.accountID);
+            return hasExistingGuest ? null : nameOnlyOption;
+        }
     }
 
     const canCreateOptimisticDetail = canCreateOptimisticPersonalDetailOption({
@@ -369,7 +401,7 @@ function getValidOptions(
                     searchString,
                 );
 
-                if (newOption) {
+                if (newOption && !loginsToExclude[newOption.login ?? '']) {
                     recentOptions.push(newOption);
                 }
             }
@@ -552,20 +584,20 @@ function getFilteredRecentAttendees(attendees: Attendee[], recentAttendees: Atte
     }
 
     const selectedAttendeeEmails = new Set(attendees.map(({email}) => email));
-    const selectedAttendeeDisplayNames = new Set(attendees.map(({displayName}) => displayName));
+    const selectedAttendeeDisplayNames = new Set(attendees.filter((attendee) => !attendee.email).map(({displayName}) => displayName.trim().toLowerCase()));
     const seenAttendees = new Set<string>();
     return (
         allRecentAttendees
             .filter((attendee) => {
                 // Deduplicate: use email for regular users, displayName for name-only attendees
-                const key = attendee.email || attendee.displayName || '';
+                const key = attendee.email || attendee.displayName?.trim().toLowerCase() || '';
                 if (!key || seenAttendees.has(key)) {
                     return false;
                 }
                 seenAttendees.add(key);
                 return true;
             })
-            .filter((attendee) => (attendee.email ? !selectedAttendeeEmails.has(attendee.email) : !selectedAttendeeDisplayNames.has(attendee.displayName)))
+            .filter((attendee) => (attendee.email ? !selectedAttendeeEmails.has(attendee.email) : !selectedAttendeeDisplayNames.has(attendee.displayName.trim().toLowerCase())))
             // Use || to fall back to displayName for name-only attendees (empty email)
             .map((attendee) => attendee.email || attendee.displayName)
     );
@@ -573,6 +605,7 @@ function getFilteredRecentAttendees(attendees: Attendee[], recentAttendees: Atte
 
 export {
     createOption,
+    createNameOnlyAttendeeOption,
     getContactOption,
     canCreateOptimisticPersonalDetailOption,
     filterOption,

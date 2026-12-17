@@ -152,6 +152,31 @@ describe('AttendeeUtils', () => {
     describe('enrichAndSortAttendees', () => {
         const localeCompare = (a: string, b: string) => a.localeCompare(b);
 
+        it.each(['', undefined])('keeps a same-name member and external guest separate when the guest email is %s', (email) => {
+            // Given a member and an external guest sharing the same name
+            const memberEmail = 'member@example.com';
+            const memberAccountID = 123;
+            const attendees: Attendee[] = [
+                {email: memberEmail, displayName: 'Jordan Kim', avatarUrl: 'member.png'},
+                {email, displayName: 'Jordan Kim', avatarUrl: ''},
+            ];
+
+            // When building their pill data from live personal details
+            const result = enrichAndSortAttendees(
+                attendees,
+                {[memberEmail]: memberAccountID},
+                {[memberAccountID]: {accountID: memberAccountID, displayName: 'Jordan Kim', avatar: 'updated-member.png'}},
+                localeCompare,
+            );
+
+            // Then the contact retains its account while the external guest gets initials without an email
+            expect(result).toHaveLength(2);
+            expect(result?.at(0)).toMatchObject({accountID: 123, email: 'member@example.com', avatarUrl: 'updated-member.png'});
+            expect(result?.at(1)).toMatchObject({accountID: CONST.DEFAULT_NUMBER_ID, displayName: 'Jordan Kim'});
+            expect(result?.at(1)?.email).toBeFalsy();
+            expect(result?.at(1)?.avatarUrl).toContain('/JK.png');
+        });
+
         it('returns input as-is when it is not an array', () => {
             expect(enrichAndSortAttendees(undefined, undefined, undefined, localeCompare)).toBeUndefined();
         });
