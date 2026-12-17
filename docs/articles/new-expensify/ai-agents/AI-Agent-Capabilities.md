@@ -244,7 +244,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that edit expenses
 
-**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, description, reimbursable status, tags, Vendor, tax, or attendees — on the current report, or on the reports of a member who added the agent as their Copilot.
+**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, description, reimbursable status, tags, vendor, tax, or attendees — on the current report, or on the reports of a member who added the agent as their Copilot.
 
 To accomplish this, include phrases like:
 - Set the category to Travel for all flight expenses
@@ -253,7 +253,7 @@ To accomplish this, include phrases like:
 - Change the merchant name to match the receipt
 - Delete expenses that have no receipt attached
 - Tag all meals expenses with the client project code
-- Clear the Vendor field on company-card expenses that have not been exported
+- Clear the **Vendor** field on company-card expenses that have not been exported
 - Add Jane Doe as an attendee on this expense
 
 ---
