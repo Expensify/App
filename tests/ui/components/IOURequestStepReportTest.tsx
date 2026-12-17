@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
@@ -10,8 +10,9 @@ import type {SuggestMergeReportsParams} from '@hooks/useMergeReportsSuggestion';
 
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {fetchOutstandingReports} from '@libs/actions/OutstandingReports';
-import {setTransactionReport} from '@libs/actions/Transaction';
+import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
 import Navigation from '@libs/Navigation/Navigation';
+import {getIsOffline} from '@libs/NetworkState';
 
 import DynamicIOURequestEditReportWithWritableReportOrNotFound from '@pages/iou/request/step/DynamicIOURequestEditReport';
 import DynamicIOURequestStepReportWithWritableReportOrNotFound from '@pages/iou/request/step/DynamicIOURequestStepReport';
@@ -26,6 +27,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
 import {createPolicyExpenseChat, createRandomReport} from '../../utils/collections/reports';
+import getOnyxValue from '../../utils/getOnyxValue';
 import {signInWithTestUser} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
@@ -36,7 +38,7 @@ type GoBackOptions = {afterTransition?: () => void};
 type DismissToSuperWideRHPOptions = {afterTransition?: () => void};
 
 const mockShowMoveReportUnavailableModal = jest.fn();
-const mockChangeTransactionsReport = jest.fn<void, [unknown]>();
+const mockChangeTransactionsReport = jest.mocked(changeTransactionsReport);
 const mockGoBack = jest.fn<void, [route: unknown, options: GoBackOptions | undefined]>();
 const mockDismissToSuperWideRHP = jest.fn<void, [options: DismissToSuperWideRHPOptions | undefined]>();
 let mockFocusedReportID: string | undefined;
@@ -63,6 +65,7 @@ jest.mock('@libs/Navigation/navigationRef', () => ({
         params: {},
     })),
     getState: jest.fn(() => ({})),
+    getRootState: jest.fn(() => ({routes: []})),
     isReady: jest.fn(() => false),
     addListener: jest.fn(() => jest.fn()),
 }));
@@ -108,14 +111,10 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@libs/actions/Transaction', () => {
-    return {
-        setTransactionReport: jest.fn(),
-        changeTransactionsReport: (params: unknown) => {
-            mockChangeTransactionsReport(params);
-        },
-    };
-});
+jest.mock('@libs/actions/Transaction', () => ({
+    setTransactionReport: jest.fn(),
+    changeTransactionsReport: jest.fn(),
+}));
 
 jest.mock('@libs/actions/OutstandingReports', () => ({
     fetchOutstandingReports: jest.fn(),
@@ -463,12 +462,8 @@ describe('IOURequestStepReport', () => {
         expect(await screen.findByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${REPORT_ID_2}`)).toBeTruthy();
     });
 
-    it.each(['merge', 'move', 'pending deletion', 'deleted'])('handles a suggested report move with %s', async (choice) => {
+    async function renderEditReportPicker() {
         await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
-        mockSuggestMergeReports.mockResolvedValue(true);
-        if (choice === 'merge') {
-            mockDynamicBackPath = `r/${REPORT_ID_1}`;
-        }
         const fakePolicy = {...createRandomPolicy(Number(POLICY_ID_1)), role: CONST.POLICY.ROLE.ADMIN, type: CONST.POLICY.TYPE.TEAM};
         const buildReport = (reportID: string) => ({
             ...createRandomReport(Number(reportID), undefined),
@@ -488,7 +483,6 @@ describe('IOURequestStepReport', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`, destinationReport);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
 
-        // Given an existing destination and a move that the suggestion intercepts
         render(
             <OnyxListItemProvider>
                 <HTMLProviderWrapper>
@@ -513,6 +507,42 @@ describe('IOURequestStepReport', () => {
                 </HTMLProviderWrapper>
             </OnyxListItemProvider>,
         );
+    }
+
+    it('dismisses the picker before moving an expense to a report created offline', async () => {
+        // Given a user who can only create the destination optimistically
+        await renderEditReportPicker();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+        await waitFor(() => expect(getIsOffline()).toBe(true));
+        const transactionActions = jest.requireActual<{changeTransactionsReport: typeof changeTransactionsReport}>('@libs/actions/Transaction');
+        mockChangeTransactionsReport.mockImplementationOnce(transactionActions.changeTransactionsReport);
+
+        // When the user creates a new report from the picker
+        fireEvent.press(await screen.findByText('Create report'), {});
+        await waitFor(() => expect(mockChangeTransactionsReport).toHaveBeenCalledTimes(1));
+
+        // Then navigation starts before the optimistic move and the new report needs no merge suggestion
+        expect(mockSuggestMergeReports).not.toHaveBeenCalled();
+        expect(mockDismissToSuperWideRHP).toHaveBeenCalledTimes(1);
+        expect(mockDismissToSuperWideRHP.mock.invocationCallOrder.at(0)).toBeLessThan(mockChangeTransactionsReport.mock.invocationCallOrder.at(0) ?? 0);
+        await waitForBatchedUpdatesWithAct();
+        const destinationID = mockChangeTransactionsReport.mock.calls.at(0)?.[0].newReport?.reportID;
+        expect(destinationID).toBeTruthy();
+        const expense = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
+        const newReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${destinationID}`);
+        expect(expense?.reportID).toBe(destinationID);
+        expect(newReport).toMatchObject({transactionCount: 1, pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
+    });
+
+    it.each(['merge', 'move', 'pending deletion', 'pending preview deletion', 'deleted'])('handles a suggested report move with %s', async (choice) => {
+        // Given an existing destination and a move that the suggestion intercepts
+        mockSuggestMergeReports.mockResolvedValue(true);
+        if (choice === 'merge') {
+            mockDynamicBackPath = `r/${REPORT_ID_1}`;
+        }
+        await renderEditReportPicker();
 
         // When the user selects that destination
         fireEvent.press(await screen.findByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${REPORT_ID_2}`));
@@ -530,10 +560,12 @@ describe('IOURequestStepReport', () => {
         );
         expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
 
-        if (choice === 'pending deletion' || choice === 'deleted') {
+        if (choice === 'pending deletion' || choice === 'pending preview deletion' || choice === 'deleted') {
             // When the destination disappears before the delayed move runs
+            const pendingDelete =
+                choice === 'pending preview deletion' ? {pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}} : {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
             await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_2}`, choice === 'deleted' ? null : {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_2}`, choice === 'deleted' ? null : pendingDelete);
             });
             await waitForBatchedUpdatesWithAct();
             await act(async () => {
@@ -557,12 +589,14 @@ describe('IOURequestStepReport', () => {
             await waitForBatchedUpdatesWithAct();
             await act(async () => {
                 expect(await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove()).toBe(true);
-            });
-            await waitForBatchedUpdatesWithAct();
 
-            // Then the delayed move reads the updated source, destination, and selected expense
-            expect(mockDismissToSuperWideRHP).toHaveBeenCalledTimes(1);
-            expect(mockChangeTransactionsReport).toHaveBeenCalledTimes(1);
+                // Then the picker closes without waiting for the next frame
+                expect(mockDismissToSuperWideRHP).toHaveBeenCalledTimes(1);
+                expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
+            });
+
+            // The queued move still uses the updated reports and expense
+            await waitFor(() => expect(mockChangeTransactionsReport).toHaveBeenCalledTimes(1));
             expect(mockChangeTransactionsReport).toHaveBeenCalledWith(
                 expect.objectContaining({
                     reports: expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_1}`]: expect.objectContaining({transactionCount: 2, total: -400})}),

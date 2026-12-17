@@ -26,7 +26,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
-import {getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils, navigateOnDeleteExpense} from '@libs/ReportUtils';
+import {getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils, isReportPendingDelete, navigateOnDeleteExpense} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
     isDistanceRequest as isDistanceRequestUtil,
@@ -142,7 +142,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
         };
     };
     const getMoveParamsRef = useRef(getMoveParams);
-    // Read current subscriptions when the queued move runs, after the modal and any asynchronous reads.
+    // The modal keeps its original callback while the selected expenses and destination can change.
     useLayoutEffect(() => {
         getMoveParamsRef.current = getMoveParams;
     }, [getMoveParams]);
@@ -162,19 +162,18 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 ONYXKEYS.CARD_LIST,
                 ONYXKEYS.NVP_INTRO_SELECTED,
             ]);
-            const {promise, resolve} = Promise.withResolvers<boolean>();
+            const moveParams = getMoveParamsRef.current(item, report);
+            if (!moveParams) {
+                return false;
+            }
+            const destinationReport = moveParams.newReport;
+            if (!destinationReport?.reportID || isReportPendingDelete(destinationReport)) {
+                showMoveReportUnavailableModal();
+                return false;
+            }
+
+            // Give Onyx time to add a report created offline before moving expenses into it, without delaying dismissal.
             setNavigationActionToMicrotaskQueue(() => {
-                const moveParams = getMoveParamsRef.current(item, report);
-                if (!moveParams) {
-                    resolve(false);
-                    return;
-                }
-                const destinationReport = moveParams.newReport;
-                if (!destinationReport?.reportID || destinationReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-                    showMoveReportUnavailableModal();
-                    resolve(false);
-                    return;
-                }
                 const policyID = destinationReport.policyID ?? item.policyID;
                 changeTransactionsReport({
                     ...moveParams,
@@ -187,12 +186,9 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 });
                 turnOffMobileSelectionMode();
                 clearSelectedTransactions(true);
-                // The destination can disappear while this move is queued. Keep the picker open if the user needs to choose again.
-                Navigation.dismissToSuperWideRHP();
-                resolve(true);
             });
-
-            return promise;
+            Navigation.dismissToSuperWideRHP();
+            return true;
         };
 
         const isSearchContext = isSearchTopmostFullScreenRoute();
