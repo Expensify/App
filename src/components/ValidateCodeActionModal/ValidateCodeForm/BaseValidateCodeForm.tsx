@@ -126,6 +126,7 @@ function BaseValidateCodeForm({
     const navigation = useNavigation<PlatformStackNavigationProp<RootNavigatorParamList>>();
     const [formError, setFormError] = useState<ValidateCodeFormError>({});
     const [validateCode, setValidateCode] = useState('');
+    const [submittedValidateCode, setSubmittedValidateCode] = useState('');
 
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
     const [account = getEmptyObject<Account>()] = useOnyx(ONYXKEYS.ACCOUNT);
@@ -316,6 +317,7 @@ function BaseValidateCodeForm({
         }
 
         setFormError({});
+        setSubmittedValidateCode(validateCode);
         handleSubmitForm(validateCode);
     };
 
@@ -353,6 +355,9 @@ function BaseValidateCodeForm({
     const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
     const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
     const shouldShowValidateError = canShowError && !isEmptyObject(finalValidateError);
+
+    // The form submits on its own once the code is complete, so Verify would resend a code the server just rejected and use up another try
+    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError);
 
     // The disabled link needs an explanation once the user dismisses the send error, or when a validate error is shown in its place
     const shouldShowThrottledMessage = isResendThrottled && (shouldShowValidateError || isEmptyObject(codeSendError));
@@ -447,6 +452,7 @@ function BaseValidateCodeForm({
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         isLoading={account?.isLoading || isLoading}
+                        isDisabled={isRejectedCodeUnchanged}
                         sentryLabel={CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}
                     >
                         <Button.Text>{submitButtonText ?? translate('common.verify')}</Button.Text>
