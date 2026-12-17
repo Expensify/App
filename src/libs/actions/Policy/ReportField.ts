@@ -380,7 +380,11 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                     continue;
                 }
 
-                optimisticFieldList[fieldKey] = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
+                const reportDisabledByValue = new Map<string, boolean>();
+                (reportField.values ?? []).forEach((value, index) => reportDisabledByValue.set(value, reportField.disabledOptions?.[index] ?? false));
+                const disabledOptions = (field.values ?? []).map((value, index) => (field.disabledOptions?.[index] ?? false) || (reportDisabledByValue.get(value) ?? false));
+
+                optimisticFieldList[fieldKey] = {values: field.values, keys: field.keys ?? [], disabledOptions, externalIDs: field.externalIDs ?? []};
                 failureFieldList[fieldKey] = {
                     values: reportField.values,
                     keys: reportField.keys ?? null,

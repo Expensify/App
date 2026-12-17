@@ -367,6 +367,43 @@ describe('actions/ReportField', () => {
             }
         });
 
+        it('keeps an option disabled when the report had it disabled but the policy re-enabled it', async () => {
+            // Given a report whose snapshot disabled option B while the policy has since re-enabled it
+            mockFetch.pause();
+            const policy = createRandomPolicy(0);
+            const field: PolicyReportField = {
+                name: 'List field',
+                fieldID: 'list',
+                type: CONST.REPORT_FIELD_TYPES.LIST,
+                defaultValue: 'A',
+                values: ['A', 'B'],
+                disabledOptions: [false, false],
+                orderWeight: 1,
+                deletable: false,
+                keys: ['key-a', 'key-b'],
+                externalIDs: ['id-a', 'id-b'],
+                isTax: false,
+            };
+            const fieldKey = ReportUtils.getReportFieldKey(field.fieldID);
+            policy.fieldList = {[fieldKey]: field};
+            const snapshot = {...field, disabledOptions: [false, true]};
+            const report: Report = {reportID: '1', policyID: policy.id, type: CONST.REPORT.TYPE.EXPENSE, fieldList: {[fieldKey]: snapshot}};
+            const reports = {[`${ONYXKEYS.COLLECTION.REPORT}1`]: report};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reports);
+
+            // When deleting the policy field before the server has responded
+            ReportField.deleteReportFields({policy, reports, reportFieldsToUpdate: [fieldKey]});
+            await waitForBatchedUpdates();
+
+            // Then B stays disabled instead of being re-enabled from the policy, matching Auth on reload
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}1`);
+            expect(optimisticReport?.fieldList?.[fieldKey]?.disabledOptions).toEqual([false, true]);
+
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it.each([[], undefined])('restores list snapshots when deletion fails with previous disabled options %j', async (disabledOptions) => {
             // Given a report whose original option arrays differ from its workspace
             mockFetch.pause();
