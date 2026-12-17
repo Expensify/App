@@ -23,7 +23,7 @@ import {hasAccountingConnections} from './connections';
 import createPolicyCollectionMemo from './createPolicyCollectionMemo';
 import {getPerDiemCustomUnit, isPerDiemEligiblePolicy} from './customUnits';
 import {isTimeTrackingEnabled} from './features';
-import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
+import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, canMemberRead, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
 import {isArchivedOrPendingDeletePolicy, isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, shouldCheckPolicyForErrors} from './policyType';
 
 const activePoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
@@ -273,6 +273,10 @@ function isPolicyAccessible(policy: OnyxEntry<Policy>, currentUserLogin: string)
         policy?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
         !!getPolicyRole(policy, currentUserLogin)
     );
+}
+
+function canOpenWorkspaceConnections(policy: OnyxEntry<Policy>, currentUserLogin: string | undefined): boolean {
+    return !!currentUserLogin && isGroupPolicy(policy) && isPolicyAccessible(policy, currentUserLogin) && canMemberRead(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
 }
 
 /** The workspaces whose errors show as red dots: every one with an ID that isn't archived */
@@ -538,6 +542,7 @@ export {
     getUserFriendlyWorkspaceType,
     getDefaultWorkspacePlanType,
     isPolicyAccessible,
+    canOpenWorkspaceConnections,
     getGroupPaidPolicies,
     getPoliciesToCheckForErrors,
     hasAnyPaidPolicy,
