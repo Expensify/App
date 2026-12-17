@@ -221,6 +221,10 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     };
 
     const pressBankAccount = async () => {
+        if (bankConnectionStatus?.requiresFixHandler && bankAccountID) {
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(bankAccountID.toString())));
+            return;
+        }
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
@@ -264,11 +268,6 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             backTo: workflowsBackTo,
         });
     };
-
-    const handleFixValidationFailedPress =
-        bankConnectionStatus?.requiresFixHandler && bankAccountID
-            ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(bankAccountID.toString())))
-            : undefined;
 
     const updateReimbursementChoice = (isEnabled: boolean) => {
         let newReimbursementChoice;
@@ -350,7 +349,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                             </View>
                             <MenuItem.Group style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3]}>
                                 <MenuItem.Root
-                                    onPress={canInteractWithBankAccountRow ? callIfAuthenticated(handleFixValidationFailedPress ?? pressBankAccount, session) : undefined}
+                                    onPress={canInteractWithBankAccountRow ? callIfAuthenticated(pressBankAccount, session) : undefined}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT}
                                     isDisabled={(!canWritePayments || isBankAccountPendingDelete) && !policy?.pendingFields?.reimbursementChoice}
                                     style={styles.ph0}
@@ -388,7 +387,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                                         <ConnectionStatusMessage
                                             message={bankConnectionMessage}
                                             actionText={bankConnectionActionText}
-                                            onActionPress={canWritePayments && canPerformBankAccountAction ? (handleFixValidationFailedPress ?? pressBankAccount) : undefined}
+                                            onActionPress={canWritePayments && canPerformBankAccountAction ? pressBankAccount : undefined}
                                             actionSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT_CONNECTION_ACTION}
                                             isActionDisabled={!canInteractWithBankAccountRow}
                                             statusTone="danger"
