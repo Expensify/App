@@ -2238,12 +2238,18 @@ describe('ReportAlternateTextUtils', () => {
         });
         describe('SUBMITTED action', () => {
             it('previews an emailed bill with Concierge and the receiver', () => {
-                // Given email intake stored the submission under the receiver's account and named no processor
+                // Given email intake stored the submission under the receiver's account, and its loaded creation action names no processor
                 const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
                 const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, {originalMessage: {submittedTo: 1}});
 
-                // When the inbox builds the preview before anyone comments
-                const preview = getAlternateText({report, lastAction, lastMessageTextFromReport: '', billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined)});
+                // When the inbox builds the preview before anyone comments, crediting Concierge as the bill's history does
+                const preview = getAlternateText({
+                    report,
+                    lastAction,
+                    lastMessageTextFromReport: '',
+                    billProcessorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined),
+                });
 
                 // Then both the author and the message should match the bill conversation
                 expect(preview).toBe('Concierge: sent this bill to Alice Aluminum');

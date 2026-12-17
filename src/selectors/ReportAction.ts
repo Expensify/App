@@ -71,6 +71,12 @@ function getBillProcessorAccountIDSelector(reportActions: OnyxEntry<ReportAction
     return getOriginalMessage(createdAction)?.processor;
 }
 
+// The bill's history is credited to its processor, or to Concierge for email intake, which names none. Neither is known until the creation action loads.
+function getBillPayHistoryActorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
+    const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
+    return createdAction ? getOriginalMessage(createdAction)?.processor || CONST.ACCOUNT_ID.CONCIERGE : undefined;
+}
+
 function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, action: OnyxEntry<ReportAction>) {
     const isCreatedAction = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED);
 
@@ -306,6 +312,7 @@ export {
     answeredTurnQuestionIDsSelector,
     parentActionAccountIDsSelector,
     reportActionsByReportIDsSelector,
+    getBillPayHistoryActorAccountIDSelector,
     getBillPayHistoryParticipantSelector,
     getBillProcessorAccountIDSelector,
     getLatestFeedbackActionIDByAuthorSelector,

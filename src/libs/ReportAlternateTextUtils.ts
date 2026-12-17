@@ -1439,14 +1439,15 @@ function getReportAlternateText({
 
     // Only the Inbox passes the bill participant, because only it reads the creation action that names the processor.
     const isBillPayHistory = !!billParticipant;
-    const lastActorAccountID = isBillPayHistory
-        ? billProcessorAccountID || CONST.ACCOUNT_ID.CONCIERGE
-        : getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
+    // An unknown processor leaves the bill message without an author rather than crediting the wrong person.
+    const lastActorAccountID = isBillPayHistory ? billProcessorAccountID : getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
     // The stored person belongs to the receiver or vendor, so it cannot supply the processor's name.
-    const lastActorDetails =
-        isBillPayHistory && lastActorAccountID
-            ? (personalDetails?.[lastActorAccountID] ?? {accountID: lastActorAccountID})
-            : getActorDetailsWithActionName(personalDetails, lastAction, lastActorAccountID);
+    let lastActorDetails: ReturnType<typeof getActorDetailsWithActionName> = null;
+    if (!isBillPayHistory) {
+        lastActorDetails = getActorDetailsWithActionName(personalDetails, lastAction, lastActorAccountID);
+    } else if (lastActorAccountID) {
+        lastActorDetails = personalDetails?.[lastActorAccountID] ?? {accountID: lastActorAccountID};
+    }
 
     const lastActorDisplayName = getLastActorDisplayName(lastActorDetails, currentUserAccountID, translate, formatPhoneNumber);
     // An empty precomputed text means "not computed yet", so `||` (not `??`) keeps the recompute fallback meaningful.

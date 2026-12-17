@@ -197,6 +197,28 @@ describe('OptionRowLHNData mentions', () => {
         expect(mockOnRowIcons).toHaveBeenLastCalledWith([expect.objectContaining({id: MENTIONED_ACCOUNT_ID, source: 'https://example.com/processor.png'})]);
     });
 
+    it('shows the bill message without guessing an author before the bill creation loads', async () => {
+        // Given a bill whose submission is loaded but whose creation action, which names the processor, is not
+        const bill: Report = {reportID: dmChat.reportID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: CURRENT_USER_ACCOUNT_ID};
+        const submitted: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '602',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created: '2026-01-01 10:01:00.000',
+            originalMessage: {submittedTo: PAYEE_ACCOUNT_ID, amount: 1000, currency: CONST.CURRENCY.USD},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[submitted.reportActionID]: submitted});
+
+        // When the bill's inbox row renders
+        renderRow();
+        await act(waitForBatchedUpdates);
+
+        // Then it shows the bill message, and credits neither Concierge nor the receiver who is stored as the submitter
+        expect(mockOnRowRender).toHaveBeenLastCalledWith('sent this bill to Email Two');
+    });
+
     it('shows the processor and receiver in a linked invoice preview', async () => {
         // Given intake stores the submission under the vendor and only the creation names the processor
         const invoice: Report = {reportID: dmChat.reportID, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: CURRENT_USER_ACCOUNT_ID, managerID: PAYEE_ACCOUNT_ID};

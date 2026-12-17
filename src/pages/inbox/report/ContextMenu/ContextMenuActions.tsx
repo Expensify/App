@@ -1277,7 +1277,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         translate,
                         formatPhoneNumber,
                     );
-                    setClipboardText(Str.htmlDecode(billPayText));
+                    setClipboardText(billPayText);
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({

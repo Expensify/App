@@ -44,7 +44,8 @@ import {getDescription} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import {getMovedReportID} from '@src/libs/ModifiedExpenseMessage';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {getBillProcessorAccountIDSelector} from '@src/selectors/ReportAction';
+import {getReportType} from '@src/selectors/Report';
+import {getBillPayHistoryActorAccountIDSelector} from '@src/selectors/ReportAction';
 import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type {PersonalDetailsList, Report, ReportAction, ReportActions as ReportActionsType} from '@src/types/onyx';
 import type {SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
@@ -217,6 +218,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fullReport?.policyID}`);
     const reimburserAccountID = usePersonalDetailByLogin(getPolicyReimburserEmail(policy), accountIDSelector);
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`);
+    const [parentReportType] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`, {selector: getReportType});
     const [parentReportInvoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`, {
         selector: invoiceReceiverPolicyIDSelector,
     });
@@ -230,10 +232,11 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const parentReportActionActorAccountID = getReportActionActorAccountID(parentReportAction, fullReport, fullReport);
     // A thread on a bill's creation or submission shows the bill's processor, who is usually not in the thread.
     const isParentPossibleBillPayHistory =
-        isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
-        isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
-        isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED);
-    const parentBillProcessorAccountID = isParentPossibleBillPayHistory ? getBillProcessorAccountIDSelector(parentReportActions) : undefined;
+        (parentReportType === CONST.REPORT.TYPE.BILL || parentReportType === CONST.REPORT.TYPE.INVOICE) &&
+        (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
+            isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
+            isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED));
+    const parentBillProcessorAccountID = isParentPossibleBillPayHistory ? getBillPayHistoryActorAccountIDSelector(parentReportActions) : undefined;
     const [isParentInvoiceLinkedToBill = false] = useOnyx(
         `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isParentPossibleBillPayHistory ? fullReport?.parentReportID : undefined)}`,
         {selector: isLinkedToBillSelector},
@@ -286,7 +289,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.TO)}`);
     const reportNames = useReportNameEntries(reportNameIDs);
     const isBillPayHistory = isBillPayHistoryAction(lastAction, fullReport, isLinkedToBillSelector(reportNameValuePairs));
-    const billProcessorAccountID = isBillPayHistory ? getBillProcessorAccountIDSelector(reportActions) : undefined;
+    const billProcessorAccountID = isBillPayHistory ? getBillPayHistoryActorAccountIDSelector(reportActions) : undefined;
     const billParticipant = isBillPayHistory ? getBillPayHistoryParticipant(fullReport, lastAction, reportActions) : undefined;
     const [personalDetails] = usePersonalDetailsByIDs(
         getOptionRowAccountIDs({

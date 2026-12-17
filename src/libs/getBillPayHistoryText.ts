@@ -7,6 +7,8 @@ import type {PersonalDetailsList, Report, ReportAction, ReportActions} from '@sr
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {Str} from 'expensify-common';
+
 import {getBillPayHistoryMessage, getBillPayHistoryParticipantAccountID, getBillPayHistoryParticipantName} from './BillPayReportActionUtils';
 
 function getBillPayHistoryParticipant(report: OnyxEntry<Report>, action: OnyxEntry<ReportAction>, reportActions: OnyxEntry<ReportActions>) {
@@ -24,7 +26,8 @@ function getBillPayHistoryText(
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
 ): string {
     const name = getBillPayHistoryParticipantName(accountID ? personalDetailsList?.[accountID] : undefined, historyParticipant, translate, formatPhoneNumber);
-    return getBillPayHistoryMessage(translate, participants.isInvoice, historyParticipant.isCreatedAction, name);
+    // Display names arrive HTML encoded, and every surface shows this as plain text.
+    return Str.htmlDecode(getBillPayHistoryMessage(translate, participants.isInvoice, historyParticipant.isCreatedAction, name));
 }
 
 export default getBillPayHistoryText;

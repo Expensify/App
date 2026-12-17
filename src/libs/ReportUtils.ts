@@ -4773,7 +4773,8 @@ function getIconsForChatThread(
     const billCreatedAction = isBillPayHistory
         ? Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`] ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED))
         : undefined;
-    const actorAccountID = isBillPayHistory
+    // Until the parent's creation action loads, the processor is unknown, so the thread keeps the action's own actor.
+    const actorAccountID = billCreatedAction
         ? getOriginalMessage(billCreatedAction)?.processor || CONST.ACCOUNT_ID.CONCIERGE
         : getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
     const actorDetails = actorAccountID ? personalDetails?.[actorAccountID] : undefined;

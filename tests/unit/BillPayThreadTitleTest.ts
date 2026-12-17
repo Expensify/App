@@ -80,4 +80,45 @@ describe('Bill Pay thread titles in the derived report names', () => {
         // Then the title uses the name, like the bill's history row
         expect(await threadName()).toBe('sent this bill to Receiver Person');
     });
+
+    it('names the thread after the bill once the parent bill arrives after the thread', async () => {
+        // Given a submission thread and the parent's actions, loaded before the parent bill itself
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_ID}`, {[submitted.reportActionID]: submitted});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_ID}`, thread);
+        expect(await threadName()).toBe('submitted');
+
+        // When the parent bill loads
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_ID}`, {reportID: PARENT_ID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: RECEIVER_ID});
+
+        // Then the title becomes the bill message
+        expect(await threadName()).toBe('sent this bill to receiver@example.com');
+    });
+
+    it('updates the thread title when a receiver named only on the submission loads', async () => {
+        // Given an invoice submission sent to a receiver who is not the invoice's manager and has no personal details yet
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_ID}`, {reportID: PARENT_ID, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: 2, managerID: 9});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${PARENT_ID}`, {billID: 9878});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_ID}`, {[submitted.reportActionID]: submitted});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_ID}`, thread);
+        expect(await threadName()).toBe('sent this invoice to receiver@example.com');
+
+        // When the receiver's display name loads
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Receiver Person'}});
+
+        // Then the title uses the name
+        expect(await threadName()).toBe('sent this invoice to Receiver Person');
+    });
+
+    it('shows an HTML encoded receiver name as plain text', async () => {
+        // Given a bill receiver whose display name arrives HTML encoded
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RECEIVER_ID]: {accountID: RECEIVER_ID, login: 'receiver@example.com', displayName: 'Smith &amp; Jones'}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_ID}`, {reportID: PARENT_ID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: RECEIVER_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_ID}`, {[submitted.reportActionID]: submitted});
+
+        // When the thread on the submission is named
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_ID}`, thread);
+
+        // Then it reads like the bill's history row
+        expect(await threadName()).toBe('sent this bill to Smith & Jones');
+    });
 });

@@ -43,6 +43,7 @@ import Permissions from './Permissions';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
+import {isActionOfType} from './ReportActionTypeGuards';
 import {
     generateIsEmptyReport,
     generateReportAttributes,
@@ -189,13 +190,22 @@ const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): bo
     return false;
 };
 
-// A thread on a bill's or invoice's history is named after the vendor or receiver, who are stored on the parent report.
-const isBillPayThreadReferencingAccountIDs = (report: Report, reports: OnyxCollection<Report>, accountIDs: Set<number>): boolean => {
+// A thread on a bill's or invoice's history is named after the vendor or receiver, who are stored on the parent report or its submission.
+const isBillPayThreadReferencingAccountIDs = (report: Report, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>, accountIDs: Set<number>): boolean => {
     const parentReport = report.parentReportID ? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
     if (parentReport?.type !== CONST.REPORT.TYPE.BILL && parentReport?.type !== CONST.REPORT.TYPE.INVOICE) {
         return false;
     }
-    return reportReferencesAccountIDs(parentReport, accountIDs) || (parentReport.billSenderAccountID !== undefined && accountIDs.has(parentReport.billSenderAccountID));
+    const parentAction = report.parentReportActionID ? reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID] : undefined;
+    const submittedTo =
+        isActionOfType(parentAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) || isActionOfType(parentAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED)
+            ? getOriginalMessage(parentAction)?.submittedTo
+            : undefined;
+    return (
+        reportReferencesAccountIDs(parentReport, accountIDs) ||
+        (parentReport.billSenderAccountID !== undefined && accountIDs.has(parentReport.billSenderAccountID)) ||
+        (submittedTo !== undefined && accountIDs.has(submittedTo))
+    );
 };
 
 // A chat's actions keep the same object until they change, so each chat's index is reused across computes.
@@ -453,13 +463,19 @@ function computeReportAttributes(
             }
         }
 
-        // A thread on a linked invoice's history is named after it once the bill link arrives.
-        for (const key of Object.keys(reportNameValuePairsUpdates)) {
-            const parentReportKey = getReportKey(key);
-            if (reports[parentReportKey]?.type !== CONST.REPORT.TYPE.INVOICE) {
+        // A thread on a bill's or linked invoice's history is named after it, so it follows the parent report and its bill link.
+        const billPayParentKeys = new Set([
+            ...Object.keys(reportUpdates),
+            ...Object.keys(reportNameValuePairsUpdates)
+                .filter((key) => reportNameValuePairsUpdates[key]?.billID !== undefined)
+                .map(getReportKey),
+        ]);
+        for (const parentReportKey of billPayParentKeys) {
+            const parentReportType = reports[parentReportKey]?.type;
+            if (parentReportType !== CONST.REPORT.TYPE.BILL && parentReportType !== CONST.REPORT.TYPE.INVOICE) {
                 continue;
             }
-            for (const reportAction of Object.values(reportActions?.[key.replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
+            for (const reportAction of Object.values(reportActions?.[parentReportKey.replace(ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
                 if (reportAction?.childReportID) {
                     reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
                 }
@@ -470,7 +486,7 @@ function computeReportAttributes(
         if (displayNameChanges instanceof Set) {
             for (const reportKey of Object.keys(reports)) {
                 const report = reports[reportKey];
-                if (report && (reportReferencesAccountIDs(report, displayNameChanges) || isBillPayThreadReferencingAccountIDs(report, reports, displayNameChanges))) {
+                if (report && (reportReferencesAccountIDs(report, displayNameChanges) || isBillPayThreadReferencingAccountIDs(report, reports, reportActions, displayNameChanges))) {
                     reportKeysToRecompute.set(reportKey, true);
                 }
             }
