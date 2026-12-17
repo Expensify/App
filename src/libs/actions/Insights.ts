@@ -250,12 +250,4 @@ function saveInsightsViolationStage(searchKey: InsightsViolationStageSearchKey, 
     saveSearchFilters(searchKey, stage);
 }
 
-export {
-    getInsights,
-    getInsightsBiggestChanges,
-    getInsightsDetails,
-    saveInsightsExclusions,
-    saveInsightsViolationStage,
-    setInsightsBiggestChangesGroupBy,
-    setInsightsFilters,
-};
+export {getInsights, getInsightsBiggestChanges, getInsightsDetails, saveInsightsExclusions, saveInsightsViolationStage, setInsightsBiggestChangesGroupBy, setInsightsFilters};
