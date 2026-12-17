@@ -711,6 +711,9 @@ const CONST = {
             NOTHING_TO_PAY: 'nothingToPay',
         },
     },
+    EXPORT_MODE: {
+        EXPENSIFY_CARD_SETTLEMENTS: 'expensifyCardSettlements',
+    },
     BULK_ACTION: {
         STATE: {
             RUNNING: 'running',
@@ -1106,6 +1109,9 @@ const CONST = {
 
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
+
+        /** The value of that param when the form failed on Wise's side, so the user needs a new session of the form */
+        KYC_REVIEW_REDIRECT_STATUS_ERROR: 'error',
 
         /**
          * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
@@ -1680,7 +1686,6 @@ const CONST = {
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
         ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
-        RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
         MULTI_PAGE_RECEIPTS: 'multiPageReceipts',
         NEW_DOT_BILL_PAY: 'newDotBillPay',
@@ -1918,6 +1923,11 @@ const CONST = {
         BACKSPACE: {
             descriptionKey: null,
             shortcutKey: 'Backspace',
+            modifiers: [],
+        },
+        DELETE: {
+            descriptionKey: null,
+            shortcutKey: 'Delete',
             modifiers: [],
         },
         SPACE: {
@@ -2293,6 +2303,12 @@ const CONST = {
         SUBMISSION_METHOD: {
             SUBMIT: 'submit',
             SUBMIT_VIA_PDF: 'submitViaPDF',
+        },
+        // Reasons Submit is blocked. The check runs before any API call so every Submit entry point shows the same modal.
+        SUBMIT_BLOCK_REASON: {
+            PENDING_CARD: 'pendingCard',
+            ALL_HELD: 'allHeld',
+            HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
         },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
@@ -3230,6 +3246,7 @@ const CONST = {
         SPAN_ENTRY_TO_SCAN_READY: 'ManualEntryToScanReady',
         SPAN_SHUTTER_TO_CONFIRMATION: 'ManualShutterToConfirmation',
         SPAN_RECEIPT_CAPTURE: 'ManualReceiptCapture',
+        SPAN_RECEIPT_AUTO_CAPTURE_PENDING: 'ManualReceiptAutoCapturePending',
         SPAN_RECEIPT_PREPARE: 'ManualReceiptPrepare',
         SPAN_RECEIPT_UPGRADE: 'ManualReceiptUpgrade',
         SPAN_RECEIPT_ENHANCE: 'ManualReceiptEnhance',
@@ -3368,6 +3385,7 @@ const CONST = {
         ATTRIBUTE_IS_MULTI_SCAN: 'is_multi_scan',
         ATTRIBUTE_CAPTURE_METHOD: 'capture_method',
         ATTRIBUTE_FLASH_USED: 'flash_used',
+        ATTRIBUTE_CAPTURE_TRIGGER: 'capture_trigger',
         ATTRIBUTE_UPGRADE_ATTEMPTED: 'upgrade_attempted',
         ATTRIBUTE_UPGRADE_OUTCOME: 'upgrade_outcome',
         ATTRIBUTE_RECEIPT_ENHANCED: 'receipt_enhanced',
@@ -3393,6 +3411,13 @@ const CONST = {
         CAPTURE_METHOD: {
             PHOTO: 'photo',
             SNAPSHOT: 'snapshot',
+        },
+        CAPTURE_TRIGGER: {
+            MANUAL: 'manual',
+            AUTO: 'auto',
+        },
+        CAPTURE_CANCEL_REASON: {
+            GO_BACK: 'go_back',
         },
         UPGRADE_OUTCOME: {
             UPGRADED: 'upgraded',
@@ -4095,6 +4120,14 @@ const CONST = {
         },
         EVENT: {
             CONCIERGE_MESSAGE_SENT: 'Concierge_message_sent',
+            MERGE_REPORTS_SUGGESTION: 'Merge_reports_suggestion',
+        },
+        MERGE_REPORTS_SUGGESTION_OUTCOME: {
+            SHOWN: 'shown',
+            MERGED: 'merged',
+            MOVED_ANYWAY: 'moved_anyway',
+            DISMISSED: 'dismissed',
+            MERGE_BLOCKED: 'merge_blocked',
         },
     },
 
@@ -4826,6 +4859,21 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
+        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+    },
+
+    /**
+     * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
+     * currency under a key made of the card program and the currency.
+     */
+    RILLET_SETTLEMENT_STREAM: {
+        GBP: 'GB:GBP',
+        EUR: 'GB:EUR',
+    },
+
+    RILLET_SETTLEMENT_STREAM_SETTING: {
+        ENABLED: 'enabled',
+        BANK_ACCOUNT_ID: 'bankAccountID',
     },
 
     RILLET_MAPPING_VALUE: {
@@ -5101,6 +5149,17 @@ const CONST = {
     COUNT_CONFIG: {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        DEFAULT_VENDORID: 'defaultVendorID',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+    },
+
+    COUNT_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
     },
 
     COUNT_MAPPING_VALUE: {
@@ -5772,6 +5831,7 @@ const CONST = {
             CARD_ADMIN: 'cardAdmin',
             PEOPLE_ADMIN: 'peopleAdmin',
             PAYMENTS_ADMIN: 'paymentsAdmin',
+            INTEGRATION_ADMIN: 'integrationAdmin',
             APPROVE_ONLY: 'approveOnly',
         },
         APPROVE_ONLY_BLOCKED_REASONS: {
@@ -5783,10 +5843,25 @@ const CONST = {
             ACTIVE: 'active',
             ARCHIVED: 'archived',
         },
-        THREE_DOT_MENU_ACTION: {
-            LEAVE: 'leave',
-            TRANSFER_OWNERSHIP: 'transferOwnership',
+        WORKSPACES_BULK_ACTION_TYPES: {
+            SET_AS_DEFAULT: 'setAsDefault',
+            EXPORT_MEMBERS: 'exportMembers',
+            TRANSFER_OWNER: 'transferOwner',
+            COPY_SETTINGS: 'copySettings',
+            DUPLICATE: 'duplicate',
+            ARCHIVE: 'archive',
+            DELETE: 'delete',
             UNARCHIVE: 'unarchive',
+            LEAVE: 'leave',
+        },
+        LEAVE_WORKSPACE_WARNINGS: {
+            MEMBER: 'member',
+            AUDITOR: 'auditor',
+            ADMIN: 'admin',
+            APPROVER: 'approver',
+            EXPORTER: 'exporter',
+            TECHNICAL_CONTACT: 'technicalContact',
+            PAYER: 'payer',
         },
         POLICY_FEATURE: {
             OVERVIEW: 'overview',
@@ -8492,6 +8567,8 @@ const CONST = {
     EVENTS: {
         SCROLLING: 'scrolling',
         TRANSITION_END_SCREEN_WRAPPER: 'transitionEndScreenWrapper',
+        /** Emitted by markAllMessagesAsRead with a {reportID: readUpToTime} map, so open chats can clear their "New" line. */
+        MARK_ALL_AS_READ: 'markAllAsRead',
     },
     SELECTION_BUTTON_POSITION: {
         LEFT: 'left',
@@ -9157,6 +9234,7 @@ const CONST = {
             TAG_GL_CODE: 'tagglcode',
             AVERAGE_TIME: 'groupaverageduration',
         },
+        FEED_COLUMN_TRANSLATION_KEY: 'search.filters.feed',
         GROUP_BY: {
             FROM: 'from',
             CARD: 'card',
@@ -9265,6 +9343,11 @@ const CONST = {
                     column: this.TABLE_COLUMNS.CARD,
                     search: true,
                     reportView: true,
+                },
+                FEED: {
+                    column: this.TABLE_COLUMNS.FEED,
+                    search: true,
+                    reportView: false,
                 },
                 CATEGORY: {
                     column: this.TABLE_COLUMNS.CATEGORY,
@@ -11048,6 +11131,7 @@ const CONST = {
 
     INBOX_TAB_STALE_UNREAD_MONTHS: 3,
     CHANGE_POLICY_TRAINING_MODAL: 'changePolicyModal',
+    MERGE_REPORTS_SUGGESTION_TRAINING_MODAL: 'mergeReportsSuggestionModal',
     AGENTS_RULES_BANNER: 'agentsRulesBanner',
     NEW_WORKSPACE_ROLES_BANNER: 'newWorkspaceRolesBanner',
     WISE_GLOBAL_REIMBURSEMENTS_WALLET_BANNER: 'wiseGlobalReimbursementsWalletBanner',

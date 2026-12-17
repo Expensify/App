@@ -91,6 +91,7 @@ import {getDBTimeWithSkew, getIsOffline as isOfflineNetwork, getServerAnchoredDB
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import LocalNotification from '@libs/Notification/LocalNotification';
 import {rand64} from '@libs/NumberUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import capturePageHTML from '@libs/PageHTMLCapture';
 import {prunePagesToNewestWindow} from '@libs/PaginationUtils';
@@ -291,7 +292,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
 
-import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {Connection, NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isConciergeDescendantSelector} from '@selectors/Report';
@@ -664,9 +665,18 @@ Onyx.connectWithoutView({
     callback: (value) => (allReportLoadingStates = value),
 });
 
+// Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
+const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The result ID the leader will record for this OpenReport, read from its flush data */
+function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
+    const value: unknown = request.queueFlushedData?.find((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT))?.value;
+    return isRecord(value) && typeof value.id === 'string' ? value.id : undefined;
+}
+
 // In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
 // RAM-only loading state never clears here. Settle it once the leader is done.
-onOngoingRequestFinishedByOtherTab((request) => {
+onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
     if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
         return;
     }
@@ -690,26 +700,67 @@ onOngoingRequestFinishedByOtherTab((request) => {
 
     const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
     if (!linkedReportActionID) {
-        markLocalReportActionsAsLoaded(reportID);
+        // The leader retries a request it put back in the queue, so wait for it to finish
+        if (!wasQueuedAgain) {
+            markLocalReportActionsAsLoaded(reportID);
+        }
         return;
     }
 
     // The response lands a moment after the request clears. Wait for the linked message, so the list doesn't treat it as
     // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
     // We use connectWithoutView because this is a one-time wait in action code.
-    const reportActionsConnection = Onyx.connectWithoutView({
-        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-        callback: (reportActions) => {
-            if (!reportActions?.[linkedReportActionID]) {
-                return;
-            }
-            reportActionsConnection.unsubscribe();
-            if (!canSettleReportLoading()) {
-                return;
-            }
-            markLocalReportActionsAsLoaded(reportID);
-        },
-    });
+    // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
+    // A request put back in the queue starts waiting too, since running out of retries won't clear the ongoing request again.
+    const expectedResultID = getExpectedOpenReportResultID(request);
+    const connections: Connection[] = [];
+    let isSettled = false;
+    const settle = (hasFailed = false) => {
+        if (isSettled) {
+            return;
+        }
+        isSettled = true;
+        for (const connection of connections) {
+            connection.unsubscribe();
+        }
+        // Only this tab reads the result, so drop it once settled. One written after this expires at a later startup.
+        if (expectedResultID) {
+            Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`, null);
+        }
+        if (!canSettleReportLoading()) {
+            return;
+        }
+        // Match the leader's failure data, which stops loading without marking the actions as loaded
+        if (hasFailed) {
+            Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
+            return;
+        }
+        markLocalReportActionsAsLoaded(reportID);
+    };
+    connections.push(
+        Onyx.connectWithoutView({
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+            callback: (reportActions) => {
+                if (!reportActions?.[linkedReportActionID]) {
+                    return;
+                }
+                settle();
+            },
+        }),
+    );
+    if (expectedResultID) {
+        connections.push(
+            Onyx.connectWithoutView({
+                key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`,
+                callback: (result) => {
+                    if (result?.id !== expectedResultID) {
+                        return;
+                    }
+                    settle(result.hasFailed);
+                },
+            }),
+        );
+    }
 });
 
 // We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
@@ -2085,6 +2136,7 @@ function openReport(params: OpenReportActionParams) {
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
               | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+              | typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [
@@ -2096,6 +2148,17 @@ function openReport(params: OpenReportActionParams) {
             },
         },
     ];
+
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
+    let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
+    if (reportActionID) {
+        // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
+        const openReportResultID = rand64();
+        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+        const created = Date.now();
+        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];
+        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+    }
 
     if (isNewThread) {
         failureData.push({
@@ -2442,10 +2505,10 @@ function openReport(params: OpenReportActionParams) {
             value: false,
         });
 
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig);
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig);
     } else {
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig, {
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig, {
             checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }
@@ -4060,13 +4123,13 @@ function deleteReportComment({
         ...optimisticLastReportData,
     };
 
-    const didCommentMentionCurrentUser = ReportActionsUtils.didMessageMentionCurrentUser(reportAction, currentEmail);
+    const didCommentMentionCurrentUser = ReportActionsUtils.didMessageMentionCurrentUser(reportAction, currentEmail, currentUserAccountID);
     if (didCommentMentionCurrentUser && reportAction.created === report?.lastMentionedTime) {
         const latestMentionedReportAction = Object.values(originalReportActions ?? {}).find(
             (action) =>
                 action.reportActionID !== reportAction.reportActionID &&
-                ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail) &&
-                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData),
+                ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail, currentUserAccountID) &&
+                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData, currentUserAccountID),
         );
         optimisticReport.lastMentionedTime = latestMentionedReportAction?.created ?? null;
     }
@@ -6049,7 +6112,7 @@ function shouldShowReportActionNotification(
     }
 
     // If this is a whisper targeted to someone else, don't show it
-    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action)) {
+    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         Log.info(`${tag} No notification because the action is whispered to someone else`, false);
         return false;
     }
@@ -7256,6 +7319,27 @@ function markLocalReportActionsAsLoaded(reportID: string | undefined) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
 }
 
+/**
+ * Removes OpenReport results nobody picked up, such as the ones a single tab writes with no other tab waiting.
+ * Only old ones go: a fresh result may still be on its way to a waiting tab through shared storage.
+ */
+function clearExpiredOpenReportResults() {
+    // We use connectWithoutView for a one-time read at startup, since Onyx.get is only allowed in components, pages and hooks, and nothing renders this.
+    const connection = Onyx.connectWithoutView({
+        key: ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT,
+        callback: (results) => {
+            connection.unsubscribe();
+            const now = Date.now();
+            for (const result of Object.values(results)) {
+                if (!result || now - result.created < OPEN_REPORT_RESULT_MAX_AGE_MS) {
+                    continue;
+                }
+                Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${result.id}`, null);
+            }
+        },
+    });
+}
+
 function setNewRoomFormLoading(isLoading = true) {
     Onyx.merge(`${ONYXKEYS.FORMS.NEW_ROOM_FORM}`, {isLoading});
 }
@@ -7649,6 +7733,24 @@ type FailedExportReport = {
     reportActions?: OnyxEntry<ReportActions>;
     isExportPending?: boolean;
 };
+
+async function fetchReportNames(reportIDs: string[]): Promise<Record<string, string>> {
+    if (!reportIDs.length) {
+        return {};
+    }
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Get returns report names outside onyxData.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {
+            returnValueList: 'reportNames',
+            reportIDList: reportIDs.join(','),
+        });
+        return response?.reportNames ?? {};
+    } catch {
+        // The picker still works with report IDs when names cannot be loaded.
+        return {};
+    }
+}
 
 /**
  * Retry failed reports listed in the workspace alert, including those the client has yet to load.
@@ -10418,6 +10520,7 @@ export {
     clearIOUError,
     clearReportErrors,
     clearNewRoomFormError,
+    clearExpiredOpenReportResults,
     setNewRoomFormLoading,
     clearPolicyRoomNameErrors,
     clearPrivateNotesError,
@@ -10443,9 +10546,11 @@ export {
     exportReportToPDF,
     shareReport,
     exportToIntegration,
+    fetchReportNames,
     reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
+    getExpectedOpenReportResultID,
     getMostRecentReportID,
     getNewerActions,
     getOlderActions,
