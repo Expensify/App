@@ -1541,8 +1541,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
-        copyChartImage: 'Αντιγραφή διαγράμματος ως εικόνα',
+        copyChartImage: 'Αντιγραφή ως εικόνα',
         copyChartImageError: 'Δεν ήταν δυνατή η αντιγραφή του γραφήματος. Δοκιμάστε ξανά.',
+        chartImageCopied: 'Η εικόνα αντιγράφηκε',
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',
