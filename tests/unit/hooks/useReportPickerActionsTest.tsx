@@ -115,6 +115,7 @@ function renderReportPickerActions(action: typeof CONST.IOU.ACTION.CREATE | type
                 transaction,
                 transactionID: TRANSACTION_ID,
                 action,
+                iouType: CONST.IOU.TYPE.SUBMIT,
                 reportIDFromRoute: OPEN_REPORT_ID,
                 goBack: jest.fn(),
             }),
