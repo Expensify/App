@@ -146,6 +146,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     onSearchStringChange?: (searchString: string) => void;
 };
 
+const defaultActiveFilters: Record<string, string[]> = {};
+
 const defaultTableContextValue: TableContextValue<TableData, string> = {
     listRef: React.createRef(),
     measureScrollbarRef: () => {},
@@ -159,7 +161,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     scrollWidth: undefined,
     rowWidth: undefined,
     tableWidth: 0,
-    activeFilters: {},
+    activeFilters: defaultActiveFilters,
     activeSorting: {
         columnKey: undefined,
         order: 'asc',
@@ -168,7 +170,20 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
     isSortingChanged: false,
     activeSearchString: '',
-    tableMethods: {} as TableMethods<string, string>,
+    tableMethods: {
+        updateSorting: () => {},
+        toggleColumnSorting: () => {},
+        getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
+        updateFilter: () => {},
+        getActiveFilters: () => ({...defaultActiveFilters}),
+        updateSearchString: () => {},
+        getActiveSearchString: () => defaultTableContextValue.activeSearchString,
+        handleSelectAll: () => {},
+        handleMultipleRowSelection: () => {},
+        handleSingleRowSelection: () => {},
+        clearSelection: () => {},
+        highlightItems: () => {},
+    },
     filterConfig: undefined,
     listProps: {renderItem: undefined},
     hasActiveFilters: false,
