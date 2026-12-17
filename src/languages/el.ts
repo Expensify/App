@@ -3356,9 +3356,6 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Παρακαλούμε δοκιμάστε ξανά ή <concierge-link>επικοινωνήστε με το Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Λάθος τραπεζικός λογαριασμός',
             wrongAccountDescription: 'Παρακαλούμε επιλέξτε τον αντίστοιχο τραπεζικό λογαριασμό στο Plaid.',
-            debitBlocked: 'Η τράπεζά σας μπλόκαρε τις δοκιμαστικές συναλλαγές σε αυτόν τον λογαριασμό',
-            insufficientFunds: 'Οι δοκιμαστικές συναλλαγές απέτυχαν λόγω ανεπαρκών διαθέσιμων χρημάτων',
-            validationFailedFallback: 'Η τράπεζά σας μπλόκαρε τις δοκιμαστικές συναλλαγές σε αυτόν τον λογαριασμό. <concierge-link>Επικοινωνήστε με το Concierge</concierge-link>',
         },
         fixBankAccount: {
             title: 'Διορθώστε τον τραπεζικό λογαριασμό',

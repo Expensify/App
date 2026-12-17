@@ -3172,9 +3172,6 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>请重试，或<concierge-link>联系 Concierge</concierge-link>。</muted-text>',
             wrongAccountHeading: '银行账户错误',
             wrongAccountDescription: '请在 Plaid 中选择对应的银行账户。',
-            debitBlocked: '您的银行已拦截到此账户的测试交易',
-            insufficientFunds: '测试交易因资金不足而失败',
-            validationFailedFallback: '您的银行已拦截发往此账户的测试交易。<concierge-link>联系 Concierge</concierge-link>',
         },
         fixBankAccount: {
             title: '修复银行账户',

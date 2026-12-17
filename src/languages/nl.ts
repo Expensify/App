@@ -3295,9 +3295,6 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Probeer het opnieuw of <concierge-link>neem contact op met Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Verkeerde bankrekening',
             wrongAccountDescription: 'Selecteer de overeenkomende bankrekening in Plaid.',
-            debitBlocked: 'Je bank heeft testtransacties naar deze rekening geblokkeerd',
-            insufficientFunds: 'Testtransacties mislukt door onvoldoende saldo',
-            validationFailedFallback: 'Je bank heeft testtransacties naar deze rekening geblokkeerd. <concierge-link>Neem contact op met Concierge</concierge-link>',
         },
         fixBankAccount: {
             title: 'Bankrekening herstellen',

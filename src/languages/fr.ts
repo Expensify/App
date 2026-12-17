@@ -3311,9 +3311,6 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Veuillez réessayer ou <concierge-link>contactez Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Mauvais compte bancaire',
             wrongAccountDescription: 'Veuillez sélectionner le compte bancaire correspondant dans Plaid.',
-            debitBlocked: 'Votre banque a bloqué les transactions de test vers ce compte',
-            insufficientFunds: 'Les transactions de test ont échoué en raison de fonds insuffisants',
-            validationFailedFallback: 'Votre banque a bloqué les transactions de test vers ce compte. <concierge-link>Contacter Concierge</concierge-link>',
         },
         fixBankAccount: {
             title: 'Corriger le compte bancaire',

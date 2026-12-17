@@ -3267,9 +3267,6 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>もう一度お試しいただくか、<concierge-link>Concierge へお問い合わせください</concierge-link>。</muted-text>',
             wrongAccountHeading: '誤った銀行口座',
             wrongAccountDescription: 'Plaid で一致する銀行口座を選択してください。',
-            debitBlocked: 'この口座へのテスト取引が銀行によってブロックされました',
-            insufficientFunds: '残高不足のためテスト取引に失敗しました',
-            validationFailedFallback: 'この口座へのテスト取引は銀行によりブロックされました。<concierge-link>Concierge に連絡する</concierge-link>',
         },
         fixBankAccount: {
             title: '銀行口座を修正',

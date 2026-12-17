@@ -3750,9 +3750,6 @@ const translations = {
             failureDescription: '<muted-text>Please try again or <concierge-link>reach out to Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Wrong bank account',
             wrongAccountDescription: 'Please select the matching bank account in Plaid.',
-            debitBlocked: 'Your bank blocked test transactions to this account',
-            insufficientFunds: 'Test transactions failed due to insufficient funds',
-            validationFailedFallback: 'Your bank blocked test transactions to this account. <concierge-link>Contact Concierge</concierge-link>',
         },
         fixBankAccount: {
             title: 'Fix bank account',
