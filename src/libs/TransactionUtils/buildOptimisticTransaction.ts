@@ -11,7 +11,7 @@ import type {Policy, Transaction} from '@src/types/onyx';
 import type {Attendee, Participant, SplitExpense} from '@src/types/onyx/IOU';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {Unit} from '@src/types/onyx/Policy';
-import type {Comment, Receipt, Routes, TransactionCustomUnit, TransactionPendingFieldsKey, WaypointCollection} from '@src/types/onyx/Transaction';
+import type {Comment, Receipt, Routes, TransactionCommentVendor, TransactionCustomUnit, TransactionPendingFieldsKey, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -31,6 +31,7 @@ type TransactionParams = {
     reportID: string | undefined;
     comment?: string;
     attendees?: Attendee[];
+    vendor?: TransactionCommentVendor;
     created?: string;
     merchant?: string;
     receipt?: OnyxEntry<Receipt>;
@@ -95,6 +96,7 @@ function buildOptimisticTransaction(params: BuildOptimisticTransactionParams): T
         distance,
         comment = '',
         attendees = [],
+        vendor,
         created = '',
         merchant = '',
         receipt,
@@ -135,6 +137,9 @@ function buildOptimisticTransaction(params: BuildOptimisticTransactionParams): T
     const transactionID = existingTransactionID ?? rand64();
 
     const commentJSON: Comment = {comment, attendees};
+    if (vendor) {
+        commentJSON.vendor = vendor;
+    }
     if (odometerStart !== undefined) {
         commentJSON.odometerStart = odometerStart;
     }

@@ -112,6 +112,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 onPress={handleSelectAllPress}
                 disabled={totalItems === 0}
                 containerStyle={styles.m0}
+                style={styles.br1}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
             />
             {shouldShowTextButton && (

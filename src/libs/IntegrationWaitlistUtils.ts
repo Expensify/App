@@ -2,6 +2,7 @@
 import CONST from '@src/CONST';
 import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {AccountingIntegrationWaitlistConnectionName} from '@src/types/onyx/AccountingIntegrationWaitlist';
 
 const CONNECTION_WAITLIST_NVP_KEYS = {
     [CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST,
@@ -18,6 +19,19 @@ const INTEGRATION_WAITLIST_NVP_KEYS = {...CONNECTION_WAITLIST_NVP_KEYS, ...ATS_W
 type WaitlistIntegration = keyof typeof INTEGRATION_WAITLIST_NVP_KEYS;
 type ConnectionWaitlistIntegration = keyof typeof CONNECTION_WAITLIST_NVP_KEYS;
 type ATSWaitlistIntegration = keyof typeof ATS_WAITLIST_NVP_KEYS;
+type OnboardingAccountingWaitlist = ConnectionWaitlistIntegration | AccountingIntegrationWaitlistConnectionName;
+
+function isConnectionWaitlistIntegration(name: string): name is ConnectionWaitlistIntegration {
+    return Object.hasOwn(CONNECTION_WAITLIST_NVP_KEYS, name);
+}
+
+function isOnboardingAccountingWaitlist(name: string): name is OnboardingAccountingWaitlist {
+    return isConnectionWaitlistIntegration(name) || CONST.POLICY.CONNECTIONS.WAITLIST_CONNECTION_NAMES.some((connectionName) => connectionName === name);
+}
+
+function getIntegrationWaitlistNames(): ConnectionWaitlistIntegration[] {
+    return Object.keys(CONNECTION_WAITLIST_NVP_KEYS).filter(isConnectionWaitlistIntegration);
+}
 
 /** Account field that holds the pending action and errors of a waitlist signup. */
 type IntegrationWaitlistField = `${WaitlistIntegration}Waitlist`;
@@ -38,5 +52,5 @@ function getIntegrationWaitlistField(integration: WaitlistIntegration): Integrat
     return `${integration}Waitlist`;
 }
 
-export {isWaitlistIntegration, isATSWaitlistIntegration, getIntegrationWaitlistNVPKey, getIntegrationWaitlistField};
-export type {WaitlistIntegration, ConnectionWaitlistIntegration};
+export {isWaitlistIntegration, isATSWaitlistIntegration, isOnboardingAccountingWaitlist, getIntegrationWaitlistNVPKey, getIntegrationWaitlistField, getIntegrationWaitlistNames};
+export type {WaitlistIntegration, ConnectionWaitlistIntegration, OnboardingAccountingWaitlist};

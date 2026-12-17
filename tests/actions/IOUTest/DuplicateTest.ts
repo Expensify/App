@@ -10,6 +10,7 @@ import signalExpenseAddedGrowl from '@libs/actions/IOU/signalExpenseAddedGrowl';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {addComment, openReport} from '@libs/actions/Report';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import DateUtils from '@libs/DateUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, getReportAction} from '@libs/ReportActionsUtils';
@@ -41,7 +42,7 @@ import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
 import initCurrencyListContext from '../../utils/initCurrencyListContext';
-import {formatPhoneNumber, getCurrencyDecimalsLocal, getGlobalFetchMock, getOnyxData, getRequiredWriteCall} from '../../utils/TestHelper';
+import {formatPhoneNumber, getCurrencyDecimalsLocal, getGlobalFetchMock, getOnyxData, getRequiredWriteCall, translateLocal} from '../../utils/TestHelper';
 import {isObject} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -115,6 +116,9 @@ function toExpectedDuplicateApiParams(params: MergeDuplicatesTransactionParams) 
     };
 }
 
+/** Arguments of an `API.write` call, declared here because `no-multiple-api-calls` counts `API` tokens per function body */
+type ApiWriteCall = Parameters<typeof API.write>;
+
 /**
  * Spies on both API write entry points and funnels their calls into `sink`. Both are needed: the migrated
  * expense creations go out through `writeWhenReady`, while other commands in these flows still use `write`.
@@ -150,7 +154,7 @@ describe('actions/Duplicate', () => {
     });
 
     describe('mergeDuplicates', () => {
-        let writeSpy: jest.Mock;
+        let writeSpy: jest.Mock<void, ApiWriteCall>;
         let apiSpies: jest.SpyInstance[];
         let currencyListProvider: RenderAPI;
 
@@ -336,6 +340,154 @@ describe('actions/Duplicate', () => {
                     failureData: expect.arrayContaining([]),
                 }),
             );
+        });
+
+        it('sets an error on the kept transaction when the merge fails', async () => {
+            // Given a kept expense and two duplicates on the same report
+            const reportID = 'reportWithFailedMerge';
+            const mainTransactionID = 'mainFailed';
+            const duplicate1ID = 'dupFailed1';
+            const duplicate2ID = 'dupFailed2';
+            const mainTransaction = createMockTransaction(mainTransactionID, reportID, 150);
+            const duplicateTransaction1 = createMockTransaction(duplicate1ID, reportID, 100);
+            const duplicateTransaction2 = createMockTransaction(duplicate2ID, reportID, 50);
+            const ERROR_TIMESTAMP = 1700000000000000;
+            const microsecondsSpy = jest.spyOn(DateUtils, 'getMicroseconds').mockReturnValue(ERROR_TIMESTAMP);
+
+            // When the merge is sent
+            mergeDuplicates({
+                transaction: mainTransaction,
+                transactionList: [duplicateTransaction1, duplicateTransaction2],
+                created: '2024-01-01 12:00:00',
+                merchant: 'Updated Merchant',
+                amount: 200,
+                currency: CONST.CURRENCY.EUR,
+                category: 'Travel',
+                comment: 'Updated comment',
+                billable: true,
+                reimbursable: false,
+                tag: 'UpdatedProject',
+                taxCode: '',
+                receiptID: 123,
+                reportID,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: {},
+                allReportNameValuePairsList: {},
+                allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: createMockReport(reportID, 300)},
+                allReportActionsList: {},
+            });
+            await waitForBatchedUpdates();
+
+            microsecondsSpy.mockRestore();
+
+            // Then the kept expense gets an error, because the review screen has already closed and nothing else would show the failure
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.MERGE_DUPLICATES,
+                expect.anything(),
+                expect.objectContaining({
+                    failureData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`,
+                            value: {errors: {[ERROR_TIMESTAMP]: translateLocal('iou.error.genericMergeDuplicatesFailureMessage')}},
+                        }),
+                    ]),
+                }),
+            );
+        });
+
+        it('clears the error from an earlier failed merge when the merge is sent again', async () => {
+            // Given a kept expense with an error from an earlier failed merge and a receipt upload error
+            const reportID = 'reportWithRetriedMerge';
+            const mainTransactionID = 'mainRetried';
+            const duplicateID = 'dupRetried';
+            const EARLIER_ERROR_TIMESTAMP = 1700000000000000;
+            const RECEIPT_ERROR_TIMESTAMP = 1700000000000001;
+            const receiptError = translateLocal('iou.error.receiptFailureMessageShort');
+            const mainTransaction = {
+                ...createMockTransaction(mainTransactionID, reportID, 150),
+                errors: {
+                    [EARLIER_ERROR_TIMESTAMP]: translateLocal('iou.error.genericMergeDuplicatesFailureMessage'),
+                    [RECEIPT_ERROR_TIMESTAMP]: receiptError,
+                },
+            };
+            const duplicateTransaction = createMockTransaction(duplicateID, reportID, 100);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`, mainTransaction);
+            await waitForBatchedUpdates();
+
+            // When the user merges again
+            mergeDuplicates({
+                transaction: mainTransaction,
+                transactionList: [duplicateTransaction],
+                created: '2024-01-01 12:00:00',
+                merchant: 'Updated Merchant',
+                amount: 150,
+                currency: CONST.CURRENCY.EUR,
+                category: 'Travel',
+                comment: 'Updated comment',
+                billable: true,
+                reimbursable: false,
+                tag: 'UpdatedProject',
+                taxCode: '',
+                receiptID: 123,
+                reportID,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: {},
+                allReportNameValuePairsList: {},
+                allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: createMockReport(reportID, 250)},
+                allReportActionsList: {},
+            });
+            await waitForBatchedUpdates();
+
+            // Then only the merge error is cleared, because the server never clears it and the merge doesn't fix the receipt
+            const keptTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`);
+            expect(keptTransaction?.errors).toEqual({[RECEIPT_ERROR_TIMESTAMP]: receiptError});
+        });
+
+        it('shows one merge error when the merge fails again', async () => {
+            // Given a kept expense that still shows the error from an earlier failed merge
+            const reportID = 'reportWithSecondFailedMerge';
+            const mainTransactionID = 'mainFailedTwice';
+            const duplicateID = 'dupFailedTwice';
+            const EARLIER_ERROR_TIMESTAMP = 1700000000000000;
+            const mergeFailureMessage = translateLocal('iou.error.genericMergeDuplicatesFailureMessage');
+            const mainTransaction = {...createMockTransaction(mainTransactionID, reportID, 150), errors: {[EARLIER_ERROR_TIMESTAMP]: mergeFailureMessage}};
+            const duplicateTransaction = createMockTransaction(duplicateID, reportID, 100);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`, mainTransaction);
+            await waitForBatchedUpdates();
+
+            // When the merge is sent again and fails
+            mergeDuplicates({
+                transaction: mainTransaction,
+                transactionList: [duplicateTransaction],
+                created: '2024-01-01 12:00:00',
+                merchant: 'Updated Merchant',
+                amount: 150,
+                currency: CONST.CURRENCY.EUR,
+                category: 'Travel',
+                comment: 'Updated comment',
+                billable: true,
+                reimbursable: false,
+                tag: 'UpdatedProject',
+                taxCode: '',
+                receiptID: 123,
+                reportID,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: {},
+                allReportNameValuePairsList: {},
+                allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: createMockReport(reportID, 250)},
+                allReportActionsList: {},
+            });
+            await waitForBatchedUpdates();
+            const [, , onyxData] = writeSpy.mock.calls.at(-1) ?? [];
+            await Onyx.update(onyxData?.failureData ?? []);
+            await waitForBatchedUpdates();
+
+            // Then the expense shows the merge error once, because the restored copy still carries the earlier one
+            const keptTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`);
+            expect(Object.values(keptTransaction?.errors ?? {})).toEqual([mergeFailureMessage]);
         });
 
         it('threads allReportActionsList into the transaction-thread cleanup instead of relying on the deprecated report-actions cache', async () => {
@@ -745,6 +897,7 @@ describe('actions/Duplicate', () => {
                 hasReportActions: true,
                 reportID: transactionThreadReport1.reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: allPersonalDetails,
                 participants,
                 newReportObject: transactionThreadReport1,
@@ -756,6 +909,7 @@ describe('actions/Duplicate', () => {
                 hasReportActions: true,
                 reportID: transactionThreadReport2.reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: allPersonalDetails,
                 participants,
                 newReportObject: transactionThreadReport1,
@@ -1884,6 +2038,7 @@ describe('actions/Duplicate', () => {
                 isTrackIntentUser: false,
                 formatPhoneNumber,
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             // Then the planner gets that chat, which it needs to build the onboarding data for a test-drive expense
@@ -1934,6 +2089,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2025,6 +2181,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -2095,6 +2252,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2161,6 +2319,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2220,6 +2379,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2294,6 +2454,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2377,6 +2538,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2447,6 +2609,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2509,6 +2672,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2581,6 +2745,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2638,6 +2803,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2689,6 +2855,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2741,6 +2908,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2797,6 +2965,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2849,6 +3018,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -2908,6 +3078,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2989,6 +3160,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3053,6 +3225,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3139,6 +3312,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -3224,6 +3398,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3283,6 +3458,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3353,6 +3529,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3539,6 +3716,8 @@ describe('actions/Duplicate', () => {
             participantsPolicyTags: {},
             conciergeChat: undefined,
             rules: undefined,
+            policyDraft: undefined,
+            optimisticTransactionDraft: undefined,
             ...overrides,
         });
 
@@ -3564,6 +3743,24 @@ describe('actions/Duplicate', () => {
             for (const spy of apiSpies) {
                 spy.mockRestore();
             }
+        });
+
+        it('plans distance copies with the given optimistic transaction draft', async () => {
+            // Given a report with a distance expense and the draft at the optimistic transaction ID
+            const planDistanceRequestSpy = jest.spyOn(require('@libs/actions/IOU/Split'), 'planDistanceRequest');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const distanceTransaction = createCashTransaction('distance_tx1', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit', customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            });
+
+            // When the report is duplicated
+            duplicateReport(getDefaultParams([distanceTransaction], {optimisticTransactionDraft}));
+            await waitForBatchedUpdates();
+
+            // Then the distance copy is planned with that draft
+            expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planDistanceRequestSpy.mockRestore();
         });
 
         it('should create a new report and duplicate all eligible transactions', async () => {
@@ -4381,6 +4578,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4446,6 +4644,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4505,6 +4704,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4555,6 +4755,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4617,6 +4818,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4682,6 +4884,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4759,6 +4962,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4860,6 +5064,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4952,6 +5157,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5063,6 +5269,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5189,6 +5396,8 @@ describe('actions/Duplicate', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             conciergeChat: undefined,
             rules: undefined,
+            allPolicyDrafts: {},
+            optimisticTransactionDraft: undefined,
             ...overrides,
         });
 
@@ -5208,6 +5417,41 @@ describe('actions/Duplicate', () => {
             for (const spy of apiSpies) {
                 spy.mockRestore();
             }
+        });
+
+        it('plans distance copies with the given optimistic transaction draft', async () => {
+            // Given a selected report with a distance expense and the draft at the optimistic transaction ID
+            const planDistanceRequestSpy = jest.spyOn(require('@libs/actions/IOU/Split'), 'planDistanceRequest');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const report: Report = {
+                reportID: 'rpt_distance',
+                policyID: SOURCE_POLICY_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                reportName: 'Distance Report',
+                chatReportID: ACTIVE_PEC_REPORT_ID,
+            };
+            const distanceTransaction = createCashTransaction('distance_tx1', 'rpt_distance', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit', customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            });
+
+            // When the selected report is duplicated
+            await bulkDuplicateReports(
+                getDefaultBulkParams(['rpt_distance'], {
+                    allReports: {
+                        [`${ONYXKEYS.COLLECTION.REPORT}rpt_distance`]: report,
+                        [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
+                    },
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}distance_tx1`]: distanceTransaction},
+                    optimisticTransactionDraft,
+                }),
+            );
+            await waitForBatchedUpdates();
+
+            // Then the distance copy is planned with that draft
+            expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planDistanceRequestSpy.mockRestore();
         });
 
         it('should duplicate multiple reports, calling CREATE_APP_REPORT for each', async () => {

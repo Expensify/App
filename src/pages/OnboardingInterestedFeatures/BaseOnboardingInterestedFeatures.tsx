@@ -18,6 +18,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
+    setOnboardingAccountingDraft,
     setOnboardingAccountingEnabled,
     setOnboardingAdminsChatReportID,
     setOnboardingInterestedFeaturesMap,
@@ -44,7 +45,7 @@ import type {BaseOnboardingInterestedFeaturesProps, Feature, FeatureDetails, Sec
 function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardingInterestedFeaturesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const illustrations = useMemoizedLazyIllustrations(['FolderOpen', 'Accounting', 'CompanyCard', 'Workflows', 'Rules', 'Car', 'Tag', 'PerDiem', 'HandCard', 'Luggage', 'Clock']);
+    const illustrations = useMemoizedLazyIllustrations(['FolderOpen', 'Accounting', 'CompanyCard', 'Workflows', 'Rules', 'Car', 'Tag', 'PerDiem', 'HandCard', 'Luggage', 'Clock', 'Members']);
 
     // We need to use isSmallScreenWidth, see navigateAfterOnboarding function comment
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -136,6 +137,13 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
             sentryLabel: CONST.SENTRY_LABEL.ONBOARDING.INTERESTED_FEATURES_ITEM.TIME_TRACKING,
             checkboxSentryLabel: CONST.SENTRY_LABEL.ONBOARDING.INTERESTED_FEATURES_CHECKBOX.TIME_TRACKING,
         },
+        [CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED]: {
+            title: translate('workspace.common.hr'),
+            subtitle: translate('workspace.moreFeatures.hr.subtitle'),
+            icon: illustrations.Members,
+            sentryLabel: CONST.SENTRY_LABEL.ONBOARDING.INTERESTED_FEATURES_ITEM.HR,
+            checkboxSentryLabel: CONST.SENTRY_LABEL.ONBOARDING.INTERESTED_FEATURES_CHECKBOX.HR,
+        },
     };
 
     const features: Feature[] = ONBOARDING_FEATURES.map((feature) => ({...feature, ...featureDetails[feature.id]}));
@@ -168,12 +176,12 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
         setOnboardingInterestedFeaturesMap(featuresMap);
 
         if (isAccountingEnabled) {
-            setOnboardingUserReportedIntegration(null);
             Navigation.navigate(ROUTES.ONBOARDING_ACCOUNTING.getRoute());
             return;
         }
 
         setOnboardingUserReportedIntegration(null);
+        setOnboardingAccountingDraft(null);
         await completeOnboardingFlow({featuresMap});
     };
 

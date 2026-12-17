@@ -86,6 +86,7 @@ withdrawalID
   / "withdrawal-id"i { return "withdrawalID"; }
 billable = "billable"i { return "billable"; }
 declined = "declined"i { return "declined"; }
+declinedUnresolved = "declinedUnresolved"i { return "declinedUnresolved"; }
 held = "held"i { return "held"; }
 reimbursable = "reimbursable"i { return "reimbursable"; }
 type = "type"i { return "type"; }
@@ -112,6 +113,9 @@ anySubmission
   / "any-submission"i { return "anySubmission"; }
 paid = "paid"i { return "paid"; }
 exported = "exported"i { return "exported"; }
+exportFailed
+  = "exportFailed"i { return "exportFailed"; }
+  / "export-failed"i { return "exportFailed"; }
 posted = "posted"i { return "posted"; }
 withdrawn = "withdrawn"i { return "withdrawn"; }
 workflowStage = "workflowStage"i / "workflow-stage"i { return "workflowStage"; }
