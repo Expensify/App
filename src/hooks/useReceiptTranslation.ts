@@ -20,7 +20,6 @@ import {useCurrencyListActions} from './useCurrencyList';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
 import usePolicy from './usePolicy';
 
@@ -91,7 +90,6 @@ function getGrandTotalRowIndex(rows: TranslatedReceiptRow[] | undefined, origina
 function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {isBetaEnabled} = usePermissions();
     const {isOffline} = useNetwork();
     const transactionID = transaction?.transactionID;
     const [receiptTranslation] = useOnyx(`${ONYXKEYS.COLLECTION.RECEIPT_TRANSLATIONS}${getNonEmptyStringOnyxID(transactionID)}`);
@@ -167,7 +165,7 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const isReceiptReviewer = isRoleReviewerOrReportApprover || isOpenReportWorkflowApprover;
 
     return {
-        canTranslate: isBetaEnabled(CONST.BETAS.RECEIPT_TRANSLATION) && hasReceiptSource(transaction) && !isGeneratedReceipt && isPaidGroupPolicy(policy) && isReceiptReviewer,
+        canTranslate: hasReceiptSource(transaction) && !isGeneratedReceipt && isPaidGroupPolicy(policy) && isReceiptReviewer,
         isTranslateDisabled: (isOffline && !savedTranslationRows) || isTranslating || !receiptID || !!transaction?.pendingFields?.receipt || isReceiptScanBlockingEdit(transaction),
         isTranslating,
         translatedReceiptRows,

@@ -2,6 +2,7 @@ import {render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {AGENT_AVATARS} from '@libs/Avatars/AgentAvatarCatalog';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -74,6 +75,7 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: mockTranslate})));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({})));
+jest.mock('@hooks/useVerifyAccountAndResume', () => jest.fn());
 
 jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff', colorScheme: 'light'})));
 
@@ -192,6 +194,7 @@ const mockNavigate = jest.mocked(Navigation.navigate);
 const mockRevealRouteBeforeDismissingModal = jest.mocked(Navigation.revealRouteBeforeDismissingModal);
 const mockUseCurrentUserPersonalDetails = jest.mocked(useCurrentUserPersonalDetails);
 const mockUseOnyx = jest.mocked(useOnyx);
+const mockVerifyAccountAndResume = jest.fn<void, [submitAgent?: () => void]>();
 
 function getRevealAfterTransition(): () => void {
     const afterTransition = mockRevealRouteBeforeDismissingModal.mock.calls.at(0)?.[1]?.afterTransition;
@@ -224,6 +227,7 @@ describe('AddAgentPage', () => {
         mockTemplate = undefined;
         mockPolicy = undefined;
         mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: OWNER_ACCOUNT_ID, login: OWNER_LOGIN});
+        jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume});
         mockAvatarOnPress = undefined;
         resolveOptimisticPersonalDetail = undefined;
     });
@@ -368,13 +372,37 @@ describe('AddAgentPage', () => {
             expect(mockClearNewAgentAvatarDraft).toHaveBeenCalledTimes(1);
         });
 
-        it('forwards policyID from route params to createCompanyAgent', async () => {
+        it('creates the submitted personal agent after the owner verifies their primary login', () => {
+            // Given an unverified owner with a name, instructions, and avatar for their agent
+            jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume});
+            renderAddAgentPage();
+
+            // When the owner submits, keep the draft while they verify
+            mockFormOnSubmit?.({firstName: 'Travel', prompt: 'Check my travel expenses.'});
+            expect(mockVerifyAccountAndResume).toHaveBeenCalledTimes(1);
+            expect(mockCreateAgent).not.toHaveBeenCalled();
+            expect(mockClearNewAgentTemplate).not.toHaveBeenCalled();
+            expect(mockClearNewAgentAvatarDraft).not.toHaveBeenCalled();
+
+            // Then successful verification creates the original agent without a second submit
+            const resume = jest.mocked(useVerifyAccountAndResume).mock.lastCall?.[0];
+            resume?.(mockVerifyAccountAndResume.mock.lastCall?.[0]);
+            expect(mockCreateAgent).toHaveBeenCalledTimes(1);
+            expect(mockCreateAgent).toHaveBeenCalledWith('Travel', 'Check my travel expenses.', OWNER_ACCOUNT_ID, OWNER_LOGIN, 'bot-avatar--blue', undefined, undefined);
+        });
+
+        it('creates a workspace agent for an unverified admin', async () => {
+            // Given an unverified workspace admin
+            jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume});
             mockPolicy = {id: 'POL_42', policyAccountID: 5444, employeeList: {[OWNER_LOGIN]: {role: CONST.POLICY.ROLE.ADMIN}}};
 
             renderAddAgentPage({policyID: 'POL_42'});
 
+            // When the admin submits the workspace agent
             mockFormOnSubmit?.({firstName: 'Bot', prompt: 'Reject gambling.', role: CONST.POLICY.ROLE.ADMIN});
 
+            // Then the agent is created on the workspace immediately
+            expect(mockVerifyAccountAndResume).not.toHaveBeenCalled();
             expect(mockCreateCompanyAgent).toHaveBeenCalledWith(
                 OWNER_ACCOUNT_ID,
                 OWNER_LOGIN,

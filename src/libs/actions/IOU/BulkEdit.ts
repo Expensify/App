@@ -47,6 +47,7 @@ import {
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
+import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {BulkEditActionContext} from '@src/types/onyx/Request';
@@ -78,6 +79,7 @@ import {
     setMoneyRequestTaxRateValues,
 } from './MoneyRequest';
 import {getUpdatedMoneyRequestReportData} from './MoneyRequestBuilder';
+import {updateSplitSharesForNewTotal} from './Split';
 
 type BulkEditWriteOnyxData = {
     optimisticData: Array<
@@ -1045,8 +1047,13 @@ type UpdateMultipleDraftMoneyRequestsParams = {
     bulkEditTagChanges?: Record<string, string>;
     policy: OnyxEntry<OnyxTypes.Policy>;
     policyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
+    iouType: IOUType | undefined;
+    currentUserAccountID: number;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 };
+
+/** Where the expenses of a bulk edit are being created, which decides the rules their fields follow */
+type BulkEditDraftDestination = Pick<OnyxTypes.Transaction, 'bulkEditReportType' | 'bulkEditIOUType' | 'bulkEditIsNegativeAmountAllowed'>;
 
 /** The tax code a draft should have after a bulk edit that didn't pick a rate. Returns undefined when the tax needs no update. */
 function getDraftTaxCodeAfterBulkEdit(transaction: OnyxTypes.Transaction, changes: TransactionChanges, policy: OnyxEntry<OnyxTypes.Policy>) {
@@ -1065,7 +1072,16 @@ function getDraftTaxCodeAfterBulkEdit(transaction: OnyxTypes.Transaction, change
  * Applies a bulk edit to expenses that are still being created. Each value goes through the same draft write as
  * picking it on the confirmation page, so it counts as the user's choice and SmartScan leaves it alone.
  */
-function updateMultipleDraftMoneyRequests({transactions, changes, bulkEditTagChanges, policy, policyTags, getCurrencyDecimals}: UpdateMultipleDraftMoneyRequestsParams) {
+function updateMultipleDraftMoneyRequests({
+    transactions,
+    changes,
+    bulkEditTagChanges,
+    policy,
+    policyTags,
+    iouType,
+    currentUserAccountID,
+    getCurrencyDecimals,
+}: UpdateMultipleDraftMoneyRequestsParams) {
     const editedTagIndexes = Object.keys(bulkEditTagChanges ?? {})
         .map(Number)
         .sort((first, second) => first - second);
@@ -1079,6 +1095,9 @@ function updateMultipleDraftMoneyRequests({transactions, changes, bulkEditTagCha
             setMoneyRequestAmount(transactionID, changes.amount, changes.currency ?? getCurrency(transaction));
         } else if (changes.currency) {
             setMoneyRequestCurrency(transactionID, changes.currency, false, true);
+        }
+        if (changes.amount !== undefined || changes.currency) {
+            updateSplitSharesForNewTotal(transaction, iouType, changes.amount ?? transaction.amount, changes.currency ?? getCurrency(transaction), currentUserAccountID, getCurrencyDecimals);
         }
         if (changes.merchant) {
             setMoneyRequestMerchant(transactionID, changes.merchant, true, shouldStopSmartscan);
@@ -1137,12 +1156,12 @@ function updateMultipleDraftMoneyRequests({transactions, changes, bulkEditTagCha
  * then apply those edits to each real transaction later. The placeholder ID is
  * just the storage key and never equals any actual transactionID.
  */
-function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEditPolicyID?: string, bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>) {
+function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEditPolicyID?: string, draftDestination?: BulkEditDraftDestination) {
     Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, {
         transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID,
         selectedTransactionIDs,
         bulkEditPolicyID,
-        bulkEditReportType,
+        ...draftDestination,
     });
 }
 
