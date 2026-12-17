@@ -486,7 +486,10 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
-            value: {connections: {[connectionName]: null}},
+            value: {
+                connections: {[connectionName]: null},
+                errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            },
         });
     } else {
         optimisticData.push({

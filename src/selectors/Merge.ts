@@ -14,7 +14,7 @@ type ReusableMergePolicy = {
     policyID: string;
     policyName: string;
 
-    /** The workspace's connections, which a copy to another workspace starts from */
+    /** The workspace's connection to this provider, which a copy to another workspace starts from */
     connections: Policy['connections'];
 
     /** When the workspace last synced its Merge connection, if it ever has */
@@ -26,9 +26,9 @@ function isReusableMergeConnection(policy: OnyxEntry<Policy>, currentPolicyID: s
         return false;
     }
 
-    // A connection with no Linked Account has nothing to share, and a broken one would hand its error to the copy
+    // A connection with no Linked Account has nothing to share, and a broken or failed one would hand its error to the copy
     const connection = policy.connections?.[connectionName];
-    return !!connection?.config?.accountID && !connection.lastSync?.isAuthenticationError;
+    return !!connection?.config?.accountID && !connection.lastSync?.isAuthenticationError && connection.lastSync?.syncStatus !== CONST.MERGE.SYNC_STATUS.FAILED;
 }
 
 /** Returns a key that names one Merge provider of one category, such as "merge_hris:bamboohr". */
@@ -60,7 +60,7 @@ function reusableMergePoliciesSelector(policies: OnyxCollection<Policy>, current
         if (!policy || !isReusableMergeConnection(policy, currentPolicyID, connectionName) || connection?.config?.integration !== providerSlug || !connection.config.accountID) {
             return [];
         }
-        return [{policyID: policy.id, policyName: policy.name, connections: policy.connections, successfulDate: connection.lastSync?.successfulDate}];
+        return [{policyID: policy.id, policyName: policy.name, connections: {[connectionName]: connection}, successfulDate: connection.lastSync?.successfulDate}];
     });
 }
 

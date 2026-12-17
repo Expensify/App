@@ -4,6 +4,7 @@ import {reusableMergeConnectionKeysSelector, reusableMergePoliciesSelector} from
 import type Policy from '@src/types/onyx/Policy';
 
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import createRandomPolicy from '../utils/collections/policies';
 
@@ -13,6 +14,7 @@ type MergePolicyOptions = {
     role?: Policy['role'];
     accountID?: string;
     isAuthenticationError?: boolean;
+    syncStatus?: ValueOf<typeof CONST.MERGE.SYNC_STATUS>;
 };
 
 function makeMergePolicy(
@@ -23,6 +25,7 @@ function makeMergePolicy(
         role = CONST.POLICY.ROLE.ADMIN,
         accountID = `account-${id}`,
         isAuthenticationError = false,
+        syncStatus,
     }: MergePolicyOptions = {},
 ): Policy {
     return {
@@ -34,7 +37,7 @@ function makeMergePolicy(
         connections: {
             [connectionName]: {
                 config: {integration, accountID, approvalMode: null, finalApprover: null},
-                lastSync: {isAuthenticationError, isSuccessful: !isAuthenticationError, source: 'NEWEXPENSIFY', successfulDate: '2026-11-30 10:00:00'},
+                lastSync: {isAuthenticationError, isSuccessful: !isAuthenticationError, source: 'NEWEXPENSIFY', successfulDate: '2026-11-30 10:00:00', syncStatus},
             },
         },
     };
@@ -54,14 +57,20 @@ describe('Merge selectors', () => {
             makeMergePolicy(4, {role: CONST.POLICY.ROLE.USER}),
             makeMergePolicy(5, {accountID: ''}),
             makeMergePolicy(6, {isAuthenticationError: true}),
+            makeMergePolicy(7, {syncStatus: CONST.MERGE.SYNC_STATUS.FAILED}),
         ]);
 
         // When the BambooHR connections that can be copied to workspace 1 are listed
         const reusablePolicies = reusableMergePoliciesSelector(policies, '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr');
 
-        // Then only workspace 2 qualifies, since the rest are the current one, another provider, not admin, unlinked or broken
+        // Then only workspace 2 qualifies, since the rest are the current one, another provider, not admin, unlinked, broken or failed
         expect(reusablePolicies).toEqual([
-            {policyID: '2', policyName: 'Workspace 2', connections: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.connections, successfulDate: '2026-11-30 10:00:00'},
+            {
+                policyID: '2',
+                policyName: 'Workspace 2',
+                connections: {[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.connections?.[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]},
+                successfulDate: '2026-11-30 10:00:00',
+            },
         ]);
     });
 
