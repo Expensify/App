@@ -157,6 +157,8 @@ type ResolveChartImage = (image: InsightsChartImageSource) => void;
 
 type InsightsChartCardProps = Omit<InsightsChartWidgetProps, 'onCopyChartImage'> & {
     onCopyChart?: () => void;
+
+    /** Receives the offscreen light-mode card once it can be captured. */
     onImageReady?: ResolveChartImage;
 };
 
@@ -238,14 +240,15 @@ function InsightsChartCard({
     const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
     useReportChartCaptureLoading(!onImageReady && (isLoading || isSummaryLoading));
     const view = getChartViewForComparison(chart, !!comparison);
+    const isTableView = view === CONST.SEARCH.VIEW.TABLE;
     const isChartReady = state === INSIGHTS_CHART_STATE.READY && !isSummaryLoading && !isPlotLoading;
-    // The clipboard write waits for the light chart's canvas to finish drawing.
+    // Chart data can be ready before Skia paints the plot.
     useLayoutEffect(() => {
         if (!chartElement || !isChartReady) {
             return;
         }
-        onImageReady?.({element: chartElement, backgroundColor: theme.appBG});
-    }, [chartElement, isChartReady, onImageReady, theme.appBG]);
+        onImageReady?.({element: chartElement, backgroundColor: theme.appBG, requiresCanvas: !isTableView});
+    }, [chartElement, isChartReady, isTableView, onImageReady, theme.appBG]);
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
     const [firstStackStage, ...otherStackStages] = isStackedChart(chart)
@@ -361,7 +364,7 @@ function InsightsChartCard({
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
     const tableSpec = chart.table;
     const copyChartAction: InsightsChartMenuAction | undefined =
-        onCopyChart && isChartReady && view !== CONST.SEARCH.VIEW.TABLE && !captureContext?.isCapturing
+        onCopyChart && isChartReady && !captureContext?.isCapturing
             ? {
                   text: translate('insightsPage.copyChartImage'),
                   sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE,
@@ -480,7 +483,7 @@ function InsightsChartCard({
                     />
                 )}
                 {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
-                    (view === CONST.SEARCH.VIEW.TABLE ? (
+                    (isTableView ? (
                         !!tableSpec &&
                         (handledByStage ? (
                             <InsightsHandledByTable

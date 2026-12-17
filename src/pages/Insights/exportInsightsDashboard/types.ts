@@ -7,6 +7,7 @@ type InsightsCaptureRef = RefObject<InsightsCaptureElement | null>;
 type InsightsChartImageSource = {
     element: InsightsCaptureElement;
     backgroundColor: string;
+    requiresCanvas: boolean;
 };
 
 type CopyInsightsChart = (prepareChart: () => Promise<InsightsChartImageSource>) => Promise<void>;

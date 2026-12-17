@@ -166,19 +166,23 @@ describe('Insights chart image action', () => {
         expect(onCopyChartImage).toHaveBeenCalledTimes(1);
     });
 
-    it('omits the image action for table-only cards', async () => {
+    it('copies a loaded table from its menu alongside the CSV action', async () => {
         // Given a loaded card that displays a ranking table instead of a chart
         await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
-        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined});
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined, isEveryItemExcluded: false});
+        const onCopyChartImage = jest.fn(() => Promise.resolve());
 
-        // When the card's menu is built on a browser with image copy support
-        renderWidget({chart: {...CHART, view: CONST.SEARCH.VIEW.TABLE}, onCopyChartImage: jest.fn(() => Promise.resolve())});
+        // When the user selects Copy as image from the table's menu
+        renderWidget({chart: {...CHART, view: CONST.SEARCH.VIEW.TABLE}, onCopyChartImage});
         await waitForBatchedUpdatesWithAct();
-
-        // Then table actions are available without an image option
         const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
+        const copyAction = menuItems?.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
+        copyAction?.onSelected?.();
+
+        // Then copying starts on that click and CSV remains available
+        expect(copyAction?.shouldCallAfterModalHide).toBe(false);
+        expect(onCopyChartImage).toHaveBeenCalledTimes(1);
         expect(menuItems?.map((item) => item.sentryLabel)).toContain(CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV);
-        expect(menuItems?.map((item) => item.sentryLabel)).not.toContain(CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
     });
 });
 

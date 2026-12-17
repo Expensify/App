@@ -11,11 +11,11 @@ function canCopyInsightsChartImage(): boolean {
 }
 
 async function captureChartImage(chartReady: Promise<InsightsChartImageSource>): Promise<Blob> {
-    const {element: chart, backgroundColor} = await chartReady;
+    const {element: chart, backgroundColor, requiresCanvas} = await chartReady;
     if (!(chart instanceof HTMLElement) || !chart.isConnected) {
         throw new Error('Insights chart is not mounted');
     }
-    if (!chart.querySelector('canvas')) {
+    if (requiresCanvas && !chart.querySelector('canvas')) {
         throw new Error('Insights chart could not draw for copy');
     }
     const {

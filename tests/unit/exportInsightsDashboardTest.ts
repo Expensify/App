@@ -124,12 +124,19 @@ describe('exportInsightsDashboard on web', () => {
         expect(createDownloadLink).not.toHaveBeenCalled();
     });
 
-    it('starts the clipboard write before capturing only the selected chart', async () => {
-        // Given a dashboard with multiple cards and a chart that needs a paint before capture
+    it.each([
+        {cardType: 'chart', requiresCanvas: true},
+        {cardType: 'table', requiresCanvas: false},
+    ])('starts the clipboard write before capturing only the selected $cardType', async ({requiresCanvas}) => {
+        // Given a dashboard with multiple cards and a selected card waiting to render in light mode
         const dashboard = document.body.appendChild(document.createElement('div'));
         const chart = dashboard.appendChild(document.createElement('div'));
-        const plot = chart.appendChild(document.createElement('canvas'));
-        jest.spyOn(plot, 'toDataURL').mockReturnValue('data:image/png;base64,plot');
+        if (requiresCanvas) {
+            const plot = chart.appendChild(document.createElement('canvas'));
+            jest.spyOn(plot, 'toDataURL').mockReturnValue('data:image/png;base64,plot');
+        } else {
+            chart.appendChild(document.createElement('table'));
+        }
         dashboard.appendChild(document.createElement('div'));
         const captureReady = Promise.withResolvers<InsightsChartImageSource>();
         const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -151,7 +158,7 @@ describe('exportInsightsDashboard on web', () => {
             const copy = copyInsightsChartImage(captureReady.promise);
             expect(write).toHaveBeenCalledTimes(1);
             expect(captureNode).not.toHaveBeenCalled();
-            captureReady.resolve({element: chart, backgroundColor});
+            captureReady.resolve({element: chart, backgroundColor, requiresCanvas});
             await copy;
 
             // Then only the selected card is rendered into the clipboard PNG
