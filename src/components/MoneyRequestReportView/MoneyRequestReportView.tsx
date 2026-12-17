@@ -12,6 +12,7 @@ import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleto
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
+import useReportNewTransactions from '@hooks/useReportNewTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
@@ -55,6 +56,7 @@ import {useEffect} from 'react';
 import {Animated, ScrollView, View} from 'react-native';
 
 import MoneyRequestReportActionsList from './MoneyRequestReportActionsList';
+import OneTransactionThreadCommentRedirectHandler from './OneTransactionThreadCommentRedirectHandler';
 
 type MoneyRequestReportViewProps = {
     report: OnyxEntry<OnyxTypes.Report>;
@@ -207,6 +209,13 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
+    const newTransactions = useReportNewTransactions({
+        report,
+        reportTransactions: transactions,
+        allReportTransactions: reportTransactions,
+        hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
+        isTableShown: shouldDisplayMoneyRequestActionsList && !shouldShowOpenReportLoadingSkeleton && !shouldShowEmptyActionsSkeleton && !!report && !shouldShowAppLoadSkeleton,
+    });
     // These skeletons render before the report lands in Onyx, so the mark uses the route id.
     useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton);
 
@@ -233,6 +242,11 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     return (
         <View style={styles.flex1}>
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable={shouldDisplayMoneyRequestActionsList}
+                hasOneExpense={visibleTransactions.length === 1}
+                hasPendingAddedExpense={visibleTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD)}
+            />
             {/* Outermost, so its wrapper is a sibling of the list's and the sliding header can stack above the list. */}
             <CollapsibleReportHeader>
                 <OfflineWithFeedback
@@ -271,7 +285,10 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                     <AgentZeroStatusProvider reportID={report.reportID}>
                         <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
                             {shouldDisplayMoneyRequestActionsList ? (
-                                <MoneyRequestReportActionsList onLayout={onLayout} />
+                                <MoneyRequestReportActionsList
+                                    onLayout={onLayout}
+                                    newTransactions={newTransactions}
+                                />
                             ) : (
                                 <>
                                     <ReportActionsList

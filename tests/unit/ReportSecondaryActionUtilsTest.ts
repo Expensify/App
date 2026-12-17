@@ -9,7 +9,7 @@ import {
 } from '@libs/ReportSecondaryActionUtils';
 
 import CONST from '@src/CONST';
-import {getValidConnectedIntegration, isPreferredExporter} from '@src/libs/PolicyUtils';
+import {getValidConnectedIntegration, isPolicyAdmin, isPreferredExporter} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import * as TransactionUtils from '@src/libs/TransactionUtils';
@@ -6170,6 +6170,8 @@ describe('getReportAccountingExportActions', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+        jest.mocked(isPreferredExporter).mockReturnValue(true);
         Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, SESSION);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, null);
@@ -6198,6 +6200,96 @@ describe('getReportAccountingExportActions', () => {
 
         const result = getReportAccountingExportActions(SESSION.accountID, SESSION.email, report, {}, policy);
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(false);
+    });
+
+    it.each([
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: true,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: true,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: false,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.USER,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expected: false,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.USER,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            managerID: SESSION.accountID,
+            expected: true,
+        },
+        {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            hasExportError: true,
+            role: CONST.POLICY.ROLE.ADMIN,
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO,
+            expected: false,
+        },
+    ])('offers invoice retry only for failed, submitted QuickBooks invoices with export permission: %j', ({stateNum, hasExportError, role, connectionName, managerID, expected}) => {
+        // Given an invoice with the specified export failure, submission state, and permissions
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(connectionName);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.INVOICE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID,
+            stateNum,
+            hasExportError,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role,
+            connections: {
+                [connectionName]: {config: {autoSync: {enabled: false}}},
+            },
+        });
+
+        jest.mocked(isPolicyAdmin).withImplementation(
+            () => role === CONST.POLICY.ROLE.ADMIN,
+            () => {
+                // When its accounting actions are built
+                const result = getReportAccountingExportActions(SESSION.accountID, SESSION.email, report, {}, policy);
+
+                // Then only authorized retries for submitted QuickBooks invoices are offered
+                expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(expected);
+            },
+        );
     });
 
     it('includes EXPORT option for expense report with payments enabled', () => {
