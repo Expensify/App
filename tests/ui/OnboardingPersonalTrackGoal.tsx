@@ -1,4 +1,4 @@
-import {act, render, screen, userEvent, waitFor} from '@testing-library/react-native';
+import {act, render, renderHook, screen, userEvent, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -7,6 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
+import useTheme from '@hooks/useTheme';
 
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -34,6 +35,12 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockCompleteOnboarding = jest.mocked(completeOnboarding);
+let mockIsHovered = false;
+
+jest.mock('@components/Hoverable', () => ({
+    __esModule: true,
+    default: ({children}: {children: ((isHovered: boolean) => React.ReactNode) | React.ReactNode}) => (typeof children === 'function' ? children(mockIsHovered) : children),
+}));
 
 jest.mock('@userActions/Report', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -96,6 +103,7 @@ describe('OnboardingPersonalTrackGoal Page', () => {
     });
 
     beforeEach(() => {
+        mockIsHovered = false;
         jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue({
             isSmallScreenWidth: false,
             shouldUseNarrowLayout: false,
@@ -187,7 +195,8 @@ describe('OnboardingPersonalTrackGoal Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should restore a previously entered "Something else" value from Onyx', async () => {
+    it.each([false, true])('should restore a custom goal and keep its selected background (hovered: %s)', async (isHovered) => {
+        // Given a persisted custom goal, which selects Something else on return
         await TestHelper.signInWithTestUser();
 
         const customGoal = 'My custom tracking goal';
@@ -195,12 +204,17 @@ describe('OnboardingPersonalTrackGoal Page', () => {
             await Onyx.set(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL, customGoal);
         });
 
+        // When the selected card is rendered with or without hover
+        mockIsHovered = isHovered;
+        const {result: theme} = renderHook(useTheme);
         const {unmount} = renderOnboardingPersonalTrackGoalPage(SCREENS.ONBOARDING.PERSONAL_TRACK_GOAL, {backTo: ''});
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then both the restored input and the active background remain visible
         await waitFor(() => {
             expect(screen.getByDisplayValue(customGoal)).toBeOnTheScreen();
+            expect(screen.getByLabelText(translateGoal(CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE))).toHaveStyle({backgroundColor: theme.current.border});
         });
 
         unmount();

@@ -173,7 +173,8 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                             <MenuItem.Root
                                 sentryLabel={personalTrackGoalSentryLabels[goal]}
                                 key={translationKey}
-                                style={[styles.purposeMenuItem, isSelected && styles.activeComponentBG]}
+                                style={styles.purposeMenuItem}
+                                isFocused={isSelected}
                                 onPress={callIfAuthenticated(() => {
                                     setSelectedGoalOverride(goal);
                                     setInputError('');
