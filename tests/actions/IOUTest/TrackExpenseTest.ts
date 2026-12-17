@@ -3165,6 +3165,56 @@ describe('actions/IOU/TrackExpense', () => {
             expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
             writeSpy.mockRestore();
         });
+
+        it('should make the delete of a non-selfDM track expense wait on the passed write barrier', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
+
+            // Given: a track expense in a policy expense chat, which deleteTrackExpense deletes through deleteMoneyRequest
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            const writeBarrier = () => Promise.resolve();
+
+            // When: it is deleted by a caller that passes a write barrier
+            deleteTrackExpense({
+                isArchivedIOUReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
+                transactionThreadReportActions: undefined,
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                chatReportActions: undefined,
+                transactionID: transaction?.transactionID,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                reportAction: iouReportAction!,
+                iouReport: expenseReport,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                iouReportTransactions: [transaction!],
+                chatIOUReport: policyExpenseChat,
+                transactions: {},
+                violations: {},
+                isSingleTransactionView: false,
+                isChatReportArchived: false,
+                isChatIOUReportArchived: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+                writeBarrier,
+            });
+
+            // Then: the request waits on that same barrier, because losing it on the way would send the delete right away
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            expect(writeSpy.mock.calls.at(0)?.at(3)).toBe(writeBarrier);
+            writeSpy.mockRestore();
+        });
     });
 
     describe('convertBulkTrackedExpensesToIOU', () => {
