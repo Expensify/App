@@ -63,6 +63,30 @@ describe('DomainUtils', () => {
             };
             expect(hasDomainErrors(domainErrors)).toBe(true);
         });
+
+        it('should return true when an account merge request denial failed', () => {
+            // Given a failed denial left a retryable error on the merge-request errors key
+            const domainErrors: DomainErrors = {
+                errors: {},
+                accountMergeRequestErrors: {'merge-1': {errors: {timestamp1: 'Account merge denial failed'}}},
+            };
+
+            // When checking whether the domain has errors
+            // Then the domain reports an error so its row shows the red indicator while the denial stays retryable
+            expect(hasDomainErrors(domainErrors)).toBe(true);
+        });
+
+        it('should return false when an account merge request error entry is empty', () => {
+            // Given a merge-request error entry whose errors were cleared
+            const domainErrors: DomainErrors = {
+                errors: {},
+                accountMergeRequestErrors: {'merge-1': {errors: {}}},
+            };
+
+            // When checking whether the domain has errors
+            // Then the domain reports no error so no stale red indicator lingers
+            expect(hasDomainErrors(domainErrors)).toBe(false);
+        });
     });
 
     describe('hasDomainAdminsErrors', () => {

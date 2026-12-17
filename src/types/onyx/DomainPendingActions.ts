@@ -108,9 +108,6 @@ type DomainPendingAction = {
      */
     accountMergeRequest?: Record<string, GeneralDomainMemberPendingAction>;
 
-    /** Success markers keyed by merge request ID, set only by a confirmed denial so the Members page can show the growl once. */
-    accountMergeRequestDenied?: Record<string, boolean>;
-
     technicalContactEmail?: OnyxCommon.PendingAction;
 
     /**

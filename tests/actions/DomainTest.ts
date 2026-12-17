@@ -500,10 +500,10 @@ describe('actions/Domain', () => {
             const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
             expect(successReview.value[mergeRequestID]).toBeNull();
 
-            // Then the success update clears the pending action and records a denial marker on the pending-actions key the backend never touches, so the growl can fire after the row is gone
+            // Then the success update clears the pending action, and the confirmation growl is fired from the write promise instead of a persisted marker, so nothing lingers in storage
             const successPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
             expect(successPending.value.accountMergeRequest).toEqual({[mergeRequestID]: null});
-            expect(successPending.value.accountMergeRequestDenied).toEqual({[mergeRequestID]: true});
+            expect(successPending.value.accountMergeRequestDenied).toBeUndefined();
 
             apiWriteSpy.mockRestore();
         });

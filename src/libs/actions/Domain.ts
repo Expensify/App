@@ -1166,8 +1166,8 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
             value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}},
         },
     ];
-    // The backend removes the review entry, so success drops it outright, clears our pending action, and records a denial marker on the
-    // pending-actions key the backend never touches, so the growl can fire after the row is gone.
+    // The backend removes the review entry, so success drops it outright and clears our pending action and error. The confirmation growl is
+    // fired from the write promise at confirmation time, not from a persisted marker, so it never resurfaces out of context on a later visit.
     const successData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW | typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>
     > = [
@@ -1179,7 +1179,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: pendingActionsKey,
-            value: {accountMergeRequest: {[mergeRequestID]: null}, accountMergeRequestDenied: {[mergeRequestID]: true}},
+            value: {accountMergeRequest: {[mergeRequestID]: null}},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1206,10 +1206,6 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
 function clearDomainAccountMergeRequestError(domainAccountID: number, mergeRequestID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`, {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}});
     Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequest: {[mergeRequestID]: null}});
-}
-
-function clearDomainAccountMergeRequestDenied(domainAccountID: number, mergeRequestID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequestDenied: {[mergeRequestID]: null}});
 }
 
 /**
@@ -2907,7 +2903,6 @@ export {
     declineDomainAdminshipRequest,
     denyDomainAccountMergeRequest,
     clearDomainAccountMergeRequestError,
-    clearDomainAccountMergeRequestDenied,
     clearAdminshipRequesterError,
     clearStaleAdminshipRequesterErrors,
     resetDomain,

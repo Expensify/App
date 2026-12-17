@@ -29,7 +29,6 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
-    clearDomainAccountMergeRequestDenied,
     clearDomainAccountMergeRequestError,
     clearDomainMemberError,
     closeUserAccount,
@@ -59,7 +58,6 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {
-    accountMergeRequestDeniedSelector,
     accountMergeRequestPendingActionSelector,
     domainIsLoadingMembersSelector,
     domainNameSelector,
@@ -68,7 +66,7 @@ import {
     memberPendingActionSelector,
     selectSecurityGroupForAccount,
 } from '@selectors/Domain';
-import {useEffect, useRef, useState} from 'react';
+import {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -116,24 +114,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
-    const [deniedMergeRequests] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDeniedSelector});
     // The denial pending action and errors live on the pending-actions/errors keys, not on the review entry, so the OpenDomainPage response cannot clear a denial still in flight or a failed denial's error.
     const [mergeRequestPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestPendingActionSelector});
-    const handledDenialsRef = useRef(new Set<string>());
-
-    // The marker is set only by a confirmed denial, so the danger growl fires once per request even after the row is gone.
-    useEffect(() => {
-        for (const [requestID, isDenied] of Object.entries(deniedMergeRequests ?? {})) {
-            if (!isDenied || handledDenialsRef.current.has(requestID)) {
-                continue;
-            }
-            handledDenialsRef.current.add(requestID);
-            clearDomainAccountMergeRequestDenied(domainAccountID, requestID);
-            if (canUseMergeDomainAccounts) {
-                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
-            }
-        }
-    }, [deniedMergeRequests, domainAccountID, canUseMergeDomainAccounts, translate, icons.Close]);
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
     const personalDetailsAccountIDs = [
@@ -174,7 +156,15 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
-        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
+        // The confirmation growl fires from the write promise at confirmation time, so it shows once the denial actually lands (including after reconnect) and never resurfaces out of context on a later visit.
+        denyDomainAccountMergeRequest(domainAccountID, requestID)
+            .then((response) => {
+                if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+                    return;
+                }
+                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
+            })
+            .finally(() => submittingDenials.delete(submissionKey));
     };
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})

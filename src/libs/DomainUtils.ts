@@ -49,7 +49,20 @@ function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>
         return false;
     }
 
-    return !isEmptyObject(domainErrors.errors) || hasDomainAdminsErrors(domainErrors, domain) || hasDomainMembersErrors(domainErrors) || hasDomainGroupsErrors(domainErrors);
+    return (
+        !isEmptyObject(domainErrors.errors) ||
+        hasDomainAdminsErrors(domainErrors, domain) ||
+        hasDomainMembersErrors(domainErrors) ||
+        hasDomainGroupsErrors(domainErrors) ||
+        hasDomainAccountMergeRequestErrors(domainErrors)
+    );
+}
+
+/**
+ * Checks if the domain has any failed account merge request denials, so the row shows the red indicator while the denial stays retryable.
+ */
+function hasDomainAccountMergeRequestErrors(domainErrors?: DomainErrors): boolean {
+    return Object.values(domainErrors?.accountMergeRequestErrors ?? {}).some((mergeRequest) => !isEmptyObject(mergeRequest?.errors));
 }
 
 /**

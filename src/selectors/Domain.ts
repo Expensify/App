@@ -268,8 +268,6 @@ function pendingAdminRequesterAccountIDsSelector(domain: OnyxEntry<Domain>): num
 
 const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.adminshipRequester ?? {};
 
-const accountMergeRequestDeniedSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenied ?? {};
-
 const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequest ?? {};
 
 type PendingDomainAdminRequests = {
@@ -422,7 +420,6 @@ export {
     hasPendingAdminshipRequestSelector,
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
-    accountMergeRequestDeniedSelector,
     accountMergeRequestPendingActionSelector,
     getPendingDomainAdminRequests,
     getPendingAccountMergeApprovals,
