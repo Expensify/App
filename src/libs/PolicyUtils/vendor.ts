@@ -139,7 +139,7 @@ function isNetSuiteVendorMatchingActive(policy: OnyxEntry<Policy>): boolean {
  * the field.
  *
  * The `vendorMatching` beta only gates the integrations that haven't reached GA yet, so
- * `isVendorMatchingBetaEnabled` is consulted on every branch but QBO, Sage Intacct, Xero, Rillet, DualEntry, Campfire, Zoho Books, Digits and Certinia:
+ * `isVendorMatchingBetaEnabled` is consulted on every branch but QBO, Sage Intacct, Xero, Rillet, DualEntry, Campfire, Zoho Books, Digits, COUNT and Certinia:
  *   - QBO (R1) with non-reimbursable export = Credit Card or Debit Card. GA, so no beta required
  *   - Sage Intacct (R2) with non-reimbursable export = Credit Card Charge. GA, so no beta required
  *   - Xero (R3) has no export destination enum, so a configured connection is enough. GA, so no beta required
@@ -149,6 +149,7 @@ function isNetSuiteVendorMatchingActive(policy: OnyxEntry<Policy>): boolean {
  *   - Campfire has no export destination enum, so a configured connection is enough. GA, so no beta required
  *   - Zoho Books has a single company card export type, so a configured connection is enough. GA, so no beta required
  *   - Digits only exports company cards as transactions, so a configured connection is enough. GA, so no beta required
+ *   - COUNT configured connection, the same rule as Digits. GA, so no beta required
  *   - Certinia FFA configured connection. GA, so no beta required
  *   - QBD Codat + CREDIT_CARD_CHARGE export mode. Beta required
  */
@@ -168,9 +169,10 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
         isCampfireVendorMatchingActive(policy) ||
         isZohoBooksVendorMatchingActive(policy) ||
         isDigitsVendorMatchingActive(policy) ||
+        isCountVendorMatchingActive(policy) ||
         isCertiniaVendorMatchingActive(policy) ||
         isBusinessCentralVendorMatchingActive(policy) ||
-        !!getConnectedIntegration(policy, [CONST.POLICY.CONNECTIONS.NAME.ODOO, CONST.POLICY.CONNECTIONS.NAME.COUNT])
+        !!getConnectedIntegration(policy, [CONST.POLICY.CONNECTIONS.NAME.ODOO])
     ) {
         return true;
     }
@@ -761,8 +763,8 @@ function getCountVendorIndex(policy: OnyxEntry<Policy>): CountVendorIndex | unde
     if (cachedIndex) {
         return cachedIndex;
     }
-    // COUNT vendors have no active flag or type, so every vendor with an ID is eligible
-    const vendors = countVendors.filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: ''}));
+    // The backend only accepts active COUNT vendors, so inactive ones are left out of the pickers and of vendor matching
+    const vendors = countVendors.filter((vendor) => !!vendor.id && vendor.isActive === true).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: ''}));
     const index = {vendors, vendorsByID: new Map(vendors.map((vendor) => [vendor.id, vendor]))};
     countVendorIndexes.set(countVendors, index);
     return index;

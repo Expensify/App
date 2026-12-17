@@ -7862,15 +7862,16 @@ describe('PolicyUtils', () => {
             });
 
             it('uses the COUNT vendors once COUNT is configured', () => {
-                // Given a workspace configured with COUNT, whose list also has a vendor COUNT sent without an ID
+                // Given a workspace configured with COUNT, whose list also has an inactive vendor and a vendor COUNT sent without an ID
                 const policy = createMock<Policy>({
                     connections: createMock<Connections>({
                         [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
                             config: {isConfigured: true},
                             data: {
                                 vendors: [
-                                    {id: 'count-vendor-1', name: 'Acme Supplies'},
-                                    {id: '', name: 'COUNT vendor without ID'},
+                                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                                    {id: 'count-vendor-2', name: 'Retired Vendor', isActive: false},
+                                    {id: '', name: 'COUNT vendor without ID', isActive: true},
                                 ],
                             },
                         },
@@ -7880,10 +7881,24 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then COUNT is the source, so expenses can be coded to the vendors COUNT sent with an ID
+                // Then COUNT is the source, and expenses can only be coded to the active vendors COUNT sent with an ID,
+                // since the backend skips inactive ones
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
                 expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['count-vendor-1']);
+            });
+
+            it('keeps the vendor feature off until COUNT is configured', () => {
+                // Given a workspace connected to COUNT whose first sync hasn't finished, so COUNT isn't configured yet
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: false}, data: {}}})});
+
+                // When checking whether expenses show the Vendor field, with and without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const isVendorFeatureAvailableWithBeta = hasVendorFeature(policy, true);
+
+                // Then they don't, so expenses never show the Vendor field with an empty vendor list
+                expect(isVendorFeatureAvailable).toBe(false);
+                expect(isVendorFeatureAvailableWithBeta).toBe(false);
             });
 
             it('treats the COUNT vendor list as loaded only once a sync saves it, even when it is empty', () => {
@@ -8079,24 +8094,25 @@ describe('PolicyUtils', () => {
         });
 
         describe('COUNT vendors', () => {
-            it('lists every cached vendor with an ID for the default vendor picker', () => {
-                // Given cached COUNT vendors, including one COUNT sent without an ID
+            it('lists only the active vendors with an ID for the default vendor picker', () => {
+                // Given cached COUNT vendors, including an inactive one and one COUNT sent without an ID
                 const vendors: CountVendor[] = [
-                    {id: 'count-vendor-1', name: 'Acme Supplies'},
-                    {id: '', name: 'Missing ID'},
+                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                    {id: 'count-vendor-2', name: 'Retired Vendor', isActive: false},
+                    {id: '', name: 'Missing ID', isActive: true},
                 ];
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors}}}});
 
                 // When the default vendor picker reads the COUNT vendors
                 const countVendors = getCountVendors(policy);
 
-                // Then every vendor with an ID is offered, since COUNT vendors have no active flag or type to filter on
+                // Then only the active vendor with an ID is offered, since the backend rejects an inactive default vendor
                 expect(countVendors).toEqual([{id: 'count-vendor-1', name: 'Acme Supplies', currency: '', email: ''}]);
             });
 
             it('builds the vendor list once per synced list, so expense rows reuse it', () => {
                 // Given a configured COUNT connection whose sync saved its vendors
-                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies'}];
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}];
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
 
                 // When several expense rows read the vendors and their vendor names
@@ -8110,33 +8126,41 @@ describe('PolicyUtils', () => {
             });
 
             it('finds the active COUNT vendor by ID for vendor rules', () => {
-                // Given a configured COUNT connection whose sync saved its vendors
+                // Given a configured COUNT connection whose sync saved its vendors, one of them inactive
                 const vendors: CountVendor[] = [
-                    {id: 'count-vendor-1', name: 'Acme Supplies'},
-                    {id: 'count-vendor-2', name: 'Globex'},
+                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                    {id: 'count-vendor-2', name: 'Globex', isActive: true},
+                    {id: 'count-vendor-4', name: 'Retired Vendor', isActive: false},
                 ];
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
 
-                // When a vendor rule resolves its saved vendor, and another rule points at a vendor COUNT no longer has
+                // When a vendor rule resolves its saved vendor, another rule points at a vendor COUNT no longer has, and a
+                // third points at the inactive vendor
                 const ruleVendor = getMatchingVendorByID(policy, 'count-vendor-2');
                 const removedVendor = getMatchingVendorByID(policy, 'count-vendor-3');
+                const inactiveVendor = getMatchingVendorByID(policy, 'count-vendor-4');
 
-                // Then the rule shows the COUNT vendor, and the removed one is reported as missing
+                // Then the rule shows the COUNT vendor, and the removed and inactive ones are reported as missing, since the
+                // backend skips an inactive vendor without an error
                 expect(ruleVendor).toEqual({id: 'count-vendor-2', name: 'Globex', currency: '', email: ''});
                 expect(removedVendor).toBeUndefined();
+                expect(inactiveVendor).toBeUndefined();
             });
 
             it('rebuilds the vendor list after a sync saves new vendors', () => {
                 // Given a COUNT connection read before and after a sync that added a vendor
-                const policyBeforeSync = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors: [{id: 'count-vendor-1', name: 'Acme Supplies'}]}}}});
+                const policyBeforeSync = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {count: {data: {vendors: [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}]}}},
+                });
                 const policyAfterSync = createMock<Policy>({
                     ...createRandomPolicy(0),
                     connections: {
                         count: {
                             data: {
                                 vendors: [
-                                    {id: 'count-vendor-1', name: 'Acme Supplies'},
-                                    {id: 'count-vendor-2', name: 'Globex'},
+                                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                                    {id: 'count-vendor-2', name: 'Globex', isActive: true},
                                 ],
                             },
                         },
@@ -8153,7 +8177,7 @@ describe('PolicyUtils', () => {
 
             it('still names a COUNT vendor on a past expense after the connection stops being configured', () => {
                 // Given a COUNT connection that is no longer configured, but still has the vendor an expense was coded to
-                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies'}];
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}];
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: false}, data: {vendors}}}});
 
                 // When the expense shows its vendor

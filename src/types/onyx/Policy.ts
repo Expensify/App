@@ -3882,6 +3882,9 @@ type CountVendor = {
     id: string;
 
     name: string;
+
+    /** Whether the vendor is active. The backend only accepts active vendors */
+    isActive: boolean;
 };
 
 /**
