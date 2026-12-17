@@ -132,7 +132,6 @@ function BaseModal({
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
     const bottomDockedDismissButtonRef = useRef<ComponentRef<typeof View>>(null);
-    const dismissFocusRingCleanupRef = useRef<(() => void) | undefined>(undefined);
     const [fallbackModalID] = useState(() => ComposerFocusManager.getId());
     const coveringModalID = fallbackModalID;
     // On Android the hide callback fires from the reanimated exit-animation snapshot taken when the close began,
@@ -366,11 +365,9 @@ function BaseModal({
     // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").
     const modalInitialFocus = shouldShowBottomDockedDismissButton
         ? () => {
-              dismissFocusRingCleanupRef.current?.();
-              dismissFocusRingCleanupRef.current = undefined;
               const dismissButton = bottomDockedDismissButtonRef.current;
               if (isHTMLElement(dismissButton) && !getHadTabNavigation()) {
-                  dismissFocusRingCleanupRef.current = suppressFocusRing(dismissButton);
+                  suppressFocusRing(dismissButton);
               }
               return dismissButton ?? false;
           }
@@ -468,14 +465,6 @@ function BaseModal({
                                 <PressableWithoutFeedback
                                     ref={bottomDockedDismissButtonRef}
                                     onPress={handleBackdropPress}
-                                    onKeyDown={(event) => {
-                                        // A one-control focus trap can wrap Tab back to Dismiss without firing blur.
-                                        if (event.nativeEvent.key !== CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
-                                            return;
-                                        }
-                                        dismissFocusRingCleanupRef.current?.();
-                                        dismissFocusRingCleanupRef.current = undefined;
-                                    }}
                                     role={CONST.ROLE.BUTTON}
                                     accessibilityRole={CONST.ROLE.BUTTON}
                                     accessibilityLabel={translate('common.dismiss')}

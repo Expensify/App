@@ -6,7 +6,11 @@
 
 import {act, renderHook} from '@testing-library/react-native';
 
+import type * as SuppressFocusRingModule from '@libs/suppressFocusRing';
+
 import type {RefObject} from 'react';
+
+jest.mock('@libs/suppressFocusRing', () => jest.requireActual<typeof SuppressFocusRingModule>('../../src/libs/suppressFocusRing/index.web.ts'));
 
 // Jest resolves index.native.ts by default, and that one is a no-op.
 const useBulkActionBarFocus = require<{
@@ -21,7 +25,7 @@ const {setupHadTabNavigation, resetForTests: resetHadTabNavigation} = require<{
     setupHadTabNavigation: () => void;
     resetForTests: () => void;
 }>('../../src/libs/hadTabNavigation.ts');
-const {isFocusRingSuppressed} = require<{isFocusRingSuppressed: (element: Element | null) => boolean}>('../../src/libs/suppressFocusRing.ts');
+const {isFocusRingSuppressed} = require<typeof SuppressFocusRingModule>('@libs/suppressFocusRing');
 
 function createButton(label: string) {
     const button = document.createElement('button');

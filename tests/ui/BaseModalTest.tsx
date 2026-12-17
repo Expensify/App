@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {render, screen} from '@testing-library/react-native';
 
 import BaseModal from '@components/Modal/BaseModal';
 import ModalContext from '@components/Modal/ModalContext';
@@ -13,10 +13,9 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import * as useSingleRHPWidthModule from '@hooks/useSingleRHPWidth';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
-import type * as DomUtils from '@libs/DomUtils';
 import * as HadTabNavigation from '@libs/hadTabNavigation';
 import * as isInLandscapeModeModule from '@libs/isInLandscapeMode';
-import {isFocusRingSuppressed} from '@libs/suppressFocusRing';
+import * as SuppressFocusRingModule from '@libs/suppressFocusRing';
 
 import * as ModalActions from '@userActions/Modal';
 
@@ -27,7 +26,7 @@ import {View} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-jest.mock('@libs/DomUtils', () => jest.requireActual<typeof DomUtils>('../../src/libs/DomUtils/index.ts'));
+jest.mock('@libs/suppressFocusRing', () => jest.requireActual<typeof SuppressFocusRingModule>('../../src/libs/suppressFocusRing/index.web.ts'));
 
 function stubReanimatedModal(renderModal: (props: ReanimatedModalProps) => React.ReactNode = () => null) {
     const modalProps: ReanimatedModalProps[] = [];
@@ -78,27 +77,17 @@ describe('BaseModal', () => {
         expect(initialFocus()).toBe(false);
     });
 
-    it.each([
-        [false, false],
-        [false, true],
-        [true, false],
-    ])('suppresses only non-Tab initial focus and restores the ring on Tab when Tab navigation=%s and Shift=%s', (hadTabNavigation, shiftKey) => {
+    it.each([false, true])('suppresses only non-Tab initial focus when Tab navigation=%s', (hadTabNavigation) => {
         // Given a narrow bottom-docked sheet whose Dismiss ref points at a real web control
-        let hasTabbed = hadTabNavigation;
         const dismissButton = document.createElement('div');
         dismissButton.tabIndex = 0;
         document.body.appendChild(dismissButton);
-        function MockDismissButton({ref, onKeyDown}: PressableProps) {
+        function MockDismissButton({ref}: PressableProps) {
             React.useImperativeHandle(ref, () => dismissButton);
-            return (
-                <View
-                    testID="dismiss"
-                    onKeyDown={onKeyDown}
-                />
-            );
+            return null;
         }
         jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(MockDismissButton);
-        jest.spyOn(HadTabNavigation, 'default').mockImplementation(() => hasTabbed);
+        jest.spyOn(HadTabNavigation, 'default').mockReturnValue(hadTabNavigation);
         const useResponsiveLayout = useResponsiveLayoutModule.default;
         jest.spyOn(useResponsiveLayoutModule, 'default').mockImplementation(() => ({...useResponsiveLayout(), isSmallScreenWidth: true}));
         const modalProps = stubReanimatedModal((props) => props.children);
@@ -127,20 +116,7 @@ describe('BaseModal', () => {
         dismissButton.focus();
 
         // Then Dismiss stays first, without hiding a keyboard user's indicator
-        expect(isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
-        fireEvent(screen.getByTestId('dismiss'), 'keyDown', {nativeEvent: {key: 'ArrowDown'}});
-        expect(isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
-
-        // When Tab wraps to the same control without another initial-focus evaluation
-        hasTabbed = true;
-        const onBlur = jest.fn();
-        dismissButton.addEventListener('blur', onBlur);
-        fireEvent(screen.getByTestId('dismiss'), 'keyDown', {defaultPrevented: true, nativeEvent: {key: 'Tab', shiftKey}});
-
-        // Then keyboard focus becomes visible even though Dismiss never blurred
-        expect(document.activeElement).toBe(dismissButton);
-        expect(onBlur).not.toHaveBeenCalled();
-        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+        expect(SuppressFocusRingModule.isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
 
         dismissButton.remove();
     });

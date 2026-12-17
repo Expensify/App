@@ -1,8 +1,5 @@
 /** Regression coverage for focus-ring suppression across document and window focus changes. */
-import type * as DomUtils from '@libs/DomUtils';
-import suppressFocusRing, {isFocusRingSuppressed} from '@libs/suppressFocusRing';
-
-jest.mock('@libs/DomUtils', () => jest.requireActual<typeof DomUtils>('../../src/libs/DomUtils/index.ts'));
+import suppressFocusRing, {isFocusRingSuppressed} from '@libs/suppressFocusRing/index.web';
 
 describe('suppressFocusRing', () => {
     afterEach(() => {
@@ -33,24 +30,38 @@ describe('suppressFocusRing', () => {
         // Then the original control can show its ring again on the next keyboard visit
         expect(isFocusRingSuppressed(button)).toBe(false);
         expect(removeEventListener).toHaveBeenCalledWith('blur', expect.any(Function));
+        expect(removeEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
         button.focus();
         expect(isFocusRingSuppressed(button)).toBe(false);
     });
 
-    it('allows repeated explicit cleanup while the control remains focused', () => {
-        // Given a focused control with a retained-focus blur that did not end suppression
+    it.each([false, true])('clears suppression on prevented Tab without moving focus when Shift=%s', (shiftKey) => {
+        // Given a focused control with repeated suppression and no other tabbable controls
         const button = document.createElement('button');
         document.body.appendChild(button);
         button.focus();
-        const cleanup = suppressFocusRing(button);
+        const onBlur = jest.fn();
+        button.addEventListener('blur', onBlur);
+        const removeEventListener = jest.spyOn(button, 'removeEventListener');
+        suppressFocusRing(button);
+        suppressFocusRing(button);
         button.dispatchEvent(new FocusEvent('blur'));
+        onBlur.mockClear();
 
-        // When the owner closes or unmounts without moving focus first
-        cleanup();
-        cleanup();
+        // When non-Tab keys are pressed, suppression remains until keyboard navigation starts
+        button.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+        expect(isFocusRingSuppressed(button)).toBe(true);
+        expect(removeEventListener).not.toHaveBeenCalled();
+        const tabEvent = new KeyboardEvent('keydown', {key: 'Tab', shiftKey, bubbles: true, cancelable: true});
+        tabEvent.preventDefault();
+        button.dispatchEvent(tabEvent);
 
-        // Then disposal clears suppression even though blur alone would have preserved it
+        // Then Tab restores the ring and removes both listener pairs without requiring blur or another getter call
         expect(document.activeElement).toBe(button);
+        expect(onBlur).not.toHaveBeenCalled();
         expect(isFocusRingSuppressed(button)).toBe(false);
+        expect(removeEventListener).toHaveBeenCalledWith('blur', expect.any(Function));
+        expect(removeEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
+        expect(removeEventListener).toHaveBeenCalledTimes(4);
     });
 });
