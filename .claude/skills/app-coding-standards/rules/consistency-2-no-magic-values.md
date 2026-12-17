@@ -55,10 +55,10 @@ Flag ONLY when ALL of these are true:
 - The PR adds or changes a hardcoded string or number, including in a type position (e.g. `ReportAction<'ADDCOMMENT'>` should be `ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>`)
 - ANY of these is true:
   - A named constant with the same value and meaning already exists in the repository or a library it uses
-  - The value has no constant, is not self-explanatory, and the PR uses it in more than one place
+  - The value has no constant, is not self-explanatory, and is used in more than one place (in the PR or already elsewhere in the codebase)
   - The value has no constant, is not self-explanatory, and is not documented with a comment
 
-Before flagging, search for a constant whose value is the literal (e.g. `git grep "'ADDCOMMENT'" src/CONST src/ONYXKEYS.ts src/ROUTES.ts`). When one exists, name it in the comment.
+Before flagging, search for a constant whose value is the literal (e.g. `git grep "'ADDCOMMENT'" src/CONST src/ONYXKEYS.ts src/ROUTES.ts`). When one exists, name it in the comment. Do not suggest a constant that only has the same value by coincidence but means something else (e.g. `0` as a count or index is not `CONST.DEFAULT_NUMBER_ID`).
 
 **DO NOT flag if:**
 
@@ -66,10 +66,9 @@ Before flagging, search for a constant whose value is the literal (e.g. `git gre
 - The literal is in a comment or a log message
 - The literal is a translation key or copy in `src/languages/*`. Hardcoded user-visible copy is CONSISTENCY-7, not this rule
 - The literal is an expected value in a test that pins an external contract (e.g. an API response or a value stored by the backend)
-- A constant has the same value only by coincidence but means something else (e.g. `0` as a count or index is not `CONST.DEFAULT_NUMBER_ID`)
 - The value is self-explanatory (e.g., `0`, `1`, `true`, `false`) and has no constant with the same meaning
-- The value is part of configuration or environment variables
-- The literal is the value of the constant's own definition
+- The value is part of configuration or environment variables and no constant with the same meaning exists
+- The literal defines a new constant and no constant with the same value and meaning exists yet
 
 **Overlap with CONSISTENCY-3:** a literal that duplicates a constant's value, or a literal repeated in several places, is CONSISTENCY-2 only.
 
