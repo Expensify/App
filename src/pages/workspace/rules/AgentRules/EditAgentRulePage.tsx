@@ -53,6 +53,7 @@ function EditAgentRulePage({
     const shouldUseExpandedRevampFormLayout = useShouldUseExpandedRevampFormLayout();
     const policy = usePolicy(policyID);
     const agentRule = policy?.rules?.agentRules?.[ruleID];
+    // The prompt check saves with the saveRule from the time of submission, so read the rule through a ref to roll back to its value at save time
     const currentRuleRef = useRef(agentRule);
     useLayoutEffect(() => {
         currentRuleRef.current = agentRule;
@@ -81,7 +82,6 @@ function EditAgentRulePage({
     };
 
     const saveRule = (newPrompt: string): void => {
-        // The check preserves the admin's submitted choice, but rollback must use the rule as it exists at save time.
         const currentRule = currentRuleRef.current;
         if (!currentRule) {
             return;

@@ -15,6 +15,8 @@ import {View} from 'react-native';
 type ApplyToExistingExpensesSwitchProps = {
     isOn: boolean;
     onToggle: (isOn: boolean) => void;
+
+    /** While the rule check runs, the switch shows as pending and can't be toggled */
     isChecking: boolean;
 };
 

@@ -1,17 +1,21 @@
+import isSidePanelReportSupported from '@components/SidePanel/isSidePanelReportSupported';
+
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useSidePanelActions from '@hooks/useSidePanelActions';
+
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import {useState} from 'react';
-
-import useOpenAdminsRoom from './useOpenAdminsRoom';
 
 /** The option to ask RuleBot to apply an agent rule to the workspace's existing expenses when the rule saves */
 function useApplyToExistingExpenses(policyID: string) {
     const {isBetaEnabled} = usePermissions();
-    const openAdminsRoomByID = useOpenAdminsRoom();
+    const {openSidePanel} = useSidePanelActions();
     const [adminsRoomID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.chatReportIDAdmins?.toString()});
     const [isSwitchOn, setIsSwitchOn] = useState(false);
     const canApplyToExistingExpenses = isBetaEnabled(CONST.BETAS.AGENT_SCRIPTS);
@@ -23,7 +27,11 @@ function useApplyToExistingExpenses(policyID: string) {
         if (!shouldApplyToExistingExpenses || !adminsRoomID) {
             return;
         }
-        openAdminsRoomByID(adminsRoomID);
+        if (isSidePanelReportSupported) {
+            openSidePanel({reportID: adminsRoomID});
+            return;
+        }
+        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(adminsRoomID));
     };
 
     return {
