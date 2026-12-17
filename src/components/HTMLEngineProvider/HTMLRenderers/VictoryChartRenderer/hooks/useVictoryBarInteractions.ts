@@ -6,7 +6,7 @@ import {useChartInteractions} from '@components/Charts/hooks';
 import type {HitTestArgs, ResolveTargetIndexArgs} from '@components/Charts/hooks';
 import {X_KEY} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
-import type {CartesianChartData, YKey} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
+import type {CartesianChartData, PolarChartData, YKey} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import getChartPointMetadataKey from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getChartPointMetadataKey';
 import {getVictoryBarInteractionGeometry, isCursorInVerticalBar} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getVictoryBarInteractionGeometry';
 import type {BarSeriesLayoutConfig} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getVictoryBarInteractionGeometry';
@@ -14,7 +14,6 @@ import getVictoryBarTooltipData from '@components/HTMLEngineProvider/HTMLRendere
 import type {VictoryBarTooltipData} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getVictoryBarTooltipData';
 import getYKey from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getYKey';
 import {parseAttributeAsNumber} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseAttribute';
-import {isCartesianChartData} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveVictoryChartType';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {useSearchQueryActions} from '@components/Search/SearchContext';
 
@@ -42,6 +41,10 @@ type InteractiveBar = {
     currency?: string;
     searchQuery?: string;
 };
+
+function isCartesianChartData(row: CartesianChartData | PolarChartData): row is CartesianChartData {
+    return X_KEY in row;
+}
 
 function collectVerticalBarSeries(children: readonly TNode[]): BarSeriesConfig {
     const config: BarSeriesConfig = {};

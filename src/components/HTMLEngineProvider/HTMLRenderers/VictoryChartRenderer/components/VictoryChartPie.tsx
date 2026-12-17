@@ -3,6 +3,7 @@ import {POLAR_CONTAINER_HEIGHT_RATIO} from '@components/HTMLEngineProvider/HTMLR
 import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
 import parseShiftedLineSegmentNode from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/shiftedLineSegmentParser';
 import parseVictoryLabelNode from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/victoryLabelParser';
+import type {PolarChartData} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import computePieLabelLayout, {
     computeLabelBlockHeight,
     computeSliceAngles,
@@ -13,7 +14,6 @@ import convertAngleToArcLength from '@components/HTMLEngineProvider/HTMLRenderer
 import {parseAttributeAsNumber, parseAttributeAsStringArray} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseAttribute';
 import parseComponent from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseComponent';
 import resolveChartThemeColor from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveChartThemeColor';
-import {isCartesianChartData} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveVictoryChartType';
 import scalePixels from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/scalePixels';
 import {scaleLabelItem} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/scaleVictoryChartContextValue';
 
@@ -87,14 +87,11 @@ function VictoryChartPie({tnode, renderEngine}: VictoryChartPieProps) {
     const customLabelByDataLabel: Record<string, string | undefined> = {};
     const sliceValues: PieSliceValue[] = [];
 
-    for (const [index, key] of Object.keys(data).entries()) {
-        const entry = data[key];
-        if (isCartesianChartData(entry)) {
-            continue;
-        }
-        const dataLabel = String(entry.label);
+    for (const [index, entry] of Object.values(data).entries()) {
+        const polarEntry = entry as PolarChartData;
+        const dataLabel = String(polarEntry.label);
         customLabelByDataLabel[dataLabel] = pieLabels?.[index];
-        sliceValues.push({label: dataLabel, value: entry.value});
+        sliceValues.push({label: dataLabel, value: polarEntry.value});
     }
 
     let resolvedLabelLayout;
