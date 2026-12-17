@@ -8,6 +8,7 @@ import type {
     DeleteMembersFromWorkspaceParams,
     OpenPolicyMemberProfilePageParams,
     OpenWorkspaceMembersPageParams,
+    QueueBulkExportPolicyMembersParams,
     QueueBulkTransferPolicyBillingOwnerParams,
     RequestWorkspaceOwnerChangeParams,
     UpdatePolicyMemberDisplayNameParams,
@@ -22,6 +23,7 @@ import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import {rand64} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
@@ -32,6 +34,7 @@ import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {buildApproverChainFromRules, getApproverChainKey, getApproversFromImportedApprovers} from '@libs/WorkflowUtils';
 
+import {markExportInitiatedLocally} from '@userActions/Export';
 import * as FormActions from '@userActions/FormActions';
 import type {DisplayNamePersonalDetails} from '@userActions/PersonalDetails';
 import {buildOptimisticDisplayNameDetails} from '@userActions/PersonalDetails';
@@ -47,6 +50,7 @@ import type {
     PolicyCategories,
     PolicyCategory,
     PolicyEmployee,
+    PolicyEmployeeList,
     PolicyOwnershipChangeChecks,
     Report,
     ReportAction,
@@ -55,11 +59,10 @@ import type {
 } from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
-import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -663,18 +666,39 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         };
     });
 
+    const optimisticEmployeeList: PolicyEmployeeList = {};
+    const successEmployeeList: PolicyEmployeeList = {};
+    const failureEmployeeList: PolicyEmployeeList = {};
+    // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
+    const canCreateExpenses = canRoleCreateExpenses(newRole);
+    for (const memberRole of memberRoles) {
+        if (!memberRole) {
+            continue;
+        }
+        const {email, role} = memberRole;
+        optimisticEmployeeList[email] = {
+            role,
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {role: null},
+        };
+        successEmployeeList[email] = {role, pendingAction: null, pendingFields: {role: null}};
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        // An earlier change that is still pending restores the role the server last accepted if it fails, so this one must not restore its unconfirmed role
+        failureEmployeeList[email] = {
+            ...(!previousEmployeeList[email]?.pendingFields?.role && {role: previousEmployeeList[email]?.role}),
+            pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
+            pendingFields: {role: null},
+            ...(canCreateExpenses && {errors: error, errorFields: {role: error}}),
+        };
+    }
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, {role: string; pendingAction: PendingAction}>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {role: current?.role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-                        return member;
-                    }, {}),
-                },
+                employeeList: optimisticEmployeeList,
                 errors: null,
             },
         },
@@ -685,36 +709,18 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, {role: string; pendingAction: PendingAction}>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {role: current?.role, pendingAction: null};
-                        return member;
-                    }, {}),
-                },
+                employeeList: successEmployeeList,
                 errors: null,
             },
         },
     ];
 
-    // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
-    const canCreateExpenses = canRoleCreateExpenses(newRole);
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, PolicyEmployee>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {
-                            ...(previousEmployeeList[current.email] ?? {}),
-                            pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
-                            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
-                        };
-                        return member;
-                    }, {}),
-                },
+                employeeList: failureEmployeeList,
             },
         },
     ];
@@ -786,6 +792,24 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
     };
 
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_MEMBERS_ROLE, params, {optimisticData, successData, failureData});
+}
+
+/**
+ * Clears a field's error on the member profile. The members list shows the same error from the member's errors, so it is removed there too.
+ */
+function clearMemberFieldError(policyID: string, memberLogin: string, member: OnyxEntry<PolicyEmployee>, field: 'role' | 'hasOfficeWorkArrangement' | 'officeID') {
+    const fieldErrorKeys = Object.keys(member?.errorFields?.[field] ?? {});
+    const hasOtherErrors = Object.keys(member?.errors ?? {}).some((key) => !fieldErrorKeys.includes(key));
+    const hasPendingFieldEdit = !!member?.pendingFields?.role || !!member?.pendingFields?.hasOfficeWorkArrangement || !!member?.pendingFields?.officeID;
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {
+            [memberLogin]: {
+                errorFields: {[field]: null},
+                errors: hasOtherErrors ? Object.fromEntries(fieldErrorKeys.map((key) => [key, null])) : null,
+                ...(!hasOtherErrors && !hasPendingFieldEdit && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
+            },
+        },
+    });
 }
 
 function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccountID: number, currentUserAccountLogin: string) {
@@ -902,13 +926,6 @@ function checkBulkTransferPolicyBillingOwner(policyIDs: string[], checkID: strin
     const params: CheckBulkTransferPolicyBillingOwnerParams = {policyIDList: policyIDs.join(',')};
 
     API.read(READ_COMMANDS.CHECK_BULK_TRANSFER_POLICY_BILLING_OWNER, params, {optimisticData, successData, failureData});
-}
-
-/**
- * Answers the check with none of the workspaces when it can't reach the server, so the transfer continues with this workspace only.
- */
-function skipBulkTransferPolicyBillingOwnerCheck(checkID: string) {
-    Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, policyIDs: [], isLoading: false});
 }
 
 /**
@@ -1552,6 +1569,7 @@ function clearUpdateMemberRoleError(policyID: string, login: string) {
             [login]: {
                 pendingAction: null,
                 errors: null,
+                errorFields: {role: null, hasOfficeWorkArrangement: null, officeID: null},
             },
         },
     });
@@ -1572,7 +1590,9 @@ function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openPolicyMemberProfilePage(policyID: string, accountID: number) {
@@ -1792,6 +1812,44 @@ function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, o
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
 
+function queueBulkExportPolicyMembers(policyIDs: string[]): string {
+    const exportID = rand64();
+    const onyxKey = `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}` as const;
+
+    const optimisticData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const failureData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.FAILED,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const params: QueueBulkExportPolicyMembersParams = {
+        policyIDList: policyIDs.join(','),
+        exportID,
+    };
+
+    markExportInitiatedLocally(exportID);
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_EXPORT_POLICY_MEMBERS, params, {optimisticData, failureData});
+
+    return exportID;
+}
+
 function clearInviteDraft(policyID: string) {
     setWorkspaceInviteMembersDraft(policyID, {});
     clearWorkspaceInviteRoleDraft(policyID);
@@ -1871,9 +1929,9 @@ export {
     removeMembers,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
+    clearMemberFieldError,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
-    skipBulkTransferPolicyBillingOwnerCheck,
     queueBulkTransferPolicyBillingOwner,
     clearWorkspaceOwnerChangeFlow,
     buildAddMembersToWorkspaceOnyxData,
@@ -1891,6 +1949,7 @@ export {
     declineJoinRequest,
     importPolicyMembers,
     downloadMembersCSV,
+    queueBulkExportPolicyMembers,
     clearInviteDraft,
     buildRoomMembersOnyxData,
     openPolicyMemberProfilePage,

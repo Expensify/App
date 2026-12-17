@@ -2,11 +2,9 @@ import {Actions, useActionSheetAwareScrollViewActions} from '@components/ActionS
 import ConfirmModal from '@components/ConfirmModal';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
 import calculateAnchorPosition from '@libs/calculateAnchorPosition';
@@ -29,8 +27,10 @@ import type {EventSubscription, GestureResponderEvent, NativeTouchEvent, View} f
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
+import {accountIDSelector} from '@selectors/Session';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
+import Onyx from 'react-native-onyx';
 import {cancelAnimation, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
@@ -99,10 +99,6 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const reportActionIDRef = useRef<string | undefined>(undefined);
     const originalReportIDRef = useRef<string | undefined>(undefined);
     const selectionRef = useRef('');
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
-    const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
-    const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const {showHoldSubmitterEducationalModal} = useHoldSubmitterEducationalModal();
     const {showHoldOrRejectEducationalModal} = useHoldRejectEducationalModal();
@@ -130,15 +126,16 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const [deleteModalTarget, setDeleteModalTarget] = useState<{reportID: string; reportAction: ReportAction | null} | null>(null);
 
     const [isThreadReportParentAction, setIsThreadReportParentAction] = useState(false);
+    const [isInSidePanel, setIsInSidePanel] = useState(false);
     const [disabledActions, setDisabledActions] = useState<ContextMenuAction[]>([]);
     const [shouldSwitchPositionIfOverflow, setShouldSwitchPositionIfOverflow] = useState(false);
     const [isWithoutOverlay, setIsWithoutOverlay] = useState<boolean>(true);
 
     const contentRef = useRef<ComponentRef<typeof View>>(null);
-    const anchorRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const anchorRef = useRef<ComponentRef<typeof View> | Element | null>(null);
     const dimensionsEventListener = useRef<EventSubscription | null>(null);
     const contextMenuAnchorRef = useRef<ContextMenuAnchor>(null);
-    const contextMenuTargetNode = useRef<HTMLDivElement | null>(null);
+    const contextMenuTargetNode = useRef<Element | null>(null);
     const contextMenuDimensions = useRef<AnchorDimensions>({
         width: 0,
         height: 0,
@@ -234,6 +231,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             shouldCloseOnTarget = false,
             isOverflowMenu = false,
             withoutOverlay = true,
+            isInSidePanel: isInSidePanelParam = false,
         } = showContextMenuParams;
         if (ReportActionComposeFocusManager.isFocused()) {
             setComposerToRefocusOnClose('main');
@@ -248,9 +246,12 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         setIsWithoutOverlay(withoutOverlay);
         const {pageX = 0, pageY = 0} = extractPointerEvent(event);
         contextMenuAnchorRef.current = contextMenuAnchor;
-        contextMenuTargetNode.current = event.target as HTMLDivElement;
+        // On web the target is whichever element was pressed (a text span, an image, an icon), not only a div.
+        // Native targets are not DOM elements and native never needs them: the image check cannot match them and the native popover ignores its anchor.
+        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element ? event.target : null;
+        contextMenuTargetNode.current = targetElement;
         if (shouldCloseOnTarget) {
-            anchorRef.current = event.target as HTMLDivElement;
+            anchorRef.current = targetElement;
         } else {
             anchorRef.current = null;
         }
@@ -288,6 +289,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             selectionRef.current = selection;
             setIsPopoverVisible(true);
             setIsThreadReportParentAction(isThreadReportParentActionParam);
+            setIsInSidePanel(isInSidePanelParam);
             setShouldSwitchPositionIfOverflow(isOverflowMenu);
         });
     };
@@ -412,23 +414,33 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         setIsDeleteCommentConfirmModalVisible(true);
     };
 
-    const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = (performHold, moneyRequestChatReport) => {
+    const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = async (performHold, moneyRequestChatReport) => {
+        const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, network, session] = await Onyx.multiGet([
+            ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
+            ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
+            ONYXKEYS.NETWORK,
+            ONYXKEYS.SESSION,
+        ]);
+        const shouldFailAllRequests = shouldFailAllRequestsSelector(network);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         const isChatReportDM = isDM(moneyRequestChatReport);
         const shouldShowHoldEducationalModal = isCurrentUserSubmitter(moneyRequestChatReport, currentUserAccountID) || isChatReportDM;
         const isDismissed = shouldShowHoldEducationalModal ? dismissedHoldUseExplanation : dismissedRejectUseExplanation;
-        if (isDismissed || shouldSuppressPromotionalUI) {
-            performHold();
-        } else if (shouldShowHoldEducationalModal) {
-            showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
-                setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+        return () => {
+            if (isDismissed || shouldSuppressPromotionalUI) {
                 performHold();
-            });
-        } else {
-            showHoldOrRejectEducationalModal().finally(() => {
-                dismissRejectUseExplanation();
-                performHold();
-            });
-        }
+            } else if (shouldShowHoldEducationalModal) {
+                showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
+                    setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+                    performHold();
+                });
+            } else {
+                showHoldOrRejectEducationalModal().finally(() => {
+                    dismissRejectUseExplanation();
+                    performHold();
+                });
+            }
+        };
     };
 
     useImperativeHandle(ref, () => ({
@@ -471,6 +483,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
                     reportActionID={reportActionIDRef.current}
                     selection={selectionRef.current}
                     isThreadReportParentAction={isThreadReportParentAction}
+                    isInSidePanel={isInSidePanel}
                     anchor={contextMenuTargetNode}
                     contentRef={contentRef}
                     originalReportID={originalReportIDRef.current}

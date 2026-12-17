@@ -1,10 +1,11 @@
+import UserAvatar from '@components/Avatar/UserAvatar';
 import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
@@ -58,6 +59,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import variables from '@styles/variables';
 
 import {clearCompanyCardErrorField, unassignWorkspaceCompanyCard, updateWorkspaceCompanyCard} from '@userActions/CompanyCards';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -65,6 +67,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import {format, parseISO} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -81,6 +84,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
 
     const {translate, formatPhoneNumber, getLocalDateFromDatetime} = useLocalize();
     const styles = useThemeStyles();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -107,6 +111,8 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
     ]);
     const {isOffline} = useNetwork();
     const {showConfirmModal} = useConfirmModal();
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const policy = usePolicy(policyID);
     const {canWrite: canWriteCompanyCards} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS);
@@ -156,6 +162,11 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
     };
 
     const confirmUnassignCard = () => {
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
         if (!card) {
             return;
         }
@@ -338,18 +349,46 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                                     clearCompanyCardErrorField(domainOrWorkspaceAccountID, cardID, bank, exportMenuItem.exportType);
                                 }}
                             >
-                                <MenuItemWithTopDescription
-                                    description={exportMenuItem.shouldHideMenuItemDescription ? undefined : exportMenuItem.description}
-                                    title={exportMenuItem.title}
-                                    numberOfLinesTitle={2}
-                                    icon={exportMenuItem.shouldShowMenuItemIcon ? getIntegrationIcon(connectedIntegration, expensifyIcons, policy) : undefined}
-                                    iconType={CONST.ICON_TYPE_AVATAR}
-                                    avatarSize={CONST.AVATAR_SIZE.X_SMALL}
-                                    shouldShowRightIcon={canWriteCompanyCards}
-                                    onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID)))}
-                                    interactive={canWriteCompanyCards}
+                                <MenuItem.Root
+                                    onPress={
+                                        canWriteCompanyCards
+                                            ? callIfAuthenticated(
+                                                  () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID))),
+                                                  session,
+                                              )
+                                            : undefined
+                                    }
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
-                                />
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Row>
+                                        {exportMenuItem.shouldShowMenuItemIcon && (
+                                            <MenuItem.Leading>
+                                                <UserAvatar
+                                                    accountID={CONST.DEFAULT_NUMBER_ID}
+                                                    source={getIntegrationIcon(connectedIntegration, expensifyIcons, policy)}
+                                                    size={CONST.AVATAR_SIZE.X_SMALL}
+                                                />
+                                            </MenuItem.Leading>
+                                        )}
+                                        <MenuItem.Content>
+                                            {!exportMenuItem.shouldHideMenuItemDescription && !!exportMenuItem.description && (
+                                                <MenuItem.FieldName>{exportMenuItem.description}</MenuItem.FieldName>
+                                            )}
+                                            <MenuItem.FieldValue
+                                                numberOfLines={2}
+                                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                            >
+                                                {exportMenuItem.title ?? ''}
+                                            </MenuItem.FieldValue>
+                                        </MenuItem.Content>
+                                        {canWriteCompanyCards && (
+                                            <MenuItem.Trailing>
+                                                <MenuItem.Chevron />
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
                             </OfflineWithFeedback>
                         </>
                     ) : null}

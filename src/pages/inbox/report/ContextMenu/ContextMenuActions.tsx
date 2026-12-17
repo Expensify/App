@@ -16,16 +16,17 @@ import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
-import fileDownload from '@libs/fileDownload';
+import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
 import {getLoginByAccountID, getParticipantsPersonalDetails, getPersonalDetailsByID, getPersonalDetailsListByIDs} from '@libs/PersonalDetailsUtils';
 import {getPolicyReimburserAccountID} from '@libs/PolicyPaymentUtils';
-import {getCleanedTagName, isPolicyAdmin} from '@libs/PolicyUtils';
+import {canOpenWorkspaceConnections, getCleanedTagName, isPolicyAdmin} from '@libs/PolicyUtils';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {
@@ -66,6 +67,7 @@ import {
     getDynamicExternalWorkflowApproveFailedActionMessage,
     getDynamicExternalWorkflowRoutedMessage,
     getDynamicExternalWorkflowSubmitFailedActionMessage,
+    getExportFailedMessage,
     getExportIntegrationMessageHTML,
     getForeignCurrencyDefaultTaxUpdateMessage,
     getForwardedReportActionMessage,
@@ -77,6 +79,7 @@ import {
     getIOUReportIDFromReportActionPreview,
     getJoinRequestMessage,
     getMarkedReimbursedMessage,
+    getMergedReportsMessage,
     getMccGroupCategoryMessage,
     getMemberChangeMessageFragment,
     getMessageOfOldDotReportAction,
@@ -126,6 +129,7 @@ import {
     getUpdatedIndividualBudgetNotificationMessage,
     getUpdatedManualApprovalThresholdMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedOfficeLocationMessage,
     getUpdatedOwnershipMessage,
     getUpdatedProhibitedExpensesMessage,
@@ -380,6 +384,9 @@ type ContextMenuActionPayload = {
     currentUserAccountID: number;
     report: OnyxEntry<ReportType>;
 
+    /** The one-transaction thread of `report`, if it has one */
+    oneTransactionThreadReport: OnyxEntry<ReportType>;
+
     /** The action in the parent report that `report` is a thread of */
     reportParentAction: OnyxEntry<ReportAction>;
 
@@ -421,7 +428,7 @@ type ContextMenuActionPayload = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
-    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport so its own fallback still applies */
+    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport instead of the selector value */
     storedHasCompletedGuidedSetupFlow: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     isDelegateAccessRestricted?: boolean;
@@ -447,9 +454,13 @@ type ContextMenuActionPayload = {
 
     /** Whether the action is shown at the top of its own thread, where some messages show more detail */
     isThreadReportParentAction?: boolean;
+
+    /** Whether the action is shown in the side panel, where threads open in the side panel instead of the main pane */
+    isInSidePanel?: boolean;
+    openSidePanel?: (options?: {reportID?: string}) => void;
 };
 
-type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void;
+type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void | Promise<void>;
 
 type RenderContent = (closePopover: boolean, payload: ContextMenuActionPayload) => React.ReactElement;
 
@@ -590,10 +601,22 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, storedHasCompletedGuidedSetupFlow, personalDetails, conciergeChat},
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                currentUserAccountID,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                personalDetails,
+                conciergeChat,
+                isInSidePanel,
+                openSidePanel,
+            },
         ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
-            const openThread = () =>
+            const openThread = () => {
                 navigateToAndOpenChildReport(
                     childReport,
                     reportAction,
@@ -604,7 +627,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                     isSelfTourViewed,
                     conciergeChat,
                     storedHasCompletedGuidedSetupFlow,
+                    undefined,
+                    isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
                 );
+            };
             if (closePopover) {
                 hideContextMenu(false, () => {
                     KeyboardUtils.dismiss().then(openThread);
@@ -625,8 +651,8 @@ const ContextMenuActions: ContextMenuAction[] = [
             const isDynamicWorkflowRoutedAction = isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED);
             return (type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION && !isDynamicWorkflowRoutedAction) || (type === CONST.CONTEXT_MENU_TYPES.REPORT && !isUnreadChat);
         },
-        onPress: (closePopover, {reportActions, reportAction, reportID, currentUserAccountID, isOffline}) => {
-            markCommentAsUnread(reportID, reportActions, reportAction, currentUserAccountID, isOffline);
+        onPress: (closePopover, {reportActions, reportAction, reportID, report, oneTransactionThreadReport, currentUserAccountID}) => {
+            markCommentAsUnread({reportID, report, oneTransactionThreadReport, reportActions, reportAction, currentUserAccountID});
             if (closePopover) {
                 hideContextMenu(true, ReportActionComposeFocusManager.focus);
             }
@@ -659,6 +685,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 delegateAccountID,
                 personalDetails,
                 conciergeChat,
+                isInSidePanel,
+                openSidePanel,
             },
         ) => {
             if (!originalReport?.reportID) {
@@ -666,43 +694,35 @@ const ContextMenuActions: ContextMenuAction[] = [
             }
 
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserPersonalDetails.accountID, Number(reportAction?.actorAccountID)], personalDetails);
+            const openExplanation = () => {
+                const threadReportID = explain({
+                    childReport,
+                    originalReport,
+                    reportAction,
+                    translate,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    introSelected,
+                    conciergeChat,
+                    isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                    delegateAccountID,
+                    participantsPersonalDetails,
+                    timezone: currentUserPersonalDetails?.timezone,
+                    shouldNavigateToThread: !isInSidePanel,
+                });
+                if (isInSidePanel && threadReportID) {
+                    openSidePanel?.({reportID: threadReportID});
+                }
+            };
 
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        explain({
-                            childReport,
-                            originalReport,
-                            reportAction,
-                            translate,
-                            currentUserAccountID: currentUserPersonalDetails.accountID,
-                            introSelected,
-                            conciergeChat,
-                            isSelfTourViewed,
-                            hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
-                            delegateAccountID,
-                            participantsPersonalDetails,
-                            timezone: currentUserPersonalDetails?.timezone,
-                        });
-                    });
+                    KeyboardUtils.dismiss().then(openExplanation);
                 });
                 return;
             }
 
-            explain({
-                childReport,
-                originalReport,
-                reportAction,
-                translate,
-                currentUserAccountID: currentUserPersonalDetails.accountID,
-                introSelected,
-                conciergeChat,
-                isSelfTourViewed,
-                hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
-                delegateAccountID,
-                participantsPersonalDetails,
-                timezone: currentUserPersonalDetails?.timezone,
-            });
+            openExplanation();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.EXPLAIN,
@@ -779,7 +799,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         hasReportActions: !!childReportActions,
                         currentUserAccountID,
                         conciergeChat,
-                        // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                        // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
                         hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
                         fullPolicySnapshot,
                     });
@@ -829,6 +849,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -844,6 +865,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
                 undefined,
+                moneyRequestReportActions,
             ).canUnholdRequest;
         },
         onPress: (
@@ -923,6 +945,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -937,9 +960,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                 rules,
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 getLoginByAccountID(moneyRequestReport?.managerID, personalDetails),
+                moneyRequestReportActions,
             ).canHoldRequest;
         },
-        onPress: (
+        onPress: async (
             closePopover,
             {
                 moneyRequestAction,
@@ -979,12 +1003,14 @@ const ContextMenuActions: ContextMenuAction[] = [
                     rules,
                 });
 
+            const runHold = await handleHoldEducationalModal(performHold, moneyRequestChatReport);
+
             if (closePopover) {
-                hideContextMenu(false, () => handleHoldEducationalModal(performHold, moneyRequestChatReport));
+                hideContextMenu(false, runHold);
                 return;
             }
 
-            handleHoldEducationalModal(performHold, moneyRequestChatReport);
+            runHold();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.HOLD,
@@ -1288,7 +1314,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         setClipboardMessage(displayMessage, reportIDToName, accountIDToName);
                     }
                 } else if (isCreatedTaskReportAction(reportAction)) {
-                    const taskPreviewMessage = getTaskCreatedMessage(translate, reportAction, childReport, true);
+                    const taskPreviewMessage = getTaskCreatedMessage(translate, reportAction, childReport, true, accountIDToName);
                     setClipboardText(taskPreviewMessage);
                 } else if (isMemberChangeAction(reportAction)) {
                     const targetAccountIDs = getOriginalMessage(reportAction)?.targetAccountIDs;
@@ -1304,7 +1330,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME) {
                     setClipboardText(Str.htmlDecode(getWorkspaceNameUpdatedMessage(translate, reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION) {
-                    setClipboardMessage(getWorkspaceDescriptionUpdatedMessage(translate, reportAction));
+                    setClipboardMessage(getWorkspaceDescriptionUpdatedMessage(translate, reportAction, reportIDToName), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_RULES_DOCUMENT) {
                     setClipboardMessage(getWorkspaceRulesDocumentUpdatedMessage(translate, reportAction, true));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CURRENCY) {
@@ -1521,6 +1547,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('iou.unheldExpense'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION) {
                     setClipboardText(translate('iou.undeletedExpense'));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS)) {
+                    setClipboardText(getMergedReportsMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REJECTEDTRANSACTION_THREAD) {
                     setClipboardText(translate('iou.reject.reportActions.rejectedExpense'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REJECTED_TRANSACTION_MARKASRESOLVED) {
@@ -1529,16 +1557,15 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('iou.retracted'));
                 } else if (isOldDotReportAction(reportAction)) {
                     setClipboardMessage(getMessageOfOldDotReportAction(translate, reportAction));
-                } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION) {
-                    const originalMessage = getOriginalMessage(reportAction) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'];
-                    setClipboardText(getDismissedViolationMessageText(translate, originalMessage));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION)) {
+                    setClipboardText(getDismissedViolationMessageText(translate, getOriginalMessage(reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES) {
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
                     const integrationName = getOriginalMessage(reportAction)?.label;
                     setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
-                    setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction));
+                    setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
                     setClipboardMessage(getRoomAvatarUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE) {
@@ -1552,7 +1579,11 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REOPENED) {
                     setClipboardMessage(translate('iou.reopened'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-                    setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, report?.policyID, isTryNewDotNVPDismissed));
+                    const accessibleConnectionsPolicyID = canOpenWorkspaceConnections(policy, currentUserPersonalDetails?.login) ? policy?.id : undefined;
+                    setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, accessibleConnectionsPolicyID, isTryNewDotNVPDismissed));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
+                    const accessibleConnectionsPolicyID = canOpenWorkspaceConnections(policy, currentUserPersonalDetails?.login) ? policy?.id : undefined;
+                    setClipboardMessage(getExportFailedMessage(translate, reportAction, accessibleConnectionsPolicyID));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
                     setClipboardMessage(getCompanyCardConnectionBrokenMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {
@@ -1649,6 +1680,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getPolicyWorkArrangementMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT)) {
                     setClipboardMessage(getUpdatedMemberWorkArrangementMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
+                    setClipboardMessage(getUpdatedMemberTravelAccessMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
                     setClipboardMessage(getAddedOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
@@ -1713,13 +1746,14 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const displayMessage = getHarvestCreatedExpenseReportMessage(harvestReportOriginalID, harvestReportName, translate);
                     setClipboardMessage(displayMessage);
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS)) {
-                    const {originalID} = getOriginalMessage(reportAction) ?? {};
+                    const {originalID, isPartialApproval} = getOriginalMessage(reportAction) ?? {};
                     const reportName = getReportName(originalReportOfUnapprovedTransaction);
                     const displayMessage = getCreatedReportForUnapprovedTransactionsMessage(
                         originalID,
                         reportName,
                         isOriginalReportDeleted(reportAction, originalReportOfUnapprovedTransaction),
                         translate,
+                        isPartialApproval,
                     );
                     setClipboardMessage(displayMessage);
                 } else if (isDynamicExternalWorkflowSubmitFailedAction(reportAction)) {
@@ -1848,12 +1882,25 @@ const ContextMenuActions: ContextMenuAction[] = [
             setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
-            fileDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), '', isAnchorTag && isMobileSafari()).then(() =>
-                setDownload(sourceID, false),
-            );
-            if (closePopover) {
-                hideContextMenu(true, ReportActionComposeFocusManager.focus);
+            const startDownload = () =>
+                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari()).then(() =>
+                    setDownload(sourceID, false),
+                );
+            // The mini menu (web) has no popover to close
+            if (!closePopover) {
+                startDownload();
+                return;
             }
+            // The iOS share sheet can't be presented while the context menu is still closing, so the download starts once it is hidden
+            if (getPlatform() === CONST.PLATFORM.IOS) {
+                hideContextMenu(false, () => {
+                    startDownload();
+                    ReportActionComposeFocusManager.focus();
+                });
+                return;
+            }
+            startDownload();
+            hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
         shouldDisable: (download) => download?.isDownloading ?? false,
@@ -1996,6 +2043,8 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
+            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
             openContextMenu();
         },

@@ -9,6 +9,7 @@ import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsDetailsPage from '@pages/Insights/details/InsightsDetailsPage';
 import InsightsTopExpenses from '@pages/Insights/details/InsightsTopExpenses';
+import useInsightsTopExpenses from '@pages/Insights/details/useInsightsTopExpenses';
 import useRequestInsightsDetails from '@pages/Insights/details/useRequestInsightsDetails';
 
 import CONST from '@src/CONST';
@@ -36,7 +37,8 @@ jest.mock(
 );
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(() => null));
 jest.mock('@pages/Insights/details/InsightsTopExpenses', () => jest.fn(() => null));
-jest.mock('@pages/Insights/details/useRequestInsightsDetails', () => jest.fn());
+jest.mock('@pages/Insights/details/useInsightsTopExpenses', () => jest.fn(() => ({expenses: [], violationsByTransactionID: undefined, state: 'loading'})));
+jest.mock('@pages/Insights/details/useRequestInsightsDetails', () => jest.fn(() => ({requestDetails: jest.fn(), requestBiggestChanges: jest.fn()})));
 
 const member = {
     ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
@@ -107,7 +109,7 @@ describe('Compliance Details workspace scope', () => {
             expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID).value).toEqual(expected);
             expect(query?.inputQuery).toContain('has:submitted-violation');
         }
-        expect(shown?.queryJSON.hash).toBe(requested?.hash);
+        expect(jest.mocked(useInsightsTopExpenses).mock.lastCall?.[0]?.hash).toBe(requested?.hash);
     });
 
     it('shows not found instead of searching every workspace when none in scope is eligible', async () => {

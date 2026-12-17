@@ -53,6 +53,7 @@ function useSignOut() {
 
     const showOfflineModal = () => {
         showConfirmModal({
+            settleOnSessionChange: true,
             title: translate('common.youAppearToBeOffline'),
             prompt: translate('common.offlinePrompt'),
             confirmText: translate('common.buttonConfirm'),
@@ -61,8 +62,13 @@ function useSignOut() {
     };
 
     const signOutImmediately = async () => {
-        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
-        return signOutAndRedirectToSignIn(session, credentials);
+        const [session, credentials, stashedSession, stashedCredentials] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.CREDENTIALS,
+            ONYXKEYS.STASHED_SESSION,
+            ONYXKEYS.STASHED_CREDENTIALS,
+        ]);
+        return signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials);
     };
 
     const runSignOut = async ({shouldAlwaysConfirm = false}: SignOutOptions = {}) => {
@@ -92,6 +98,7 @@ function useSignOut() {
 
         if (isOfflineReceiptsCase) {
             const result = await showConfirmModal({
+                settleOnSessionChange: true,
                 title: translate('initialSettingsPage.saveReceiptsAndSignOutConfirmation.title'),
                 prompt: translate('initialSettingsPage.saveReceiptsAndSignOutConfirmation.prompt', {
                     count: saveableReceipts.length,
@@ -109,6 +116,7 @@ function useSignOut() {
             const shouldShowOfflineOrGpsWarning = shouldWarnBeforeSignOut || shouldAlwaysConfirm;
             if (shouldShowOfflineOrGpsWarning) {
                 const result = await showConfirmModal({
+                    settleOnSessionChange: true,
                     title: confirmModalTitle,
                     prompt: confirmModalPrompt,
                     confirmText: confirmModalConfirmText,
@@ -123,6 +131,7 @@ function useSignOut() {
 
             if (saveableReceipts.length > 0) {
                 const result = await showConfirmModal({
+                    settleOnSessionChange: true,
                     title: translate('initialSettingsPage.saveReceiptsConfirmation.title'),
                     prompt: translate('initialSettingsPage.saveReceiptsConfirmation.prompt', {
                         count: saveableReceipts.length,
@@ -164,6 +173,7 @@ function useSignOut() {
         }
 
         const result = await showConfirmModal({
+            settleOnSessionChange: true,
             title: translate('common.areYouSure'),
             prompt: translate('delegate.leaveAccountConfirmationText'),
             confirmText: translate('delegate.leaveAccount'),
@@ -177,6 +187,7 @@ function useSignOut() {
 
         if (isTrackingGPS) {
             const gpsResult = await showConfirmModal({
+                settleOnSessionChange: true,
                 title: translate('gps.switchAccountWarningTripInProgress.title'),
                 prompt: translate('gps.switchAccountWarningTripInProgress.prompt'),
                 confirmText: translate('gps.switchAccountWarningTripInProgress.confirm'),

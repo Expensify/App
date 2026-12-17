@@ -4,7 +4,7 @@ import type UseTableScrollOffset from '@components/Search/hooks/useTableScrollOf
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
 import {PINNED_TABLE_SCROLLER_DATA_SET, PINNED_TABLE_SCROLLER_SELECTOR} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 
-import type {ComponentType, RefObject} from 'react';
+import type {ComponentRef, ComponentType, RefObject} from 'react';
 import type {Root} from 'react-dom/client';
 import type {ScrollViewProps, View} from 'react-native';
 
@@ -58,7 +58,7 @@ function buildList() {
 
     // The hook reads the DOM node behind the ref, which is what react-native-web hands it on web.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a DOM node stands in for the react-native-web View
-    const containerRef = {current: container as unknown as View} as RefObject<View | null>;
+    const containerRef = {current: container as unknown as ComponentRef<typeof View>} as RefObject<ComponentRef<typeof View> | null>;
     return {scroller, containerRef, reactNativeWebScrollTo, scrollResponder};
 }
 
