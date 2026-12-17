@@ -43,6 +43,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type DynamicConfirmationPageProps = PlatformStackScreenProps<MergeTransactionNavigatorParamList, typeof SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE>;
 
@@ -58,9 +59,6 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     const [mergeTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const {targetTransaction, sourceTransaction, targetTransactionReport, targetTransactionPolicy} = useMergeTransactions({mergeTransaction});
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${targetTransactionPolicy?.id}`);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetTransactionPolicy?.id}`);
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -80,11 +78,9 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     const [targetTransactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${targetTransactionThreadReportID}`);
     const [targetTransactionThreadParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(targetTransactionThreadReport?.parentReportID)}`);
     const [iouReportOwnerLogin] = usePersonalDetail(targetTransactionThreadParentReport?.ownerAccountID, loginSelector);
-    const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(targetTransactionThreadParentReport?.policyID)}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
         selector: isTrackIntentUserSelector,
     });
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const selfDMReport = useSelfDMReport();
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReport?.reportID)}`);
@@ -113,7 +109,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     const isMergeExpenseDeleted = !isMergingExpenses && !!mergeTransaction?.targetTransactionID && !!mergeTransaction?.sourceTransactionID && (!targetTransaction || !sourceTransaction);
     const errorMessage = isMergeExpenseDeleted ? translate('transactionMerge.confirmationPage.sourceExpenseDeleted') : mergeErrorMessage;
 
-    const mergeExpenses = () => {
+    const mergeExpenses = async () => {
         if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
             return;
         }
@@ -135,6 +131,12 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
 
         setIsMergingExpenses(true);
 
+        const [policyTags, policyCategories, reportPolicyTags, rules] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${targetTransactionPolicy?.id}`,
+            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetTransactionPolicy?.id}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(targetTransactionThreadParentReport?.policyID)}`,
+            ONYXKEYS.COLLECTION.RULE,
+        ]);
         mergeTransactionRequest({
             translate,
             isVendorMatchingBetaEnabled,
