@@ -2,6 +2,7 @@ import {act, render} from '@testing-library/react-native';
 
 import MoneyRequestHeaderSecondaryActions from '@components/MoneyRequestHeaderSecondaryActions';
 import type * as OnyxListItemProvider from '@components/OnyxListItemProvider';
+import type * as SearchContext from '@components/Search/SearchContext';
 
 import type useDeleteTransactions from '@hooks/useDeleteTransactions';
 import useOnyx from '@hooks/useOnyx';
@@ -61,6 +62,15 @@ const mockIouReportTransactionsByKey: Record<string, Transaction> = {
 
 let mockCapturedDropdownOptions: Array<{value: string; onSelected: (this: void) => void}> = [];
 const mockDeleteTransactions = jest.fn<{action: string}, Parameters<ReturnType<typeof useDeleteTransactions>['deleteTransactions']>>(() => ({action: 'deleted'}));
+const mockRemoveTransaction = jest.fn();
+
+jest.mock('@components/Search/SearchContext', () => {
+    const actual = jest.requireActual<typeof SearchContext>('@components/Search/SearchContext');
+    return {
+        ...actual,
+        useSearchSelectionActions: () => ({...actual.useSearchSelectionActions(), removeTransaction: mockRemoveTransaction}),
+    };
+});
 
 jest.mock('@libs/actions/IOU/DeleteMoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/DeleteMoneyRequest'),
@@ -239,10 +249,13 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         });
         await waitForBatchedUpdates();
         expect(isDeleteReleased).toBe(false);
+        expect(mockRemoveTransaction).not.toHaveBeenCalled();
         await act(async () => {
             onBackButtonPress.mock.calls.at(0)?.[1]?.afterTransition?.();
         });
         expect(isDeleteReleased).toBe(true);
+        expect(mockRemoveTransaction).toHaveBeenCalledTimes(1);
+        expect(mockRemoveTransaction).toHaveBeenCalledWith(TEST_TRANSACTION_ID, {isDeleted: true});
 
         // And the delete is not built a second time
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
