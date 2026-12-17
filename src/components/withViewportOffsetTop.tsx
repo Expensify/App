@@ -42,6 +42,7 @@ function WithViewportOffsetTopImpl<TProps>({WrappedComponent, wrappedProps}: Wit
     );
 }
 
+// The first ComponentType infers the wrapped component's props, and NoInfer checks the injected value without changing that inference.
 export default function withViewportOffsetTop<TProps extends ViewportOffsetTopProps>(
     WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof ViewportOffsetTopProps> & ViewportOffsetTopProps>,
 ) {

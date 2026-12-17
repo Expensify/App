@@ -29,6 +29,7 @@ function WithCurrentUserPersonalDetailsImpl<TProps>({WrappedComponent, wrappedPr
     );
 }
 
+// The first ComponentType infers the wrapped component's props, and NoInfer checks the injected value without changing that inference.
 export default function <TProps extends WithCurrentUserPersonalDetailsProps>(
     WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof HOCProps> & HOCProps>,
 ): ComponentType<Omit<TProps, keyof HOCProps>> {
