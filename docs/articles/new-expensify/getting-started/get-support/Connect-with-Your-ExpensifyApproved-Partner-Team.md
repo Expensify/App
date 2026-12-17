@@ -21,7 +21,7 @@ The following contacts appear after they have been assigned to your account:
 
 To learn how firms join the program and receive a dedicated partner team, see the [ExpensifyApproved! accountants program](https://use.expensify.com/accountants-program).
 
-Account managers are available only to companies with **100+ paid users**, and only appear if assigned. This requirement is separate from partner-manager and account-executive eligibility. If you have no assigned contact, select **Account > Help > Talk to a human** for human support.
+Select **Account > Help > Talk to a human** for human support. If you have an assigned account manager, you can contact them directly instead.
 
 ---
 

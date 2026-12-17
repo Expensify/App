@@ -150,7 +150,7 @@ Use **Account** for personal settings and billing.
 
 Workspace admins on a paid plan may have dedicated support contacts assigned to their account, such as an account manager, partner manager, or account executive. These contacts appear directly on the **Help** page so you can quickly start a conversation with them.
 
-Account managers are available only to companies with **100+ paid users**; meeting this threshold does not guarantee assignment. This requirement is separate from partner-manager and account-executive eligibility. Whether or not a contact is assigned, select **Account > Help > Talk to a human** for human support.
+Select **Account > Help > Talk to a human** for human support. If you have an assigned account manager, you can contact them directly instead.
 
 On web, select **Account > Help** in the navigation tabs on the left.
 

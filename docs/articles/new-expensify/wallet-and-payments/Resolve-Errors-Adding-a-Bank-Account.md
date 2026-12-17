@@ -23,7 +23,7 @@ If you get a generic error message while uploading your ID, try the following st
 7. If possible, try these steps on another device.
 8. If you have another phone available, try to follow these steps on that device.
 
-If the issue persists, select **Account > Help > Talk to a human** for further troubleshooting assistance. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+If the issue persists, select **Account > Help > Talk to a human** for further troubleshooting assistance. If you have an assigned account manager, you can contact them directly instead.
 
 ## Identity verification failed or was not accepted
 

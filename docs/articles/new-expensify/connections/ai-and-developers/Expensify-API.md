@@ -14,7 +14,7 @@ Expensify’s API helps connect your account to third-party tools like NetSuite,
 
 To start using the API, review our full [Integration Server Manual](https://integrations.expensify.com/Integration-Server/doc/#introduction).
 
-**Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them for setup guidance. Otherwise, select **Account > Help > Talk to a human** to request guidance.
+**Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. Select **Account > Help > Talk to a human** to request guidance. If you have an assigned account manager, you can contact them directly instead.
 
 ---
 

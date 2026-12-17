@@ -68,7 +68,7 @@ Select your Identity (SAML) Provider for detailed steps on configuring SAML Sing
 - Standard setup: `https://expensify.com`
 - Multi-domain setup: `https://expensify.com/yourdomain.com`
 
-Managing multiple domains with one Entity ID is supported. Select **Account > Help > Talk to a human** to request this configuration. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+Managing multiple domains with one Entity ID is supported. Select **Account > Help > Talk to a human** to request this configuration. If you have an assigned account manager, you can contact them directly instead.
 
 # Advanced configurations for SAML Single Sign-On (SSO)
 

@@ -26,7 +26,7 @@ From your account:
 
 Depending on your account, you may also see the following:
 
-- **Your account manager:** Opens a DM with your assigned account manager. Account managers are available only to companies with **100+ paid users**, and meeting this threshold does not guarantee assignment. If you don’t have an assigned account manager, use **Talk to a human** for human support.
+- **Your account manager:** Opens a DM with your assigned account manager. If you don’t have an assigned account manager, use **Talk to a human** for human support.
 - **Your onboarding specialist:** Opens a DM with your onboarding specialist if you are a new client still in the setup stage.
 - **Talk to [name] again:** *Coming soon.* Reopens with the support rep you worked with last time.
 - **Talk to someone new:** *Coming soon.* Matches you with the next available rep.
@@ -95,4 +95,4 @@ Select **Open new support ticket**. Your new ticket links back to the previous c
 
 ## Can I still talk to my account manager directly?
 
-Yes. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, they're listed as an option under **Talk to a human**, and you can keep messaging them in your existing direct message. Otherwise, select **Account > Help > Talk to a human** for human support. Assigned onboarding specialists are also listed, separately from account-manager eligibility.
+Yes. Select **Account > Help > Talk to a human** for human support. If you have an assigned account manager, you can contact them directly instead. They're listed as an option under **Talk to a human**, and you can keep messaging them in your existing direct message. Assigned onboarding specialists are also listed.

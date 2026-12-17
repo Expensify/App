@@ -84,7 +84,7 @@ The dispute process can take up to **90 days**.
 
 ## Can I cancel a dispute?
 
-Select **Account > Help > Talk to a human** to request cancellation of a filed dispute. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+Select **Account > Help > Talk to a human** to request cancellation of a filed dispute. If you have an assigned account manager, you can contact them directly instead.
 
 ## What is a Visa Force-Posted Transaction?
 

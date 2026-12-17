@@ -11,7 +11,7 @@ If your company's email domain changes, such as from `@old-domain.com` to `@new-
 
 ## Before you start Domain Migration
 
-**Important:** If your company uses the Expensify Card or active company card feeds, select **Account > Help > Talk to a human** before attempting a migration. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+**Important:** If your company uses the Expensify Card or active company card feeds, select **Account > Help > Talk to a human** before attempting a migration. If you have an assigned account manager, you can contact them directly instead.
 
 ---
 

@@ -66,7 +66,7 @@ Yes! Just be clear in your message. Concierge can understand multi-step instruct
 
 Yes. Select **Account > Help > Talk to a human** to open a separate human support ticket. You do not need an account manager to request human support.
 
-Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can ask Concierge to schedule a call with them. You can also ask about scheduling with your assigned onboarding specialist; that role has separate eligibility. Admins on paid workspaces can use **Book a Call** on an open human support ticket without an assigned account manager.
+If you have an assigned account manager, you can contact them directly instead. You can also ask Concierge to schedule a call with your assigned account manager or onboarding specialist. Admins on paid workspaces can use **Book a Call** on an open human support ticket without an assigned account manager.
 
 # FAQ
 
