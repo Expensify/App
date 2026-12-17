@@ -8178,7 +8178,7 @@ function getColumnsToShow({
             columns[CONST.SEARCH.TABLE_COLUMNS.TAG] = !isExpenseReportViewFromIOUReport;
         }
 
-        // Only show violations column when the query explicitly filters for those violations.
+        // Only show violations column when the query explicitly filters for those violations and Search matched some.
         if (shouldShowViolationsColumn && !isExpenseReportView && !Array.isArray(data) && (!!transaction.submittedViolations?.length || !!transaction.approvedViolations?.length)) {
             columns[CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS] = true;
         }
