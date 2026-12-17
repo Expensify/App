@@ -4,6 +4,13 @@ import type {View} from 'react-native';
 type InsightsCaptureElement = ComponentRef<typeof View> | HTMLElement;
 type InsightsCaptureRef = RefObject<InsightsCaptureElement | null>;
 
+type InsightsChartImageSource = {
+    element: InsightsCaptureElement;
+    backgroundColor: string;
+};
+
+type CopyInsightsChart = (prepareChart: () => Promise<InsightsChartImageSource>) => Promise<void>;
+
 type ExportInsightsDashboard = (params: {
     headerRef: InsightsCaptureRef;
     controlsRef: InsightsCaptureRef;
@@ -17,5 +24,5 @@ const INSIGHTS_EXPORT_PADDING = 20;
 const INSIGHTS_EXPORT_SCALE = 2;
 
 export {INSIGHTS_EXPORT_PADDING, INSIGHTS_EXPORT_SCALE};
-export type {InsightsCaptureElement, InsightsCaptureRef};
+export type {InsightsCaptureRef, InsightsChartImageSource, CopyInsightsChart};
 export default ExportInsightsDashboard;

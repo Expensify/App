@@ -3,7 +3,7 @@ import createDownloadLink from '@libs/fileDownload/createDownloadLink';
 import type * as CopyInsightsChartImageModule from '@pages/Insights/copyInsightsChartImage/index.web';
 import exportInsightsDashboardNative from '@pages/Insights/exportInsightsDashboard/index.native';
 import type ExportInsightsDashboard from '@pages/Insights/exportInsightsDashboard/types';
-import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
+import type {InsightsCaptureRef, InsightsChartImageSource} from '@pages/Insights/exportInsightsDashboard/types';
 
 import type {Options} from 'modern-screenshot';
 import type {ComponentRef} from 'react';
@@ -128,8 +128,10 @@ describe('exportInsightsDashboard on web', () => {
         // Given a dashboard with multiple cards and a chart that needs a paint before capture
         const dashboard = document.body.appendChild(document.createElement('div'));
         const chart = dashboard.appendChild(document.createElement('div'));
+        const plot = chart.appendChild(document.createElement('canvas'));
+        jest.spyOn(plot, 'toDataURL').mockReturnValue('data:image/png;base64,plot');
         dashboard.appendChild(document.createElement('div'));
-        const captureReady = Promise.withResolvers<void>();
+        const captureReady = Promise.withResolvers<InsightsChartImageSource>();
         const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
         const clipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
         const write = jest.fn(async ([item]: Array<{data: Record<string, Promise<Blob>>}>) => {
@@ -146,10 +148,10 @@ describe('exportInsightsDashboard on web', () => {
 
         try {
             // When the menu click requests a copy, the browser receives the write before any async capture work
-            const copy = copyInsightsChartImage(chart, backgroundColor, captureReady.promise);
+            const copy = copyInsightsChartImage(captureReady.promise);
             expect(write).toHaveBeenCalledTimes(1);
             expect(captureNode).not.toHaveBeenCalled();
-            captureReady.resolve();
+            captureReady.resolve({element: chart, backgroundColor});
             await copy;
 
             // Then only the selected card is rendered into the clipboard PNG

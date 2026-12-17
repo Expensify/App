@@ -47,7 +47,7 @@ import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
 import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
-import type {InsightsCaptureElement, InsightsCaptureRef} from './exportInsightsDashboard/types';
+import type {CopyInsightsChart, InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsChartQuery} from './insightsQueries';
@@ -151,7 +151,7 @@ type InsightsDashboardContentProps = {
 
     /** Ref on the scrolling dashboard content so the export includes cards below the fold */
     captureRef: InsightsCaptureRef;
-    onCopyChartImage?: (chart: InsightsCaptureElement | null) => Promise<void>;
+    onCopyChartImage?: CopyInsightsChart;
 
     /** Dashboard controls rendered inside the scroller to free vertical space on narrow layouts */
     children?: React.ReactNode;

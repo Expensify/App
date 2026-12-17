@@ -11,7 +11,7 @@ import type {InsightsDashboardID} from '@src/types/onyx';
 
 import {useCallback, useRef, useState} from 'react';
 
-import type {InsightsCaptureElement, InsightsCaptureRef} from './exportInsightsDashboard/types';
+import type {CopyInsightsChart, InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 
 import copyInsightsChartImage, {canCopyInsightsChartImage} from './copyInsightsChartImage';
@@ -85,11 +85,11 @@ function useInsightsExport(dashboardID: InsightsDashboardID, filters: InsightsFi
         }
     };
 
-    const copyChartImage = async (chart: InsightsCaptureElement | null) => {
+    const copyChartImage: CopyInsightsChart = async (prepareChart) => {
         try {
             await runCapture('chart', async () => {
-                await copyInsightsChartImage(chart, theme.appBG, waitForChartCapture());
-                Growl.success({bodyText: translate('common.copied')});
+                await copyInsightsChartImage(prepareChart());
+                Growl.success({bodyText: translate('insightsPage.chartImageCopied')});
             });
         } catch (error) {
             Log.warn('[Insights] Could not copy chart image', {error: getErrorMessage(error)});

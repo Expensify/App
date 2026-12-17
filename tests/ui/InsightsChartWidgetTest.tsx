@@ -17,7 +17,7 @@ import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
-import type {InsightsCaptureElement} from '@pages/Insights/exportInsightsDashboard/types';
+import type {CopyInsightsChart} from '@pages/Insights/exportInsightsDashboard/types';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
@@ -91,7 +91,7 @@ function renderWidget({
     isWorkspaceControlShown?: boolean;
     isAwaitingData?: boolean;
     eligiblePolicyIDs?: string[];
-    onCopyChartImage?: (chart: InsightsCaptureElement | null) => Promise<void>;
+    onCopyChartImage?: CopyInsightsChart;
     controls?: React.ReactNode;
 }> = {}) {
     return render(
@@ -160,9 +160,25 @@ describe('Insights chart image action', () => {
 
         // Then the action starts the clipboard write without waiting for the menu animation
         const action = getCopyAction();
+        expect(action?.text).toBe(translateLocal('insightsPage.copyChartImage'));
         expect(action?.shouldCallAfterModalHide).toBe(false);
         action?.onSelected?.();
         expect(onCopyChartImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('omits the image action for table-only cards', async () => {
+        // Given a loaded card that displays a ranking table instead of a chart
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined});
+
+        // When the card's menu is built on a browser with image copy support
+        renderWidget({chart: {...CHART, view: CONST.SEARCH.VIEW.TABLE}, onCopyChartImage: jest.fn(() => Promise.resolve())});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then table actions are available without an image option
+        const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
+        expect(menuItems?.map((item) => item.sentryLabel)).toContain(CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV);
+        expect(menuItems?.map((item) => item.sentryLabel)).not.toContain(CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
     });
 });
 
