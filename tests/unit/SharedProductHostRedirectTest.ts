@@ -29,8 +29,8 @@ jest.mock('@libs/Environment/Environment', () => ({
 }));
 
 // The React Native preset resolves index.native.ts first, so the web implementations are loaded by their file names
-jest.mock('@libs/ExperienceCookie', () => jest.requireActual<Record<string, unknown>>('@libs/ExperienceCookie/index.ts'));
-jest.mock('@libs/getPlaidOAuthReceivedRedirectURI', () => jest.requireActual<Record<string, unknown>>('@libs/getPlaidOAuthReceivedRedirectURI/index.ts'));
+jest.mock('@libs/ExperienceCookie', () => jest.requireActual<Record<string, unknown>>('@libs/ExperienceCookie/index.web.ts'));
+jest.mock('@libs/getPlaidOAuthReceivedRedirectURI', () => jest.requireActual<Record<string, unknown>>('@libs/getPlaidOAuthReceivedRedirectURI/index.web.ts'));
 jest.mock('@userActions/Link', () => ({getShortLivedAuthToken: () => mockGetShortLivedAuthToken()}));
 jest.mock('@libs/Network/SequentialQueue', () => ({waitForIdle: () => mockWaitForIdle()}));
 jest.mock('@libs/NetworkState', () => ({getIsOffline: () => mockIsOffline}));
