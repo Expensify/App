@@ -102,6 +102,12 @@ type DomainPendingAction = {
      */
     adminshipRequester?: Record<number, GeneralDomainMemberPendingAction>;
 
+    /**
+     * Pending actions for denying a pending account merge request, keyed by the merge request ID. Stored here rather than on the
+     * review entry because the OpenDomainPage response replaces that collection and would otherwise clear a denial still in flight.
+     */
+    accountMergeRequest?: Record<string, GeneralDomainMemberPendingAction>;
+
     /** Success markers keyed by merge request ID, set only by a confirmed denial so the Members page can show the growl once. */
     accountMergeRequestDenied?: Record<string, boolean>;
 

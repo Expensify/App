@@ -468,13 +468,14 @@ describe('actions/Domain', () => {
     });
 
     describe('denyDomainAccountMergeRequest', () => {
-        it('marks the request pending optimistically, restores retry on failure and clears pending on success', () => {
+        it('stores the pending action off the review entry, restores retry on failure and clears pending on success', () => {
             // Given a queued denial for one reviewable request
             const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
             const domainAccountID = 123;
             const mergeRequestID = 'merge-1';
             const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
             const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
+            const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
 
             // When the denial is queued
             denyDomainAccountMergeRequest(domainAccountID, mergeRequestID);
@@ -483,21 +484,26 @@ describe('actions/Domain', () => {
             expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, {domainAccountID, mergeRequestID}, expect.anything());
             const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
 
-            // Then the optimistic update keeps the request in the review list with a DELETE pending action and cleared errors so the row keeps rendering
-            const optimistic = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', reviewKey, Onyx.METHOD.MERGE, true);
-            expect(optimistic.value[mergeRequestID]).toEqual({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null});
+            // Then the optimistic update marks the request pending and clears its error on the pending-actions/errors keys, which the OpenDomainPage response never replaces, so a slow response cannot clear a denial in flight
+            const optimisticPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(optimisticPending.value.accountMergeRequest).toEqual({[mergeRequestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+            const optimisticErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', errorsKey, Onyx.METHOD.MERGE, true);
+            expect(optimisticErrors.value.accountMergeRequestErrors).toEqual({[mergeRequestID]: {errors: null}});
 
-            // Then the failure update clears the pending action and surfaces an error on the same entry, keeping it retryable
-            const failure = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', reviewKey, Onyx.METHOD.MERGE, true);
-            expect(failure.value[mergeRequestID]).toEqual({pendingAction: null, errors: expect.any(Object) as unknown});
+            // Then the failure update clears the pending action and surfaces a retryable error, leaving the review entry intact so the row stays on the page
+            const failurePending = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(failurePending.value.accountMergeRequest).toEqual({[mergeRequestID]: {pendingAction: null}});
+            const failureErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', errorsKey, Onyx.METHOD.MERGE, true);
+            expect(failureErrors.value.accountMergeRequestErrors).toEqual({[mergeRequestID]: {errors: expect.any(Object) as unknown}});
 
-            // Then the success update merges null to drop the entry outright, so a prior backend removal is not re-created as an empty entry the pending-approval count would still see
+            // Then the success update merges null to drop the review entry outright
             const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
             expect(successReview.value[mergeRequestID]).toBeNull();
 
-            // Then the success update also records a denial marker on the pending-actions key the backend never touches, so the growl can fire after the row is gone
-            const successMarker = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
-            expect(successMarker.value.accountMergeRequestDenied).toEqual({[mergeRequestID]: true});
+            // Then the success update clears the pending action and records a denial marker on the pending-actions key the backend never touches, so the growl can fire after the row is gone
+            const successPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(successPending.value.accountMergeRequest).toEqual({[mergeRequestID]: null});
+            expect(successPending.value.accountMergeRequestDenied).toEqual({[mergeRequestID]: true});
 
             apiWriteSpy.mockRestore();
         });

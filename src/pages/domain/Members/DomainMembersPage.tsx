@@ -60,6 +60,7 @@ import type SCREENS from '@src/SCREENS';
 
 import {
     accountMergeRequestDeniedSelector,
+    accountMergeRequestPendingActionSelector,
     domainIsLoadingMembersSelector,
     domainNameSelector,
     domainValidatedSelector,
@@ -113,6 +114,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
     const [deniedMergeRequests] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDeniedSelector});
+    // The denial pending action and errors live on the pending-actions/errors keys, not on the review entry, so the OpenDomainPage response cannot clear a denial still in flight or a failed denial's error.
+    const [mergeRequestPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestPendingActionSelector});
     const handledDenialsRef = useRef(new Set<string>());
 
     // The marker is set only by a confirmed denial, so the danger growl fires once per request even after the row is gone.
@@ -161,10 +164,13 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const denyMergeRequest = (requestID: string) => {
         const submissionKey = `${domainAccountID}-${requestID}`;
-        if (!canUseMergeDomainAccounts || submittingDenials.has(submissionKey) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
+        if (!canUseMergeDomainAccounts || submittingDenials.has(submissionKey) || !!mergeRequestPendingActions?.[requestID]?.pendingAction) {
             return;
         }
         submittingDenials.add(submissionKey);
+        // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
+        const rowKey = `merge-request-${requestID}`;
+        setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
         denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 
@@ -175,6 +181,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             const sourceDetails = personalDetails?.[request.sourceAccountID];
             const sourceEmail = formatPhoneNumber(sourceDetails?.login ?? '');
             const targetEmail = formatPhoneNumber(personalDetails?.[request.targetAccountID]?.login ?? '');
+            const pendingAction = mergeRequestPendingActions?.[request.requestID]?.pendingAction;
 
             return {
                 keyForList: `merge-request-${request.requestID}`,
@@ -185,9 +192,9 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 email: `${sourceEmail} → ${targetEmail}`,
                 approve: () => {},
                 deny: () => denyMergeRequest(request.requestID),
-                disabled: request.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                pendingAction: request.pendingAction,
-                errors: getLatestError(request.errors),
+                disabled: pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                pendingAction,
+                errors: getLatestError(domainErrors?.accountMergeRequestErrors?.[request.requestID]?.errors),
                 dismissError: () => clearDomainAccountMergeRequestError(domainAccountID, request.requestID),
             };
         });

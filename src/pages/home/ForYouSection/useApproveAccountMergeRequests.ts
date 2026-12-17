@@ -26,8 +26,11 @@ function useApproveAccountMergeRequests(): ApproveAccountMergeRequests {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
     const [reviewableMergeRequestsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW);
+    const [pendingActionsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS);
 
-    const {count, domainAccountIDs} = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS) ? getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain) : {count: 0, domainAccountIDs: []};
+    const {count, domainAccountIDs} = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS)
+        ? getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain, pendingActionsByDomain)
+        : {count: 0, domainAccountIDs: []};
 
     const approveAccountMergeRequests = () => {
         const domainAccountID = domainAccountIDs.at(0);

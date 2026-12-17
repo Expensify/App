@@ -9,6 +9,7 @@ import {
     accountLockSelector,
     adminAccountIDsSelector,
     adminPendingActionSelector,
+    accountMergeRequestPendingActionSelector,
     adminshipRequesterPendingActionSelector,
     getPendingAccountMergeApprovals,
     defaultSecurityGroupIDSelector,
@@ -1116,6 +1117,32 @@ describe('domainSelectors', () => {
         });
     });
 
+    describe('accountMergeRequestPendingActionSelector', () => {
+        it.each([
+            ['undefined', undefined, {}],
+            ['empty object', createFixture(domainPendingActionsFixture), {}],
+        ])('Should return empty object when pendingAction is %s', (_description, pendingAction, expected) => {
+            expect(accountMergeRequestPendingActionSelector(pendingAction)).toEqual(expected);
+        });
+
+        it('Should return the account merge request pending actions when they exist', () => {
+            // Given the pending action lives on the pending-actions key, keyed by the merge request ID, so the OpenDomainPage response cannot clear it
+            const pendingAction: OnyxEntry<DomainPendingActions> = {
+                accountMergeRequest: {
+                    'merge-1': {
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    },
+                },
+            };
+
+            // When the selector reads the pending actions
+            // Then it returns the merge request's pending action so the row can render greyed and the deny guard can block a resubmit
+            expect(accountMergeRequestPendingActionSelector(pendingAction)).toEqual({
+                'merge-1': {pendingAction: 'delete'},
+            });
+        });
+    });
+
     describe('accountLockSelector', () => {
         it('Should return lock state for the given account ID', () => {
             const accountID = 123;
@@ -1253,6 +1280,47 @@ describe('domainSelectors', () => {
                     },
                 }),
             ).toEqual({count: 1, domainAccountIDs: [3]});
+        });
+
+        it('skips a request whose denial is in flight', () => {
+            // Given one request is pending denial (DELETE on the pending-actions key) and one is still reviewable
+            // When the selector counts the domain's requests against the pending actions
+            // Then only the still-reviewable request counts so Home does not show a task for the one being denied
+            expect(
+                getPendingAccountMergeApprovals(
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                            request1: request,
+                            request2: {...request, requestID: 'request2'},
+                        },
+                    },
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
+                            accountMergeRequest: {request1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                        },
+                    },
+                ),
+            ).toEqual({count: 1, domainAccountIDs: [1]});
+        });
+
+        it('still counts a request whose denial failed but is intact and retryable', () => {
+            // Given a denial failed transiently so its pending action is cleared and an error sits on the errors key, while the review entry is still present
+            // When the selector counts the domain's requests
+            // Then the request still counts because it is still reviewable and the members list still shows it for retry
+            expect(
+                getPendingAccountMergeApprovals(
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                            request1: request,
+                        },
+                    },
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
+                            accountMergeRequest: {request1: {pendingAction: null}},
+                        },
+                    },
+                ),
+            ).toEqual({count: 1, domainAccountIDs: [1]});
         });
     });
 });

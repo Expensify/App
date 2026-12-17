@@ -1,6 +1,9 @@
-import type {Errors, PendingAction} from './OnyxCommon';
-
-/** A pending request from a domain-controlled account owner to merge their account into a target account. */
+/**
+ * A pending request from a domain-controlled account owner to merge their account into a target account.
+ *
+ * The denial pending action and errors live on `DOMAIN_PENDING_ACTIONS`/`DOMAIN_ERRORS` keyed by `requestID`, not here, because the
+ * OpenDomainPage response replaces this collection and would otherwise clear a denial that is still in flight or has just failed.
+ */
 type DomainAccountMergeRequest = {
     /** Backend-assigned ID that keys the Onyx entry. */
     requestID: string;
@@ -17,12 +20,6 @@ type DomainAccountMergeRequest = {
 
     /** ISO timestamp of when the request was created. */
     createdAt: string;
-
-    /** Pending action set while a denial is in flight, so the row renders greyed out and offline-retryable. */
-    pendingAction?: PendingAction;
-
-    /** Denial errors shown on the row when the request fails to submit. */
-    errors?: Errors;
 };
 
 export default DomainAccountMergeRequest;

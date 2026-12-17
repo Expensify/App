@@ -245,9 +245,12 @@ describe('DomainMembersPage', () => {
     });
 
     it('does not submit a denial for a request that is already pending', async () => {
-        // Given a reviewable request already marked for deletion
+        // Given a reviewable request whose denial is already in flight, tracked on the pending-actions key the OpenDomainPage response never replaces
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
-        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: {...MERGE_REQUEST, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {
+            accountMergeRequest: {[MERGE_REQUEST.requestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        });
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -300,5 +303,27 @@ describe('DomainMembersPage', () => {
         expect(getTableProps().selectedMembers).toEqual(expectedKeys);
         const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
         expect(!!closeAccountOption).toBe(hasMemberActions);
+    });
+
+    it('deselects a denied request so it cannot block the members bulk actions', async () => {
+        // Given a member and a merge request both selected on the open page
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        act(() => getTableProps().setSelectedMembers?.([String(MEMBER_ACCOUNT_ID), `merge-request-${MERGE_REQUEST.requestID}`]));
+
+        // When the request is denied
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        await act(async () => {
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the request drops out of the selection, leaving only the member so its bulk actions stay available
+        expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(1);
+        expect(getTableProps().selectedMembers).toEqual([String(MEMBER_ACCOUNT_ID)]);
+        const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
+        expect(!!closeAccountOption).toBe(true);
     });
 });
