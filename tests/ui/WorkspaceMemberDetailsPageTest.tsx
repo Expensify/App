@@ -29,6 +29,7 @@ import * as Modal from '@libs/actions/Modal';
 import * as DistanceRateActions from '@libs/actions/Policy/DistanceRate';
 import * as MemberActions from '@libs/actions/Policy/Member';
 import * as PolicyActions from '@libs/actions/Policy/Policy';
+import * as TravelActions from '@libs/actions/Policy/Travel';
 import {READ_COMMANDS} from '@libs/API/types';
 import * as CardUtils from '@libs/CardUtils';
 import {formatPhoneNumber} from '@libs/LocalePhoneNumber';
@@ -51,12 +52,14 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Card, FundList, Policy} from '@src/types/onyx';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ComponentProps, ReactElement, ReactNode} from 'react';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React, {isValidElement} from 'react';
+import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -1619,11 +1622,13 @@ describe('WorkspaceMemberDetailsPage', () => {
 
     const openRoleDropdown = () => {
         const dropdown = renderFieldDropdown('member-role-menu-item');
-        const roleList: unknown = isValidElement<{children?: ReactNode}>(dropdown) ? dropdown.props.children : undefined;
+        const dropdownProps = isValidElement<{children?: ReactNode; onModalHide?: () => void}>(dropdown) ? dropdown.props : undefined;
+        const roleList: unknown = dropdownProps?.children;
         if (!isRoleSelectionList(roleList)) {
             throw new Error('The role field does not open a role list');
         }
-        return roleList.props;
+        // The dropdown never finishes closing under Jest, so tests call its hide callback themselves
+        return {...roleList.props, finishClosing: () => dropdownProps?.onModalHide?.()};
     };
 
     it('hides Remove from the More menu when the admin cannot remove the member', async () => {
@@ -1680,11 +1685,40 @@ describe('WorkspaceMemberDetailsPage', () => {
         if (!auditorItem) {
             throw new Error('Auditor is not offered');
         }
-        act(() => roleList.onSelectRow(auditorItem));
+        act(() => {
+            roleList.onSelectRow(auditorItem);
+            roleList.finishClosing();
+        });
 
         // Then the role is saved in place, with no page pushed
         expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
         expect(navigateSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves a role picked from the inline dropdown only once the dropdown has closed', async () => {
+        const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
+        // Given the admin is on a member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they pick Auditor
+        const roleList = openRoleDropdown();
+        const auditorItem = roleList.data.find((item) => item.value === CONST.POLICY.ROLE.AUDITOR);
+        if (!auditorItem) {
+            throw new Error('Auditor is not offered');
+        }
+        act(() => roleList.onSelectRow(auditorItem));
+
+        // Then nothing is saved while the dropdown is still closing, since saving RuleBot's role opens a modal that iOS can't present then
+        expect(updateRoleSpy).not.toHaveBeenCalled();
+
+        // When the dropdown has closed
+        act(() => roleList.finishClosing());
+
+        // Then the role is saved
+        expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1702,7 +1736,10 @@ describe('WorkspaceMemberDetailsPage', () => {
         if (!currentRoleItem) {
             throw new Error('The current role is not checked');
         }
-        act(() => roleList.onSelectRow(currentRoleItem));
+        act(() => {
+            roleList.onSelectRow(currentRoleItem);
+            roleList.finishClosing();
+        });
 
         // Then nothing is sent, since there is no change
         expect(updateRoleSpy).not.toHaveBeenCalled();
@@ -1722,6 +1759,123 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Then the member is saved as having no regular workplace
         expect(setWorkArrangementSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedAccountID], false, expect.anything());
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('closes the keyboard before a row navigates, so a focused custom field saves first', async () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        let navigateAfterKeyboardCloses: (() => void) | undefined;
+        const dismissSpy = jest.spyOn(KeyboardUtils, 'dismiss').mockImplementation((options) => {
+            navigateAfterKeyboardCloses = options?.afterTransition;
+            return Promise.resolve();
+        });
+
+        // Given a member with an approver, while a custom field holds the keyboard
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: ownerEmail,
+                employeeList: {
+                    [invitedEmail]: {email: invitedEmail, role: CONST.POLICY.ROLE.USER, submitsTo: adminPayerEmail},
+                    [adminPayerEmail]: {email: adminPayerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
+                },
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin taps the approver row
+        fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the keyboard is closed first and the workflow opens only once it has
+        expect(dismissSpy).toHaveBeenCalled();
+        expect(navigateSpy).not.toHaveBeenCalled();
+        act(() => navigateAfterKeyboardCloses?.());
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, undefined, invitedEmail));
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('closes the keyboard when a field opens its dropdown', async () => {
+        const keyboardDismissSpy = jest.spyOn(Keyboard, 'dismiss');
+
+        // Given a member whose role, work arrangement and travel access open dropdowns
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS, CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                travelSettings: {spotnanaCompanyID: 'company1'},
+                commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When each field opens its dropdown
+        // Then each closes the keyboard first, so the bottom sheet opens at the bottom of the screen rather than above the keyboard
+        for (const testID of ['member-role-menu-item', 'member-work-arrangement-menu-item', 'member-travel-access-menu-item']) {
+            keyboardDismissSpy.mockClear();
+            const fieldProps: Partial<ComponentProps<typeof DropdownField>> =
+                screen.UNSAFE_getAllByType(DropdownField).find((dropdownField) => dropdownField.props.testID === testID)?.props ?? {};
+            act(() => fieldProps.onOpen?.());
+            expect(keyboardDismissSpy).toHaveBeenCalledTimes(1);
+        }
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves travel access picked from the inline dropdown', async () => {
+        const setTravelAccessSpy = jest.spyOn(TravelActions, 'setPolicyTravelMemberAccess').mockImplementation(() => {});
+
+        // Given a member who can book travel on a workspace set up for travel, with travel access per member turned on
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {travelSettings: {spotnanaCompanyID: 'company1'}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin opens Travel access, which lists its options in place like Work arrangement, and picks No
+        const dropdown = openFieldDropdown('member-travel-access-menu-item');
+        expect(dropdown.items.map((item) => item.label)).toEqual([TestHelper.translateLocal('common.yes'), TestHelper.translateLocal('common.no')]);
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(1)?.value, text: '', keyForList: ''}));
+
+        // Then the member's travel access is turned off
+        expect(setTravelAccessSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [{email: invitedEmail, accountID: invitedAccountID}], false);
+
+        // When the admin picks the access the member already has
+        setTravelAccessSpy.mockClear();
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(0)?.value, text: '', keyForList: ''}));
+
+        // Then nothing is saved
+        expect(setTravelAccessSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not save travel access picked after the admin lost edit access', async () => {
+        const setTravelAccessSpy = jest.spyOn(TravelActions, 'setPolicyTravelMemberAccess').mockImplementation(() => {});
+
+        // Given the admin has Travel access open for a member who can book travel
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {travelSettings: {spotnanaCompanyID: 'company1'}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        openFieldDropdown('member-travel-access-menu-item');
+
+        // When the member turns out to be still being added while the list is open, which the server can't change yet, and the admin picks No from it
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[invitedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+        const dropdown = openFieldDropdown('member-travel-access-menu-item');
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(1)?.value, text: '', keyForList: ''}));
+
+        // Then nothing is saved, the same as on the full Travel access page
+        expect(setTravelAccessSpy).not.toHaveBeenCalled();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

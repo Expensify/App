@@ -6,6 +6,7 @@ import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
+import blurInputAndDismissKeyboard from '@libs/blurInputAndDismissKeyboard';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAssignableOfficeLocations, getMemberOfficeLocation} from '@libs/OfficeLocationUtils';
 
@@ -65,6 +66,7 @@ function MemberOfficeLocationField({policy, memberLogin, accountID, canEdit}: Me
             value={currentOfficeLocation ? translate('workspace.people.officeLocationWithAddress', {name: currentOfficeLocation.name, address: currentOfficeLocation.address}) : ''}
             onPress={openOfficeLocationPage}
             shouldOpenInDropdown
+            onOpen={blurInputAndDismissKeyboard}
             isInteractive={canEdit}
             renderDropdown={(dropdownProps) => (
                 <ValuePickerPopover

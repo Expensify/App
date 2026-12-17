@@ -6,6 +6,7 @@ import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
+import blurInputAndDismissKeyboard from '@libs/blurInputAndDismissKeyboard';
 import Navigation from '@libs/Navigation/Navigation';
 import {getEffectiveWorkArrangement, getWorkArrangementLabel} from '@libs/WorkArrangementUtils';
 
@@ -75,6 +76,7 @@ function MemberWorkArrangementField({policy, memberLogin, accountID, canEdit}: M
             value={getWorkArrangementLabel(translate, isOffice)}
             onPress={openWorkArrangementPage}
             shouldOpenInDropdown
+            onOpen={blurInputAndDismissKeyboard}
             isInteractive={canEdit}
             renderDropdown={(dropdownProps) => (
                 <ValuePickerPopover
@@ -84,6 +86,7 @@ function MemberWorkArrangementField({policy, memberLogin, accountID, canEdit}: M
                     title={translate('workspace.people.workArrangementPage.title')}
                     backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_WORK_ARRANGEMENT_DROPDOWN_BACK_BUTTON}
                     items={items}
+                    alternateNumberOfSupportedLines={2}
                     selectedItem={items.find((item) => item.value === (isOffice ? OFFICE_BASED : NO_REGULAR_WORKSPACE))}
                     onItemSelected={(item) => saveWorkArrangement(item.value)}
                 />

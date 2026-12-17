@@ -29,6 +29,7 @@ import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
+import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
@@ -61,7 +62,6 @@ import {
     arePaymentsEnabled,
     canMemberManageMemberWithRole,
     canChangeMemberTravelAccess,
-    canMemberUseTravel,
     canMemberWrite,
     canLeaveWorkspace,
     goBackFromInvalidPolicy,
@@ -77,7 +77,6 @@ import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {startSpan} from '@libs/telemetry/activeSpans';
-import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 import {getMemberLoginByAccountID, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
@@ -102,6 +101,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -112,6 +112,7 @@ import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import {useAnimatedRef} from 'react-native-reanimated';
 
 import MemberCustomField from './memberDetails/MemberCustomField';
 import MemberDetailsFieldList from './memberDetails/MemberDetailsFieldList';
@@ -120,6 +121,7 @@ import MemberDetailsSections from './memberDetails/MemberDetailsSections';
 import MemberLocalTimePill from './memberDetails/MemberLocalTimePill';
 import MemberOfficeLocationField from './memberDetails/MemberOfficeLocationField';
 import MemberRoleField from './memberDetails/MemberRoleField';
+import MemberTravelAccessField from './memberDetails/MemberTravelAccessField';
 import MemberWorkArrangementField from './memberDetails/MemberWorkArrangementField';
 
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
@@ -208,6 +210,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
 
     const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'Pencil', 'RemoveMembers', 'Transfer']);
     const styles = useThemeStyles();
+    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const {formatPhoneNumber, translate, toLocaleOrdinalWithWords} = useLocalize();
@@ -508,6 +511,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         askForConfirmationToRemove();
     };
 
+    // A custom field keeps its keyboard up when a row is tapped, so it closes first. That also blurs the field, which saves it.
+    const navigateAfterKeyboardCloses = (navigate: () => void) => {
+        KeyboardUtils.dismiss({afterTransition: navigate});
+    };
+
     const navigateToCategoryVisibility = () => {
         startSpan(CONST.TELEMETRY.SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY, {
             name: CONST.TELEMETRY.SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY,
@@ -630,7 +638,14 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                         />
                     )}
                 </HeaderWithBackButtonAndTitle>
-                <ScrollView addBottomSafeAreaPadding>
+                <ScrollView
+                    ref={scrollViewRef}
+                    addBottomSafeAreaPadding
+                    // The custom fields scroll themselves above the keyboard. If Android also scrolled to them, the page would move two times.
+                    scrollsChildToFocus={false}
+                    // Otherwise, while a keyboard is up, the first tap only closes it. That includes taps in a picker's search, as its pop-over renders inside this page.
+                    keyboardShouldPersistTaps="handled"
+                >
                     <View style={[styles.avatarSectionWrapper, styles.pt1, styles.pb0]}>
                         <OfflineWithFeedback pendingAction={details.pendingFields?.avatar}>
                             <UserAvatar
@@ -682,7 +697,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         text={translate('workspace.people.memberDetailsPage.addAName')}
                                         icon={icons.Pencil}
                                         badgeStyles={styles.ml0}
-                                        onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path))}
+                                        onPress={() => navigateAfterKeyboardCloses(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)))}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
                                     />
                                 )}
@@ -734,13 +749,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                 )}
                                 {shouldShowTravelSettings && (
                                     <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>
-                                        <DropdownFieldRow
-                                            name={translate('workspace.moreFeatures.travel.members.travelAccess')}
-                                            value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
-                                            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID))}
-                                            isInteractive={canChangeTravelSettings}
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
-                                            testID="member-travel-access-menu-item"
+                                        <MemberTravelAccessField
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            canEdit={canChangeTravelSettings}
                                         />
                                     </OfflineWithFeedback>
                                 )}
@@ -768,7 +781,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             }
                                             hasValueComponent={!!memberFirstApprover}
                                             accessibilityLabel={memberFirstApprover ? `${approverLabel}, ${memberFirstApprover.displayName}` : approverLabel}
-                                            onPress={openMemberApprovalWorkflow}
+                                            onPress={() => navigateAfterKeyboardCloses(openMemberApprovalWorkflow)}
                                             isInteractive={shouldAllowApproverEdit}
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_APPROVER}
                                             testID="member-approver-menu-item"
@@ -789,7 +802,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             <DropdownFieldRow
                                                 name={translate('workspace.people.categoryVisibility')}
                                                 value={categoryVisibilityTitle}
-                                                onPress={navigateToCategoryVisibility}
+                                                onPress={() => navigateAfterKeyboardCloses(navigateToCategoryVisibility)}
                                                 isInteractive={canEditCategoryVisibility}
                                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
                                                 testID="member-category-visibility-menu-item"
@@ -804,6 +817,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 member={member}
                                                 customFieldType="customField1"
                                                 canEdit={canWriteMembers}
+                                                parentScrollViewRef={scrollViewRef}
                                             />
                                             <MemberCustomField
                                                 policyID={policyID}
@@ -811,6 +825,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 member={member}
                                                 customFieldType="customField2"
                                                 canEdit={canWriteMembers}
+                                                parentScrollViewRef={scrollViewRef}
                                             />
                                         </>
                                     )}
@@ -828,7 +843,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     >
                                         <AssignedCardRow
                                             card={memberCard}
-                                            onSelect={() => navigateToDetails(memberCard)}
+                                            onSelect={() => navigateAfterKeyboardCloses(() => navigateToDetails(memberCard))}
                                         />
                                     </OfflineWithFeedback>
                                 ))}

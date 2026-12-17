@@ -12,6 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useSaveMemberRole from '@hooks/useSaveMemberRole';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurInputAndDismissKeyboard from '@libs/blurInputAndDismissKeyboard';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAllowedRolesForMember, isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
 import {canMemberAssignRole, canReimburserChangeRole, isSubmitPolicy, tryNavigateToSubmitWorkspaceUpgrade} from '@libs/PolicyUtils';
@@ -21,8 +22,9 @@ import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
-import React from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 type MemberRoleFieldProps = {
@@ -42,6 +44,14 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
     const {environmentURL} = useEnvironment();
     const {accountID: currentUserAccountID, login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const saveMemberRole = useSaveMemberRole(policy, memberLogin, accountID);
+    const pendingRole = useRef<ValueOf<typeof CONST.POLICY.ROLE> | undefined>(undefined);
+
+    // Saving RuleBot's role opens a modal, and iOS freezes if one opens before the list has fully closed
+    const savePendingRole = () => {
+        const role = pendingRole.current;
+        pendingRole.current = undefined;
+        saveMemberRole(role);
+    };
     const policyID = policy?.id;
     const member = policy?.employeeList?.[memberLogin];
     const role = member?.role;
@@ -70,10 +80,12 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
                 value={translate('workspace.common.roleName', role)}
                 onPress={openRolePage}
                 shouldOpenInDropdown={!isSubmitPolicy(policy)}
+                onOpen={blurInputAndDismissKeyboard}
                 isInteractive={canEditRole}
                 renderDropdown={(dropdownProps) => (
                     <AnchoredSelectionListPopover
                         {...dropdownProps}
+                        onModalHide={savePendingRole}
                         shouldFitContentHeight
                         shouldShowHeader
                         optionCount={roleItems.length}
@@ -85,7 +97,7 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
                             data={roleItems}
                             ListItem={SingleSelectListItem}
                             onSelectRow={(item) => {
-                                saveMemberRole(item.value);
+                                pendingRole.current = item.value;
                                 dropdownProps.onClose();
                             }}
                             shouldSingleExecuteRowSelect

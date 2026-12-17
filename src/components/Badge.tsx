@@ -86,12 +86,13 @@ function Badge({
 
     const iconSize = isCondensed || shouldUseXXSmallIcon ? variables.iconSizeXXSmall : variables.iconSizeExtraSmall;
 
-    const wrapperStyles: (state: PressableStateCallbackType) => StyleProp<ViewStyle> = ({pressed}) => [
+    const wrapperStyles: (state: PressableStateCallbackType) => StyleProp<ViewStyle> = ({pressed, hovered}) => [
         styles.defaultBadge,
         isCondensed && styles.condensedBadge,
         styles.alignSelfCenter,
         styles.ml2,
         StyleUtils.getBadgeColorStyle(success, error, pressed, environment === CONST.ENVIRONMENT.ADHOC, isStrong),
+        !success && !error && (hovered || pressed) && styles.badgeDefaultActive,
         badgeStyles,
     ];
 
