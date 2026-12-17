@@ -34,9 +34,9 @@ import {
 import {getLastFourDigits} from '@libs/BankAccountUtils';
 import {getCardSettings, getEligibleBankAccountsForCard} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {rand64} from '@libs/NumberUtils';
 import {areTravelPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
 import {hasInProgressUSDVBBA} from '@libs/ReimbursementAccountUtils';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
@@ -66,7 +66,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import TravelBillingLearnHow from './TravelBillingLearnHow';
@@ -287,31 +287,57 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
         continueToggleFlow();
     };
 
-    const promptDisableAndDeactivate = async () => {
-        let upcomingHotelStayCount = 0;
-        if (!isOffline) {
-            try {
-                upcomingHotelStayCount = await getUpcomingHotelStaysForTravelBillingDeactivation(policyID);
-            } catch (error) {
-                // The warning is advisory, so a failed check falls back to the generic confirmation.
-                Log.warn('[WorkspaceTravelBillingSection] Failed to get upcoming hotel stays', {error});
-            }
+    // The upcoming hotel stays check a turn-off is waiting on, so a second tap can't start another.
+    const [upcomingHotelStaysCheckID, setUpcomingHotelStaysCheckID] = useState<string>();
+    const [upcomingHotelStays] = useOnyx(`${ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS}${policyID}`);
+    const isUpcomingHotelStaysAnswered = !!upcomingHotelStaysCheckID && upcomingHotelStays?.checkID === upcomingHotelStaysCheckID && !upcomingHotelStays.isLoading;
+    const promptedCheckIDRef = useRef<string | undefined>(undefined);
+
+    const confirmDisableAndDeactivate = async (upcomingHotelStayCount: number | undefined) => {
+        // Without a count, travelers may still have reservations on the cards, so the confirmation says so.
+        let prompt = translate('workspace.moreFeatures.travel.travelBilling.disableModal.bodyWithReservations');
+        if (upcomingHotelStayCount === 0) {
+            prompt = translate('workspace.moreFeatures.travel.travelBilling.disableModal.body');
+        } else if (upcomingHotelStayCount !== undefined) {
+            prompt = translate('workspace.moreFeatures.travel.travelBilling.disableModal.upcomingHotelStays', {count: upcomingHotelStayCount});
         }
         const result = await showConfirmModal({
             title: translate('workspace.moreFeatures.travel.travelBilling.disableModal.title'),
-            prompt:
-                upcomingHotelStayCount > 0
-                    ? translate('workspace.moreFeatures.travel.travelBilling.disableModal.upcomingHotelStays', {count: upcomingHotelStayCount})
-                    : translate('workspace.moreFeatures.travel.travelBilling.disableModal.body'),
+            prompt,
             confirmText: translate('workspace.moreFeatures.travel.travelBilling.disableModal.confirm'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
         });
+        setUpcomingHotelStaysCheckID(undefined);
         if (result.action !== ModalActions.CONFIRM) {
             return;
         }
         deactivateTravelBilling(policyID, travelBillingFundID);
     };
+
+    const promptDisableAndDeactivate = () => {
+        if (upcomingHotelStaysCheckID) {
+            return;
+        }
+        const checkID = rand64();
+        setUpcomingHotelStaysCheckID(checkID);
+
+        // Offline, the count can't be fetched.
+        if (isOffline) {
+            confirmDisableAndDeactivate(undefined);
+            return;
+        }
+        getUpcomingHotelStaysForTravelBillingDeactivation(policyID, checkID);
+    };
+
+    useEffect(() => {
+        if (!isUpcomingHotelStaysAnswered || promptedCheckIDRef.current === upcomingHotelStaysCheckID) {
+            return;
+        }
+        promptedCheckIDRef.current = upcomingHotelStaysCheckID;
+        confirmDisableAndDeactivate(upcomingHotelStays?.upcomingHotelStayCount);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- run once, when this turn-off's own count lands
+    }, [isUpcomingHotelStaysAnswered]);
 
     /**
      * Handle toggle change for Travel Billing.
