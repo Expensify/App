@@ -14,7 +14,7 @@ import {
     MFA_TEST_SCENARIO_RESPONSE,
     MFA_TEST_SIGNED_CHALLENGE,
 } from 'tests/utils/mfa/flowFixtures';
-import renderMfaUi from 'tests/utils/mfa/realUi/harness';
+import renderMfaUi, {waitOutResendPause} from 'tests/utils/mfa/realUi/harness';
 import {
     authorizeControl,
     cancelScenarioControl,
@@ -79,9 +79,16 @@ async function sendScenarioAction(start: StartScenario) {
     await settle(() => authorizeControl.resolve({success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}));
 }
 
-/** Loses the scenario action's answer. An idempotent scenario re-sends it, and losing that one too opens the screen. */
-async function openUnconfirmedScreen(start: StartScenario) {
+/** Loses the scenario action's answer. A scenario that isn't idempotent opens the screen right away. */
+async function loseAnswer(start: StartScenario) {
     await sendScenarioAction(start);
+    await settle(() => executeScenarioActionControl.resolve(LOST));
+}
+
+/** An idempotent scenario re-sends a lost answer after a pause, and losing that one too opens the screen. */
+async function openUnconfirmedScreenAfterResend(start: StartScenario) {
+    await loseAnswer(start);
+    await waitOutResendPause();
     await settle(() => executeScenarioActionControl.resolve(LOST));
 }
 
@@ -101,9 +108,11 @@ describe('the MFA "couldn\'t confirm" screen', () => {
 
     it('says it is trying again while the re-sent request runs, then offers trying again for an idempotent scenario', async () => {
         // Given the scenario action's answer was lost
-        await openUnconfirmedScreen((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.BIOMETRICS_TEST));
+        await loseAnswer((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.BIOMETRICS_TEST));
 
-        // Then the prompt says the request is being sent again
+        // Then the prompt says the request is being sent again, during the pause before the re-send and after it
+        expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.retrying'))).toBeOnTheScreen();
+        await waitOutResendPause();
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.retrying'))).toBeOnTheScreen();
 
         // When the re-sent answer is lost too
@@ -119,7 +128,7 @@ describe('the MFA "couldn\'t confirm" screen', () => {
 
     it("offers only acknowledging for a scenario that isn't idempotent, with the scenario's own copy", async () => {
         // When the card order's answer is lost
-        await openUnconfirmedScreen((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD, CARD_ORDER_PAYLOAD));
+        await loseAnswer((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD, CARD_ORDER_PAYLOAD));
 
         // Then nothing is re-sent, and the screen uses the card order copy and offers no retry, since a second order could run next to the first one
         expect(screen.getByTestId(TEST_ID.UNCONFIRMED_SCREEN)).toBeOnTheScreen();
@@ -151,8 +160,7 @@ describe('the MFA "couldn\'t confirm" screen', () => {
 
     it('signs a fresh challenge and runs the action again when Try again is pressed', async () => {
         // Given the screen offers trying again
-        await openUnconfirmedScreen((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.BIOMETRICS_TEST));
-        await settle(() => executeScenarioActionControl.resolve(LOST));
+        await openUnconfirmedScreenAfterResend((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.BIOMETRICS_TEST));
 
         // When the user presses Try again
         fireEvent.press(screen.getByTestId(TEST_ID.UNCONFIRMED_RETRY_BUTTON));
@@ -173,8 +181,7 @@ describe('the MFA "couldn\'t confirm" screen', () => {
 
     it('ends the flow without an outcome screen when Close is pressed', async () => {
         // Given the screen is up
-        await openUnconfirmedScreen((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.BIOMETRICS_TEST));
-        await settle(() => executeScenarioActionControl.resolve(LOST));
+        await openUnconfirmedScreenAfterResend((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.BIOMETRICS_TEST));
 
         // When the user presses Close
         fireEvent.press(screen.getByTestId(TEST_ID.UNCONFIRMED_CLOSE_BUTTON));

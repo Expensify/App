@@ -39,7 +39,8 @@ const CANCELLING_IN_FLIGHT_TARGET = `#${MFA_STATE.CANCELLING_IN_FLIGHT}` as cons
 const CANCEL_CONFIRM_VISIBLE_ID = 'cancelConfirmVisible';
 const CANCEL_CONFIRM_VISIBLE_TARGET = `#${CANCEL_CONFIRM_VISIBLE_ID}` as const;
 const OFFLINE_TARGET = `#${MFA_STATE.OFFLINE}` as const;
-const AWAITING_RESULT_TARGET = `#${MFA_STATE.EXECUTING_SCENARIO_ACTION}.${MFA_STATE.AWAITING_RESULT}` as const;
+const EXECUTING_SCENARIO_ACTION_TARGET = `#${MFA_STATE.EXECUTING_SCENARIO_ACTION}` as const;
+const AWAITING_RESULT_TARGET = `${EXECUTING_SCENARIO_ACTION_TARGET}.${MFA_STATE.AWAITING_RESULT}` as const;
 const RESEND_PENDING_TARGET = `#${MFA_STATE.RESEND_PENDING}` as const;
 const DECISION_UNCONFIRMED_TARGET = `#${MFA_STATE.DECISION_UNCONFIRMED}` as const;
 
@@ -142,8 +143,8 @@ function getRecoveryTransition(step: RecoverableStep, cause: keyof typeof RECOVE
 }
 
 /**
- * Whether the in-flight cancel settles on a lost answer, so nobody knows what the server did. Usually the scenario
- * action's, but it can be the cancel's own, e.g. when the wait times out with the scenario action still running.
+ * Whether the in-flight cancel settles on a lost answer, so nobody knows what the server did. The lost answer is always
+ * the scenario action's: a lost cancel never decides, and an action still running when the wait times out counts as lost.
  */
 function isInFlightCancelUnconfirmed({context}: {context: MfaContext}) {
     return getInFlightCancelOutcome(context).error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE;
@@ -230,7 +231,13 @@ const MFAMachine = setup({
         canConfirmCancelOffline: and([stateIn(OFFLINE_TARGET), 'isCancelConfirmVisible']),
         // Once the scenario action was sent, leaving can't tell whether it went through: from the unconfirmed screen, while
         // a lost one waits to be re-sent, or offline while it runs. Offline never sends the scenario's cancel (e.g. a deny).
-        closesUnconfirmed: or([stateIn(DECISION_UNCONFIRMED_TARGET), stateIn(RESEND_PENDING_TARGET), and([stateIn(OFFLINE_TARGET), stateIn(AWAITING_RESULT_TARGET)])]),
+        // The same holds for an offline close after *Try again*, since the first request's result stays unknown.
+        closesUnconfirmed: or([
+            stateIn(DECISION_UNCONFIRMED_TARGET),
+            stateIn(RESEND_PENDING_TARGET),
+            and([stateIn(OFFLINE_TARGET), stateIn(AWAITING_RESULT_TARGET)]),
+            and(['canCancelOffline', 'hasRetriedUnconfirmed']),
+        ]),
         isUnconfirmed: ({context}) => context.error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNCONFIRMED,
         isInFlightCancelUnconfirmed,
         // Running the action again is only safe when doing it twice does no harm, and not after the user asked to cancel it.
@@ -402,8 +409,10 @@ const MFAMachine = setup({
                     on: {
                         // Declared once for every step. The dialog hides itself once the flow reaches `cancelling`.
                         // `executingScenarioAction` overrides this while its request is in flight.
-                        // Offline the cancel logic couldn't reach the backend, so a confirm closes the modal instead.
+                        // Offline the cancel logic couldn't reach the backend, so a confirm closes the modal instead,
+                        // as unconfirmed once the user tried again (see `closesUnconfirmed`).
                         CONFIRM_CANCEL: [
+                            {guard: and(['canConfirmCancelOffline', 'hasRetriedUnconfirmed']), target: OUTCOME_TARGET, actions: 'markUnconfirmed'},
                             {guard: 'canConfirmCancelOffline', target: CLOSING_TARGET, actions: 'addOfflineCancelBreadcrumb'},
                             {guard: stateIn(CANCEL_CONFIRM_VISIBLE_TARGET), target: `.${MFA_STATE.CANCELLING}`},
                         ],
@@ -810,7 +819,18 @@ const MFAMachine = setup({
                                         [MFA_STATE.RESEND_PENDING]: {
                                             id: MFA_STATE.RESEND_PENDING,
                                             tags: ['waitingForNetwork'],
-                                            always: {guard: not(stateIn(OFFLINE_TARGET)), target: MFA_STATE.EXECUTING_SCENARIO_ACTION},
+                                            initial: MFA_STATE.AWAITING_RESEND,
+                                            states: {
+                                                // Same pause as `awaitingChallengeRetry`, so a dropped connection doesn't lose the only re-send too.
+                                                [MFA_STATE.AWAITING_RESEND]: {
+                                                    id: MFA_STATE.AWAITING_RESEND,
+                                                    entry: 'refreshNetworkState',
+                                                    after: {retryDelay: MFA_STATE.WAITING_TO_RESEND},
+                                                },
+                                                [MFA_STATE.WAITING_TO_RESEND]: {
+                                                    always: {guard: not(stateIn(OFFLINE_TARGET)), target: EXECUTING_SCENARIO_ACTION_TARGET},
+                                                },
+                                            },
                                         },
                                         // The app can't tell whether the scenario action went through. Trying again signs a fresh
                                         // challenge, so it needs the user's tap. Back and Close leave without sending anything.

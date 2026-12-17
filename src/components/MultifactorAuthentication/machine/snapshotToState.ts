@@ -71,6 +71,7 @@ function getModalState(snapshot: MfaSnapshot): MfaModalState {
  */
 function snapshotToState(snapshot: MfaSnapshot): MfaState {
     const isDecisionUnconfirmed = snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.DECISION_UNCONFIRMED}}}});
+    const isWaitingForNetwork = snapshot.hasTag('waitingForNetwork') && snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}});
     return {
         ...snapshot.context,
         modalState: getModalState(snapshot),
@@ -79,12 +80,15 @@ function snapshotToState(snapshot: MfaSnapshot): MfaState {
         isProcessingPrompt: snapshot.context.promptPresentationPhase === MFA_STATE.CREATING_CREDENTIAL || snapshot.context.promptPresentationPhase === MFA_STATE.AUTHORIZING,
         isAuthorizing: snapshot.context.promptPresentationPhase === MFA_STATE.AUTHORIZING,
         isModalHiddenOnSuccess: isModalHiddenOnSuccess(snapshot.context),
-        isWaitingForNetwork: snapshot.hasTag('waitingForNetwork') && snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}}),
+        isWaitingForNetwork,
+        // The pause before the re-send counts too, unless the offline view covers it.
         isResending:
             snapshot.context.resendAttempts > 0 &&
-            snapshot.matches({
+            !isWaitingForNetwork &&
+            (snapshot.matches({
                 [MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.AWAITING_RESULT}}}},
-            }),
+            }) ||
+                snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.RESEND_PENDING}}}})),
         isDecisionUnconfirmed,
         // Only the unconfirmed screen reads it, so the transition is resolved only there.
         canRetryUnconfirmed: isDecisionUnconfirmed && snapshot.can({type: 'RETRY_WITH_NEW_CHALLENGE'}),

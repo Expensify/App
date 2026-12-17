@@ -334,6 +334,8 @@ const MFA_STATE = {
     AWAITING_RESULT: 'awaitingResult',
     CANCELLING_IN_FLIGHT: 'cancellingInFlight',
     RESEND_PENDING: 'resendPending',
+    AWAITING_RESEND: 'awaitingResend',
+    WAITING_TO_RESEND: 'waitingToResend',
     DECISION_UNCONFIRMED: 'decisionUnconfirmed',
     OUTCOME: 'outcome',
     FINALIZING_OUTCOME: 'finalizingOutcome',

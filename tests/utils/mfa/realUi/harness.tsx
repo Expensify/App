@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
@@ -8,7 +8,10 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import MultifactorAuthenticationModalNavigator from '@navigation/AppNavigator/Navigators/MultifactorAuthenticationModalNavigator';
 
+import CONST from '@src/CONST';
+
 import React, {useEffect} from 'react';
+import waitForBatchedUpdatesWithAct from 'tests/utils/waitForBatchedUpdatesWithAct';
 
 type MfaUiControls = {
     executeScenario: ReturnType<typeof useMultifactorAuthentication>['executeScenario'];
@@ -59,4 +62,15 @@ function renderMfaUi() {
     return {executeScenario, ...renderResult};
 }
 
+/** Waits out the pause before a lost scenario action is re-sent. The rendered machine runs on real timers. */
+async function waitOutResendPause() {
+    await act(async () => {
+        await new Promise((resolve) => {
+            setTimeout(resolve, CONST.MULTIFACTOR_AUTHENTICATION.RETRY_DELAY_MS);
+        });
+    });
+    await waitForBatchedUpdatesWithAct();
+}
+
 export default renderMfaUi;
+export {waitOutResendPause};

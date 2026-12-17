@@ -16,9 +16,9 @@ import type {SnapshotFrom} from 'xstate';
 
 import Onyx from 'react-native-onyx';
 import {MFA_TEST_ACCOUNT_ID} from 'tests/utils/mfa/flowFixtures';
-import getWalkedPaths, {actorDoneEventType, actorErrorEventType, isAutoDrivenEvent} from 'tests/utils/mfa/flowPaths';
+import getWalkedPaths, {actorDoneEventType, actorErrorEventType, isAutoDrivenEvent, RESEND_PAUSE_OVER_EVENT} from 'tests/utils/mfa/flowPaths';
 import {getSettleableLeafStates} from 'tests/utils/mfa/leafStates';
-import renderMfaUi from 'tests/utils/mfa/realUi/harness';
+import renderMfaUi, {waitOutResendPause} from 'tests/utils/mfa/realUi/harness';
 import {
     authorizeControl,
     cancelScenarioControl,
@@ -156,7 +156,7 @@ function createMfaEventExecutors(executeScenario: ExecuteScenario) {
         await act(async () => settle());
     };
 
-    return {
+    const executors = {
         INIT: async (step) => {
             const event = getInitEvent(step);
             await act(async () => {
@@ -259,6 +259,9 @@ function createMfaEventExecutors(executeScenario: ExecuteScenario) {
         [actorDoneEventType('cancelScenario')]: (step) => settleActor(() => cancelScenarioControl.resolve(getActorDoneOutput(step))),
         [actorErrorEventType('cancelScenario')]: () => settleActor(cancelScenarioControl.reject),
     } satisfies MfaEventExecutors;
+
+    // The only timer the walk drives.
+    return {...executors, [RESEND_PAUSE_OVER_EVENT.type]: waitOutResendPause};
 }
 /* eslint-enable @typescript-eslint/naming-convention */
 
