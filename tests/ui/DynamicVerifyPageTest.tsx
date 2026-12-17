@@ -9,6 +9,8 @@ import {clearTwoFactorAuthData, getEnteredSecurityCode, isEnteredSecurityCodeRej
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type * as ReactNavigationNative from '@react-navigation/native';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -21,6 +23,13 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         goBack: jest.fn(),
         isNavigationReady: jest.fn(() => Promise.resolve()),
     },
+}));
+
+let mockIsFocused = true;
+
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
+    useNavigation: () => ({isFocused: () => mockIsFocused}),
 }));
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/security'));
@@ -54,11 +63,10 @@ const SECURITY_CODE_ROUTE = 'settings/security/two-factor-auth/security-code';
 const mockNavigate = jest.mocked(Navigation.navigate);
 
 async function renderPage() {
-    const view = render(<DynamicVerifyPage />);
+    render(<DynamicVerifyPage />);
     await act(async () => {
         await waitForBatchedUpdates();
     });
-    return view;
 }
 
 describe('DynamicVerifyPage', () => {
@@ -68,6 +76,7 @@ describe('DynamicVerifyPage', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        mockIsFocused = true;
         await Onyx.clear();
         clearTwoFactorAuthData(false);
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
@@ -106,11 +115,12 @@ describe('DynamicVerifyPage', () => {
     it('ignores a security code rejection that arrives after the user left setup', async () => {
         // Given the user submitted the verify step, so the request holds the rejection callback until the server responds
         setEnteredSecurityCode(1, '123456');
-        const view = await renderPage();
+        await renderPage();
         const formProps = jest.mocked(ToggleTwoFactorAuthForm).mock.calls.at(-1)?.at(0);
 
-        // When the user closes setup before the response arrives, and the server then rejects the security code
-        view.unmount();
+        // When the user closes setup before the response arrives, which removes the route while the page is still mounted for
+        // the closing animation, and the server then rejects the security code
+        mockIsFocused = false;
         act(() => formProps?.onInvalidValidateCode?.());
 
         // Then nothing opens the security code step over whatever the user opened next, so no new code is emailed

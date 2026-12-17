@@ -34,6 +34,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
+import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
@@ -52,21 +53,12 @@ function DynamicVerifyPage() {
     const contactMethod = getContactMethod(account?.primaryLogin, session?.email);
     const formRef = useRef<BaseTwoFactorAuthFormRef>(null);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_VERIFY.path);
+    const navigation = useNavigation();
 
     useEffect(() => {
         clearAccountMessages();
         return () => {
             clearAccountMessages();
-        };
-    }, []);
-
-    // The validate request keeps its rejection callback until the response arrives. If the user left setup in the meantime, the
-    // callback must not open the security code step over whatever they opened next, or email them another code.
-    const isMountedRef = useRef(false);
-    useEffect(() => {
-        isMountedRef.current = true;
-        return () => {
-            isMountedRef.current = false;
         };
     }, []);
 
@@ -195,7 +187,10 @@ function DynamicVerifyPage() {
                         ref={formRef}
                         validateCode={validateCode}
                         onInvalidValidateCode={() => {
-                            if (!isMountedRef.current) {
+                            // The request keeps this callback until the response arrives. If the user left setup in the meantime, it must
+                            // not open the security code step over whatever they opened next, or email them another code. The page can
+                            // still be mounted while it closes, so this checks focus, which ends as soon as the route is removed.
+                            if (!navigation.isFocused()) {
                                 return;
                             }
 
