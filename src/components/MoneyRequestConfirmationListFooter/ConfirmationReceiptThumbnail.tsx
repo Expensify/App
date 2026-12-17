@@ -1,8 +1,8 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Badge from '@components/Badge';
-import PDFThumbnail from '@components/PDFThumbnail';
 import PressableWithoutFocus from '@components/Pressable/PressableWithoutFocus';
 import ReceiptImage from '@components/ReceiptImage';
+import LocalPDFReceiptPreview from '@components/ReportActionItem/LocalPDFReceiptPreview';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -187,12 +187,11 @@ function ConfirmationReceiptThumbnail({
                         disabledStyle={styles.cursorDefault}
                         style={styles.h100}
                     >
-                        <PDFThumbnail
+                        <LocalPDFReceiptPreview
                             // Remount per source so a renderer still loading the replaced file can't report through the new file's callbacks.
                             key={resolvedReceiptImage}
-                            previewSourceURL={resolvedReceiptImage}
-                            style={styles.h100}
-                            onLoadError={() => {
+                            sourceURL={resolvedReceiptImage}
+                            onLoadFailure={() => {
                                 resetDetectedPDF();
                                 onPDFLoadError?.();
                             }}

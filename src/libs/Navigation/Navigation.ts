@@ -1209,6 +1209,28 @@ function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransi
 }
 
 /**
+ * Pops the topmost RHP back to a route below the focused screen, instead of opening that screen again.
+ *
+ * @returns whether the route was found and popped to
+ */
+function popToRHPRoute(routeKey: string): boolean {
+    const rhpState = navigationRef.getRootState()?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.state;
+    if (!rhpState?.key) {
+        return false;
+    }
+
+    const routeIndex = rhpState.routes.findIndex((route) => route.key === routeKey);
+    const routesToPop = (rhpState.index ?? rhpState.routes.length - 1) - routeIndex;
+    if (routeIndex === -1 || routesToPop <= 0) {
+        return false;
+    }
+
+    clearSelectedText();
+    navigationRef.dispatch({...StackActions.pop(routesToPop), target: rhpState.key});
+    return true;
+}
+
+/**
  * Dismiss top layer modal and go back to the Wide/Super Wide RHP.
  */
 function dismissToPreviousRHP(options: {afterTransition?: () => void} = {}) {
@@ -1463,6 +1485,7 @@ export default {
     isValidateLoginFlow,
     dismissToPreviousRHP,
     dismissToSuperWideRHP,
+    popToRHPRoute,
     replaceFullscreenUnderRHP,
     revealRouteBeforeDismissingModal,
     getPreMountedFullscreenRouteKey,
