@@ -14,7 +14,7 @@ import * as SignInRedirect from '@libs/actions/SignInRedirect';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
-import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
+import {forgetClassicSignOut, noteSignedInSession, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
 import {clearExperienceCookie, isSharedProductHost} from '@libs/ExperienceCookie';
 import FraudProtection from '@libs/FraudProtection';
 import getPlatform from '@libs/getPlatform';
@@ -98,6 +98,7 @@ jest.mock('@libs/ExperienceCookie', () => ({
 
 jest.mock('@libs/ClassicSignIn', () => ({
     forgetClassicSignOut: jest.fn(),
+    noteSignedInSession: jest.fn(),
     openClassicSignOutAfter: jest.fn(),
     preventClassicSignInDuring: jest.fn(),
 }));
@@ -1843,6 +1844,21 @@ describe('Session', () => {
             jest.restoreAllMocks();
         });
 
+        test('signInWithShortLivedAuthToken does not open the page remembered before the Classic sign-in when the token is rejected', async () => {
+            // Given a transition link whose token the server rejects, so no session is stored
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
+            const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
+
+            // When the sign-in runs with the remembered page for the account the link names
+            await SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, '/r/123', 'user@example.com');
+            await waitForBatchedUpdates();
+
+            // Then the remembered page doesn't open
+            expect(resetRootSpy).not.toHaveBeenCalled();
+            jest.restoreAllMocks();
+        });
+
         test('signInWithShortLivedAuthToken does not navigate to exitTo when another login signs in', async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'testAuthToken', email: 'other@example.com'});
             await waitForBatchedUpdates();
@@ -2454,25 +2470,31 @@ describe('Session', () => {
             await Onyx.set(ONYXKEYS.SESSION, null);
             await waitForBatchedUpdates();
             jest.mocked(forgetClassicSignOut).mockClear();
+            jest.mocked(noteSignedInSession).mockClear();
 
             // When the session changes without the user signing in
             await Onyx.set(ONYXKEYS.SESSION, session);
             await waitForBatchedUpdates();
 
-            // Then nothing is forgotten
+            // Then nothing is forgotten, and the page doesn't count as having had a session
             expect(forgetClassicSignOut).not.toHaveBeenCalled();
+            expect(noteSignedInSession).not.toHaveBeenCalled();
         });
 
         test('is kept for the session the page loaded with', () => {
             // Given a freshly loaded page whose session subscriptions haven't received anything yet
             let connectSpy: jest.SpiedFunction<typeof Onyx.connectWithoutView> | undefined;
             let isolatedForgetClassicSignOut: jest.Mock | undefined;
+            let isolatedNoteSignedInSession: jest.Mock | undefined;
             jest.isolateModules(() => {
                 const isolatedOnyx = jest.requireActual<{default: typeof Onyx}>('react-native-onyx').default;
                 connectSpy = jest.spyOn(isolatedOnyx, 'connectWithoutView');
-                isolatedForgetClassicSignOut = jest.requireMock<{forgetClassicSignOut: jest.Mock}>('@libs/ClassicSignIn').forgetClassicSignOut;
+                const isolatedClassicSignIn = jest.requireMock<{forgetClassicSignOut: jest.Mock; noteSignedInSession: jest.Mock}>('@libs/ClassicSignIn');
+                isolatedForgetClassicSignOut = isolatedClassicSignIn.forgetClassicSignOut;
+                isolatedNoteSignedInSession = isolatedClassicSignIn.noteSignedInSession;
                 jest.requireActual('@src/libs/actions/Session');
             });
+            isolatedNoteSignedInSession?.mockClear();
             const deliverSession = (session: OnyxEntry<Session>) => {
                 for (const [options] of connectSpy?.mock.calls ?? []) {
                     if (options.key === ONYXKEYS.SESSION) {
@@ -2484,8 +2506,10 @@ describe('Session', () => {
             // When the stored session of a signed in user is the first one delivered
             deliverSession({...SIGNED_IN_SESSION});
 
-            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear
+            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear,
+            // and the page counts as having had a session, so the link it loaded with isn't opened after a later sign-in
             expect(isolatedForgetClassicSignOut).not.toHaveBeenCalled();
+            expect(isolatedNoteSignedInSession).toHaveBeenCalled();
 
             // When the user signs out and in again on this page
             deliverSession(undefined);
@@ -2726,6 +2750,29 @@ describe('Session', () => {
         });
     });
 
+    describe('signInWithShortLivedAuthToken', () => {
+        beforeEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test.each([
+            ['the server rejects the token', () => Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})],
+            ['the request fails to reach the server', () => Promise.reject(new Error(CONST.ERROR.FAILED_TO_FETCH))],
+        ])('stops reporting a sign-in in progress when %s', async (_case, respond) => {
+            // Given a signed-out user and a token sign-in that doesn't succeed
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(respond);
+
+            // When the transition page signs in with the token
+            await SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then nothing is left loading, so the screens that wait for the sign-in stop showing a loading indicator
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN)).toBe(false);
+            const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.isLoading).toBe(false);
+        });
+    });
+
     describe('authenticatePusher', () => {
         afterEach(() => {
             jest.restoreAllMocks();
@@ -2762,6 +2809,47 @@ describe('Session', () => {
     });
 
     describe('signInWithValidateCode', () => {
+        test.each([
+            ['succeeds', CONST.JSON_CODE.SUCCESS, CONST.AUTO_AUTH_STATE.JUST_SIGNED_IN],
+            ['fails', CONST.JSON_CODE.INCORRECT_VALIDATE_CODE, CONST.AUTO_AUTH_STATE.FAILED],
+        ])('shows loading without sending the code again while a sign-in with the same code is on its way, then settles when it %s', async (_case, jsonCode, expectedAutoAuthState) => {
+            // Given a sign-in with the magic link code held on the wire, like the one the queue replays after a reload,
+            // with the xhr mock cleared so the send count below only sees this test's requests
+            jest.mocked(HttpUtils.xhr).mockClear();
+            let releaseSignIn: (value: {jsonCode: number}) => void = () => {};
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        releaseSignIn = resolve;
+                    }),
+            );
+            SessionUtil.signInWithValidateCode(123, '112233', undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // And the reloaded page's state, where the app start reset the loading flag and the page reset the sign-in state
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isLoading: false});
+            await Onyx.merge(ONYXKEYS.SESSION, {autoAuthState: CONST.AUTO_AUTH_STATE.NOT_STARTED});
+
+            // When the magic link page sends its own sign-in with the same code
+            SessionUtil.signInWithValidateCode(123, '112233', undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the page shows loading while the first request is on its way
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.autoAuthState).toBe(CONST.AUTO_AUTH_STATE.SIGNING_IN);
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(true);
+
+            // When the first request answers
+            releaseSignIn({jsonCode});
+            await waitForBatchedUpdates();
+
+            // Then the code was sent once, since the queue would send a queued duplicate right after the first answer
+            expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK)).toHaveLength(1);
+
+            // And the page leaves loading through the first request's success or failure data, since the dropped duplicate has none of its own
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(false);
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.autoAuthState).toBe(expectedAutoAuthState);
+        });
+
         test('sends the entered code as the validate code when it is not a 2FA step', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 

@@ -7,8 +7,10 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useConciergeAskState from '@hooks/useConciergeAskState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import EnableNotificationsBanner from '@pages/inbox/report/EnableNotificationsBanner';
 import ReportActionCompose from '@pages/inbox/report/ReportActionCompose/ReportActionCompose';
 import ReportFooter from '@pages/inbox/report/ReportFooter';
+import useShouldShowEnableNotificationsBanner from '@pages/inbox/report/useShouldShowEnableNotificationsBanner';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -25,7 +27,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 
-jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionCompose', () => jest.fn(() => null));
+jest.mock('@pages/inbox/report/useShouldShowEnableNotificationsBanner', () => jest.fn(() => false));
 jest.mock('@components/MerchantRuleSuggestionBanner', () => jest.fn(() => null));
 
 jest.mock('@react-navigation/native', () => {
@@ -43,8 +45,21 @@ jest.mock('@hooks/useConciergeAskState', () => ({
     default: jest.fn(jest.requireActual<{default: typeof useConciergeAskState}>('@hooks/useConciergeAskState').default),
 }));
 
+const mockComposerMount = jest.fn();
+const mockComposerUnmount = jest.fn();
+
 jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionCompose', () => {
-    const MockReportActionCompose = Object.assign(() => null, {EditOnly: () => null});
+    const {useEffect} = jest.requireActual<typeof React>('react');
+    const MockReportActionCompose = Object.assign(
+        () => {
+            useEffect(() => {
+                mockComposerMount();
+                return mockComposerUnmount;
+            }, []);
+            return null;
+        },
+        {EditOnly: () => null},
+    );
     return {__esModule: true, default: MockReportActionCompose};
 });
 
@@ -97,6 +112,7 @@ describe('ReportFooter', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
     beforeEach(async () => {
+        jest.mocked(useShouldShowEnableNotificationsBanner).mockReturnValue(false);
         mockedUseRoute.mockReturnValue({key: 'report', name: 'Report', params: {reportID: REPORT_ID}});
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
@@ -109,6 +125,34 @@ describe('ReportFooter', () => {
         });
         jest.clearAllMocks();
         jest.mocked(useConciergeAskState).mockImplementation(jest.requireActual<{default: typeof useConciergeAskState}>('@hooks/useConciergeAskState').default);
+    });
+
+    it('keeps the composer mounted when the notification banner appears and disappears', async () => {
+        // Given a mounted composer before the notification banner is eligible.
+        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
+        });
+        const {rerender} = renderReportFooter();
+        await waitForBatchedUpdatesWithAct();
+        expect(mockComposerMount).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_queryByType(EnableNotificationsBanner)).toBeNull();
+
+        // When acknowledgment reveals the banner and dismissal hides it again.
+        for (const shouldShowBanner of [true, false]) {
+            jest.mocked(useShouldShowEnableNotificationsBanner).mockReturnValue(shouldShowBanner);
+            rerender(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                    <ReportFooter />
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then attachment preview callbacks still belong to the mounted composer.
+            expect(screen.UNSAFE_queryByType(EnableNotificationsBanner) !== null).toBe(shouldShowBanner);
+            expect(mockComposerMount).toHaveBeenCalledTimes(1);
+            expect(mockComposerUnmount).not.toHaveBeenCalled();
+        }
     });
 
     it('labels the composer `Ask a new question` once the Concierge chat history is expanded', async () => {

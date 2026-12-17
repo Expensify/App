@@ -158,6 +158,9 @@ function DynamicReviewPage() {
     });
     const hasLoadedThreadReportActions = hasLoadedReportActions(reportLoadingState, isOffline);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
+    // When an admin opens the review without having opened the expense, only a thread stub (reportID, no parentReportID) is in Onyx.
+    // Treat the missing parent as deleted only once the thread's own actions have loaded; until then wait for the fetch instead of showing not-found.
+    const isThreadStub = !!report?.reportID && !report?.parentReportID;
     const {hasLoadedParentReportActions, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
@@ -165,9 +168,7 @@ function DynamicReviewPage() {
         parentReportLoadingState,
         isOffline,
         shouldRequireParentReportActionID: false,
-        // A thread that was never opened can be in Onyx without its parent link, so a missing parent only means
-        // the expense is gone once OpenReport for the thread has filled it in.
-        shouldTreatMissingParentReportAsDeleted: hasLoadedThreadReportActions,
+        shouldTreatMissingParentReportAsDeleted: !isThreadStub || hasLoadedThreadReportActions,
     });
     const wasTransactionDeleted = isThreadReportDeletedForReview || wasParentActionDeleted;
     const isLoadingPage =

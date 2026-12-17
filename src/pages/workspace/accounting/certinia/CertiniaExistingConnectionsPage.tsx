@@ -1,6 +1,6 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItem from '@components/MenuItem';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
-import MenuItemList from '@components/MenuItemList';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -8,12 +8,15 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useReusablePoliciesConnectedTo from '@hooks/useReusablePoliciesConnectedTo';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+
+import CopyExistingConnectionRow from '@pages/workspace/accounting/CopyExistingConnectionRow';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -26,27 +29,28 @@ type CertiniaExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNav
 function CertiniaExistingConnectionsPage({route}: CertiniaExistingConnectionsPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToCertinia} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.CERTINIA, policyID);
 
-    const menuItems = reusablePoliciesConnectedToCertinia.map((policy) => {
+    const connectionRows = reusablePoliciesConnectedToCertinia.map((policy) => {
         const lastSuccessfulSyncDate = policy.connections?.financialforce?.lastSync?.successfulDate;
         const date = lastSuccessfulSyncDate ? datetimeToRelative(lastSuccessfulSyncDate) : undefined;
-        return {
-            title: policy.name,
-            key: policy.id,
-            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COPY_EXISTING_CONNECTION,
-            avatarID: policy.id,
-            icon: policy.avatarURL,
-            iconType: CONST.ICON_TYPE_WORKSPACE,
-            shouldShowRightIcon: true,
-            description: date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.financialforce, date) : translate('workspace.certinia.title'),
-            onPress: () => {
-                copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.CERTINIA);
-                Navigation.dismissModal();
-            },
-        };
+        return (
+            <CopyExistingConnectionRow
+                key={policy.id}
+                policy={policy}
+                source={policy.avatarURL}
+                description={date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.financialforce, date) : translate('workspace.certinia.title')}
+                onPress={singleExecution(() => {
+                    copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.CERTINIA);
+                    Navigation.dismissModal();
+                })}
+            >
+                <MenuItem.Chevron />
+            </CopyExistingConnectionRow>
+        );
     });
 
     return (
@@ -65,10 +69,7 @@ function CertiniaExistingConnectionsPage({route}: CertiniaExistingConnectionsPag
                     onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CERTINIA_PREREQUISITES.getRoute(policyID))}
                 />
                 <Text style={[styles.sectionTitle, styles.pl5, styles.pr5, styles.pb2, styles.mt3]}>{translate('workspace.common.existingConnections')}</Text>
-                <MenuItemList
-                    menuItems={menuItems}
-                    shouldUseSingleExecution
-                />
+                {connectionRows}
             </ScrollView>
         </ScreenWrapper>
     );

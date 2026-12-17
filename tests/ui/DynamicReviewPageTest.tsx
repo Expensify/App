@@ -5,7 +5,6 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
-import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useNetwork from '@hooks/useNetwork';
 
@@ -395,17 +394,42 @@ describe('Reviewing duplicates that load late', () => {
         expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
     });
 
-    it('fetches the thread and shows the skeleton when the thread has no parent link yet', async () => {
-        // Given the thread is in Onyx without its parent link, as it is when the expense row was never opened
-        await setThreadWithoutParentLink();
+    it('opens the thread when only a stub without a parent report is in Onyx', async () => {
+        // Given the thread is only a stub, as when an admin opens the review without having opened the expense
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
 
         // When the review opens
         await renderPage();
 
-        // Then the thread is fetched and the skeleton shows, because the missing link doesn't mean the expense was deleted
+        // Then the thread is fetched, so its parent report and expense can load
         expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
-        expect(screen.UNSAFE_queryByType(ReportActionsSkeletonView)).not.toBeNull();
-        expect(screen.queryByText(notFoundMessage())).not.toBeOnTheScreen();
+    });
+
+    it('does not show the not found view while only the thread stub is in Onyx', async () => {
+        // Given the thread is only a stub, so its parent report and expense are not known yet
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens and the fetch of the thread is still pending
+        await renderPage();
+
+        // Then the page waits for the fetch and does not tell the admin that the page is not here
+        expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+    });
+
+    it('does not open the thread when it is already loaded with its parent report', async () => {
+        // Given the thread is loaded with its parent report (the default setup)
+
+        // When the review opens
+        await renderPage();
+
+        // Then no extra fetch is sent
+        expect(openReport).not.toHaveBeenCalled();
     });
 
     it('lists the duplicates once OpenReport fills in the parent link', async () => {
