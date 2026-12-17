@@ -346,7 +346,6 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
                             shouldHideThreadDividerLine
                             linkedReportActionID={linkedReportActionID}
                             isHarvestCreatedExpenseReport={shouldShowHarvestCreatedAction}
-                            isInReportTableView
                             shouldDisableContextMenuForConciergeDraft={shouldDisableContextMenuForConciergeDraft}
                             isLatestConciergeFeedbackAction={latestConciergeFeedbackActionIDs.includes(reportAction.reportActionID)}
                             reportsParentHierarchy={reportsParentHierarchy}

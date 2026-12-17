@@ -3,7 +3,6 @@ import ScrollView from '@components/ScrollView';
 import type {RHPWidth} from '@components/WideRHPContextProvider';
 import useRHPWidth from '@components/WideRHPContextProvider/useRHPWidth';
 
-import useIsTransactionThreadMissingOffline from '@hooks/useIsTransactionThreadMissingOffline';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
@@ -66,11 +65,8 @@ function WideRHPReceiptPanelGate() {
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
 
     const isMoneyRequestOrInvoiceReport = isMoneyRequestReport(report) || isInvoiceReport(report);
-    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
     const isConfirmedTableReport =
-        isMoneyRequestOrInvoiceReport &&
-        visibleTransactions.length > 0 &&
-        shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions, isTransactionThreadMissingOffline);
+        isMoneyRequestOrInvoiceReport && visibleTransactions.length > 0 && shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
 
     // A bill with no expense or several expenses keeps the narrow view because it doesn't show the expense table yet.
     // The loaded expenses can be incomplete, so this uses the count from the server.
