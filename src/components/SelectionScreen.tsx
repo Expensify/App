@@ -3,9 +3,12 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {PolicyFeature} from '@libs/PolicyUtils';
+
 import type {AccessVariant} from '@pages/workspace/AccessOrNotFoundWrapper';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
+import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
@@ -63,6 +66,9 @@ type SelectionScreenProps<T = string> = {
 
     /** The current feature name that the user tries to get access to */
     featureName?: PolicyFeatureName;
+
+    /** The policy feature permission required to write to this screen. Defaults to accounting. */
+    policyFeature?: PolicyFeature;
 
     /** Whether or not to block user from accessing the page */
     shouldBeBlocked?: boolean;
@@ -128,6 +134,7 @@ function SelectionScreen<T = string>({
     policyID,
     accessVariants,
     featureName,
+    policyFeature = CONST.POLICY.POLICY_FEATURE.ACCOUNTING,
     shouldBeBlocked,
     connectionName,
     pendingAction,
@@ -161,6 +168,8 @@ function SelectionScreen<T = string>({
             policyID={policyID}
             accessVariants={accessVariants}
             featureName={featureName}
+            policyFeature={policyFeature}
+            policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={isConnectionEmpty || shouldBeBlocked}
         >
             <ScreenWrapper
