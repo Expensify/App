@@ -1166,8 +1166,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
             value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}},
         },
     ];
-    // The backend removes the review entry, so success drops it outright and clears our pending action and error. The confirmation growl is
-    // fired from the write promise at confirmation time, not from a persisted marker, so it never resurfaces out of context on a later visit.
+    // The backend removes the review entry, so success drops it outright and clears our pending action and error.
     const successData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW | typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>
     > = [

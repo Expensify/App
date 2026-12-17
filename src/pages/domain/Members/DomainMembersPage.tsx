@@ -66,7 +66,7 @@ import {
     memberPendingActionSelector,
     selectSecurityGroupForAccount,
 } from '@selectors/Domain';
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -139,6 +139,26 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
+    // Request IDs whose denial is in flight, awaiting the server's confirmation before we toast.
+    const pendingDenialToasts = useRef(new Set<string>());
+
+    useEffect(() => {
+        if (pendingDenialToasts.current.size === 0) {
+            return;
+        }
+        for (const requestID of pendingDenialToasts.current) {
+            if (getLatestError(domainErrors?.accountMergeRequestErrors?.[requestID]?.errors)) {
+                pendingDenialToasts.current.delete(requestID);
+                continue;
+            }
+            if (mergeRequestsToReview?.[requestID]) {
+                continue;
+            }
+            pendingDenialToasts.current.delete(requestID);
+            Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
+        }
+    }, [mergeRequestsToReview, domainErrors, translate, icons]);
+
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
     const isLoadingMergeRequests = canUseMergeDomainAccounts && isLoadingMembers && hasRequestMissingDetails;
@@ -156,15 +176,9 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
-        // The confirmation growl fires from the write promise at confirmation time, so it shows once the denial actually lands (including after reconnect) and never resurfaces out of context on a later visit.
-        denyDomainAccountMergeRequest(domainAccountID, requestID)
-            .then((response) => {
-                if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-                    return;
-                }
-                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
-            })
-            .finally(() => submittingDenials.delete(submissionKey));
+        // The confirmation toast fires once successData lands, not here, so it reflects the real server outcome.
+        pendingDenialToasts.current.add(requestID);
+        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
