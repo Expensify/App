@@ -80,7 +80,7 @@ If the former Workspace Admin shared a business bank account with you, follow th
 
 Once the shared bank account is verified by the new Workspace Admin, they can [revoke the previous admin’s access](https://help.expensify.com/articles/expensify-classic/bank-accounts-and-payments/bank-accounts/Share-Verified-Business-Bank-Account#revoke-access-to-a-verified-business-bank-account) to maintain secure control.
 
-**Note:** If you can’t unshare the account because the previous admin is still the Expensify Card settlement account owner, select **Support > Talk to a human** to request an ownership update. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+**Note:** If you can’t unshare the account because the previous admin is still the Expensify Card settlement account owner, select **Support > Talk to a human** to request an ownership update. If you have an assigned account manager, you can contact them directly instead.
 
 ---
 
