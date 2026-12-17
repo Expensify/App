@@ -1485,7 +1485,8 @@ function getReportAlternateText({
 
     // Specifically for concierge chats and expense reports, which don't meet any of the conditions in the if statement below
     if (isActionableCardTransactionApprovalAction(lastAction)) {
-        lastMessageText = getActionableCardTransactionApprovalMessage(translate, lastAction, convertToDisplayString, convertToDisplayStringWithoutCurrency) ?? lastMessageText;
+        const approvalMessage = getActionableCardTransactionApprovalMessage(translate, lastAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        lastMessageText = approvalMessage ? Str.htmlDecode(approvalMessage) : lastMessageText;
     } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT) && !!getDelegateSubmitMessage(translate, lastAction, currentUserLogin)) {
         lastMessageText = Parser.htmlToText(getDelegateSubmitMessage(translate, lastAction, currentUserLogin), {accountIDToName});
     }

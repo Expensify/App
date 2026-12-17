@@ -1090,6 +1090,22 @@ describe('LHN vs Search preview parity', () => {
                 }),
             });
         });
+
+        it('should show an encoded fraud review merchant decoded, like the chat does', async () => {
+            // Given a fraud review message whose merchant arrives HTML encoded
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL, {
+                originalMessage: {amount: 1234, currency: CONST.CURRENCY.USD, merchant: 'H&amp;M'},
+            });
+
+            // When the LHN and search previews are built
+            const {lhnText, searchText, searchOptionFound} = await computeBothSurfaces({lastAction});
+
+            // Then both previews show the decoded merchant, because the chat row decodes it too
+            expect(searchOptionFound).toBe(true);
+            expect(lhnText).toContain('H&M');
+            expect(lhnText).not.toContain('&amp;');
+            expect(searchText).toBe(lhnText);
+        });
     });
 
     /**

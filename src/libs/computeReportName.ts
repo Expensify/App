@@ -558,7 +558,8 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isActionableCardTransactionApprovalAction(parentReportAction)) {
-        return getActionableCardTransactionApprovalMessage(translate, parentReportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        const approvalMessage = getActionableCardTransactionApprovalMessage(translate, parentReportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        return approvalMessage ? Str.htmlDecode(approvalMessage) : approvalMessage;
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ADDRESS)) {
