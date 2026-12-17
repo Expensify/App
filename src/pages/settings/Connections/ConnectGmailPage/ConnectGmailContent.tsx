@@ -4,12 +4,14 @@
 import ConfirmationPage from '@components/ConfirmationPage';
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import FixedFooter from '@components/FixedFooter';
+import FormHelpMessage from '@components/FormHelpMessage';
 import RenderHTML from '@components/RenderHTML';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -55,10 +57,7 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
 
     return (
         <ConfirmationPage style={styles.flex1}>
-            <ConfirmationPage.Content
-                style={styles.ph10}
-                requestErrors={requestErrors}
-            >
+            <ConfirmationPage.Content style={styles.ph10}>
                 <ConfirmationPage.Illustration illustration={illustrations.CardReconciliation} />
                 <ConfirmationPage.Heading>{translate('connectGmailPage.heading')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('connectGmailPage.description')}</ConfirmationPage.Description>
@@ -68,6 +67,12 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
                 <View style={[styles.mt3, styles.mb2]}>
                     <RenderHTML html={translate('connectGmailPage.consent')} />
                 </View>
+                {!!requestErrors && (
+                    <FormHelpMessage
+                        message={getLatestErrorMessage({errors: requestErrors})}
+                        style={[styles.mt0, styles.mb3]}
+                    />
+                )}
                 <ConfirmationPage.PrimaryButton
                     text={translate('connectGmailPage.setUpNow')}
                     sentryLabel={CONST.SENTRY_LABEL.CONNECT_GMAIL.SET_UP_NOW}
