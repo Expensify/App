@@ -191,9 +191,10 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
         expect(getListProps().data.map((item) => item.value)).toEqual(initialOrder);
     });
 
-    it('matches name tokens and keeps search visible for narrowed and empty results', () => {
+    it('matches name tokens without anchoring the scroll position when search is cleared', () => {
         // Given enough groups to offer search
         renderPage();
+        expect(getListProps().disableMaintainingScrollPosition).toBe(true);
 
         // When a case-insensitive query matches name tokens in a different order
         searchGroups(' FIN north ');
@@ -202,6 +203,13 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
         expect(getListProps().data.map((item) => item.value)).toEqual(['2']);
         expect(getListProps().textInputOptions?.label).toBe('common.search');
         expect(getListProps().textInputOptions?.headerMessage).toBe('');
+
+        // When matching results are cleared
+        searchGroups('');
+
+        // Then the full list returns without preserving the first result as a scroll anchor
+        expect(getListProps().data).toHaveLength(CONST.STANDARD_LIST_ITEM_LIMIT);
+        expect(getListProps().disableMaintainingScrollPosition).toBe(true);
 
         // When no group matches
         searchGroups('no matching group');
@@ -217,6 +225,7 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
         // Then the full list and normal header return
         expect(getListProps().data).toHaveLength(CONST.STANDARD_LIST_ITEM_LIMIT);
         expect(getListProps().textInputOptions?.headerMessage).toBe('');
+        expect(getListProps().disableMaintainingScrollPosition).toBe(true);
     });
 
     it('keeps a staged selection when search hides it and saves the selected destination', () => {

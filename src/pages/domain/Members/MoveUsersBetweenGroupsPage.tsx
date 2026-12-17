@@ -113,6 +113,7 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
                     ListItem={SingleSelectListItem}
                     initiallyFocusedItemKey={selectedGroupId}
                     shouldUpdateFocusedIndex
+                    disableMaintainingScrollPosition
                     textInputOptions={textInputOptions}
                 />
                 <FixedFooter>
