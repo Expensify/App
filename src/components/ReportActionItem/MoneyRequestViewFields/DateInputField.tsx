@@ -44,7 +44,7 @@ type DateInputFieldProps = {
 function DateInputField({transaction, updateParams, duplicates, isTrackExpense, label, errorText = ''}: DateInputFieldProps) {
     const styles = useThemeStyles();
     const {isInNarrowPaneModal} = useResponsiveLayout();
-    const {updateDate, loadCommuterExclusionPreview} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
+    const {updateDate, loadCommuterExclusionPreviewWhenCalendarOpens} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
     const savedDate = getFormattedCreated(transaction);
 
     const saveDate = (newDate: string) => {
@@ -54,13 +54,6 @@ function DateInputField({transaction, updateParams, duplicates, isTrackExpense, 
             return;
         }
         updateDate(newDate);
-    };
-
-    const loadCommuterExclusionPreviewWhenCalendarOpens = (isCalendarVisible: boolean) => {
-        if (!isCalendarVisible) {
-            return;
-        }
-        loadCommuterExclusionPreview();
     };
 
     return (

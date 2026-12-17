@@ -225,12 +225,13 @@ function getUpdatedTransaction({
         updatedTransaction.modifiedAmount = -amount;
         updatedTransaction.modifiedMerchant = getRecalculatedDistanceMerchant(
             transaction,
-            reimbursableDistanceInMeters,
+            DistanceRequestUtils.convertToDistanceInMeters(customUnit.quantity ?? 0, commuterExclusionRate.unit),
             commuterExclusionRate.unit,
             commuterExclusionRate.rate,
             commuterExclusionRate.currency,
             getCurrencySymbol,
             translate,
+            DistanceRequestUtils.getCommuterExclusionDisplayData(updatedTransaction.comment?.customUnit, commuterExclusionRate.unit),
         );
     }
 

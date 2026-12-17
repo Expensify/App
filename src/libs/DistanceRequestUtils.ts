@@ -382,15 +382,18 @@ function getCommuterExclusionForNewDate(transaction: OnyxEntry<Transaction>, upd
     const customUnit = transaction?.comment?.customUnit;
     const quantity = customUnit?.quantity;
     const distanceUnit = customUnit?.distanceUnit;
-    const isMovingOntoWeekend = isTransactionDatedOnWeekend(updatedTransaction);
     if (
         commuterExclusions?.method !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE ||
         !commuterExclusions.isWeekdaysOnly ||
         typeof quantity !== 'number' ||
         quantity <= 0 ||
-        !distanceUnit ||
-        isTransactionDatedOnWeekend(transaction) === isMovingOntoWeekend
+        !distanceUnit
     ) {
+        return undefined;
+    }
+
+    const isMovingOntoWeekend = isTransactionDatedOnWeekend(updatedTransaction);
+    if (isTransactionDatedOnWeekend(transaction) === isMovingOntoWeekend) {
         return undefined;
     }
 
@@ -414,17 +417,19 @@ function getCommuterExclusionForNewDate(transaction: OnyxEntry<Transaction>, upd
 /**
  * Whether the app should read the backend's commuter exclusion preview of a saved distance expense before its owner
  * picks a new date. On a workspace that only excludes home and office commutes on weekdays, a weekend trip that isn't
- * excluded gets its commute taken off when it moves onto a weekday, and only the backend can tell how long that is.
+ * excluded gets its commute taken off when it moves onto a weekday, and only the backend can tell how long that is. A
+ * split keeps the exclusion it was split with, so it never needs one.
  */
 function shouldLoadCommuterExclusionPreviewForNewDate(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): boolean {
     const commuterExclusions = policy?.commuterExclusions;
     return (
         commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE &&
         !!commuterExclusions.isWeekdaysOnly &&
+        !transaction?.comment?.customUnit?.commuterExclusion &&
+        transaction?.comment?.source !== CONST.IOU.TYPE.SPLIT &&
         isCommuterExclusionApplicableToRequestType(transaction?.iouRequestType) &&
         Object.keys(transaction?.comment?.waypoints ?? {}).length >= 2 &&
-        isTransactionDatedOnWeekend(transaction) &&
-        !transaction?.comment?.customUnit?.commuterExclusion
+        isTransactionDatedOnWeekend(transaction)
     );
 }
 

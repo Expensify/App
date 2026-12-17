@@ -430,6 +430,7 @@ function getCommuterExclusionPreview(transactionID: string) {
     const parameters: GetCommuterExclusionPreviewParams = {transactionID};
     API.read(READ_COMMANDS.GET_COMMUTER_EXCLUSION_PREVIEW, parameters);
 }
+
 /**
  * Updates all waypoints stored in the transaction specified by the provided transactionID.
  *

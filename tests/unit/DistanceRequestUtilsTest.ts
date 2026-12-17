@@ -482,6 +482,12 @@ describe('DistanceRequestUtils', () => {
             ['a weekend trip straight between home and the office, which stays excluded', buildTrip('2026-12-12', 10), weekdaysOnlyPolicy, false],
             ['an odometer trip, whose distance is reimbursed in full', buildTrip('2026-12-12', undefined, CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER), weekdaysOnlyPolicy, false],
             [
+                'a split, which keeps the exclusion it was split with',
+                {...buildTrip('2026-12-12'), comment: {waypoints: twoWaypoints, customUnit: {quantity: 10}, source: CONST.IOU.TYPE.SPLIT}},
+                weekdaysOnlyPolicy,
+                false,
+            ],
+            [
                 'a weekend trip on a workspace that excludes commutes every day',
                 buildTrip('2026-12-12'),
                 {...weekdaysOnlyPolicy, commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}},

@@ -1225,12 +1225,12 @@ describe('ModifiedExpenseMessage', () => {
                 environmentURL = await getEnvironmentURL();
             });
 
-            const buildDateChangeAction = (isAddedBack: boolean) => ({
+            const buildDateChangeAction = (oldCreated: string, created: string, isAddedBack: boolean) => ({
                 ...createRandomReportAction(1),
                 actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
                 originalMessage: {
-                    created: '2026-12-12',
-                    oldCreated: '2026-12-11',
+                    created,
+                    oldCreated,
                     commuterExclusionChange: {distance: '10.00', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, isAddedBack},
                 },
             });
@@ -1243,7 +1243,7 @@ describe('ModifiedExpenseMessage', () => {
                 const result = getForReportAction({
                     convertToDisplayString,
                     translate: translateLocal,
-                    reportAction: buildDateChangeAction(true),
+                    reportAction: buildDateChangeAction('2026-12-11', '2026-12-12', true),
                     policy: commuterPolicy,
                     policyTags: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -1266,7 +1266,7 @@ describe('ModifiedExpenseMessage', () => {
                 const result = getForReportAction({
                     convertToDisplayString,
                     translate: translateLocal,
-                    reportAction: buildDateChangeAction(false),
+                    reportAction: buildDateChangeAction('2026-12-12', '2026-12-14', false),
                     policy: commuterPolicy,
                     policyTags: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -1276,7 +1276,7 @@ describe('ModifiedExpenseMessage', () => {
                 });
 
                 // Then it names the settings as plain text
-                expect(result).toBe('changed the date to 2026-12-12 (previously 2026-12-11), which removed 10.00 commuter miles based on workspace distance settings');
+                expect(result).toBe('changed the date to 2026-12-14 (previously 2026-12-12), which removed 10.00 commuter miles based on workspace distance settings');
             });
         });
 

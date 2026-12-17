@@ -1855,6 +1855,20 @@ describe('TransactionUtils', () => {
                 expect(updatedTransaction.modifiedAmount).toBe(-70);
             });
 
+            it('excludes the whole trip right away when its owner moves a weekend trip between home and the office onto a weekday', () => {
+                // Given a Saturday trip whose preview says it runs straight between the member's home and the office
+                const transaction = buildSaturdayTrip({...threeMileCommutePreview, isWholeTripExcluded: true});
+
+                // When its owner moves it to Monday
+                const updatedTransaction = moveTrip(transaction, '2026-12-14');
+
+                // Then none of the trip is reimbursed before the backend responds, and the merchant says so instead of
+                // keeping the full distance it showed on Saturday
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBe(10);
+                expect(updatedTransaction.comment?.customUnit?.reimbursableDistance).toBe(0);
+                expect(updatedTransaction.modifiedMerchant).toBe('0.00 mi @ $0.10 / mi');
+            });
+
             it.each([
                 ['the app has no preview of the trip', undefined],
                 ['the preview was made for another workspace', {...threeMileCommutePreview, policyID: 'otherPolicy'}],
