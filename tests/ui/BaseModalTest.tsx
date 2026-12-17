@@ -19,8 +19,11 @@ import {View} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+jest.mock('@libs/DomUtils', () => jest.requireActual('../../src/libs/DomUtils/index.ts'));
+
 describe('BaseModal', () => {
     afterEach(() => {
+        jest.dontMock('@components/Pressable/PressableWithoutFeedback');
         jest.dontMock('@libs/hadTabNavigation');
         jest.dontMock('@hooks/useResponsiveLayout');
         jest.resetModules();
@@ -67,6 +70,13 @@ describe('BaseModal', () => {
         const dismissButton = document.createElement('button');
         document.body.appendChild(dismissButton);
         jest.doMock('react', () => React);
+        jest.doMock('@components/Pressable/PressableWithoutFeedback', () => ({
+            __esModule: true,
+            default: function MockDismissButton({ref}: {ref?: React.Ref<HTMLButtonElement>}) {
+                React.useImperativeHandle(ref, () => dismissButton);
+                return null;
+            },
+        }));
         jest.doMock('@libs/hadTabNavigation', () => ({
             ...jest.requireActual<typeof HadTabNavigation>('@libs/hadTabNavigation'),
             __esModule: true,
@@ -99,7 +109,7 @@ describe('BaseModal', () => {
                 {null}
             </BaseModal>
         );
-        const {rerender, unmount} = render(renderModal(true), {createNodeMock: () => dismissButton});
+        const {rerender, unmount} = render(renderModal(true));
         const getInitialFocus = () => {
             const initialFocus = captured?.initialFocus;
             if (typeof initialFocus !== 'function') {

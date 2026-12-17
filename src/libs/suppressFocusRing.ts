@@ -1,3 +1,5 @@
+import DomUtils from './DomUtils';
+
 // Hides both the app's `:focus-visible` ring and the browser's own outline (see web/index.html). `data-programmatic-focus`
 // cannot do this, because dropping out of the app's rule hands the element back to the browser's default outline.
 const SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE = 'data-suppressed-focus-ring';
@@ -9,13 +11,13 @@ function suppressFocusRing(el: HTMLElement): () => void {
         el.removeAttribute(SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE);
         el.removeEventListener('blur', handleBlur);
     };
-    const handleBlur = () => {
+    function handleBlur() {
         // Switching tabs can blur the window without moving focus within the document.
-        if (el.ownerDocument.activeElement === el) {
+        if (DomUtils.getActiveElement() === el) {
             return;
         }
         clear();
-    };
+    }
     el.addEventListener('blur', handleBlur);
     return clear;
 }
