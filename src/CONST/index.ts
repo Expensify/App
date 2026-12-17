@@ -4683,6 +4683,7 @@ const CONST = {
         '_canada',
         '_chile',
         '_china',
+        '_colombia',
         '_costaRica',
         '_croatia',
         '_croatiaHrvatska',
