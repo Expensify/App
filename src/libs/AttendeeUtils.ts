@@ -9,6 +9,11 @@ import type {OnyxEntry} from 'react-native-onyx';
 import sortAlphabetically from './sortAlphabetically';
 import {getLetterAvatarURLForName} from './UserAvatarUtils';
 
+/** Keeps guest names consistent across typed options, recents, and identity comparisons without changing capitalization. */
+function normalizeAttendeeName(displayName: string): string {
+    return displayName.trim().replace(CONST.REGEX.WHITESPACE, ' ');
+}
+
 function getNormalizedString(value?: string): string | undefined {
     const normalizedValue = value?.trim();
     if (normalizedValue) {
@@ -163,4 +168,13 @@ function enrichAndSortAttendees(
     );
 }
 
-export {enrichAndSortAttendees, getAttendeesMinusOwnerCount, getIsMissingAttendeesViolation, normalizeAttendee, normalizeAttendees, syncMissingAttendeesViolation, convertAttendeesToArray};
+export {
+    enrichAndSortAttendees,
+    getAttendeesMinusOwnerCount,
+    getIsMissingAttendeesViolation,
+    normalizeAttendee,
+    normalizeAttendeeName,
+    normalizeAttendees,
+    syncMissingAttendeesViolation,
+    convertAttendeesToArray,
+};

@@ -870,7 +870,7 @@ describe('MergeTransactionUtils', () => {
                     const guest = {displayName: 'Sam Ortiz', avatarUrl: 'https://example.com/SO.png'};
 
                     // When the lists are compared, an absent email and an empty email represent the same guest
-                    const result = merge([submitter, guest], [{...guest, displayName: '  sam ORTIZ  ', email: ''}, submitter]);
+                    const result = merge([submitter, guest], [{...guest, displayName: '  sam\t  ORTIZ  ', email: ''}, submitter]);
 
                     // Then the target list keeps its original guest capitalization and avatar without a conflict
                     expect(result.conflictFields).not.toContain('attendees');

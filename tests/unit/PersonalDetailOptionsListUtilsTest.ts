@@ -794,10 +794,10 @@ describe('PersonalDetailOptionsListUtils', () => {
                 expect(results.personalDetails.map((option) => option.accountID)).not.toContain(results.userToInvite?.accountID);
             });
 
-            it('does not offer the same guest twice when selected or recent, even with different capitalization', () => {
+            it.each(['iron man', 'iron  man', '  iron\t man  ', 'iron\u00a0man'])('does not offer the same guest twice when selected or recent for "%s"', (searchString) => {
                 // Given a guest whose spelling was preserved when selected
                 const guest = {...createNameOnlyAttendeeOption('Iron Man'), isSelected: true};
-                const config = {searchString: 'iron man', includeUserToInvite: true, shouldAcceptName: true};
+                const config = {searchString, includeUserToInvite: true, shouldAcceptName: true};
 
                 // When searching with that guest already selected or suggested in recents
                 const selectedResults = getValidOptions(OPTIONS.options, currentUserLogin, formatPhoneNumber, 1, undefined, {...config, extraOptions: [guest]});
@@ -808,6 +808,17 @@ describe('PersonalDetailOptionsListUtils', () => {
                 expect(selectedResults.selectedOptions).toContainEqual(guest);
                 expect(recentResults.userToInvite).toBeNull();
                 expect(recentResults.recentOptions).toContainEqual(expect.objectContaining({text: 'Iron Man', accountID: guest.accountID}));
+            });
+
+            it.each(['Jordan  Kim', '  Jordan\tKim  ', 'Jordan\u00a0 Kim'])('gives "%s" the same guest identity as a single-space name', (displayName) => {
+                // Given an entered name with repeated whitespace and a saved guest with ordinary spacing
+                const savedGuest = createNameOnlyAttendeeOption('Jordan Kim');
+
+                // When building an option for the entered name
+                const typedGuest = createNameOnlyAttendeeOption(displayName);
+
+                // Then whitespace cannot create a second identity, while capitalization and initials stay intact
+                expect(typedGuest).toEqual(savedGuest);
             });
 
             it('matches external attendees by name rather than their synthetic login', () => {
@@ -1065,6 +1076,25 @@ describe('PersonalDetailOptionsListUtils', () => {
     });
 
     describe('getFilteredRecentAttendees', () => {
+        it.each([
+            ['Jordan  Kim', 'jordan kim'],
+            ['Jordan Kim', 'jordan\t kim'],
+        ])('deduplicates and excludes whitespace variants "%s" and "%s"', (recentName, selectedName) => {
+            // Given equivalent recent guests with different spacing and capitalization
+            const recents: Attendee[] = [
+                {displayName: recentName, avatarUrl: '', email: ''},
+                {displayName: selectedName, avatarUrl: ''},
+            ];
+
+            // When suggesting guests before and after selecting an equivalent name
+            const suggestions = getFilteredRecentAttendees([], recents, '');
+            const afterSelection = getFilteredRecentAttendees([{displayName: selectedName, avatarUrl: ''}], recents, '');
+
+            // Then only one normalized option is offered, and selection excludes all equivalent recent guests
+            expect(suggestions).toEqual(['Jordan Kim']);
+            expect(afterSelection).toEqual([]);
+        });
+
         it('keeps a same-name external guest when a contact is selected, and excludes only selected guests', () => {
             // Given a selected contact and two recent guests, one sharing the contact's name
             const member: Attendee = {email: 'member@example.com', displayName: 'Jordan Kim', avatarUrl: ''};
