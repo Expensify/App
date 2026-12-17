@@ -13,6 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
@@ -33,8 +34,8 @@ import {Image} from 'react-native';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
-import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 import RememberedReportsTabPressListener from './RememberedReportsTabPressListener';
+import {addCreateMenuOpenListener} from './useNativeTabBarCreateMenuState';
 
 type MoreMenuState = 'closed' | 'open' | 'closing';
 
@@ -222,6 +223,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // A screen opened over the tabs, such as a report from a notification, leaves the menu behind too, so Android back
     // goes to that screen rather than to the hidden menu.
     useEffect(() => moreNavigation?.getParent()?.addListener('blur', closeMoreMenu), [moreNavigation, closeMoreMenu]);
+
+    // The create button of a vertical bar sits outside the area whose press closes the menu, so the menu closes when the
+    // create menu opens instead.
+    useEffect(() => addCreateMenuOpenListener(closeMoreMenu), [closeMoreMenu]);
 
     // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
     const getTabBarItemIconWidths = () =>

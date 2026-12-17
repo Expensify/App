@@ -41,6 +41,8 @@ import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
+import type {OnyxCollection} from 'react-native-onyx';
+
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -405,6 +407,63 @@ describe('SearchActions', () => {
             appendSpy.mockRestore();
         });
 
+        it('forwards the settlement export mode, entry IDs and feed scope in the direct CSV form payload', () => {
+            // Given a settlement export scoped to a single feed
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    isBasicExport: false,
+                    exportColumnLabels: '{}',
+                    exportName: 'Expensify Card Settlements',
+                    exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                    entryIDs: [123, 456],
+                    feedCountry: 'US',
+                    policyID: 'policy1',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then the form payload carries the settlement mode, entry IDs and feed scope
+            expect(appendSpy).toHaveBeenCalledWith('exportMode', CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS);
+            expect(appendSpy).toHaveBeenCalledWith('entryIDs', '123,456');
+            expect(appendSpy).toHaveBeenCalledWith('feedCountry', 'US');
+            expect(appendSpy).toHaveBeenCalledWith('policyID', 'policy1');
+            appendSpy.mockRestore();
+        });
+
+        it('does not add the settlement fields to a normal direct CSV export', () => {
+            // Given a normal basic export with no settlement fields
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: ['tx1'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then no settlement-only fields are appended to the form payload
+            const appendedKeys = appendSpy.mock.calls.map((call) => call.at(0));
+            expect(appendedKeys).not.toContain('exportMode');
+            expect(appendedKeys).not.toContain('entryIDs');
+            appendSpy.mockRestore();
+        });
+
         it('includes the report in reportIDList when all of its transactions are selected', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
@@ -515,16 +574,21 @@ describe('SearchActions', () => {
         const comment = 'Missing receipts';
         const LIVE_REPORT_ID = 'liveReport';
         const SNAPSHOT_ONLY_REPORT_ID = 'snapshotOnlyReport';
-        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11};
+        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11, managerID: 1};
 
-        function rejectReports(reportIDs: string[], searchData?: SearchResultDataType, currentSearchKey?: SearchKey) {
+        function rejectReports(
+            reportIDs: string[],
+            searchData?: SearchResultDataType,
+            currentSearchKey?: SearchKey,
+            allReports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+        ) {
             rejectExpenseReportsOnSearch({
                 hash: 123,
                 currentSearchKey,
                 reportIDs,
                 comment,
                 searchData,
-                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+                allReports,
                 currentUserAccountID: 1,
                 currentUserDisplayName: 'Approver',
                 currentUserAvatarSource: undefined,
@@ -557,9 +621,24 @@ describe('SearchActions', () => {
             // When the report is rejected
             rejectReports([LIVE_REPORT_ID], searchData);
 
-            // Then the live report is used, so a failed reject restores the values the report really has
+            // Then the live values are used, so a failed reject restores the values the report really has
             const [rejectedReport] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
-            expect(rejectedReport).toBe(liveReport);
+            expect(rejectedReport).toEqual(expect.objectContaining(liveReport));
+        });
+
+        it('takes the submitter from the snapshot when an earlier reject left only part of the report in Onyx', () => {
+            // Given a report the user never opened, whose earlier reject failed and left a live report with its status but without its submitter
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`] = {reportID: SNAPSHOT_ONLY_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 22};
+            const partialLiveReport = createMock<Report>({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, managerID: 1});
+
+            // When the user rejects the report again
+            rejectReports([SNAPSHOT_ONLY_REPORT_ID], searchData, undefined, {[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`]: partialLiveReport});
+
+            // Then the report goes back to the submitter from the snapshot instead of being skipped, and keeps the status from Onyx
+            const [rejectedReport, targetAccountID] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(targetAccountID).toBe(22);
+            expect(rejectedReport).toEqual(expect.objectContaining({reportID: SNAPSHOT_ONLY_REPORT_ID, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, managerID: 1}));
         });
 
         it('skips a report it cannot find and still rejects the others', () => {

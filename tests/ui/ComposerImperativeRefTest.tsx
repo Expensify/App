@@ -35,7 +35,7 @@ import {saveReportActionDraft, saveReportDraftComment} from '@userActions/Report
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Modal, PersonalDetailsList, ReportAction} from '@src/types/onyx';
+import type {Modal, PersonalDetailsList, ReportAction, ReportAttributesDerivedValue} from '@src/types/onyx';
 
 import type * as MarkdownTextInputWebModule from '@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web';
 import type * as ReactNavigationModule from '@react-navigation/native';
@@ -57,6 +57,7 @@ let mockShouldUseNativeComposer = false;
 let mockMarkdownInput: ComponentRef<typeof TextInput> | (HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'clear' | 'isFocused'>) | null = null;
 let mockLastEditableAction: ReportAction | undefined;
 let mockPersonalDetailsList: PersonalDetailsList | undefined;
+let mockReportAttributes: ReportAttributesDerivedValue = {reports: {}, locale: null};
 const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
 const {forceClearInput: clearWebInput} = jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts');
 const mockResetScroll = jest.fn<
@@ -119,6 +120,7 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({runAfterTransitions: jes
 jest.mock('@libs/canFocusInputOnScreenFocus', () => () => false);
 jest.mock('@libs/willBlurTextInputOnTapOutside', () => () => false);
 jest.mock('@pages/Share/getFileSize', () => () => Promise.resolve(7));
+jest.mock('@libs/ReportAttributesCache', () => ({getLastComputedReportAttributes: () => mockReportAttributes}));
 const mockGetImageSize = jest.fn<Promise<{width: number; height: number; rotation?: number}>, [string]>(() => Promise.resolve({width: 640, height: 480}));
 jest.mock('react-native-image-size', () => ({
     __esModule: true,
@@ -265,6 +267,7 @@ describe('Composer imperative refs', () => {
         mockShouldUseNativeComposer = false;
         mockLastEditableAction = undefined;
         mockPersonalDetailsList = undefined;
+        mockReportAttributes = {reports: {}, locale: null};
         jest.mocked(useIsInLandscapeMode).mockReturnValue(false);
         jest.mocked(useAnimatedRef).mockImplementation(jest.requireActual<typeof UseAnimatedRefModule>('react-native-reanimated/src/hook/useAnimatedRef.ts').useAnimatedRef);
         jest.mocked(isMobileChrome).mockReturnValue(false);
@@ -551,10 +554,9 @@ describe('Composer imperative refs', () => {
     });
 
     it('names a pasted room mention from the derived report names', async () => {
-        // Given a room whose name is known only through the derived report attributes, which Search snapshots never replace
+        // Given a room whose name is known only through the report attributes, which Search snapshots never replace
         const roomReportID = '42';
-        await Onyx.merge(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[roomReportID]: {reportName: '#admins', rawReportName: '#admins'}}, locale: null});
-        await waitForBatchedUpdates();
+        mockReportAttributes = createMock<ReportAttributesDerivedValue>({reports: {[roomReportID]: {reportName: '#admins'}}, locale: null});
         renderNativeComposerForPaste(jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>());
         const transform = markdownProps().transformPastedHTML;
         if (!transform) {
