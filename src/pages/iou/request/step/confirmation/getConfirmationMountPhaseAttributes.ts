@@ -34,4 +34,3 @@ function getConfirmationMountPhaseAttributes({mountStartedAt, renderStartedAt, c
 }
 
 export default getConfirmationMountPhaseAttributes;
-export type {ConfirmationMountTimestamps};

@@ -1,7 +1,5 @@
 import {cancelSpan, endSpan, endSpanWithAttributes, getSpan, getSpanStartTime, startSpan} from '@libs/telemetry/activeSpans';
 
-import getConfirmationMountPhaseAttributes from '@pages/iou/request/step/confirmation/getConfirmationMountPhaseAttributes';
-
 import CONST from '@src/CONST';
 import type {IOURequestType, IOUType} from '@src/CONST';
 
@@ -9,6 +7,8 @@ import type {Span} from '@sentry/core';
 import type {RefObject} from 'react';
 
 import {useEffect, useRef} from 'react';
+
+import getConfirmationMountPhaseAttributes from './getConfirmationMountPhaseAttributes';
 
 type TelemetrySpanManagerProps = {
     iouType: IOUType;
