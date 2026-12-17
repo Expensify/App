@@ -1,6 +1,6 @@
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 
 import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getPoliciesInScope, getVisibleCharts} from '@pages/Insights/dashboardSpecs';
@@ -45,6 +45,11 @@ const HOME_INSIGHT_SENTRY_LABELS: Record<HomeInsightGraphKey, SentryLabel> = {
     [CONST.INSIGHTS.GRAPH.TOP_TAGS]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.TOP_TAGS,
 };
 
+const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
+
+/** The Spend dashboard's charts, in display order. They are static, so React Compiler can cache the work that reads them. */
+const SPEND_CHARTS = [headlineChart, ...supportingCharts];
+
 /** Whether the chart is one Home can show. */
 function isHomeInsightChart(chart: InsightsChartSpec): chart is HomeInsightChartSpec {
     return chart.graphKey in HOME_INSIGHT_ICONS;
@@ -60,21 +65,20 @@ type HomeInsightConfigs = {
 
 /** Builds the Home insights the current user should see, from the Spend dashboard's filters and chart visibility. */
 function useHomeInsightConfigs(): HomeInsightConfigs {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     // Home has no tag level picker, so it leaves out the workspaces that would make the filters load and check tag lists.
     // That takes one request per workspace, which large accounts cannot afford on every Home load. Home uses the saved
     // tag level as is, and the Insights page corrects a level that no longer exists.
     const {filters} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
 
-    const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
-    const configs = getVisibleCharts([headlineChart, ...supportingCharts], getPoliciesInScope(policies, filters.policyIDs), session?.email)
-        .filter(isHomeInsightChart)
-        .map((chart): HomeInsightConfig => ({
-            chart,
-            icon: HOME_INSIGHT_ICONS[chart.graphKey],
-            sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
-        }));
+    // The selector returns the visible charts, which come from the static specs, so Home doesn't re-render on workspace updates that leave them the same
+    const visibleCharts = useOnyxState((state) =>
+        getVisibleCharts(SPEND_CHARTS, getPoliciesInScope(state[ONYXKEYS.COLLECTION.POLICY], filters.policyIDs), state[ONYXKEYS.SESSION]?.email).filter(isHomeInsightChart),
+    );
+    const configs = visibleCharts.map((chart): HomeInsightConfig => ({
+        chart,
+        icon: HOME_INSIGHT_ICONS[chart.graphKey],
+        sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
+    }));
     return {configs, filters};
 }
 
