@@ -335,6 +335,18 @@ describe('BaseVacationDelegateSelectionComponent', () => {
             expect(getListedLogins()).not.toContain(SUPPORT_REP_LOGIN);
         });
 
+        it('offers a typed email outside the Expensify team to a vacationer who is not on the Expensify team', () => {
+            // Given a customer who types the email of an account outside the Expensify team
+            const NEW_ACCOUNT_LOGIN = 'new.account@example.com';
+            jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector(RECENT_OPTIONS, CONTACT_OPTIONS, buildOption(NEW_ACCOUNT_LOGIN, 5)));
+
+            // When the picker builds the invite row for that email
+            renderComponent(undefined, CUSTOMER_LOGIN);
+
+            // Then the invite row is offered after the recents and contacts, so only Expensify team emails are hidden
+            expect(getListedLogins()).toEqual([TEAMMATE_LOGIN, CUSTOMER_LOGIN, NEW_ACCOUNT_LOGIN]);
+        });
+
         it('offers Expensify team accounts to a vacationer on the Expensify team', () => {
             // Given an Expensify team member whose recents and contacts include other team members
             jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(buildSearchSelector(RECENT_OPTIONS, CONTACT_OPTIONS));
