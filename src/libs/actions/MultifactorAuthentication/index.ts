@@ -7,7 +7,7 @@ import Log from '@libs/Log';
 import type {AuthenticationChallenge, RegistrationChallenge} from '@libs/MultifactorAuthentication/shared/challengeTypes';
 import {isAuthenticationChallenge, isRegistrationChallenge, parseHttpResponse} from '@libs/MultifactorAuthentication/shared/helpers';
 import type {MultifactorAuthenticationActionParams, MultifactorAuthenticationReason} from '@libs/MultifactorAuthentication/shared/types';
-import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
+import {getIsOffline, refresh as refreshNetworkState, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -438,6 +438,18 @@ function sendDenyTransaction(params: DenyTransactionParams): ReturnType<typeof r
     });
 }
 
+/**
+ * Waits `RETRY_DELAY_MS` (at most until `deadline`, a timestamp) while the network state is re-fetched. A connection
+ * that has just dropped can still read as online, and a re-send that trusted it would be lost the same way.
+ */
+function waitForNetworkStateToCatchUp(deadline: number): Promise<void> {
+    refreshNetworkState();
+    const delay = Math.max(0, Math.min(CONST.MULTIFACTOR_AUTHENTICATION.RETRY_DELAY_MS, deadline - Date.now()));
+    return new Promise((resolve) => {
+        setTimeout(resolve, delay);
+    });
+}
+
 /** Resolves with whether the device is online before `deadline` (a timestamp), waiting for it until then. */
 function waitUntilOnline(deadline: number): Promise<boolean> {
     const isBeforeDeadline = () => Date.now() < deadline;
@@ -485,6 +497,7 @@ async function denyTransaction({transactionID}: DenyTransactionParams) {
     if (result.reason !== CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE) {
         return result;
     }
+    await waitForNetworkStateToCatchUp(resendDeadline);
     const canResend = await waitUntilOnline(resendDeadline);
     Log.info(`[MFA] Deny answer lost, ${canResend ? 're-sending it' : 'too late to re-send it'}`, false, {transactionID});
     const finalResult = canResend ? await sendDenyTransaction({transactionID}) : result;
