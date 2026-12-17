@@ -8,7 +8,7 @@ import type {AnyRequest} from '../../src/types/onyx/Request';
 
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
 // Importing the Report actions registers the handler for requests another tab finished
-import {clearOpenReportResults, getExpectedOpenReportResultID} from '../../src/libs/actions/Report';
+import {clearExpiredOpenReportResults, getExpectedOpenReportResultID} from '../../src/libs/actions/Report';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -21,6 +21,7 @@ const LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}$
 const REPORT_ACTIONS_KEY = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
 const LINKED_REPORT_ACTION_ID = '100';
 const OTHER_REPORT_ACTION_ID = '200';
+const CREATED = Date.now();
 
 function buildReportAction(reportActionID: string) {
     return {reportActionID, actionName: 'ADDCOMMENT' as const, created: '2026-12-01 10:00:00.000'};
@@ -34,8 +35,12 @@ function buildOpenReportRequest(requestIndex: number, reportActionID?: string, r
     if (!resultID) {
         return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex};
     }
-    const successResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: getResultKey(resultID), value: {id: resultID}};
-    const failureResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: getResultKey(resultID), value: {id: resultID, hasFailed: true}};
+    const successResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: getResultKey(resultID), value: {id: resultID, created: CREATED}};
+    const failureResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {
+        onyxMethod: Onyx.METHOD.SET,
+        key: getResultKey(resultID),
+        value: {id: resultID, created: CREATED, hasFailed: true},
+    };
     return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex, queueFlushedData: [successResult], failureData: [failureResult]};
 }
 
@@ -134,7 +139,7 @@ describe('OpenReport finished in another tab', () => {
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
 
         // When the leader records the result after applying the response
-        await Onyx.set(getResultKey('result-80'), {id: 'result-80'});
+        await Onyx.set(getResultKey('result-80'), {id: 'result-80', created: CREATED});
         await waitForBatchedUpdates();
 
         // Then the report settles instead of loading forever
@@ -162,7 +167,7 @@ describe('OpenReport finished in another tab', () => {
     it('settles when the result reached this tab before the request cleared', async () => {
         // Given this tab opened the report at a linked message and the leader's result already synced here
         await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await Onyx.set(getResultKey('result-81'), {id: 'result-81'});
+        await Onyx.set(getResultKey('result-81'), {id: 'result-81', created: CREATED});
         await waitForBatchedUpdates();
 
         // When the cleared request reaches this tab afterwards
@@ -175,7 +180,7 @@ describe('OpenReport finished in another tab', () => {
     it('ignores the result of an earlier request for the same report', async () => {
         // Given an older request left its result behind for this report
         await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await Onyx.set(getResultKey('result-old'), {id: 'result-old'});
+        await Onyx.set(getResultKey('result-old'), {id: 'result-old', created: CREATED});
         await waitForBatchedUpdates();
 
         // When the leader clears this tab's request but hasn't recorded its result
@@ -276,20 +281,26 @@ describe('OpenReport finished in another tab', () => {
     });
 });
 
-describe('clearOpenReportResults', () => {
-    it('removes every stored OpenReport result', async () => {
-        // Given results left behind by earlier sessions, for example by a single tab that no other tab was waiting on
-        await Onyx.set(getResultKey('result-1'), {id: 'result-1'});
-        await Onyx.set(getResultKey('result-2'), {id: 'result-2', hasFailed: true});
+describe('clearExpiredOpenReportResults', () => {
+    it('removes results older than a day and keeps fresh ones', async () => {
+        // Given results left behind two days ago, for example by a single tab that no other tab was waiting on, and one written just now
+        const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
+        await Onyx.set(getResultKey('result-1'), {id: 'result-1', created: twoDaysAgo});
+        await Onyx.set(getResultKey('result-2'), {id: 'result-2', created: twoDaysAgo, hasFailed: true});
+        const now = Date.now();
+        await Onyx.set(getResultKey('result-3'), {id: 'result-3', created: now});
         await waitForBatchedUpdates();
 
-        // When the app starts and clears them
-        clearOpenReportResults();
+        // When another tab starts and clears expired results
+        clearExpiredOpenReportResults();
         await waitForBatchedUpdates();
 
-        // Then none are left, so the collection doesn't grow until sign out
+        // Then the old ones are gone, so the collection doesn't grow until sign out
         expect(await getOnyxValue(getResultKey('result-1'))).toBeUndefined();
         expect(await getOnyxValue(getResultKey('result-2'))).toBeUndefined();
+
+        // And the fresh one stays, since a tab may still be waiting to read it
+        expect(await getOnyxValue(getResultKey('result-3'))).toEqual({id: 'result-3', created: now});
     });
 });
 

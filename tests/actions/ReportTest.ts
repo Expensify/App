@@ -2172,7 +2172,7 @@ describe('actions/Report', () => {
         expect(plainRequest).toBeDefined();
         const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
         const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
-        expect(successResult?.value).toEqual({id: expect.any(String)});
+        expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
         expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
         expect(failureResult?.key).toBe(successResult?.key);
         expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});

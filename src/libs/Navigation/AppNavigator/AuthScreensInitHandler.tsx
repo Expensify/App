@@ -296,7 +296,7 @@ function AuthScreensInitHandler() {
         });
 
         Download.clearDownloads();
-        Report.clearOpenReportResults();
+        Report.clearExpiredOpenReportResults();
         clearStaleExportDownloads();
 
         return () => {

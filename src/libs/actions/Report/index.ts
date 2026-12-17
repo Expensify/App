@@ -669,6 +669,9 @@ Onyx.connectWithoutView({
     callback: (value) => (allReportLoadingStates = value),
 });
 
+// Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
+const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 /** The result ID the leader will record for this OpenReport, read from its flush data */
 function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
     const value: unknown = request.queueFlushedData?.find((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT))?.value;
@@ -724,7 +727,7 @@ onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
         for (const connection of connections) {
             connection.unsubscribe();
         }
-        // Only this tab reads the result, so drop it once settled. One written after this is cleared at startup.
+        // Only this tab reads the result, so drop it once settled. One written after this expires at a later startup.
         if (expectedResultID) {
             Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`, null);
         }
@@ -2206,8 +2209,9 @@ function openReport(params: OpenReportActionParams) {
         // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
         const openReportResultID = rand64();
         const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
-        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID}}];
-        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, hasFailed: true}});
+        const created = Date.now();
+        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];
+        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
     }
 
     if (isNewThread) {
@@ -7371,10 +7375,23 @@ function markLocalReportActionsAsLoaded(reportID: string | undefined) {
 
 /**
  * Removes OpenReport results nobody picked up, such as the ones a single tab writes with no other tab waiting.
- * A tab waiting on a result settles as soon as it is written, so clearing the written ones doesn't strand anyone.
+ * Only old ones go: a fresh result may still be on its way to a waiting tab through shared storage.
  */
-function clearOpenReportResults() {
-    Onyx.setCollection(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT, {});
+function clearExpiredOpenReportResults() {
+    // We use connectWithoutView for a one-time read at startup, since Onyx.get is only allowed in components, pages and hooks, and nothing renders this.
+    const connection = Onyx.connectWithoutView({
+        key: ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT,
+        callback: (results) => {
+            connection.unsubscribe();
+            const now = Date.now();
+            for (const result of Object.values(results)) {
+                if (!result || now - result.created < OPEN_REPORT_RESULT_MAX_AGE_MS) {
+                    continue;
+                }
+                Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${result.id}`, null);
+            }
+        },
+    });
 }
 
 function setNewRoomFormLoading(isLoading = true) {
@@ -10539,7 +10556,7 @@ export {
     clearIOUError,
     clearReportErrors,
     clearNewRoomFormError,
-    clearOpenReportResults,
+    clearExpiredOpenReportResults,
     setNewRoomFormLoading,
     clearPolicyRoomNameErrors,
     clearPrivateNotesError,
