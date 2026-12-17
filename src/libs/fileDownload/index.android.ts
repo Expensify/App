@@ -85,6 +85,14 @@ function handleDownload(
                         return Promise.reject();
                     }
                     attachmentPath = attachment.path() ?? undefined;
+
+                    // Unlike DownloadManager, the plain client resolves on an error status and caches the error body
+                    if (authorizationHeader && !attachment.ok) {
+                        if (attachmentPath) {
+                            RNFetchBlob.fs.unlink(attachmentPath);
+                        }
+                        return Promise.reject();
+                    }
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName, mimeType);

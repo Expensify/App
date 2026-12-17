@@ -6,24 +6,29 @@ import {getRulesDocumentSourceURL} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 
+import {Alert} from 'react-native';
+
 import {translateLocal} from '../utils/TestHelper';
 
 const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
 const AUTHORIZATION_HEADER = {Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`};
 const mockFetch = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
-const mockBlobFetch = jest.fn<Promise<never>, [string, string, Record<string, string> | undefined]>();
+const mockBlobFetch = jest.fn<Promise<unknown>, [string, string, Record<string, string> | undefined]>();
+const mockUnlink = jest.fn<Promise<void>, [string]>();
+const mockSaveLocalFileToGallery = jest.fn<Promise<string | undefined>, [string, string?, string?]>();
 const mockBlobConfig = jest.fn<void, [Record<string, unknown>]>();
 const mockHasGalleryWritePermission = jest.fn<Promise<boolean>, []>();
 let mockAuthToken = MOCK_JWT_AUTH_TOKEN;
 
 jest.mock('@libs/Network/NetworkStore', () => ({getAuthToken: () => mockAuthToken}));
 jest.mock('@libs/fileDownload/hasGalleryWritePermission', () => ({__esModule: true, default: () => mockHasGalleryWritePermission()}));
+jest.mock('@libs/fileDownload/saveLocalFileToGallery', () => ({__esModule: true, default: (...args: [string, string?, string?]) => mockSaveLocalFileToGallery(...args)}));
 jest.mock('react-native-blob-util', () => ({
     config: (options: Record<string, unknown>) => {
         mockBlobConfig(options);
         return {fetch: (...args: [string, string, Record<string, string> | undefined]) => mockBlobFetch(...args)};
     },
-    fs: {dirs: {DownloadDir: '/Download', CacheDir: '/cache'}, unlink: () => Promise.resolve()},
+    fs: {dirs: {DownloadDir: '/Download', CacheDir: '/cache'}, unlink: (path: string) => mockUnlink(path)},
 }));
 jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
@@ -35,6 +40,10 @@ beforeEach(() => {
     mockBlobFetch.mockReset();
     mockBlobFetch.mockRejectedValue(new Error('offline'));
     mockBlobConfig.mockReset();
+    mockUnlink.mockReset();
+    mockUnlink.mockResolvedValue();
+    mockSaveLocalFileToGallery.mockReset();
+    mockSaveLocalFileToGallery.mockResolvedValue(undefined);
     mockHasGalleryWritePermission.mockReset();
     mockHasGalleryWritePermission.mockResolvedValue(true);
     mockAuthToken = MOCK_JWT_AUTH_TOKEN;
@@ -141,6 +150,22 @@ describe('fileDownload on Android', () => {
         // Then it still goes through DownloadManager, since no token is sent
         expect(mockBlobConfig.mock.calls.at(0)?.[0]).toHaveProperty('android.downloadManager.useDownloadManager', true);
         expect(mockBlobFetch.mock.calls.at(0)?.[2]).toBeUndefined();
+    });
+
+    it('deletes the cached response and shows the download error when the rules document GET is rejected', async () => {
+        // Given Cloudflare rejects the rules document with a 403, which the plain client resolves like any response
+        const cachedPath = '/cache/rules.pdf';
+        mockBlobFetch.mockResolvedValue({info: () => ({status: 403}), path: () => cachedPath, ok: false});
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+        // When the workspace rules document is downloaded
+        await androidFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
+
+        // Then the error body is deleted instead of saved, and the user sees the download error
+        expect(mockUnlink).toHaveBeenCalledWith(cachedPath);
+        expect(mockSaveLocalFileToGallery).not.toHaveBeenCalled();
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('fileDownload.generalError.title'), translateLocal('fileDownload.generalError.message'), expect.anything());
+        alertSpy.mockRestore();
     });
 
     it('sends the authToken from when the export started, even if it changes during the permission prompt', async () => {
