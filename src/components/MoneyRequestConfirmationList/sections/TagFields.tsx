@@ -143,7 +143,7 @@ function TagFields({
                     value={displayedTag}
                     numberOfLinesValue={2}
                 >
-                    {isTagRequired && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+                    {isTagRequired && !displayedTag && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
                     {shouldShowTagError && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                     {!isReadOnly && <MenuItem.Chevron />}
                 </MenuItemField.Row>
