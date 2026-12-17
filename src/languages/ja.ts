@@ -2131,7 +2131,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `この支払いを設定できませんでした。現在、決済パートナーが${currency}の銀行口座に送金できないため、当社に通知が届いています。今すぐ支払うには、別の方法で支払いを行い、レポートに支払い済みとしてマークしてください。`,
             downloadReceipt: '領収書をダウンロード',
-            paymentServicesProvidedByWise: 'Wise によって提供される決済サービス',
+            paymentServicesProvidedByWise: '支払いサービスは Wise によって提供されています',
             companyPaid: '会社負担',
             vet: 'VET（実効為替レート）',
             floatingRateNote: ({currency}: {currency: string}) => `${currency}の為替レートは保証されていないため、従業員が受け取る金額は概算となります。`,
@@ -3268,7 +3268,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: '内容に間違いがないか確認しましょう',
             representative: {
                 title: 'あなたの情報が必要です',
-                description: '支払いを処理するため、この情報の収集が義務付けられています。',
+                description: 'この情報は、決済プロバイダーがお客様の海外送金を処理できるよう収集しています。',
                 legalFirstName: '法的な名',
                 legalLastName: '法的な姓',
                 ssn: '社会保障番号またはITIN',
@@ -3528,13 +3528,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: '規約に同意',
-                subtitle: '以下の規約に同意してください。',
+                subtitle: 'グローバルな払い戻しを処理するため、Expensify は Wise と提携しています。以下の利用規約に同意してください。',
                 certify: '提供した情報が真実かつ正確であることを証明します。',
                 expensifyTerms: `Expensifyの<a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">利用規約</a>および<a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">プライバシーポリシー</a>に同意します。`,
                 expensifyTermsAccessibilityLabel: 'Expensifyの利用規約およびプライバシーポリシーに同意します。',
-                wiseTerms: `「確認」をクリックすると、Wiseの<a href="${CONST.WISE.TERMS_URL}">利用規約</a>に同意し、Wiseの<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">電子通信ポリシー</a>に記載されているとおり電子記録の受け取りに同意し、<a href="${CONST.WISE.PRIVACY_URL}">プライバシーポリシー</a>に同意したものとみなされます。`,
+                wiseTerms: `<strong>[確認] をクリックすることで</strong>、Wise が振替処理を行うことを承認し、Wise の<a href="${CONST.WISE.TERMS_URL}">利用規約</a>に同意するとともに、Wise の<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">電子通信ポリシー</a>および<a href="${CONST.WISE.PRIVACY_URL}">プライバシーポリシー</a>に記載されたとおり電子記録を受け取ることに同意します。`,
                 wiseTermsAccessibilityLabel:
-                    '「確認」をクリックすると、Wiseの利用規約に同意し、Wiseの電子通信ポリシーに記載されているとおり電子記録の受け取りに同意し、プライバシーポリシーに同意したものとみなされます。',
+                    '［確認］をクリックすると、Wise が送金を処理することを許可し、Wise の「利用規約」に同意するとともに、「電子コミュニケーションに関するポリシー」に記載されたとおり電子記録を受け取ること、および「プライバシーポリシー」に同意したものとみなされます。',
                 error: '続行するにはすべての規約に同意してください。',
             },
             moreInfoNeeded: {headerTitle: '詳細情報が必要です', title: '追加情報を確認', subtitle: '決済パートナーが直接、追加情報を必要としています。数分で完了します。'},
