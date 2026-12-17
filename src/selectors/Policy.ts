@@ -9,6 +9,7 @@ import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
     getActiveEmployeeWorkspaces,
@@ -38,7 +39,7 @@ import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
+import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyDataLoadingState, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -258,6 +259,12 @@ const createTimeSensitiveAdminPoliciesSelector =
                 achAccount: policy.achAccount,
                 policyAccountID: policy.policyAccountID,
             });
+        }
+
+        for (const policy of getActivePolicies(policies, currentUserLogin)) {
+            if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+                continue;
+            }
 
             const policyConnections = policy.connections;
             if (!policyConnections) {
@@ -830,6 +837,19 @@ const createAdminPoliciesSelector =
         }, {});
     };
 
+const hasLoadedPolicyMembersSelector = (loadingState: OnyxEntry<PolicyDataLoadingState>) => !!loadingState?.hasOnceLoaded;
+
+/** The IDs of the policies whose full member list has loaded, for checks that run across every workspace. */
+const loadedMembersPolicyIDsSelector = (loadingStates: OnyxCollection<PolicyDataLoadingState>): Record<string, true> => {
+    const loadedPolicyIDs: Record<string, true> = {};
+    for (const [key, loadingState] of Object.entries(loadingStates ?? {})) {
+        if (loadingState?.hasOnceLoaded) {
+            loadedPolicyIDs[key.slice(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE.length)] = true;
+        }
+    }
+    return loadedPolicyIDs;
+};
+
 const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).reduce((m, policy) => {
         if (policy?.policyAccountID) {
@@ -874,6 +894,8 @@ export {
     policyNameSelector,
     fullPolicySnapshotLastModifiedSelector,
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
+    hasLoadedPolicyMembersSelector,
+    loadedMembersPolicyIDsSelector,
     policyRoleSelector,
     policyTypeSelector,
     areInvoicesEnabledSelector,

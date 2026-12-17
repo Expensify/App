@@ -334,11 +334,11 @@ describe('useReportActionsScrollBehavior', () => {
         });
 
         it('positions a linked newest answer at its beginning, including index zero', async () => {
-            // Given a preloaded reply is the newest action in its thread.
+            // Given the linked reply is the newest action in its thread.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
             const reply = makeAction(LINKED_ACTION_ID);
 
-            // When Explain opens that action, then explicitly position its top rather than defaulting to the chat bottom.
+            // When the link opens the thread, then scroll to the beginning of the reply.
             const {result} = await renderScroll({sortedVisibleReportActions: [reply], renderedVisibleReportActions: [reply]});
 
             expect(result.current.initialScrollKey).toBe(LINKED_ACTION_ID);
