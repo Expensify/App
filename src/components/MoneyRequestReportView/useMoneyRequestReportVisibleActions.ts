@@ -8,6 +8,7 @@
  * non-inverted unified list, newest-first for the shared unread/mark-as-read hooks - so callers never
  * re-derive or re-sort them.
  */
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import {isActionVisibleOnMoneyRequestReport} from '@libs/MoneyRequestReportUtils';
@@ -68,6 +69,7 @@ function useMoneyRequestReportVisibleActions({
     isWaitingOnBankAccount = false,
 }: UseMoneyRequestReportVisibleActionsParams): UseMoneyRequestReportVisibleActionsResult {
     const visibleReportActionsData = useVisibleReportActions(reportID);
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const reportTransactionIDsSet = new Set(reportTransactionIDs);
     const reportActionsWithVisiblePayments = isWaitingOnBankAccount ? reportActions.filter((action) => !shouldHidePayAction(action, true)) : reportActions;
@@ -83,7 +85,7 @@ function useMoneyRequestReportVisibleActions({
         }
 
         const actionReportID = reportAction.reportID ?? reportID;
-        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData)) {
+        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
             return false;
         }
 

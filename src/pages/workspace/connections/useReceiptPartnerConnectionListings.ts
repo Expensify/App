@@ -32,7 +32,7 @@ function useReceiptPartnerConnectionListings(policy: OnyxEntry<Policy>): Connect
     const policyID = policy?.id;
     const {translate} = useLocalize();
     const {getReceiptPartnersIntegrationData, shouldShowEnterCredentialsError, isUberConnected} = useGetReceiptPartnersIntegrationData(policyID);
-    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const prevIsUberConnected = usePrevious(isUberConnected);
     const {isOffline} = useNetwork();
     const [isLoadingReceiptPartners] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_RECEIPT_PARTNERS}${policyID}`);

@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useReportActionsVisibility from '@hooks/useReportActionsVisibility';
@@ -65,7 +66,11 @@ function buildHookProps(reportID: string, actions: ReportActions): HookProps {
     };
 }
 
-const wrapper = ({children}: {children: ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
+const wrapper = ({children}: {children: ReactNode}) => (
+    <OnyxListItemProvider>
+        <CurrentUserPersonalDetailsProvider>{children}</CurrentUserPersonalDetailsProvider>
+    </OnyxListItemProvider>
+);
 
 describe('useReportActionsVisibility scopes visibility per report', () => {
     beforeAll(() => {
@@ -304,5 +309,21 @@ describe('useVisibleReportActions recomputes when its inputs change', () => {
         // Then the deleted action is gone, because the report is rebuilt from its full current action set
         expect(Object.keys(result.current?.[REPORT_A] ?? {})).toEqual(['a2']);
         unmount();
+    });
+
+    it('shows a pending whisper only when the current user is its target', async () => {
+        // Given report A holds two pending whispers, one to the signed-in account 1 and one to account 2
+        const whisperToCurrentUser = {...buildWhisperedComment('toCurrentUser', [1]), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+        const whisperToOther = {...buildWhisperedComment('toOther', [2]), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+        const actions: ReportActions = {toCurrentUser: whisperToCurrentUser, toOther: whisperToOther};
+        await setReportActions(REPORT_A, actions);
+        await waitForBatchedUpdates();
+
+        // When the visible actions are computed for report A
+        const {result} = renderHook(() => useReportActionsVisibility(buildHookProps(REPORT_A, actions)), {wrapper});
+        await waitForBatchedUpdates();
+
+        // Then only the whisper to the current user is visible
+        expect(result.current.sortedVisibleReportActions.map((action) => action.reportActionID)).toEqual(['toCurrentUser']);
     });
 });

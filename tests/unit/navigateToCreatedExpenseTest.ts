@@ -403,6 +403,66 @@ describe('navigateToCreatedExpense', () => {
         expect(setActiveTransactionIDs).toHaveBeenCalledWith(['txn-1']);
     });
 
+    it.each([true, false])('should open the single-expense report outside Spend and Inbox in the table view when narrow layout is %s', async (isNarrowLayout) => {
+        // Given the user views single-expense reports in the table view and is on a tab without Spend's carousel
+        mockGetIsNarrowLayout.mockReturnValue(isNarrowLayout);
+
+        // When View is pressed for a confirmed single-transaction report
+        navigateToCreatedExpense({
+            threadReportID: 'thread-1',
+            transactionID: 'txn-1',
+            iouReportID: 'iou-1',
+            isOneTransactionIOUReport: true,
+            isSingleExpenseTableView: true,
+            reportTransactions: [buildTransaction('txn-1')],
+        });
+        await waitForBatchedUpdates();
+
+        // Then the report opens, because in the table view the thread is no longer redirected to it
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: 'iou-1', backTo: ''}), {forceReplace: false});
+        expect(setActiveTransactionIDs).not.toHaveBeenCalled();
+    });
+
+    it('should open the single-expense report as a full report on the Inbox tab on a narrow layout in the table view', () => {
+        // Given the user views single-expense reports in the table view and is on the Inbox tab on a narrow layout
+        mockIsReportTopmostSplitNavigator.mockReturnValue(true);
+        mockGetIsNarrowLayout.mockReturnValue(true);
+
+        // When View is pressed for a confirmed single-transaction report
+        navigateToCreatedExpense({
+            threadReportID: 'thread-1',
+            transactionID: 'txn-1',
+            iouReportID: 'iou-1',
+            isOneTransactionIOUReport: true,
+            isSingleExpenseTableView: true,
+            reportTransactions: [buildTransaction('txn-1')],
+        });
+
+        // Then the report opens instead of its thread, so it shows the table the user chose
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('iou-1', undefined, undefined, ''), {forceReplace: false});
+    });
+
+    it('should keep opening the thread in the table view when the report count is not confirmed', () => {
+        // Given the user views single-expense reports in the table view, but only one expense of the report is cached
+        mockIsReportTopmostSplitNavigator.mockReturnValue(true);
+        mockGetIsNarrowLayout.mockReturnValue(true);
+
+        // When View is pressed for a report whose count isn't one
+        navigateToCreatedExpense({
+            threadReportID: 'thread-1',
+            transactionID: 'txn-1',
+            iouReportID: 'iou-1',
+            isOneTransactionIOUReport: false,
+            isSingleExpenseTableView: true,
+            reportTransactions: [buildTransaction('txn-1')],
+        });
+
+        // Then the thread opens, because the report may hold more expenses and show a table in any view
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('thread-1', undefined, undefined, ''), {forceReplace: false});
+    });
+
     it('should open the transaction thread as a full report when the user is on the Inbox tab on a narrow layout', () => {
         // Given the user is on the Inbox tab on a narrow layout
         mockIsReportTopmostSplitNavigator.mockReturnValue(true);
