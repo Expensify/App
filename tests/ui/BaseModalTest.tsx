@@ -84,7 +84,7 @@ describe('BaseModal', () => {
         document.body.appendChild(dismissButton);
         function MockDismissButton({ref}: PressableProps) {
             React.useImperativeHandle(ref, () => dismissButton);
-            return null;
+            return <View />;
         }
         jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(MockDismissButton);
         jest.spyOn(HadTabNavigation, 'default').mockReturnValue(hadTabNavigation);
