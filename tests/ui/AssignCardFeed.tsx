@@ -1097,18 +1097,18 @@ describe('AssignCardFeed', () => {
             expect(jest.mocked(linkCardFeedToPolicy).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(assignWorkspaceCompanyCard).mock.invocationCallOrder.at(0) ?? 0);
         });
 
-        it('shows an error when linking the feed fails', async () => {
+        it('shows an error and does not assign the card when linking the feed fails', async () => {
             // Given a domain feed that isn't linked to the workspace, and a link request that fails
             jest.mocked(linkCardFeedToPolicy).mockRejectedValueOnce('common.genericErrorMessage');
             await renderDomainVisaFeed(false);
 
-            // When the admin taps Link feed
-            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.linkFeed')));
+            // When the admin taps Assign card
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
             await waitForBatchedUpdatesWithAct();
 
-            // Then a generic error is shown so the admin knows to try again, and the feed still isn't linked
-            expect(await screen.findByText(TestHelper.translateLocal('common.genericErrorMessage'))).toBeOnTheScreen();
-            expect(screen.getByText(TestHelper.translateLocal('workspace.companyCards.feedNotLinkedError'))).toBeOnTheScreen();
+            // Then the admin is told the link failed so they can try again, and no assignment the server would refuse is sent
+            expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.linkFeedFailedError'))).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
         });
     });
 
