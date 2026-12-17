@@ -277,6 +277,7 @@ import type TravelProvisioning from './TravelProvisioning';
 import type {TravelSettings, WorkspaceTravelSettings} from './TravelSettings';
 import type TryNewDot from './TryNewDot';
 import type UnshareBankAccount from './UnshareBankAccount';
+import type UpcomingHotelStays from './UpcomingHotelStays';
 import type UserLocation from './UserLocation';
 import type UserMetadata from './UserMetadata';
 import type UserWallet from './UserWallet';
@@ -580,6 +581,7 @@ export type {
     JoinablePolicies,
     DismissedProductTraining,
     TravelProvisioning,
+    UpcomingHotelStays,
     EnableGlobalReimbursementsModal,
     MembersNeedCategoryModal,
     SidePanel,

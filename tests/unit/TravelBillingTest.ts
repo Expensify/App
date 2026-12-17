@@ -597,36 +597,27 @@ describe('TravelBilling', () => {
 });
 
 describe('getUpcomingHotelStaysForTravelBillingDeactivation', () => {
-    let spyAPISideEffects: jest.SpyInstance;
-
-    beforeEach(() => {
-        spyAPISideEffects = jest.spyOn(API, 'makeRequestWithSideEffects');
-    });
-
     afterEach(() => {
         jest.restoreAllMocks();
     });
 
-    it('returns the count for the workspace', async () => {
-        // Given the API finds 3 upcoming hotel stays on the cards turning travel billing off would deactivate
-        spyAPISideEffects.mockResolvedValueOnce({jsonCode: 200, upcomingHotelStayCount: 3});
-
-        // When the count is requested for the workspace
-        const upcomingHotelStayCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
-
-        // Then the workspace is sent and the count comes back
-        expect(spyAPISideEffects).toHaveBeenCalledWith('GetUpcomingHotelStaysForTravelBillingDeactivation', {policyID: '123'}, {});
-        expect(upcomingHotelStayCount).toBe(3);
-    });
-
-    it('returns 0 when the response has no count', async () => {
-        // Given an API that doesn't return the count yet
-        spyAPISideEffects.mockResolvedValueOnce({jsonCode: 200});
+    it('reads the count for the workspace and tags the answer with the check', () => {
+        // Given a check for the workspace turning travel billing off
+        const spyAPIRead = jest.spyOn(API, 'read').mockImplementation(() => {});
+        const key = `${ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS}123`;
 
         // When the count is requested
-        const upcomingHotelStayCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
+        getUpcomingHotelStaysForTravelBillingDeactivation('123', '1234');
 
-        // Then there's nothing to warn about, so the generic confirmation shows
-        expect(upcomingHotelStayCount).toBe(0);
+        // Then the read marks this check as loading, and only this check's answer is marked done, so the page acts on its own count
+        expect(spyAPIRead).toHaveBeenCalledWith(
+            'GetUpcomingHotelStaysForTravelBillingDeactivation',
+            {policyID: '123'},
+            {
+                optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID: '1234', isLoading: true}}],
+                successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {checkID: '1234', isLoading: false}}],
+                failureData: [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID: '1234', isLoading: false}}],
+            },
+        );
     });
 });

@@ -14,7 +14,7 @@ import type {
     UpdateTravelBillingMonthlyLimitParams,
     UpdateTravelBillingSettlementFrequencyParams,
 } from '@libs/API/parameters';
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ApiUtils from '@libs/ApiUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -514,15 +514,19 @@ function deactivateTravelBilling(policyID: string, workspaceAccountID: number) {
 }
 
 /**
- * Returns how many upcoming hotel stays are booked with the Expensify Travel Cards that turning off Consolidated Travel Billing for policyID would deactivate.
+ * Gets how many upcoming hotel stays are booked with the Expensify Travel Cards that turning off Consolidated Travel Billing for policyID would deactivate.
+ * checkID tags the answer, so the page only acts on its own check.
  */
-async function getUpcomingHotelStaysForTravelBillingDeactivation(policyID: string): Promise<number> {
+function getUpcomingHotelStaysForTravelBillingDeactivation(policyID: string, checkID: string) {
+    const key = `${ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS}${policyID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS>> = [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: true}}];
+
+    // The server sets the count without the checkID, so it's merged back in once the count lands.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {checkID, isLoading: false}}];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS>> = [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: false}}];
     const parameters: GetUpcomingHotelStaysForTravelBillingDeactivationParams = {policyID};
 
-    // The count only decides which confirmation to show, so it isn't stored in Onyx.
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_TRAVEL_BILLING_DEACTIVATION, parameters, {});
-    return response?.upcomingHotelStayCount ?? 0;
+    API.read(READ_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_TRAVEL_BILLING_DEACTIVATION, parameters, {optimisticData, successData, failureData});
 }
 
 /**
