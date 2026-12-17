@@ -548,10 +548,6 @@ function isSubmittedAndClosedAction(reportAction: OnyxInputOrEntry<ReportAction>
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED);
 }
 
-function isAddExpenseOnSubmittedAction(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED> {
-    return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED);
-}
-
 function isDynamicExternalWorkflowSubmitAction(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.SUBMITTED> {
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) && getOriginalMessage(reportAction)?.workflow === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL;
 }
@@ -3908,6 +3904,7 @@ function getExportIntegrationActionFragments(
                 case CONST.EXPORT_LABELS.DIGITS:
                 case CONST.EXPORT_LABELS.ZOHO_BOOKS:
                 case CONST.EXPORT_LABELS.ODOO:
+                case CONST.EXPORT_LABELS.COUNT:
                     url = nonReimbursableUrls.at(0)?.substring(0, nonReimbursableUrls.at(0)?.lastIndexOf('/')) ?? '';
                     break;
                 default:
@@ -6481,34 +6478,35 @@ function wasMessageReceivedWhileOffline(
     return !wasByCurrentUser && wasCreatedOffline && !(action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || action.isOptimisticAction);
 }
 
-function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>, policyID?: string, shouldShowOldDotLink = false): string {
+function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>, accessibleConnectionsPolicyID?: string, shouldShowOldDotLink = false): string {
     const {label, errorMessage, recurrenceCount} = (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED) ? getOriginalMessage(action) : undefined) ?? {
         label: '',
         errorMessage: '',
     };
 
-    const param = encodeURIComponent(`{"policyID": "${policyID}"}`);
-    const workspaceAccountingLink = shouldShowOldDotLink
-        ? `${oldDotEnvironmentURL}/policy?param=${param}#connections`
-        : `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`;
+    let workspaceAccountingLink = '';
+    if (accessibleConnectionsPolicyID) {
+        workspaceAccountingLink = shouldShowOldDotLink
+            ? `${oldDotEnvironmentURL}/policy?param=${encodeURIComponent(`{"policyID": "${accessibleConnectionsPolicyID}"}`)}#connections`
+            : `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(accessibleConnectionsPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`;
+    }
     let message = translate('report.actions.type.integrationSyncFailed', label, errorMessage, workspaceAccountingLink);
     if (recurrenceCount && recurrenceCount > 1) {
         message += ` ${translate('report.actions.type.integrationSyncFailedRecurrence', {count: recurrenceCount})}`;
     }
-    return message;
+    // Callers render HTML or decode it to plain text, so preserve the error's entities until then.
+    return accessibleConnectionsPolicyID ? message : message.replaceAll(/<\/?a\b[^>]*>/g, '');
 }
 
-function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, policyID?: string): string {
+function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, accessibleConnectionsPolicyID?: string): string {
     const originalMessage = getOriginalMessage(action);
-    const workspaceAccountingRoute = ROUTES.WORKSPACE_CONNECTIONS.getRoute(
-        originalMessage?.policyID ?? policyID,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        CONST.TAB.CONNECTIONS.ACCOUNTING,
-    );
-    return translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink: `${environmentURL}/${workspaceAccountingRoute}`});
+    const policyID = originalMessage?.policyID || accessibleConnectionsPolicyID;
+    const workspaceAccountingLink =
+        policyID && policyID === accessibleConnectionsPolicyID
+            ? `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`
+            : '';
+    const message = translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink});
+    return workspaceAccountingLink ? message : Parser.htmlToText(message);
 }
 
 /**
@@ -6788,7 +6786,6 @@ export {
     isTripPreview,
     isHoldAction,
     isWhisperAction,
-    isAddExpenseOnSubmittedAction,
     isSubmittedAction,
     isSubmittedAndClosedAction,
     isDynamicExternalWorkflowSubmitAction,

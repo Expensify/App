@@ -57,7 +57,7 @@ function useGroupedItems(searchResults: OnyxEntry<SearchResults>, queryJSON: Rea
                       conciergeReportID,
                       convertToDisplayString,
                       onyxPersonalDetailsList,
-                      reportAttributesDerivedValue: undefined,
+                      reportAttributes: undefined,
                       // accountIDToName is only needed for task/report sections; chart rows are always EXPENSE type.
                       accountIDToName: undefined,
                   })[0],

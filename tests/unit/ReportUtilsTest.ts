@@ -3819,13 +3819,14 @@ describe('ReportUtils', () => {
                     expect(reportName).toBe('rejected');
                 });
 
-                test('should handle integration sync failed action', () => {
+                test('should preserve encoded error text in the integration sync failure thread name', () => {
+                    // Given a sync error with encoded angle brackets and an ampersand
                     const integrationFailedAction: ReportAction = {
                         ...baseParentReportAction,
                         actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
                         originalMessage: {
                             label: 'QuickBooks',
-                            errorMessage: 'Sync failed',
+                            errorMessage: 'Invalid &lt;token&gt; &amp; credentials',
                             source: 'quickbooks',
                         },
                     };
@@ -3839,9 +3840,11 @@ describe('ReportUtils', () => {
                     const reportActions = {
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReport.parentReportID}`]: {[integrationFailedAction.reportActionID]: integrationFailedAction},
                     };
+                    // When the thread title is converted from HTML to plain text
                     const reportName = computeReportName(threadReport, undefined, undefined, undefined, undefined, participantsPersonalDetails, reportActions);
 
-                    expect(reportName).toBe(`there was a problem syncing with QuickBooks ("Sync failed"). Please fix the issue in workspace settings.`);
+                    // Then the error is decoded exactly once so the token remains visible
+                    expect(reportName).toBe(`there was a problem syncing with QuickBooks ("Invalid <token> & credentials"). Please fix the issue in workspace settings.`);
                 });
 
                 test('should handle concierge company card connection broken action', () => {
@@ -8840,12 +8843,27 @@ describe('ReportUtils', () => {
                 const transaction = createRandomTransaction(9202);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
                 const reportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
+                const archivedPolicy = {...createRandomPolicy(9202), archivedDate: DateUtils.getDBTime()};
 
-                // When the edit check runs
-                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport, undefined, undefined, false, reportNameValuePairs);
+                // When the edit check runs with the report's policy archived too
+                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport, archivedPolicy, undefined, false, reportNameValuePairs);
 
                 // Then Auth would reject the edit with "Report is archived", so the app must not offer it
                 expect(result).toBe(false);
+            });
+
+            it('should allow editing an expense when the report is archived but its policy is not', async () => {
+                // Given the same archived report, whose policy has no archivedDate, as after a workspace delete
+                const transaction = createRandomTransaction(9203);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+                const reportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
+                const activePolicy = {...createRandomPolicy(9203), archivedDate: undefined};
+
+                // When the edit check runs
+                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport, activePolicy, undefined, false, reportNameValuePairs);
+
+                // Then editing is allowed, because Auth rejects an edit only when both the report and its policy are archived
+                expect(result).toBe(true);
             });
         });
 
@@ -9516,13 +9534,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, expenseReport);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${reportID}`, {...createRandomPolicy(Number(reportID)), archivedDate: DateUtils.getDBTime()});
             await waitForBatchedUpdates();
             const archivedNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
 
             // When the caller passes no name-value pairs, the expense is editable, which proves the next check fails only because of the archived state
             expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined)).toBe(true);
 
-            // Then the caller passing the archived expense report name-value pairs blocks the edit, because Auth rejects edits on an archived report
+            // Then the caller passing the archived expense report name-value pairs blocks the edit, because Auth rejects edits on a report in an archived policy
             expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined, archivedNameValuePairs)).toBe(false);
         });
 
@@ -24266,14 +24285,54 @@ describe('ReportUtils', () => {
             const reportID = 'with-transaction';
             const reports = toCollection(buildReport({reportID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {[reportID]: true}, accountID)).toBe(false);
+            expect(hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 1, hasExpenseNotBeingDeleted: true}}, accountID)).toBe(false);
         });
 
         it('treats a report as empty when its only transactions are pending deletion', () => {
+            // Given a report whose two expenses were deleted offline. Deleting doesn't update transactionCount, so it still says 2
             const reportID = 'pending-delete-report';
+            const reports = toCollection(buildReport({reportID, transactionCount: 2}));
+
+            // When the check runs and both loaded expenses are being deleted
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 2, hasExpenseNotBeingDeleted: false}}, accountID);
+
+            // Then we go by the loaded expenses, not the outdated count, so the report is empty
+            expect(hasEmptyReports).toBe(true);
+        });
+
+        it('does not treat a report as empty when its loaded expenses are all being deleted but more have not loaded', () => {
+            // Given a report with three expenses, where only the two being deleted are loaded
+            const reportID = 'partly-loaded-report';
+            const reports = toCollection(buildReport({reportID, transactionCount: 3}));
+
+            // When the check runs
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 2, hasExpenseNotBeingDeleted: false}}, accountID);
+
+            // Then an expense that hasn't loaded may still be on the report, so it isn't empty
+            expect(hasEmptyReports).toBe(false);
+        });
+
+        it('treats a report as empty when its loaded expenses are all being deleted and it has no transactionCount', () => {
+            // Given a report without a transactionCount, whose two loaded expenses are being deleted
+            const reportID = 'no-count-report';
             const reports = toCollection(buildReport({reportID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {}, accountID)).toBe(true);
+            // When the check runs
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 2, hasExpenseNotBeingDeleted: false}}, accountID);
+
+            // Then there's no count saying more expenses exist, so the report is empty
+            expect(hasEmptyReports).toBe(true);
+        });
+
+        it.each([{transactionCount: 1}, {total: -1000}, {nonReimbursableTotal: -1000}])('returns false when none of the expenses of a report with %o are loaded', (overrides) => {
+            // Given a report with an expense that hasn't loaded yet
+            const reports = toCollection(buildReport({reportID: 'unloaded-expenses', ...overrides}));
+
+            // When the check runs with no loaded expenses for it
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {}, accountID);
+
+            // Then its count or total shows the expense, so it isn't empty
+            expect(hasEmptyReports).toBe(false);
         });
 
         it('ignores reports owned by other users or policies', () => {
@@ -24304,13 +24363,13 @@ describe('ReportUtils', () => {
         it('returns true when at least one qualifying report exists among mixed data', () => {
             const reports = toCollection(buildReport({reportID: 'valid-empty'}), buildReport({reportID: 'with-transaction'}), buildReport({reportID: 'other', policyID: otherPolicyID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': true}, accountID)).toBe(true);
+            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': {count: 1, hasExpenseNotBeingDeleted: true}}, accountID)).toBe(true);
         });
 
         it('returns false when accountID is the default one', () => {
             const reports = toCollection(buildReport({reportID: 'valid-empty'}), buildReport({reportID: 'with-transaction'}), buildReport({reportID: 'other', policyID: otherPolicyID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': true}, CONST.DEFAULT_NUMBER_ID)).toBe(false);
+            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': {count: 1, hasExpenseNotBeingDeleted: true}}, CONST.DEFAULT_NUMBER_ID)).toBe(false);
         });
 
         it('handles undefined reports', () => {
@@ -24398,21 +24457,71 @@ describe('ReportUtils', () => {
         });
 
         it('ignores transactions pending deletion when compiling policy lookup', () => {
+            // Given a report whose two expenses were deleted offline. Deleting doesn't update transactionCount, so it still says 2
             const reportID = 'pending-delete-lookup';
-            const reports = toCollection(buildReport({reportID}));
+            const reports = toCollection(buildReport({reportID, transactionCount: 2}));
             const transactions: Record<string, Transaction[]> = {
                 [reportID]: [
-                    {
-                        ...createTransactionForReport(reportID),
-                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                    },
+                    {...createTransactionForReport(reportID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    {...createTransactionForReport(reportID, 1), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
                 ],
             };
 
-            expect(getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions)).toEqual({
+            // When the lookup is built
+            const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions);
+
+            // Then we go by the loaded expenses, not the outdated count, so the workspace is marked as having an empty report
+            expect(lookup).toEqual({
                 [policyID]: true,
             });
         });
+
+        it('does not mark a workspace when its report has expenses that have not loaded besides the ones being deleted', () => {
+            // Given a report with three expenses, where only the two being deleted are loaded
+            const reportID = 'partly-loaded-lookup';
+            const reports = toCollection(buildReport({reportID, transactionCount: 3}));
+            const transactions: Record<string, Transaction[]> = {
+                [reportID]: [
+                    {...createTransactionForReport(reportID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    {...createTransactionForReport(reportID, 1), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                ],
+            };
+
+            // When the lookup is built
+            const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions);
+
+            // Then an expense that hasn't loaded may still be on the report, so the workspace isn't marked as having an empty report
+            expect(lookup).toEqual({});
+        });
+
+        it('does not mark a workspace when its report keeps one loaded expense and another is being deleted', () => {
+            // Given a report with zero count and totals, so only its loaded expenses show that it isn't empty
+            const reportID = 'kept-and-deleted';
+            const reports = toCollection(buildReport({reportID}));
+            const transactions: Record<string, Transaction[]> = {
+                [reportID]: [{...createTransactionForReport(reportID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, createTransactionForReport(reportID, 1)],
+            };
+
+            // When the lookup is built
+            const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions);
+
+            // Then the kept expense means the report isn't empty, so the workspace isn't marked
+            expect(lookup).toEqual({});
+        });
+
+        it.each([{transactionCount: 1}, {total: -1000}, {nonReimbursableTotal: -1000}])(
+            "does not mark a workspace when its report's count or totals show an expense that hasn't loaded (%o)",
+            (overrides) => {
+                // Given a report with an expense that hasn't loaded yet
+                const reports = toCollection(buildReport({reportID: 'unloaded-expenses', ...overrides}));
+
+                // When the lookup is built with no loaded expenses for it
+                const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, {});
+
+                // Then its count or total shows the expense, so the workspace isn't marked
+                expect(lookup).toEqual({});
+            },
+        );
 
         it('handles undefined reports', () => {
             expect(getPolicyIDsWithEmptyReportsForAccount(undefined, accountID, {})).toEqual({});
