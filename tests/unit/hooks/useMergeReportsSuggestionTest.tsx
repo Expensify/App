@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 
-import type {canMergeReports} from '@libs/ReportUtils';
+import type {canMergeReports, isReportPendingDelete} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -14,6 +14,7 @@ import type {ReactElement} from 'react';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 
+const mockPendingDelete = CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 const mockCanMergeReports = jest.fn<boolean, Parameters<typeof canMergeReports>>();
 const mockShouldSuppressPromotionalUI = jest.fn<boolean, []>();
 const mockMergeReports = jest.fn<void, [unknown]>();
@@ -68,6 +69,7 @@ jest.mock('@libs/ReportUtils', () => ({
     canMergeReports: (...args: Parameters<typeof canMergeReports>) => mockCanMergeReports(...args),
     doReportsHaveMatchingReportFieldValues: () => true,
     isReportExportedOrPending: () => false,
+    isReportPendingDelete: (report: Parameters<typeof isReportPendingDelete>[0]) => report?.pendingAction === mockPendingDelete || report?.pendingFields?.preview === mockPendingDelete,
 }));
 
 jest.mock('@libs/actions/Report', () => ({
@@ -659,8 +661,17 @@ describe('useMergeReportsSuggestion', () => {
         expect(mockMergeReports).not.toHaveBeenCalled();
     });
 
-    it.each([sourceReport.reportID, destinationReport.reportID])('cancels merging when report %s disappears while the modal is open', async (removedReportID) => {
-        // Given one of the selected reports is deleted before the user answers
+    it.each([
+        {reportID: sourceReport.reportID, report: undefined, deletionState: 'gone'},
+        {reportID: destinationReport.reportID, report: undefined, deletionState: 'gone'},
+        {reportID: sourceReport.reportID, report: {...sourceReport, pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}, deletionState: 'pending preview deletion'},
+        {
+            reportID: destinationReport.reportID,
+            report: {...destinationReport, pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+            deletionState: 'pending preview deletion',
+        },
+    ])('cancels merging when report $reportID is $deletionState while the modal is open', async ({reportID, report}) => {
+        // Given one report changes after the suggestion opens, so the original selection can no longer be merged
         const modal = Promise.withResolvers<ModalResult>();
         mockShowFeatureTrainingModal.mockReturnValue(modal.promise);
         const params = getParams();
@@ -668,8 +679,8 @@ describe('useMergeReportsSuggestion', () => {
         const suggestionPromise = result.current.suggestMergeReports(params);
         await act(async () => Promise.resolve());
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
-            [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: removedReportID === sourceReport.reportID ? undefined : sourceReport,
-            [`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: removedReportID === destinationReport.reportID ? undefined : destinationReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: reportID === sourceReport.reportID ? report : sourceReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: reportID === destinationReport.reportID ? report : destinationReport,
         };
         rerender({});
 
@@ -681,7 +692,7 @@ describe('useMergeReportsSuggestion', () => {
         expect(mockMergeReports).not.toHaveBeenCalled();
         expect(params.onMerge).not.toHaveBeenCalled();
         expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'merge_blocked'});
-        if (removedReportID === destinationReport.reportID) {
+        if (reportID === destinationReport.reportID) {
             expect(mockShowMoveReportUnavailableModal).toHaveBeenCalledTimes(1);
         } else {
             expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({secondOptionText: 'common.buttonConfirm'}));

@@ -257,7 +257,11 @@ describe('SearchTransactionsChangeReport', () => {
         );
     });
 
-    it.each([false, true])('blocks Just move when the destination is gone or pending deletion: %s', async (isPendingDeletion) => {
+    it.each([
+        {description: 'gone', deletionUpdate: undefined},
+        {description: 'pending deletion', deletionUpdate: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        {description: 'pending preview deletion', deletionUpdate: {pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+    ])('blocks Just move when the destination is $description', async ({deletionUpdate}) => {
         // Given a destination was picked and the merge suggestion is open
         mockSuggestMergeReports.mockResolvedValue(true);
         const sourceReport = createMock<Report>({reportID: 'source', transactionCount: 1});
@@ -275,10 +279,10 @@ describe('SearchTransactionsChangeReport', () => {
             ?.at(0)
             ?.selectReport(createMock({value: destinationReport.reportID, keyForList: destinationReport.reportID}));
 
-        // When Just move is selected after the destination disappears from the picker
+        // When Just move is selected after deletion starts or removes the destination
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
             [sourceReportKey]: sourceReport,
-            [destinationReportKey]: isPendingDeletion ? {...destinationReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : undefined,
+            [destinationReportKey]: deletionUpdate ? {...destinationReport, ...deletionUpdate} : undefined,
         };
         rerender(<SearchTransactionsChangeReport />);
         expect(await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove()).toBe(false);

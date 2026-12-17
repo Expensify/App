@@ -1,4 +1,4 @@
-import shouldSuggestMergeReports, {getCurrentMergeSelection} from '@libs/shouldSuggestMergeReports';
+import shouldSuggestMergeReports, {canHaveFullSourceReportSelection, getCurrentMergeSelection} from '@libs/shouldSuggestMergeReports';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -189,6 +189,20 @@ describe('shouldSuggestMergeReports', () => {
 
         // Then the existing move flow continues without merging a report that is disappearing
         expect(result).toBe(false);
+    });
+
+    it.each(['sourceReport', 'destinationReport'] as const)('does not consider %s mergeable while its preview is pending deletion', (reportKey) => {
+        // Given the report itself is not marked for deletion but its preview is
+        const params = createParams();
+        params[reportKey].pendingFields = {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+
+        // When the initial and full selection checks run
+        const canReadMergeData = canHaveFullSourceReportSelection(params);
+        const canSuggestMerge = shouldSuggestMergeReports(params);
+
+        // Then neither check allows a merge with the disappearing report
+        expect(canReadMergeData).toBe(false);
+        expect(canSuggestMerge).toBe(false);
     });
 
     it('does not let a matching Search snapshot hide a live workspace change', () => {

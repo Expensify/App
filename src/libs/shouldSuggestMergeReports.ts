@@ -6,7 +6,7 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {getLoginByAccountID} from './PersonalDetailsUtils';
-import {canMergeReports, doReportsHaveMatchingReportFieldValues, isReportExportedOrPending} from './ReportUtils';
+import {canMergeReports, doReportsHaveMatchingReportFieldValues, isReportExportedOrPending, isReportPendingDelete} from './ReportUtils';
 
 type SourceReportSelection = {
     sourceReport: OnyxEntry<Report>;
@@ -68,8 +68,8 @@ function canHaveFullSourceReportSelection(selection: SourceReportSelection): sel
         !!sourceReport?.reportID &&
         !!destinationReport?.reportID &&
         sourceReport.reportID !== destinationReport.reportID &&
-        sourceReport.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-        destinationReport.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        !isReportPendingDelete(sourceReport) &&
+        !isReportPendingDelete(destinationReport) &&
         !!sourceReport.transactionCount &&
         selectedTransactionIDs.length === sourceReport.transactionCount &&
         selectedTransactions.length === sourceReport.transactionCount

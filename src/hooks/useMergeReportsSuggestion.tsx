@@ -7,7 +7,7 @@ import {mergeReports} from '@libs/actions/Report';
 import {dismissProductTraining} from '@libs/actions/Welcome';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
-import {isArchivedReport} from '@libs/ReportUtils';
+import {isArchivedReport, isReportPendingDelete} from '@libs/ReportUtils';
 import type {SourceReportSelection} from '@libs/shouldSuggestMergeReports';
 import shouldSuggestMergeReports, {canHaveFullSourceReportSelection, getCurrentMergeSelection} from '@libs/shouldSuggestMergeReports';
 import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
@@ -48,7 +48,7 @@ type SuggestMergeReportsParams = SourceReportSelection & {
 };
 
 function isReportAvailable(report: OnyxEntry<Report>): report is Report {
-    return !!report?.reportID && report.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    return !!report?.reportID && !isReportPendingDelete(report);
 }
 
 function didReportWorkflowChange(initialReport: Report, currentReport: Report): boolean {

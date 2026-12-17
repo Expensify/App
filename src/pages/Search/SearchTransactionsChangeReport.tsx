@@ -30,7 +30,7 @@ import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOw
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
-import {generateReportID, getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import {generateReportID, getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils, isReportPendingDelete} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
     isDistanceRequest as isDistanceRequestUtil,
@@ -339,7 +339,7 @@ function SearchTransactionsChangeReport() {
             if (!moveParams) {
                 return false;
             }
-            if (!moveParams.newReport?.reportID || moveParams.newReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            if (!moveParams.newReport?.reportID || isReportPendingDelete(moveParams.newReport)) {
                 showMoveReportUnavailableModal();
                 return false;
             }
