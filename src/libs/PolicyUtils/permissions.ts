@@ -2,10 +2,13 @@
  * Role checks, feature-permission bundles, and who can edit workspace settings.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import {fromIndexMap, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
+
 import CONST from '@src/CONST';
 import type {OnyxInputOrEntry, Policy} from '@src/types/onyx';
+import type Rule from '@src/types/onyx/Rule';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from './policyType';
@@ -364,7 +367,7 @@ function isPolicyApprover(policy: OnyxInputOrEntry<Policy>, employeeLogin: strin
 }
 
 /** Set of every approver login in the policy. Prefer over calling isPolicyApprover in a loop (scans employeeList once, not per candidate). */
-function getPolicyApproverLogins(policy: OnyxEntry<Policy>): Set<string> {
+function getPolicyApproverLogins(policy: OnyxEntry<Policy>, rulesCollection?: OnyxCollection<Rule>): Set<string> {
     const approverLogins = new Set<string>();
     if (policy?.approver) {
         approverLogins.add(policy.approver);
@@ -378,6 +381,13 @@ function getPolicyApproverLogins(policy: OnyxEntry<Policy>): Set<string> {
         }
         if (employee?.overLimitForwardsTo) {
             approverLogins.add(employee.overLimitForwardsTo);
+        }
+    }
+    for (const rule of Object.values(getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id))) {
+        for (const action of fromIndexMap(rule.actions)) {
+            if (action?.name === CONST.RULES.ACTIONS.FORWARD_TO && action.approver) {
+                approverLogins.add(action.approver);
+            }
         }
     }
     return approverLogins;

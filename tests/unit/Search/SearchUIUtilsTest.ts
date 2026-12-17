@@ -4234,6 +4234,64 @@ describe('SearchUIUtils', () => {
             expect(feedNameByCardID.get(workspaceFeedCardID)).not.toBe('Deleted feed');
         });
 
+        it('should name an Expensify Card group by the title an admin gave the card', () => {
+            const loadedCardID = 80808080;
+            const unloadedCardID = 80808081;
+            const untitledCardID = 80808082;
+            const travelCardID = 90909090;
+            const cardholderAccountID = 12345;
+            const expensifyCardGroup = {accountID: cardholderAccountID, bank: CONST.EXPENSIFY_CARD.BANK, count: 1, currency: 'USD', total: 10};
+
+            // Given renamed Expensify Cards with and without the card loaded, a card with no title, which Search names after
+            // the bank, and a travel card with a title
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Alexandra Woodward'}},
+                [`${CONST.SEARCH.GROUP_PREFIX}${loadedCardID}` as const]: {...expensifyCardGroup, cardID: loadedCardID, cardName: 'Old name', lastFourPAN: '8782'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${unloadedCardID}` as const]: {...expensifyCardGroup, cardID: unloadedCardID, cardName: 'Virtual - BK', lastFourPAN: '2324'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${untitledCardID}` as const]: {...expensifyCardGroup, cardID: untitledCardID, cardName: CONST.EXPENSIFY_CARD.BANK, lastFourPAN: '6877'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    ...expensifyCardGroup,
+                    cardID: travelCardID,
+                    cardName: 'Travel billing',
+                    lastFourPAN: '1234',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                },
+            };
+            const cardList = createMock<OnyxTypes.CardList>({
+                [loadedCardID]: {cardID: loadedCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Virtual - AW'}},
+                [travelCardID]: {cardID: travelCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Trips', feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
+            });
+
+            // When the expenses are grouped by card
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: cardholderAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+            const cardNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedCardName]));
+
+            // Then a loaded card shows its title from the card list, as its card details page does, an unloaded card shows the
+            // title Search sent, a card with no title keeps the cardholder name, and the travel card does not use its title
+            expect(cardNameByCardID.get(loadedCardID)).toBe('Virtual - AW • 8782');
+            expect(cardNameByCardID.get(unloadedCardID)).toBe('Virtual - BK • 2324');
+            expect(cardNameByCardID.get(untitledCardID)).toBe("Alexandra Woodward's card • 6877");
+            expect(cardNameByCardID.get(travelCardID)).not.toContain('Trips');
+        });
+
         it('should return getWithdrawalIDSections result when type is EXPENSE and groupBy is withdrawal-id', () => {
             expect(
                 SearchUIUtils.getSections({
@@ -14179,6 +14237,78 @@ describe('SearchUIUtils', () => {
 
             const response = SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, cardFeedsByPolicy, policies, undefined);
             expect(response.visibility.statements).toBe(true);
+        });
+    });
+
+    describe('Test isApproveSuggestedByPolicies', () => {
+        const createApprovalPolicy = (overrides: Partial<OnyxTypes.Policy>): OnyxCollection<OnyxTypes.Policy> => ({
+            [`policy_${policyID}`]: {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'owner@policy.com',
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: 'someoneelse@policy.com',
+                employeeList: {},
+                ...overrides,
+            },
+        });
+
+        test('Should be true for the approver of a workspace with approvals on', () => {
+            // Given a workspace with approvals on whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then the workflow alone lists Needs approval, as it does in the suggested searches
+            expect(isSuggested).toBe(true);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(true);
+        });
+
+        test('Should be true when a member submits or forwards reports to the user', () => {
+            // Given workspaces where the user is not the approver, but a member submits or forwards to them
+            const submitsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: adminEmail}}});
+            const forwardsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', forwardsTo: adminEmail}}});
+
+            // When the workflows are checked for the user
+            // Then both list Needs approval, since those reports reach the user through the workflow
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(submitsToPolicies, adminEmail)).toBe(true);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(forwardsToPolicies, adminEmail)).toBe(true);
+        });
+
+        test('Should be false for a user outside the approval workflow', () => {
+            // Given a workspace with approvals on where the user neither approves nor receives reports
+            const policies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: 'someoneelse@policy.com'}}});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then no workflow lists Needs approval, so only a report awaiting the user can
+            expect(isSuggested).toBe(false);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(false);
+        });
+
+        test('Should be false when approvals are optional or the workspace is personal', () => {
+            // Given the user as the approver of a workspace without approvals, and of a personal workspace
+            const optionalApprovalPolicies = createApprovalPolicy({approver: adminEmail, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            const personalPolicies = createApprovalPolicy({approver: adminEmail, type: CONST.POLICY.TYPE.PERSONAL});
+
+            // When the workflows are checked for the user
+            // Then neither lists Needs approval, since nothing is submitted for approval there
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(optionalApprovalPolicies, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(personalPolicies, adminEmail)).toBe(false);
+        });
+
+        test('Should be false without a user email or policies', () => {
+            // Given a workspace whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the user email or the policies are not loaded yet
+            // Then no workflow is matched, and a null policy left by Onyx is skipped
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(policies, undefined)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(undefined, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies({[`policy_${policyID}`]: undefined}, adminEmail)).toBe(false);
         });
     });
 

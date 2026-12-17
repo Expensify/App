@@ -747,6 +747,47 @@ describe('ReportNameUtils', () => {
             expect(name).toBe(translate(CONST.LOCALES.EN, 'agentPromptUpdated', originalMessage));
         });
 
+        test('Merged reports parent action with an empty message', () => {
+            // Given a thread on a merged reports action as OpenReport returns it, with an empty message and the merged report names only in originalMessage
+            const thread: Report = createWorkspaceThread(172);
+            const parentAction = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                reportActionID: String(thread.parentReportActionID),
+                message: [],
+                created: '',
+                lastModified: '',
+                actorAccountID: 1,
+                person: [],
+                originalMessage: {
+                    sourceReports: [
+                        {reportID: '1', reportName: 'Hotel stay'},
+                        {reportID: '2', reportName: 'Lunch with client'},
+                    ],
+                    movedTransactionCount: 2,
+                },
+            });
+            const reportActionsCollection: Record<string, ReportActions> = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.parentReportID}`]: {
+                    [String(thread.parentReportActionID)]: parentAction,
+                },
+            };
+
+            // When the thread name is computed
+            const name = computeReportName(
+                thread,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                participantsPersonalDetails,
+                reportActionsCollection,
+                currentUserAccountID,
+            );
+
+            // Then the name is the merge message built from originalMessage, so the thread is not named after the empty message
+            expect(name).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
+        });
+
         test('VBBA pay parent action uses action accountNumber before current policy account', () => {
             const policyID = '123';
             const thread: Report = {

@@ -304,4 +304,24 @@ describe('useShouldAddOrReplaceReceipt', () => {
         // Then the hook picks the forward up from those actions and stops offering to replace the receipt
         expect(result.current.shouldAddOrReplaceReceipt).toBe(false);
     });
+
+    it('rejects a receipt drop in an expense thread whose parent expense report is archived', async () => {
+        // Given an editable expense thread whose parent expense report is archived
+        const threadID = '101';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, buildTransaction(CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE, CONST.IOU.REQUEST_TYPE.MANUAL));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadID}`, {
+            reportID: threadID,
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: REPORT_ID,
+            parentReportActionID: iouAction.reportActionID,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`, {private_isArchived: '2025-01-05 12:00:00'});
+
+        // When a file is dropped in the thread
+        const {result} = renderHook(() => useShouldAddOrReplaceReceipt(threadID), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the drop is rejected, because the receipt modal is also disabled for archived reports
+        expect(result.current.shouldAddOrReplaceReceipt).toBe(false);
+    });
 });

@@ -13,6 +13,7 @@ type LayoutChangeEvent = {
 
 function TextWithTooltip({
     testID,
+    nativeID,
     text,
     shouldShowTooltip,
     style,
@@ -35,6 +36,7 @@ function TextWithTooltip({
                 // Omit an absent label to preserve Text's Android TalkBack fallback.
                 {...(accessibilityLabel === undefined ? {} : {accessibilityLabel})}
                 testID={testID}
+                nativeID={nativeID}
                 style={style}
                 variant={variant}
                 numberOfLines={numberOfLines}
