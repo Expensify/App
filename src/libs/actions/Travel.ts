@@ -1,6 +1,6 @@
 import * as API from '@libs/API';
-import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, RejectTravelBookingParams} from '@libs/API/parameters';
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, GetUpcomingHotelStaysForDefaultWorkspaceChangeParams, RejectTravelBookingParams} from '@libs/API/parameters';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildOptimisticRejectReportActionComment} from '@libs/ReportUtils';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
@@ -302,10 +302,33 @@ function clearTravelBookingErrors(tripRoomReportID: string | undefined, pnrID: s
     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReportID}`, {tripData: {bookingApprovalState: {[pnrID]: {errors: null}}}});
 }
 
+/**
+ * Gets how many upcoming hotel stays are booked with the Expensify Travel Card that making policyID the default workspace would deactivate.
+ * checkID tags the answer, so the caller only acts on its own check.
+ */
+function getUpcomingHotelStaysForDefaultWorkspaceChange(policyID: string, checkID: string) {
+    const key = `${ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE}${policyID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE>> = [
+        {onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: true}},
+    ];
+
+    // The server sets the count without the checkID, so it's merged back in once the count lands.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {checkID, isLoading: false}},
+    ];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE>> = [
+        {onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: false}},
+    ];
+    const parameters: GetUpcomingHotelStaysForDefaultWorkspaceChangeParams = {policyID};
+
+    API.read(READ_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE, parameters, {optimisticData, successData, failureData});
+}
+
 export {
     acceptSpotnanaTerms,
     approveTravelBookings,
     clearTravelBookingErrors,
+    getUpcomingHotelStaysForDefaultWorkspaceChange,
     rejectTravelBooking,
     cleanupTravelProvisioningSession,
     requestTravelAccess,

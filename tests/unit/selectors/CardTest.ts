@@ -15,6 +15,7 @@ import {
     hasActiveExpensifyCardSelector,
     hasDisplayableAssignedCardsSelector,
     hasIssuedExpensifyCardSelector,
+    hasOpenTravelCardSelector,
     nonPersonalAndWorkspaceCardListSelector,
 } from '@selectors/Card';
 
@@ -1077,5 +1078,28 @@ describe('hasDisplayableAssignedCardsSelector', () => {
         // When the missing value is reduced
         // Then it stays false rather than throwing, so the Wallet renders before the card list arrives
         expect(hasDisplayableAssignedCardsSelector(undefined)).toBe(false);
+    });
+});
+
+describe('hasOpenTravelCardSelector', () => {
+    it('returns true when the user holds an open Expensify Travel Card', () => {
+        // Given a traveler with an open Expensify Travel Card
+        const cardList: CardList = {'1': {...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}), nameValuePairs: {feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}}};
+
+        // When the card list is reduced to a boolean
+        // Then changing the default workspace has to check for upcoming hotel stays on that card
+        expect(hasOpenTravelCardSelector(cardList)).toBe(true);
+    });
+
+    it('returns false without an open Expensify Travel Card', () => {
+        // Given a deactivated Expensify Travel Card and an open Expensify Card that isn't for travel
+        const cardList: CardList = {
+            '1': {...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED}), nameValuePairs: {feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
+            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
+        };
+
+        // When the card list is reduced to a boolean
+        // Then no card can be deactivated by changing the default workspace, so there's nothing to check
+        expect(hasOpenTravelCardSelector(cardList)).toBe(false);
     });
 });

@@ -6,6 +6,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import type {WorkspaceListItemType} from '@components/SelectionList/ListItem/types';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
+import SetDefaultWorkspaceFlow from '@components/SetDefaultWorkspaceFlow';
 
 import useDebouncedState from '@hooks/useDebouncedState';
 import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
@@ -21,8 +22,6 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import {canCreateReportOnPolicy} from '@libs/PolicyUtils';
 
 import type {MoneyRequestNavigatorParamList} from '@navigation/types';
-
-import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -42,7 +41,6 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
 
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const isAppLoadPending = useIsAppLoadPending();
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
     const shouldShowLoadingIndicator = isAppLoadPending && !isOffline;
     const session = useSession();
@@ -51,14 +49,11 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
 
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
 
-    const selectPolicy = (selectedPolicyID?: string) => {
-        if (!selectedPolicyID) {
-            return;
-        }
-        const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`];
+    // The workspace being made the default, while the upcoming hotel stays warning is checked.
+    const [pendingPolicyID, setPendingPolicyID] = useState<string>();
 
-        // eslint-disable-next-line rulesdir/no-default-id-values
-        setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, selectedPolicyID, activePolicyID ?? '');
+    const goToNextPage = () => {
+        const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`];
 
         // Without a destination, the caller handles what comes next once it is back in focus.
         if (navigateTo && policy?.areCategoriesEnabled) {
@@ -84,8 +79,8 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
     const confirmButtonOptions = {
         showButton: true,
         text: translate('common.save'),
-        onConfirm: () => selectPolicy(draftPolicyID),
-        isDisabled: !draftPolicyID,
+        onConfirm: () => setPendingPolicyID(draftPolicyID),
+        isDisabled: !draftPolicyID || !!pendingPolicyID,
     };
 
     const textInputOptions = {
@@ -124,6 +119,13 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
                             disableMaintainingScrollPosition
                             addBottomSafeAreaPadding
                             shouldFooterBeInsideList={shouldFooterBeInsideList}
+                        />
+                    )}
+                    {!!pendingPolicyID && (
+                        <SetDefaultWorkspaceFlow
+                            policyID={pendingPolicyID}
+                            onChanged={goToNextPage}
+                            onDismiss={() => setPendingPolicyID(undefined)}
                         />
                     )}
                 </>
