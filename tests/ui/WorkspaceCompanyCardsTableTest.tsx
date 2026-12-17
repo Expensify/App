@@ -324,6 +324,27 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
         expect(screen.getByText(TestHelper.translateLocal('common.tryAgain'))).toBeTruthy();
     });
 
+    it.each([true, false])('settles a page request after the last linked feed is removed with another feed available: success=%s', async (isSuccess) => {
+        // Given an account-less workspace with another linkable feed and no completed page request
+        const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
+        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([{value: '123_visa', keyForList: '123_visa', feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}]);
+        renderTable(buildCompanyCards({workspaceCardFeedsStatus: {}}), false, {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID, isPageFetchPending: true});
+        await waitForBatchedUpdates();
+        expect(screen.getByTestId('WorkspaceCompanyCardsTableLoadingIndicator')).toBeTruthy();
+
+        // When the request triggered by removing the last linked feed settles
+        await act(async () => Onyx.merge(pageKey, {isLoadingPage: false, hasOnceLoadedPage: isSuccess, hasLoadingError: !isSuccess}));
+
+        // Then success exposes Add cards through the empty state, while failure retains the retry path
+        expect(screen.queryByTestId('WorkspaceCompanyCardsTableLoadingIndicator')).toBeNull();
+        if (isSuccess) {
+            expect(screen.getByTestId('WorkspaceCompanyCardPageEmptyState')).toBeTruthy();
+        } else {
+            expect(screen.getByText(TestHelper.translateLocal('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedTitle'))).toBeTruthy();
+            expect(screen.getByText(TestHelper.translateLocal('common.tryAgain'))).toBeTruthy();
+        }
+    });
+
     it('keeps the loading indicator up instead of flashing the feeds load error while the policy account ID is unresolved', async () => {
         renderTable(buildCompanyCards({workspaceCardFeedsStatus: {}}), false, {isPolicyLoaded: false, domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID});
 
