@@ -46,11 +46,14 @@ import type {PersonalDetails, Transaction} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 type TransactionGroupListItem = ListItem & {
     /** reportID of the report */
     value: string;
 };
+
+const moveToReportOnyxKeys = [ONYXKEYS.COLLECTION.POLICY_CATEGORIES, ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED] as const;
 
 function SearchTransactionsChangeReport() {
     const {selectedTransactions, areAllMatchingItemsSelected, excludedTransactions} = useSearchSelectionContext();
@@ -76,13 +79,7 @@ function SearchTransactionsChangeReport() {
         .filter((transaction): transaction is Transaction => !!transaction);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allPolicyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}`);
-    const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const personalPolicy = usePersonalPolicy();
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const hasPerDiemTransactions = useHasPerDiemTransactions(selectedTransactionsKeys);
@@ -93,8 +90,6 @@ function SearchTransactionsChangeReport() {
     // Asked for here too, so opening this screen retries a fetch that failed earlier.
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
     const reports = useChangeTransactionsReportReports(transactions, undefined);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -162,7 +157,9 @@ function SearchTransactionsChangeReport() {
 
     useHydrateReportsFromSnapshot(currentSearchResults, allReports);
 
-    const createReportForPolicy = (shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const createReportForPolicy = async (shouldDismissEmptyReportsConfirmation?: boolean) => {
+        const [allPolicyCategories, allPolicyTags, rules, introSelected] = await Onyx.multiGet(moveToReportOnyxKeys);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const optimisticReport = createNewReport({
             ownerPersonalDetails: targetOwnerPersonalDetails,
             hasViolations,
@@ -219,7 +216,7 @@ function SearchTransactionsChangeReport() {
         shouldBypassConfirmation: true,
     });
 
-    const createReport = () => {
+    const createReport = async () => {
         if (shouldBlockOfflineAllMatchingMove()) {
             showOfflineModal();
             return;
@@ -261,18 +258,23 @@ function SearchTransactionsChangeReport() {
             );
             return;
         }
-        if (
-            policyForMovingExpensesID &&
-            policyForMovingExpenses &&
-            shouldRestrictUserBillableActions(policyForMovingExpenses, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, session?.accountID ?? CONST.DEFAULT_NUMBER_ID)
-        ) {
-            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyForMovingExpensesID));
-            return;
+        if (policyForMovingExpensesID && policyForMovingExpenses) {
+            const [ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ]);
+            if (
+                shouldRestrictUserBillableActions(policyForMovingExpenses, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, session?.accountID ?? CONST.DEFAULT_NUMBER_ID)
+            ) {
+                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyForMovingExpensesID));
+                return;
+            }
         }
         handleCreateReport();
     };
 
-    const selectReport = (item: TransactionGroupListItem) => {
+    const selectReport = async (item: TransactionGroupListItem) => {
         if (selectedTransactionsKeys.length === 0) {
             return;
         }
@@ -281,6 +283,8 @@ function SearchTransactionsChangeReport() {
             return;
         }
 
+        const [allPolicyCategories, allPolicyTags, rules, introSelected] = await Onyx.multiGet(moveToReportOnyxKeys);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const destinationReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
         const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
         const reportsForCall = destinationReport?.reportID
@@ -326,7 +330,7 @@ function SearchTransactionsChangeReport() {
         Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
     };
 
-    const removeFromReport = () => {
+    const removeFromReport = async () => {
         if (selectedTransactionsKeys.length === 0) {
             return;
         }
@@ -334,6 +338,13 @@ function SearchTransactionsChangeReport() {
             showOfflineModal();
             return;
         }
+        const [personalPolicyID, allPolicyTags, rules, introSelected] = await Onyx.multiGet([
+            ONYXKEYS.PERSONAL_POLICY_ID,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
         changeTransactionsReport({
             isVendorMatchingBetaEnabled,
