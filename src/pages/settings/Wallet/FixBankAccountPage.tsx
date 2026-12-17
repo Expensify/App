@@ -50,6 +50,7 @@ function FixBankAccountPage() {
         selector: (list) => (route.params?.bankAccountID ? list?.[route.params?.bankAccountID] : undefined),
     });
     const accountData = bankAccount?.accountData;
+    const hasBankAccount = !!bankAccount;
 
     const isInsufficientFunds = hasInsufficientFundsError(accountData);
     const isDebitBlocked = hasDebitBlockedError(accountData);
@@ -61,15 +62,15 @@ function FixBankAccountPage() {
 
     useAccessibilityAnnouncement(translate('walletPage.fixBankAccount.successTitle'), didSend, {shouldAnnounceOnNative: true, shouldAnnounceOnWeb: true});
 
-    // Clear stale errors when the RHP unmounts so the next open starts clean.
+    // Clear stale errors when the RHP unmounts so the next open starts clean. Skipped for unknown IDs, since the merge would create an empty entry.
     useEffect(
         () => () => {
-            if (!bankAccountID) {
+            if (!bankAccountID || !hasBankAccount) {
                 return;
             }
             clearResendFailedValidationAmountsErrors(bankAccountID);
         },
-        [bankAccountID],
+        [bankAccountID, hasBankAccount],
     );
 
     const onResend = () => {
