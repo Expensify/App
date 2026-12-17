@@ -1,7 +1,7 @@
 import {render} from '@testing-library/react-native';
 
+import type * as NativeWalletStatementModal from '@components/WalletStatementModal';
 import type * as AndroidStatementWebViewSource from '@components/WalletStatementModal/getStatementWebViewSource.android';
-import type * as NativeWalletStatementModal from '@components/WalletStatementModal/index.native';
 
 import type {Session} from '@src/types/onyx';
 
@@ -10,7 +10,7 @@ import type {WebViewProps} from 'react-native-webview';
 import React from 'react';
 import {WebView} from 'react-native-webview';
 
-const {default: WalletStatementModal} = jest.requireActual<typeof NativeWalletStatementModal>('../../src/components/WalletStatementModal/index.native');
+const {default: WalletStatementModal} = jest.requireActual<typeof NativeWalletStatementModal>('../../src/components/WalletStatementModal/index');
 
 let mockSession: Session | undefined;
 
