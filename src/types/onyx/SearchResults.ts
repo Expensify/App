@@ -415,6 +415,9 @@ type SearchTransaction = Transaction & {
 type SearchReport = Report & {
     /** Whether the expense report was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** How the report was approved, only returned when the Approval type column is shown or sorted by. It is null when the report has no approvals. */
+    approvalType?: ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> | null;
 };
 
 /** SearchResultDataType */

@@ -1237,6 +1237,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
+        formattedApprovalType: '',
         formattedTo: '',
         from: {
             accountID: 18439984,
@@ -1379,6 +1380,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
+        formattedApprovalType: '',
         formattedTo: 'Admin',
         from: {
             accountID: 18439984,
@@ -1526,6 +1528,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
+        formattedApprovalType: '',
         formattedTo: 'Approver',
         hasVisibleViolations: false,
         isActionColumnWide: false,
@@ -1756,6 +1759,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
+        formattedApprovalType: '',
         formattedTo: '',
         from: {
             accountID: 18439984,
@@ -10237,6 +10241,36 @@ describe('SearchUIUtils', () => {
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_rejected', 'report_not_rejected', 'report_no_field']);
         });
 
+        it('should sort expense reports by the Approval type column, ranking reports with no approvals first', () => {
+            // Given reports approved independently, by the submitter, automatically, and one with no approvals
+            const createReport = (keyForList: string, approvalType: TransactionReportGroupListItemType['approvalType']) =>
+                createMock<TransactionReportGroupListItemType>({
+                    groupedBy: 'expense-report',
+                    keyForList,
+                    reportID: keyForList,
+                    created: '2025-08-12 17:11:22',
+                    currency: 'USD',
+                    transactions: [],
+                    approvalType,
+                });
+            const reports = [
+                createReport('report_self', CONST.SEARCH.APPROVAL_TYPE.SELF),
+                createReport('report_none', null),
+                createReport('report_independent', CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT),
+                createReport('report_automatic', CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC),
+            ];
+
+            // When the reports are sorted by Approval type in each direction
+            const sortReports = (sortOrder: SortOrder) =>
+                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE, sortOrder).map(
+                    (report) => report.keyForList,
+                );
+
+            // Then they are ranked by the stored value the backend sorts by, with the report that has no approvals first
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_automatic', 'report_independent', 'report_self']);
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_self', 'report_independent', 'report_automatic', 'report_none']);
+        });
+
         it('should return getSortedReportData result when type is expense-report', () => {
             expect(SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, transactionReportGroupListItems, localeCompare, translateLocal, 'date', 'asc')).toStrictEqual(
                 transactionReportGroupListItems,
@@ -14710,6 +14744,23 @@ describe('SearchUIUtils', () => {
             expect(pickedResult).toEqual(visibleColumns);
         });
 
+        test('Should keep the Approval type column hidden on expense report searches until the user picks it', () => {
+            // Given the column lists for expense report searches
+            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+
+            // When the columns are resolved with and without the user picking Approval type
+            const defaultColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns: [], type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+            const pickedResult = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+
+            // Then Approval type is offered only in the expense report column picker, stays out of the defaults, and is
+            // shown once chosen, so it is sent in the query columns the backend reads to return the value
+            expect(getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)).toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE)).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(SearchUIUtils.getCustomColumnDefault(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(defaultColumns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(pickedResult).toEqual(visibleColumns);
+        });
+
         test('Should not force Avatar for group-by:from when toggled off', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL];
 
@@ -16165,6 +16216,15 @@ describe('SearchUIUtils', () => {
             // Then it reuses the declined: filter's "Rejected" label, so the column, the filter, and the export header match
             expect(expenseKey).toBe('search.filters.rejected');
             expect(expenseReportKey).toBe('search.filters.rejected');
+        });
+
+        it('should label the APPROVAL_TYPE column with the Approval type filter label', () => {
+            // Given the Approval type column, whose header is also sent as the export column label
+            // When its translation key is resolved for expense reports
+            const translationKey = SearchUIUtils.getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+
+            // Then it reuses the filter's label, so the column, the filter, and the export header match
+            expect(translationKey).toBe('search.filters.approvalType.label');
         });
     });
 
@@ -18029,6 +18089,32 @@ describe('SearchUIUtils', () => {
             const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
 
             // Then the row shows the names people picked from the list, not the stored values
+            expect(result).toBe(expected);
+        });
+
+        test('lists every approval type in the design order', () => {
+            // Given the approval type filter on an expense report search
+            // When its options are built for the filter list
+            const options = SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.APPROVAL_TYPE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal);
+
+            // Then the options follow the mockup, with None last
+            expect(options).toEqual([
+                {text: 'Independent', value: CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT},
+                {text: 'Self', value: CONST.SEARCH.APPROVAL_TYPE.SELF},
+                {text: 'Automatic', value: CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC},
+                {text: 'None', value: CONST.SEARCH.APPROVAL_TYPE.NONE},
+            ]);
+        });
+
+        test.each<[SearchAdvancedFiltersKey, Partial<SearchAdvancedFiltersForm>, string]>([
+            [FILTER_KEYS.APPROVAL_TYPE, {approvalType: [CONST.SEARCH.APPROVAL_TYPE.SELF, CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]}, 'Self, Automatic'],
+            [FILTER_KEYS.APPROVAL_TYPE_NOT, {approvalTypeNot: [CONST.SEARCH.APPROVAL_TYPE.NONE]}, 'None'],
+        ])('shows %s values by their labels', (filterKey, form, expected) => {
+            // Given an approval type filter saved with stored values, including an "is not" filter
+            // When the filter chip builds its value
+            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then the chip shows the translated labels, as in "Approval type: Self, Automatic"
             expect(result).toBe(expected);
         });
 
