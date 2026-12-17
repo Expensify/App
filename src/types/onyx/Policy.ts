@@ -596,6 +596,8 @@ type QBOConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<{
      * transactions upon import
      */
     autoCreateVendor: boolean;
+
+    /** Whether workspace admins can create new QuickBooks Online vendors from Expensify. Distinct from autoCreateVendor, which auto-creates employee vendor records on export. */
     canCreateVendors?: boolean;
 
     /** Default vendor ID for travel expenses */

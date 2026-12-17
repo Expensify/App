@@ -241,7 +241,7 @@ function IOURequestStepVendor({
         navigateBack();
     };
 
-    const handleSelectRow = (item: VendorListItem) => {
+    const selectOrCreateVendor = (item: VendorListItem) => {
         if (item.isCreateVendorRow) {
             createAndApplyVendor(item.value);
             return;
@@ -249,7 +249,7 @@ function IOURequestStepVendor({
         setDraftVendor(item);
     };
 
-    const handleAddVendorSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {
+    const createVendorFromForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {
         createAndApplyVendor(values.vendorName);
     };
 
@@ -313,7 +313,7 @@ function IOURequestStepVendor({
                         <VendorForm
                             policyVendors={policyVendors}
                             integrationName={integrationName}
-                            onSubmit={handleAddVendorSubmit}
+                            onSubmit={createVendorFromForm}
                             addBottomSafeAreaPadding={false}
                         />
                     );
@@ -336,7 +336,7 @@ function IOURequestStepVendor({
                 return (
                     <SelectionList
                         data={data}
-                        onSelectRow={handleSelectRow}
+                        onSelectRow={selectOrCreateVendor}
                         confirmButtonOptions={confirmButtonOptions}
                         textInputOptions={{
                             label: translate('common.search'),
