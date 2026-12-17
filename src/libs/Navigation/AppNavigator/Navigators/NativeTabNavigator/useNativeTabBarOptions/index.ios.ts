@@ -5,8 +5,9 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import isTablet from '@libs/isTablet';
 import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
+import {isNativeTabItemName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
-import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import getTabBarIcon, {getAccessoryWidth, getTabIconFrame, getTabLabelWidth} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
@@ -16,7 +17,7 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import {isLiquidGlassAvailable} from 'expo-glass-effect';
-import {Platform} from 'react-native';
+import {PixelRatio, Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
 import type {GetTabBarHorizontalInset} from './types';
@@ -42,10 +43,73 @@ const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLa
         return variables.iosNativeTabBarEdgeInset;
     }
     const itemsWidth = itemIconWidths.reduce((width, iconWidth) => width + iconWidth + variables.iosNativeTabBarLandscapeItemPadding, 0);
-    const barWidth = 2 * variables.iosNativeTabBarLandscapePadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
+    const barWidth = 2 * variables.iosNativeTabBarPadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
     // Items too wide for the window leave the bar the room it has in portrait.
     return Math.max(variables.iosNativeTabBarEdgeInset, (windowWidth - barWidth) / 2);
 };
+
+/**
+ * The widest icon every item can have when the items share out the given width, each counted at least as the given
+ * minimum. Icons narrower than their share keep their width and leave the rest to the others, so only the widest icons
+ * are narrowed, to one width.
+ */
+function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, iconsWidth: number): number {
+    let remainingWidth = iconsWidth;
+    const sortedIconWidths = [...iconWidths].sort((a, b) => a - b);
+    for (const [index, iconWidth] of sortedIconWidths.entries()) {
+        const share = remainingWidth / (sortedIconWidths.length - index);
+        if (iconWidth > share) {
+            return share;
+        }
+        remainingWidth -= Math.max(iconWidth, minIconWidth);
+    }
+    return Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * The widest icon an item can have without the selected pill reaching over the icon next to it.
+ *
+ * The landscape bar grows with its items up to the window, with the space UIKit adds around each icon.
+ *
+ * In portrait, a bar as wide as it gets gives all its items one width, its widest icon plus the item padding, and lets
+ * them overlap when they don't fit. The pill spans its whole item, so the icons stay clear of it while the overlap is no
+ * more than half the item padding.
+ *
+ * A narrower portrait bar gives each item its icon, at least the min icon width, plus space it shares out evenly, and
+ * the items overlap by the max overlap. The icons stay clear of the pills on both sides while that space is at least
+ * the overlap on each side.
+ */
+function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: boolean): number {
+    const itemCount = iconWidths.length;
+    const availableWidth = windowWidth - 2 * variables.iosNativeTabBarEdgeInset;
+    if (isInline) {
+        const contentWidth = availableWidth - 2 * variables.iosNativeTabBarPadding - (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
+        return getSharedIconMaxWidth(iconWidths, 0, contentWidth - itemCount * variables.iosNativeTabBarLandscapeItemPadding);
+    }
+    const contentWidth = Math.min(availableWidth, variables.iosNativeTabBarMaxWidth) - 2 * variables.iosNativeTabBarPadding;
+    if (availableWidth >= variables.iosNativeTabBarMaxWidth) {
+        const itemPadding = variables.iosNativeTabBarItemPadding;
+        return (contentWidth + ((itemCount - 1) * itemPadding) / 2) / itemCount - itemPadding;
+    }
+    const overlap = variables.iosNativeTabBarMaxItemOverlap;
+    return getSharedIconMaxWidth(iconWidths, variables.iosNativeTabBarMinIconWidth, contentWidth + (itemCount - 1) * overlap - 2 * itemCount * overlap);
+}
+
+/** The widest label each item can show without the selected pill reaching over the label next to it. */
+function getTabLabelMaxWidths(tabLabels: Record<string, string>, layout: TabIconLayout, windowWidth: number, isInline: boolean): Record<string, number> {
+    const scale = PixelRatio.get();
+    const contentSize = layout.glyphSize * scale;
+    const routeNames = Object.keys(tabLabels);
+    const labelWidths = routeNames.map((name) => getTabLabelWidth(tabLabels[name], fontScale.micro));
+    const iconWidths = routeNames.map((name, index) => {
+        const accessoryWidth = isNativeTabItemName(name) && getNativeTabIconGlyphs(name, undefined, false).reservesAccessory ? getAccessoryWidth(layout, contentSize, scale) : 0;
+        return getTabIconFrame(layout, contentSize, accessoryWidth, variables.nativeTabIconLabelGap * scale, labelWidths[index] * scale, 0, true, scale).canvasWidth / scale;
+    });
+    // An icon is rounded up to whole pixels, so a narrowed one can come out up to a pixel wider.
+    const iconMaxWidth = getIconMaxWidth(iconWidths, windowWidth, isInline) - 1 / scale;
+    // The glyph, its padding and the More chevron take the same width whatever the label, so a label gives up what its icon has to.
+    return Object.fromEntries(routeNames.map((name, index) => [name, iconWidths[index] > iconMaxWidth ? labelWidths[index] - (iconWidths[index] - iconMaxWidth) : Number.MAX_SAFE_INTEGER]));
+}
 
 const TAB_ICON_LAYOUT: TabIconLayout = {
     glyphSize: variables.iconNativeTabBarIOS,
@@ -93,10 +157,9 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
     const accessoryPlacement = shouldDrawLabels && !isTabBarVertical ? 'beside' : 'corner';
     const phoneTabIconLayout: TabIconLayout = {...(isInline ? LANDSCAPE_TAB_ICON_LAYOUT : TAB_ICON_LAYOUT), accessoryPlacement};
     const tabIconLayout = isTabletDevice ? IPAD_TAB_ICON_LAYOUT : phoneTabIconLayout;
-    const barItemCount = Object.keys(tabLabels).length;
-    const itemWidth = (windowWidth - 2 * variables.iosNativeTabBarHorizontalInset) / barItemCount - variables.iosNativeTabBarLabelInset;
-    // In landscape the label shares the item's width with the glyph's box beside it and the space after it.
-    const labelMaxWidth = isInline ? itemWidth - tabIconLayout.iconBoxSize - variables.nativeTabIconLabelGap - (tabIconLayout.trailingInset ?? 0) : itemWidth;
+    // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
+    const shouldShowLabels = shouldDrawLabels && !isTabBarVertical && !isTabletDevice;
+    const labelMaxWidths = shouldShowLabels ? getTabLabelMaxWidths(tabLabels, tabIconLayout, windowWidth, isInline) : {};
 
     const screenOptions: NativeBottomTabNavigationOptions = {
         ...(shouldDrawLabels
@@ -131,18 +194,16 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                 // The chevron keeps the inactive color in both states, as in the design.
                 accessory: accessoryName ? {name: accessoryName, color: theme.icon} : undefined,
                 reservesAccessory,
-                // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
-                label:
-                    shouldDrawLabels && !isTabBarVertical && !isTabletDevice
-                        ? {
-                              text: tabLabels[name],
-                              color: isSelected ? theme.text : theme.textSupporting,
-                              isBold: isSelected,
-                              fontSize: fontScale.micro,
-                              gap: variables.nativeTabIconLabelGap,
-                              maxWidth: labelMaxWidth,
-                          }
-                        : undefined,
+                label: shouldShowLabels
+                    ? {
+                          text: tabLabels[name],
+                          color: isSelected ? theme.text : theme.textSupporting,
+                          isBold: isSelected,
+                          fontSize: fontScale.micro,
+                          gap: variables.nativeTabIconLabelGap,
+                          maxWidth: labelMaxWidths[name],
+                      }
+                    : undefined,
             };
         }),
         // On iOS 26 the label is drawn into the icon, so VoiceOver reads it from here.

@@ -370,6 +370,9 @@ jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRa
     __esModule: true,
     default: jest.fn(() => undefined),
     getTabIcon: jest.fn(() => undefined),
+    getTabLabelWidth: jest.fn(() => 0),
+    getAccessoryWidth: jest.fn(() => 0),
+    getTabIconFrame: jest.fn(() => ({canvasWidth: 0, canvasHeight: 0, contentLeft: 0, contentTop: 0, labelLeft: 0, labelTop: 0})),
 }));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({

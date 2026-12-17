@@ -71,6 +71,7 @@ const MAX_CACHED_ICONS = 128;
 
 const iconCache = new Map<string, NativeBottomTabIcon | undefined>();
 const glyphPathCache = new Map<NativeTabGlyphName, SkPath[]>();
+const labelWidthCache = new Map<string, number>();
 
 function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
     const cachedPaths = glyphPathCache.get(name);
@@ -92,10 +93,13 @@ function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
 }
 
 /** A paragraph rather than a single font, because only a paragraph falls back to a system font for scripts Expensify Neue lacks. */
-function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: TabIconLabel, scale: number): SkParagraph {
+function makeLabelParagraph(
+    {text, color, isBold, fontSize, maxWidth}: Pick<TabIconLabel, 'text' | 'isBold' | 'fontSize' | 'maxWidth'> & Partial<Pick<TabIconLabel, 'color'>>,
+    scale: number,
+): SkParagraph {
     const paragraph = Skia.ParagraphBuilder.Make({maxLines: 1, ellipsis: '…', textAlign: TextAlign.Left})
         .pushStyle({
-            color: Skia.Color(color),
+            ...(color && {color: Skia.Color(color)}),
             fontFamilies: [FontUtils.fontFamily.single.EXP_NEUE.fontFamily],
             fontSize: fontSize * scale,
             fontStyle: {weight: isBold ? FontWeight.Bold : FontWeight.Normal},
@@ -104,6 +108,30 @@ function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: TabIconLa
         .build();
     paragraph.layout(maxWidth * scale);
     return paragraph;
+}
+
+/**
+ * Width of a label on one line, untruncated, at the wider of its two weights, as drawTabIcon frames it. The bar sizes
+ * its items to their icons, so the labels are measured before any icon is drawn to share out the bar's width.
+ */
+function getTabLabelWidth(text: string, fontSize: number): number {
+    const key = `${fontSize}|${text}`;
+    const cachedWidth = labelWidthCache.get(key);
+    if (cachedWidth !== undefined) {
+        return cachedWidth;
+    }
+    if (labelWidthCache.size >= MAX_CACHED_ICONS) {
+        labelWidthCache.clear();
+    }
+    const scale = PixelRatio.get();
+    let width = 0;
+    for (const isBold of [false, true]) {
+        const paragraph = makeLabelParagraph({text, isBold, fontSize, maxWidth: Number.MAX_SAFE_INTEGER}, scale);
+        width = Math.max(width, paragraph.getLongestLine() / scale);
+        paragraph.dispose();
+    }
+    labelWidthCache.set(key, width);
+    return width;
 }
 
 /**
@@ -379,5 +407,5 @@ function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) =
 }
 
 export default getTabBarIcon;
-export {getAccessoryWidth, getTabIcon, getTabIconFrame};
+export {getAccessoryWidth, getTabIcon, getTabIconFrame, getTabLabelWidth};
 export type {TabIconLayout};

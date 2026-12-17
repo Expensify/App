@@ -184,19 +184,25 @@ export default {
     nativeTabIconLabelGap: 6,
     /** UIKit puts this much more space before a landscape tab's icon than after it, so the icon adds it after its label to even out the selected pill. */
     nativeTabIconTrailingInsetIOSLandscape: 8,
-    /** Space between the screen edge and the first tab of the iOS 26 floating tab bar. */
-    iosNativeTabBarHorizontalInset: 25,
     /** Space between the screen edge and the edge of the iOS 26 floating tab bar, as UIKit draws it on an iPhone 17. */
     iosNativeTabBarEdgeInset: 21,
-    /** Space between the edge of the iOS 26 floating tab bar and its first and last item in landscape, as UIKit draws it on an iPhone 17. */
-    iosNativeTabBarLandscapePadding: 4,
+    /** Widest the iOS 26 floating tab bar gets in portrait, as UIKit draws it on an unfolded iPhone Duo. */
+    iosNativeTabBarMaxWidth: 400,
+    /** Space between the edge of the iOS 26 floating tab bar and its first and last item, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarPadding: 4,
+    /**
+     * How far UIKit lets an item of the iOS 26 floating tab bar in portrait overlap the next one when the items don't fit,
+     * as it draws it on an iPhone 17. The selected pill spans the whole item, so it reaches this far over the next item's icon.
+     */
+    iosNativeTabBarMaxItemOverlap: 20,
+    /** Space UIKit adds around the icon of an item when the iOS 26 floating tab bar is as wide as it gets in portrait: 14 on each side. */
+    iosNativeTabBarItemPadding: 28,
+    /** Narrowest an icon counts as when a narrower iOS 26 floating tab bar shares out its width in portrait, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarMinIconWidth: 42,
     /** Space UIKit adds around the icon of an item of the iOS 26 floating tab bar in landscape: 12 before it and 6 after it. */
     iosNativeTabBarLandscapeItemPadding: 18,
     /** Space between two items of the iOS 26 floating tab bar in landscape. */
     iosNativeTabBarLandscapeItemSpacing: 5,
-    // UITabBar sizes its items to their icons and gives the selected pill a minimum width, so a label as wide as an even
-    // share of the bar lets that pill reach over the label next to it.
-    iosNativeTabBarLabelInset: 8,
     /** Material's BottomNavigationView row, without the gesture inset under it. */
     androidNativeTabBarHeight: 80,
     /** Width of Material's selected pill in the Android bar. */
