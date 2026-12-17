@@ -18,16 +18,20 @@ type ControlOnlyCopyReason = {
     labelKey: TranslationPaths;
 };
 
+/** A Collect target as the copy sees it. Custom roles and auto-pay reach only some targets. */
+type CollectTarget = {
+    /** The currency the target has when the workflows are copied. Auto-pay is skipped for a target in another currency than the source. */
+    currency: string;
+
+    /** The owner keeps Admin, so a custom role the owner holds on the source doesn't reach their workspace. */
+    ownerEmail: string;
+};
+
 type ControlRuleSource = {
     policy: Policy;
     categories: PolicyCategories | undefined;
     tagLists: PolicyTagLists | undefined;
-
-    /** Currencies of the Collect targets. Auto-pay is skipped for a target in another currency, so it only needs Control for these. */
-    collectTargetCurrencies: readonly string[];
-
-    /** The currency part is copied before the workflows, so every Collect target then has the source currency. */
-    isCurrencyCopied: boolean;
+    collectTargets: readonly CollectTarget[];
 };
 
 type ControlCopyRule = {
@@ -162,8 +166,31 @@ function hasTagManagingConnection(policy: Policy): boolean {
     });
 }
 
-function hasCustomRoles({policy}: ControlRuleSource): boolean {
-    return Object.values(policy.employeeList ?? {}).some((employee) => isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? ''));
+/** A linked withdrawal account stops the currency part from changing the target's currency. */
+function hasLinkedWithdrawalAccount(target: Policy): boolean {
+    const bankAccountID = getValueAtPath(target, ['achAccount', 'bankAccountID']);
+    const australianBankAccountID = getValueAtPath(target, ['reimbursement', 'countries', 'AU', 'bankAccountID']);
+    return (
+        isPositiveNumber(bankAccountID) ||
+        (isNonEmptyString(getValueAtPath(target, ['achAccount', 'routingNumber'])) && isNonEmptyString(getValueAtPath(target, ['achAccount', 'accountNumber']))) ||
+        isPositiveNumber(australianBankAccountID)
+    );
+}
+
+/** Describes a Collect target for the copy. The currency part is copied before the workflows, unless a linked withdrawal account blocks the change. */
+function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopied: boolean): CollectTarget {
+    const targetCurrency = target.outputCurrency || CONST.CURRENCY.USD;
+    return {
+        currency: isCurrencyCopied && !hasLinkedWithdrawalAccount(target) ? sourceCurrency : targetCurrency,
+        ownerEmail: target.owner ?? '',
+    };
+}
+
+function hasCustomRoles({policy, collectTargets}: ControlRuleSource): boolean {
+    const customRoleEmails = Object.entries(policy.employeeList ?? {}).flatMap(([email, employee]) =>
+        isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? '') ? [email.toLowerCase()] : [],
+    );
+    return collectTargets.some(({ownerEmail}) => customRoleEmails.some((email) => email !== ownerEmail.toLowerCase()));
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
@@ -179,27 +206,25 @@ function hasAutoApproval({policy}: ControlRuleSource): boolean {
     if (!policy.autoApproval) {
         return false;
     }
-    // Older workspaces turned auto-approval on with a flag and no limit. The audit rate alone does nothing without a limit.
-    if (policy.autoApproval.limit === undefined) {
-        return isTruthy(Reflect.get(policy, 'isAutoApprovalEnabled'));
-    }
+    // The audit rate alone does nothing without a limit, and the copy carries only this object, so an older enabled flag without a limit transfers nothing.
     return isPositiveNumber(policy.autoApproval.limit);
 }
 
-function hasAutoPay({policy, collectTargetCurrencies, isCurrencyCopied}: ControlRuleSource): boolean {
+function hasAutoPay({policy, collectTargets}: ControlRuleSource): boolean {
     // Auto-pay is copied only together with its bank account.
     if (!policy.autoReimbursement || !policy.achAccount || !isPositiveNumber(policy.autoReimbursement.limit)) {
         return false;
     }
-    if (isCurrencyCopied) {
-        return collectTargetCurrencies.length > 0;
-    }
     const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;
-    return collectTargetCurrencies.some((currency) => currency === sourceCurrency);
+    return collectTargets.some(({currency}) => currency === sourceCurrency);
 }
 
-function hasCategoryCodes({categories}: ControlRuleSource): boolean {
-    return Object.values(categories ?? {}).some((category) => isActiveItem(category) && (isNonEmptyString(category['GL Code']) || isNonEmptyString(category['Payroll Code'])));
+function hasCategoryCodes({policy, categories}: ControlRuleSource): boolean {
+    // An integration that Collect can use writes a GL code on every category it imports. A payroll code is only ever typed by hand.
+    const isGLCodeImported = hasTagManagingConnection(policy);
+    return Object.values(categories ?? {}).some(
+        (category) => isActiveItem(category) && ((!isGLCodeImported && isNonEmptyString(category['GL Code'])) || isNonEmptyString(category['Payroll Code'])),
+    );
 }
 
 function hasCategoryLimitsOrRequirements({categories}: ControlRuleSource): boolean {
@@ -215,7 +240,11 @@ function hasCategoryLimitsOrRequirements({categories}: ControlRuleSource): boole
     );
 }
 
-function hasTagGLCodes({tagLists}: ControlRuleSource): boolean {
+function hasTagGLCodes({policy, tagLists}: ControlRuleSource): boolean {
+    // An integration that Collect can use writes a GL code on every tag it imports.
+    if (hasTagManagingConnection(policy)) {
+        return false;
+    }
     return Object.values(tagLists ?? {}).some((tagList) => Object.values(tagList?.tags ?? {}).some((tag) => isActiveItem(tag) && isNonEmptyString(tag['GL Code'])));
 }
 
@@ -264,5 +293,5 @@ function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts:
     return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isUsed(source)).map(({part, reason, labelKey}) => ({part, reason, labelKey}));
 }
 
-export {getControlOnlyCopyReasons};
-export type {ControlOnlyCopyReason, ControlRuleSource};
+export {getControlOnlyCopyReasons, getCollectTarget};
+export type {CollectTarget, ControlOnlyCopyReason, ControlRuleSource};
