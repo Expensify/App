@@ -10,6 +10,7 @@ import {
     adminAccountIDsSelector,
     adminPendingActionSelector,
     accountMergeRequestPendingActionSelector,
+    accountMergeRequestPendingActionsByDomainSelector,
     adminshipRequesterPendingActionSelector,
     getPendingAccountMergeApprovals,
     defaultSecurityGroupIDSelector,
@@ -1143,6 +1144,34 @@ describe('domainSelectors', () => {
         });
     });
 
+    describe('accountMergeRequestPendingActionsByDomainSelector', () => {
+        it.each([
+            ['undefined', undefined, {}],
+            ['empty collection', {}, {}],
+        ])('Should return an empty map when the collection is %s', (_description, collection, expected) => {
+            expect(accountMergeRequestPendingActionsByDomainSelector(collection)).toEqual(expected);
+        });
+
+        it('Should keep only each domain’s account-merge-request pending actions and drop domains without any', () => {
+            // Given a pending-actions collection where only one domain has a merge-request denial in flight, while another only has an unrelated member change
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
+                    accountMergeRequest: {'merge-1': {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                    member: {user1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+                },
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}2`]: {
+                    member: {user2: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+                },
+            };
+
+            // When the collection is narrowed for the "For you" row
+            // Then only the merge-request pending actions survive, so an unrelated change on either domain yields an equal result and no re-render
+            expect(accountMergeRequestPendingActionsByDomainSelector(collection)).toEqual({
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {'merge-1': {pendingAction: 'delete'}},
+            });
+        });
+    });
+
     describe('accountLockSelector', () => {
         it('Should return lock state for the given account ID', () => {
             const accountID = 123;
@@ -1295,9 +1324,7 @@ describe('domainSelectors', () => {
                         },
                     },
                     {
-                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
-                            accountMergeRequest: {request1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
-                        },
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {request1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
                     },
                 ),
             ).toEqual({count: 1, domainAccountIDs: [1]});
@@ -1315,9 +1342,7 @@ describe('domainSelectors', () => {
                         },
                     },
                     {
-                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
-                            accountMergeRequest: {request1: {pendingAction: null}},
-                        },
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {request1: {pendingAction: null}},
                     },
                 ),
             ).toEqual({count: 1, domainAccountIDs: [1]});

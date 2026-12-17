@@ -270,6 +270,21 @@ const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<Domain
 
 const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequest ?? {};
 
+/**
+ * Narrows the pending-actions collection to each domain's account-merge-request pending actions, so the "For you" row only re-renders when a
+ * denial's pending action changes rather than on any pending change (a member move, a 2FA toggle, a settings edit) on any domain.
+ */
+const accountMergeRequestPendingActionsByDomainSelector = (pendingActionsByDomain: OnyxCollection<DomainPendingActions>): Record<string, DomainPendingActions['accountMergeRequest']> => {
+    const result: Record<string, DomainPendingActions['accountMergeRequest']> = {};
+    for (const [key, pendingActions] of Object.entries(pendingActionsByDomain ?? {})) {
+        if (!pendingActions?.accountMergeRequest) {
+            continue;
+        }
+        result[key] = pendingActions.accountMergeRequest;
+    }
+    return result;
+};
+
 type PendingDomainAdminRequests = {
     /** Total pending domain adminship requests across every domain the current user administers */
     count: number;
@@ -335,7 +350,7 @@ const EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS: PendingAccountMergeApprovals = {cou
  */
 function getPendingAccountMergeApprovals(
     reviewableMergeRequestsByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>,
-    pendingActionsByDomain?: OnyxCollection<DomainPendingActions>,
+    pendingActionsByDomain?: Record<string, DomainPendingActions['accountMergeRequest']>,
 ): PendingAccountMergeApprovals {
     if (!reviewableMergeRequestsByDomain) {
         return EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
@@ -349,7 +364,7 @@ function getPendingAccountMergeApprovals(
         }
 
         const domainAccountID = key.replace(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, '');
-        const pendingActions = pendingActionsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`]?.accountMergeRequest ?? {};
+        const pendingActions = pendingActionsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`] ?? {};
 
         // Skip a request whose denial is in flight (DELETE pending action), so Home drops its task as soon as the admin denies it.
         const domainCount = Object.values(domainRequests).filter(
@@ -421,6 +436,7 @@ export {
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
     accountMergeRequestPendingActionSelector,
+    accountMergeRequestPendingActionsByDomainSelector,
     getPendingDomainAdminRequests,
     getPendingAccountMergeApprovals,
     selectGroupByID,

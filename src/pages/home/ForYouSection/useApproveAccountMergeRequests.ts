@@ -8,7 +8,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {getPendingAccountMergeApprovals} from '@src/selectors/Domain';
+import {accountMergeRequestPendingActionsByDomainSelector, getPendingAccountMergeApprovals} from '@src/selectors/Domain';
 
 type ApproveAccountMergeRequests = {
     /** Number of pending account merge requests the current user can approve, used to decide whether to render the approval row */
@@ -26,7 +26,7 @@ function useApproveAccountMergeRequests(): ApproveAccountMergeRequests {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
     const [reviewableMergeRequestsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW);
-    const [pendingActionsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS);
+    const [pendingActionsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS, {selector: accountMergeRequestPendingActionsByDomainSelector});
 
     const {count, domainAccountIDs} = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS)
         ? getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain, pendingActionsByDomain)
