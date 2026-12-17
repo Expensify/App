@@ -27,6 +27,7 @@ import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {
     arePolicyRulesEnabled,
     canPolicyAccessFeature,
+    getActiveVendorMatchingIntegration,
     getConnectedIntegration,
     getDistanceRateCustomUnit,
     getPerDiemCustomUnit,
@@ -137,7 +138,40 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     // connection, and when the data has already been fetched.
     usePolicyConnectionsPrefetch(policy, true);
 
-    const shouldShowVendorsFeature = !!getConnectedIntegration(policy);
+    // Keep the Vendors row discoverable for supported integrations, including Business Central,
+    // COUNT, and Odoo, while their connection settings are incomplete. QBD and NetSuite only
+    // show it when their vendor matching configuration is active and the beta is enabled.
+    // Certinia only shows it for an FFA connection, never for PSA.
+    const vendorMatchingConnection =
+        getActiveVendorMatchingIntegration(policy) ??
+        getConnectedIntegration(policy, [
+            CONST.POLICY.CONNECTIONS.NAME.QBO,
+            CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+            CONST.POLICY.CONNECTIONS.NAME.XERO,
+            CONST.POLICY.CONNECTIONS.NAME.RILLET,
+            CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+            CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+            CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
+            CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+            CONST.POLICY.CONNECTIONS.NAME.COUNT,
+            CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+            CONST.POLICY.CONNECTIONS.NAME.ODOO,
+        ]);
+    const isGenerallyAvailableVendorConnection =
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.QBO ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.XERO ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.RILLET ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DUALENTRY ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DIGITS ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ODOO;
+
+    const shouldShowVendorsFeature = isGenerallyAvailableVendorConnection || (!!isVendorMatchingBetaEnabled && !!vendorMatchingConnection);
 
     const warnAccountingManagesOrganizeFeature = async () => {
         if (!hasAccountingConnection || !policyID) {
