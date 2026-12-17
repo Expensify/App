@@ -146,7 +146,8 @@ function PrivatePersonalDetailsConfirmValidateCodePage({navigation, route}: Priv
                 // fieldToFocus param), miss, and REPLACE — leaving a duplicate PrivatePersonalDetails on the stack
                 // so the next back-press only pops the duplicate.
                 if (isPreferences) {
-                    Navigation.goBack(ROUTES.SETTINGS_HOME_ADDRESS);
+                    // Deep links can add query params to the existing form; match its screen rather than replacing verification with a duplicate.
+                    Navigation.goBack(ROUTES.SETTINGS_HOME_ADDRESS, {compareParams: false});
                     return;
                 }
                 Navigation.goBack();

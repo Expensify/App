@@ -35,7 +35,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
 
 function renderConfirmation(
-    routes: Array<{name: string; params?: {cardID: string}}>,
+    routes: Array<{name: string; params?: Record<string, string | undefined>}>,
     name: ConfirmPageProps['route']['name'] = SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE,
 ) {
     // Only navigation state is used to resolve the destination after verification.
@@ -124,12 +124,24 @@ describe('Private personal details verification', () => {
         act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].onClose?.());
 
         // Then the form opens in Preferences instead of Profile
-        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS, {compareParams: false});
     });
 
-    it('pops back to the existing form on cancellation', () => {
-        // Given verification opened from Preferences
-        renderConfirmation([{name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}]);
+    it.each([{}, {from: 'link'}, {country: 'US'}, {country: 'US', from: 'link'}])('returns to the existing Preferences form regardless of params %j', (params) => {
+        // Given verification opened from a Home address deep link
+        renderConfirmation([{name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS, params}], SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE);
+
+        // When verification is cancelled
+        act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].onClose?.());
+
+        // Then incidental query params cannot cause destination matching to replace verification with a duplicate form
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS, {compareParams: false});
+        expect(updatePrivatePersonalDetails).not.toHaveBeenCalled();
+    });
+
+    it('pops back to the existing Profile form on cancellation', () => {
+        // Given verification opened from Profile with a field-focus parameter
+        renderConfirmation([{name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS, params: {fieldToFocus: 'addressLine1'}}]);
 
         // When verification is cancelled
         act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].onClose?.());
