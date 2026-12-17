@@ -42,6 +42,8 @@ const iouAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the one-transaction thread is found from the stored originalMessage
     originalMessage: {IOUTransactionID: 'transaction-1', IOUReportID: expenseReport.reportID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 1234, currency: CONST.CURRENCY.USD},
 });
+/** Passed in and deliberately not stored in Onyx, so every test relies on the actions the caller hands over */
+const expenseReportActions = {[iouAction.reportActionID]: iouAction};
 const threadComment = createMock<ReportAction>({reportActionID: 'thread-comment', reportID: transactionThread.reportID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
 
 function setRHPStack(reportIDBelow: string) {
@@ -94,7 +96,6 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThread.reportID}`, transactionThread);
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, {[iouAction.reportActionID]: iouAction});
         await waitForBatchedUpdates();
     });
 
@@ -103,7 +104,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         setRHPStack(expenseReport.reportID);
 
         // When the parent comment is pressed in the comment thread opened on top of it
-        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the screen below gets the comment linked and is revealed, so its back button returns to Spend
         // And the link names the thread holding the comment, so it still finds the comment after more expenses join the report
@@ -123,7 +124,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         setRHPStack(expenseReport.reportID);
 
         // When the parent comment is pressed
-        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the report below does not show this thread's comments inline, so the thread is opened as before
         expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -132,12 +133,28 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 
+    it('still opens the thread when the passed actions show a second expense the report count misses', () => {
+        // Given the report below still counts one expense, while its passed actions already hold a second one
+        setRHPStack(expenseReport.reportID);
+        const secondIOUAction = {...iouAction, reportActionID: 'iou-action-2', childReportID: 'transaction-thread-2'};
+
+        // When the parent comment is pressed
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, {
+            ...expenseReportActions,
+            [secondIOUAction.reportActionID]: secondIOUAction,
+        });
+
+        // Then the thread is opened, because a report with two expenses doesn't show this thread's comments inline
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
     it('keeps linking the comment on the screen below when it is the ancestor report itself', () => {
         // Given the transaction thread itself is below, as when Spend opens an expense of a report with several expenses
         setRHPStack(transactionThread.reportID);
 
         // When the parent comment is pressed
-        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the existing exact match behaves as before
         // And a thread named by an earlier link is cleared, because the comment is this report's own
@@ -155,7 +172,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         setRHPStack('unrelated-report');
 
         // When the parent comment is pressed
-        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the ancestor is opened on top as before, because going back to the unrelated report wouldn't show the comment
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
@@ -168,7 +185,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         setNestedRHPStack();
 
         // When the expense's comment is pressed among the ancestors at the top of the third thread
-        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the expense screen gets the comment linked and every thread above it is popped, so back returns to Spend
         expect(Navigation.setParams).toHaveBeenCalledWith(
@@ -188,7 +205,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         const threadOneComment = createMock<ReportAction>({reportActionID: 'thread-one-comment', reportID: threadOne.reportID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
 
         // When the first thread's comment is pressed from the third thread
-        navigateToLinkedReportAction({report: threadOne, reportAction: threadOneComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: threadOne, reportAction: threadOneComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the first thread is revealed with that comment linked, instead of a copy of it opening on top of the third thread
         expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: threadOneComment.reportActionID}, 'thread-one-key', 'rhp-state-key');
@@ -203,7 +220,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         const threadTwoComment = createMock<ReportAction>({reportActionID: 'thread-two-comment', reportID: threadTwo.reportID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
 
         // When the parent comment of the third thread is pressed
-        navigateToLinkedReportAction({report: threadTwo, reportAction: threadTwoComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: threadTwo, reportAction: threadTwoComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then it behaves as before: the screen right below gets the comment and the third thread is closed with back
         expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: threadTwoComment.reportActionID}, 'thread-two-key', 'rhp-state-key');
@@ -217,7 +234,7 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         jest.mocked(Navigation.popToRHPRoute).mockReturnValueOnce(false);
 
         // When the expense's comment is pressed from the third thread
-        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true);
+        navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, expenseReportActions);
 
         // Then the ancestor is opened instead, so the press still shows the comment
         expect(Navigation.navigate).toHaveBeenCalledWith(
