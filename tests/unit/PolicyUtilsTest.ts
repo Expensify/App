@@ -13,6 +13,7 @@ import {
     arePolicyRulesEnabled,
     areSettingsInErrorFields,
     canAdminPayReport,
+    canChangeMemberTravelAccess,
     canCreateCategoryInSitu,
     canEditWorkspaceSettings,
     canMemberAssignRole,
@@ -55,6 +56,7 @@ import {
     getCampfireVendors,
     getDualEntryVendors,
     getDigitsVendors,
+    getCountVendors,
     getCertiniaVendors,
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
@@ -167,6 +169,7 @@ import {
     shouldShowPolicy,
     sortPoliciesByName,
     getDefaultVendorID,
+    isPreferredExporter,
     sortVendors,
     sortWorkspacesBySelected,
     tryNavigateToSubmitWorkspaceUpgrade,
@@ -195,6 +198,7 @@ import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     CampfireVendor,
     Connections,
+    CountVendor,
     DigitsVendor,
     DualEntryVendor,
     FinancialForceSyncedEntity,
@@ -1858,6 +1862,24 @@ describe('PolicyUtils', () => {
                 },
             );
 
+            it.each([
+                [CONST.POLICY.ROLE.ADMIN, true, true],
+                [CONST.POLICY.ROLE.PEOPLE_ADMIN, true, false],
+                [CONST.POLICY.ROLE.CARD_ADMIN, true, false],
+                [CONST.POLICY.ROLE.PAYMENTS_ADMIN, true, false],
+                [CONST.POLICY.ROLE.AUDITOR, true, false],
+                [CONST.POLICY.ROLE.USER, true, false],
+                [CONST.POLICY.ROLE.GUEST, false, false],
+            ])('gives %s read=%s and write=%s on the agents feature', (role, canRead, canWrite) => {
+                // Given a member with the role on a Control workspace
+                const policy = buildPolicy(role);
+
+                // When the app decides whether they can see the Agents page and create agents there
+                // Then only admins can write it, because the server rejects company agents created by anyone else
+                expect(canMemberRead(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canRead);
+                expect(canMemberWrite(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canWrite);
+            });
+
             it('allows auditors to read every policy feature but write only rooms and expense creation', () => {
                 const policy = buildPolicy(CONST.POLICY.ROLE.AUDITOR);
 
@@ -2315,6 +2337,73 @@ describe('PolicyUtils', () => {
                     },
                 };
                 expect([...getPolicyApproverLogins(policy)]).toEqual(['director@test.com']);
+            });
+
+            it.each([undefined, ''])('does not include the owner automatically when approver is %p', (approver) => {
+                // Given an owner who is not explicitly configured as an approver
+                const policy: Policy = {...createRandomPolicy(0), owner: 'owner@test.com', approver, employeeList: {}};
+
+                // When collecting approvers for the Members filter
+                const result = getPolicyApproverLogins(policy);
+
+                // Then ownership alone does not make them an approver
+                expect([...result]).toEqual([]);
+            });
+
+            it('includes rules-only approvers alongside legacy approvers without duplicates', () => {
+                // Given an optimistic workflow whose approvers have no employee routing fields
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    approver: 'boss@test.com',
+                    employeeList: {'employee@test.com': {email: 'employee@test.com', submitsTo: 'manager@test.com'}},
+                };
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {
+                            '1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'rules-only@test.com'},
+                            '2': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'manager@test.com'},
+                            '3': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'director@test.com'},
+                            '4': {name: CONST.RULES.ACTIONS.APPROVE_REPORT},
+                            '5': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ''},
+                        },
+                    },
+                };
+
+                // When collecting approvers before the workflow save completes
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then every forwarding target is available in the filter, but empty targets are not
+                expect([...result].sort()).toEqual(['boss@test.com', 'director@test.com', 'manager@test.com', 'rules-only@test.com']);
+            });
+
+            it.each<Partial<Pick<Rule, 'scopeID' | 'scope' | 'pendingAction'>>>([
+                {scopeID: 'other-policy'},
+                {scope: CONST.RULES.SCOPE.ACCOUNT},
+                {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ])('excludes approvers from unrelated or deleted rules: %p', (overrides) => {
+                // Given a ForwardTo action outside an active approval workflow on this policy
+                const policy: Policy = {...createRandomPolicy(0), approver: 'boss@test.com', employeeList: {}};
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'unrelated@test.com'}},
+                        ...overrides,
+                    },
+                };
+
+                // When collecting approvers for this workspace
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then the unrelated action cannot add a member to this workspace's Approvers filter
+                expect([...result]).toEqual(['boss@test.com']);
             });
         });
     });
@@ -3850,19 +3939,30 @@ describe('PolicyUtils', () => {
                 },
             });
 
+            it('does not infer non-membership before members have loaded', () => {
+                // Given an inactive workspace summary can already have reimbursement settings but only one employee
+                const partialPolicy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+
+                // When checking an approver absent from that partial list
+                const isNonMember = isNonMemberApprover(partialPolicy, 'approver@example.com', false);
+
+                // Then unknown membership must not show an error, regardless of the reimbursement or loading settings
+                expect(isNonMember).toBe(false);
+            });
+
             it('flags an approver who is no longer on the workspace, but not a member', () => {
                 // Given a workspace with one member
                 // When checking a removed approver and that member
                 // Then only the removed approver is flagged
-                expect(isNonMemberApprover(policy, 'removed@example.com')).toBe(true);
-                expect(isNonMemberApprover(policy, employeeEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, 'removed@example.com', true)).toBe(true);
+                expect(isNonMemberApprover(policy, employeeEmail, true)).toBe(false);
             });
 
             it('does not flag the owner when their employee entry is missing', () => {
                 // Given a workspace whose employeeList has no entry for the owner
                 // When checking the owner as an approver
                 // Then they still count as a member, since the owner always belongs to the workspace
-                expect(isNonMemberApprover(policy, ownerEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, ownerEmail, true)).toBe(false);
             });
         });
     });
@@ -7646,12 +7746,13 @@ describe('PolicyUtils', () => {
             });
 
         describe('Business Central vendors', () => {
-            it('requires a configured connection and the matching beta', () => {
+            it('requires a configured connection but not the matching beta', () => {
                 const policy = buildBusinessCentralPolicy();
                 expect(isBusinessCentralVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), true)).toBe(false);
+                expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), false)).toBe(false);
                 expect(isBusinessCentralVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -7683,7 +7784,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Campfire is the source, so the vendor field never shows the beta-gated Business Central list
+                // Then Campfire is the source, so the vendor field uses its list
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE);
                 expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['cf-1']);
@@ -7709,7 +7810,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Zoho Books is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Zoho Books is the source, so the vendor field never shows the Business Central list,
                 // and only active vendor-type records can be picked
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS);
@@ -7751,7 +7852,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Digits is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Digits is the source, so the vendor field never shows the Business Central list,
                 // and every Digits vendor with an ID can be picked, including one without ledger activity yet
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.DIGITS);
@@ -7787,6 +7888,78 @@ describe('PolicyUtils', () => {
                 expect(emptyState).toEqual({
                     title: translate('workspace.common.noVendorsFound'),
                     subtitle: translate('workspace.digits.noVendorsFoundDescription'),
+                });
+            });
+
+            it('uses the COUNT vendors once COUNT is configured', () => {
+                // Given a workspace configured with COUNT, whose list also has an inactive vendor and a vendor COUNT sent without an ID
+                const policy = createMock<Policy>({
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
+                            config: {isConfigured: true},
+                            data: {
+                                vendors: [
+                                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                                    {id: 'count-vendor-2', name: 'Retired Vendor', isActive: false},
+                                    {id: '', name: 'COUNT vendor without ID', isActive: true},
+                                ],
+                            },
+                        },
+                    }),
+                });
+
+                // When resolving the vendor source without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+
+                // Then COUNT is the source, and expenses can only be coded to the active vendors COUNT sent with an ID,
+                // since the backend skips inactive ones
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+                expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['count-vendor-1']);
+            });
+
+            it('keeps the vendor feature off until COUNT is configured', () => {
+                // Given a workspace connected to COUNT whose first sync hasn't finished, so COUNT isn't configured yet
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: false}, data: {}}})});
+
+                // When checking whether expenses show the Vendor field, with and without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const isVendorFeatureAvailableWithBeta = hasVendorFeature(policy, true);
+
+                // Then they don't, so expenses never show the Vendor field with an empty vendor list
+                expect(isVendorFeatureAvailable).toBe(false);
+                expect(isVendorFeatureAvailableWithBeta).toBe(false);
+            });
+
+            it('treats the COUNT vendor list as loaded only once a sync saves it, even when it is empty', () => {
+                // Given configured COUNT workspaces before the first sync and after a sync that found no vendors
+                const policyBeforeSync = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {}}})});
+                const policyAfterSync = createMock<Policy>({
+                    connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {vendors: []}}}),
+                });
+
+                // When checking whether each vendor list has loaded
+                const isLoadedBeforeSync = isMatchingVendorListLoaded(policyBeforeSync);
+                const isLoadedAfterSync = isMatchingVendorListLoaded(policyAfterSync);
+
+                // Then only the synced list counts as loaded, so a vendor saved on an expense isn't flagged as inactive
+                // while the list is still on its way
+                expect(isLoadedBeforeSync).toBe(false);
+                expect(isLoadedAfterSync).toBe(true);
+            });
+
+            it('uses the COUNT empty state when the synced list has no vendors', () => {
+                // Given a configured COUNT workspace whose synced vendor list is empty
+                const translate = TestHelper.translateLocal;
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {vendors: []}}})});
+
+                // When the vendor picker asks for its empty state
+                const emptyState = getVendorEmptyState(policy, translate);
+
+                // Then it points the admin to COUNT, where the vendors have to be added
+                expect(emptyState).toEqual({
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.count.noVendorsFoundDescription'),
                 });
             });
 
@@ -7950,6 +8123,119 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('COUNT vendors', () => {
+            it('lists only the active vendors with an ID for the default vendor picker', () => {
+                // Given cached COUNT vendors, including an inactive one and one COUNT sent without an ID
+                const vendors: CountVendor[] = [
+                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                    {id: 'count-vendor-2', name: 'Retired Vendor', isActive: false},
+                    {id: '', name: 'Missing ID', isActive: true},
+                ];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors}}}});
+
+                // When the default vendor picker reads the COUNT vendors
+                const countVendors = getCountVendors(policy);
+
+                // Then only the active vendor with an ID is offered, since the backend rejects an inactive default vendor
+                expect(countVendors).toEqual([{id: 'count-vendor-1', name: 'Acme Supplies', currency: '', email: ''}]);
+            });
+
+            it('builds the vendor list once per synced list, so expense rows reuse it', () => {
+                // Given a configured COUNT connection whose sync saved its vendors
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
+
+                // When several expense rows read the vendors and their vendor names
+                const firstRead = getCountVendors(policy);
+                const secondRead = getCountVendors(policy);
+                const vendorName = getVendorDisplayName(policy, {externalID: 'count-vendor-1', wasManuallySet: true});
+
+                // Then they share one list instead of each row rebuilding it, and the vendor is still found by its ID
+                expect(secondRead).toBe(firstRead);
+                expect(vendorName).toBe('Acme Supplies');
+            });
+
+            it('finds the active COUNT vendor by ID for vendor rules', () => {
+                // Given a configured COUNT connection whose sync saved its vendors, one of them inactive
+                const vendors: CountVendor[] = [
+                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                    {id: 'count-vendor-2', name: 'Globex', isActive: true},
+                    {id: 'count-vendor-4', name: 'Retired Vendor', isActive: false},
+                ];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
+
+                // When a vendor rule resolves its saved vendor, another rule points at a vendor COUNT no longer has, and a
+                // third points at the inactive vendor
+                const ruleVendor = getMatchingVendorByID(policy, 'count-vendor-2');
+                const removedVendor = getMatchingVendorByID(policy, 'count-vendor-3');
+                const inactiveVendor = getMatchingVendorByID(policy, 'count-vendor-4');
+
+                // Then the rule shows the COUNT vendor, and the removed and inactive ones are reported as missing, since the
+                // backend skips an inactive vendor without an error
+                expect(ruleVendor).toEqual({id: 'count-vendor-2', name: 'Globex', currency: '', email: ''});
+                expect(removedVendor).toBeUndefined();
+                expect(inactiveVendor).toBeUndefined();
+            });
+
+            it('rebuilds the vendor list after a sync saves new vendors', () => {
+                // Given a COUNT connection read before and after a sync that added a vendor
+                const policyBeforeSync = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {count: {data: {vendors: [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}]}}},
+                });
+                const policyAfterSync = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        count: {
+                            data: {
+                                vendors: [
+                                    {id: 'count-vendor-1', name: 'Acme Supplies', isActive: true},
+                                    {id: 'count-vendor-2', name: 'Globex', isActive: true},
+                                ],
+                            },
+                        },
+                    },
+                });
+
+                // When the vendors are read for each version
+                getCountVendors(policyBeforeSync);
+                const vendorsAfterSync = getCountVendors(policyAfterSync);
+
+                // Then the new vendor shows, because a sync saves a new list that isn't served from the old one
+                expect(vendorsAfterSync.map((vendor) => vendor.id)).toEqual(['count-vendor-1', 'count-vendor-2']);
+            });
+
+            it('still names a COUNT vendor on a past expense after the connection stops being configured', () => {
+                // Given a COUNT connection that is no longer configured, but still has the vendor an expense was coded to
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies', isActive: true}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: false}, data: {vendors}}}});
+
+                // When the expense shows its vendor
+                const vendorName = getVendorDisplayName(policy, {externalID: 'count-vendor-1', wasManuallySet: true});
+
+                // Then it shows the COUNT vendor name instead of the raw COUNT ID
+                expect(vendorName).toBe('Acme Supplies');
+            });
+
+            it('treats the COUNT preferred exporter as an exporter', () => {
+                // Given a COUNT connection whose export settings name a preferred exporter
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {export: {exporter: 'exporter@example.com'}}}}});
+
+                // When checking whether that member exports the workspace's reports
+                // Then they do, so the Export option shows for them on approved reports
+                expect(isPreferredExporter(policy, 'exporter@example.com')).toBe(true);
+            });
+
+            it('reads the default vendor from the COUNT export settings', () => {
+                // Given a COUNT connection whose export settings pick a default vendor for company card expenses
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {export: {defaultVendorID: 'count-vendor-1'}}}}});
+
+                // When an expense coded through COUNT asks for its fallback vendor
+                // Then it gets the vendor the admin picked on the Export page
+                expect(getDefaultVendorID(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT)).toBe('count-vendor-1');
+            });
+        });
+
         describe('Certinia vendors', () => {
             const vendors: FinancialForceSyncedEntity[] = [
                 {id: 'certinia-1', name: 'Acme Supplies'},
@@ -8078,16 +8364,32 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export to activate', () => {
+            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
 
                 // When checking activation
-                // Then the predicate is true and the feature requires the vendor matching beta
+                // Then the predicate is true and workspace Vendors is available regardless of beta
                 expect(isQuickbooksDesktopVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
+            });
+
+            it('prefers Business Central when QuickBooks Desktop is configured and the beta is off', () => {
+                // Given a workspace with both Business Central and QuickBooks Desktop vendor connections
+                const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
+                policy.connections = createMock<Connections>({...policy.connections, ...buildBusinessCentralPolicy().connections});
+
+                // When resolving the vendor feature and its source without the beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const activeIntegration = getActiveVendorMatchingIntegration(policy);
+                const vendorIDs = getMatchingVendors(policy).map((vendor) => vendor.id);
+
+                // Then the generally available Business Central connection supplies the vendors
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(activeIntegration).toBe(CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
+                expect(vendorIDs).toEqual(['bc-1']);
             });
 
             it.each([
@@ -8264,19 +8566,19 @@ describe('PolicyUtils', () => {
                 });
             };
 
-            it('requires REST oauth2 and CREDIT_CARD_CHARGE export and the vendorMatching beta', () => {
+            it('requires REST oauth2 and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
                 // Given NetSuite REST workspaces with authType in options.config or root config
                 const optionsAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE);
                 const rootAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {shouldPlaceAuthTypeAtRoot: true});
 
-                // When checking activation and beta gating
-                // Then both activate only when the vendorMatching beta is enabled
+                // When checking activation
+                // Then both activate for matching and workspace Vendors is available regardless of beta
                 expect(isNetSuiteVendorMatchingActive(optionsAuthPolicy)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(rootAuthPolicy)).toBe(true);
                 expect(hasVendorFeature(optionsAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(true);
                 expect(hasVendorFeature(rootAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8524,20 +8826,20 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.DEBIT_CARD), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and QBO non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(false);
+            it('returns true when beta is disabled and QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(true);
             });
 
             it('returns true when beta is disabled and Intacct non-reimbursable export is Credit Card Charge because Intacct (R2) is generally available', () => {
                 expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and Intacct non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(false);
+            it('returns true when beta is disabled and Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(false);
+            it('returns true when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(true);
             });
 
             it('returns true when beta is disabled and Xero is connected because Xero (R3) is generally available', () => {
@@ -8627,16 +8929,16 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildRilletPolicy(undefined, {isConfigured: false}), false)).toBe(false);
             });
 
-            it('returns false when QBO non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(false);
+            it('returns true when QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(true);
             });
 
-            it('returns false when Intacct non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(false);
+            it('returns true when Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(true);
             });
 
-            it('returns false when QBO export destination is not set', () => {
-                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(false);
+            it('returns true when QBO export destination is not set', () => {
+                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(true);
             });
 
             it('returns false when no supported connection exists on the policy', () => {
@@ -8648,7 +8950,7 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(undefined, true)).toBe(false);
             });
 
-            it('returns true for QBD Codat + CREDIT_CARD_CHARGE when beta is enabled', () => {
+            it('returns true for QBD Codat + CREDIT_CARD_CHARGE regardless of beta', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = createMock<Policy>({
                     connections: {
@@ -8662,12 +8964,12 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking with the beta on and off
-                // Then QBD requires the beta
+                // Then QBD workspace Vendors is available
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
             });
 
-            it('returns false for QBD CHECK export even when beta is enabled', () => {
+            it('returns true for QBD CHECK export', () => {
                 // Given a QBD workspace in CHECK export mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -8680,9 +8982,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When checking with the beta on
-                // Then CHECK mode does not qualify
-                expect(hasVendorFeature(policy, true)).toBe(false);
+                // When checking workspace Vendors availability
+                // Then CHECK mode still exposes workspace Vendors
+                expect(hasVendorFeature(policy, true)).toBe(true);
             });
         });
 
@@ -8905,26 +9207,15 @@ describe('PolicyUtils', () => {
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('is true for a Business Central workspace with the beta', () => {
-                // Given a configured Business Central workspace, an integration that still depends on the beta
+            it.each([true, false])('is true for a Business Central workspace with the beta set to %s', (betaEnabled) => {
+                // Given a configured Business Central workspace and one without vendor matching
                 const policies = {[businessCentralKey]: businessCentralPolicy, [plainKey]: plainPolicy};
 
-                // When the vendor feature is checked across the workspaces with the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, true);
+                // When Search checks vendor availability with the beta enabled or disabled
+                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, betaEnabled);
 
-                // Then the feature is available because the beta unlocks Business Central
+                // Then Business Central makes the feature available regardless of beta enrollment
                 expect(isVendorFeatureAvailable).toBe(true);
-            });
-
-            it('ignores beta-gated integrations while the beta is off', () => {
-                // Given only a Business Central workspace, an integration that still depends on the beta
-                const policies = {[businessCentralKey]: businessCentralPolicy};
-
-                // When the vendor feature is checked across the workspaces without the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
-
-                // Then the feature is not available on any workspace because Business Central still depends on the beta
-                expect(isVendorFeatureAvailable).toBe(false);
             });
 
             it('lists the workspaces that have the vendor feature', () => {
@@ -8935,9 +9226,9 @@ describe('PolicyUtils', () => {
                 const policyIDsWithBeta = getVendorFeaturePolicyIDs(policies, true);
                 const policyIDsWithoutBeta = getVendorFeaturePolicyIDs(policies, false);
 
-                // Then every connected workspace is listed with the beta, and Business Central is dropped without it because it still depends on the beta
+                // Then every configured workspace is listed regardless of beta enrollment
                 expect(policyIDsWithBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
-                expect(policyIDsWithoutBeta.toSorted()).toEqual(['qbo', 'xero']);
+                expect(policyIDsWithoutBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
             });
         });
 
@@ -9304,7 +9595,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.XERO);
             });
 
-            it('returns undefined when no integration is configured for vendor matching', () => {
+            it('falls back to connected QBO when no export-active integration is configured', () => {
                 const policy = createMock<Policy>({
                     ...createRandomPolicy(0),
                     connections: {
@@ -9316,7 +9607,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 });
-                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
             });
 
             it('returns undefined when policy is undefined', () => {
@@ -9341,7 +9632,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
 
-            it('returns undefined when QBD is connected but not in CREDIT_CARD_CHARGE mode', () => {
+            it('returns QBD when QBD is connected outside CREDIT_CARD_CHARGE mode', () => {
                 // Given a QBD workspace in CHECK mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -9354,9 +9645,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When resolving the active integration
-                // Then no vendor matching integration is active
-                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
+                // When resolving the workspace vendor integration
+                // Then QBD is returned
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
         });
 
@@ -9455,15 +9746,15 @@ describe('PolicyUtils', () => {
                 });
             });
 
-            it('falls back to QBO default copy when no supported integration is active', () => {
+            it('falls back to generic empty state copy when no supported integration is active', () => {
                 // Given a policy with no active vendor-matching integration
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {}});
 
                 // When retrieving the vendor empty state
-                // Then the QBO default messages are returned
+                // Then the generic default messages are returned
                 expect(getVendorEmptyState(policy, translate)).toEqual({
-                    title: translate('workspace.qbo.noAccountsFound'),
-                    subtitle: translate('workspace.qbo.noAccountsFoundDescription', 'QuickBooks Online'),
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.common.noVendorsFoundDescription'),
                 });
             });
         });
@@ -9565,6 +9856,7 @@ describe('PolicyUtils', () => {
                         [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {
                             config: {
                                 export: {
+                                    nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
                                     nonReimbursableCreditCardChargeDefaultVendor: 'intacct_vendor_1',
                                 },
                             },
@@ -10368,6 +10660,36 @@ describe('PolicyUtils', () => {
                 // Then the user starts from the beginning
                 expect(getTravelStep(travelPolicy, travelSettings, false, travelPolicies, currentUserLogin)).toBe(CONST.TRAVEL.STEPS.GET_STARTED_TRAVEL);
             });
+        });
+    });
+    describe('canChangeMemberTravelAccess', () => {
+        const travelPolicy = {
+            ...createRandomPolicy(1),
+            role: CONST.POLICY.ROLE.ADMIN,
+            travelSettings: {spotnanaCompanyID: 'spotnana-company-uuid'},
+        } as Policy;
+        const member = {email: 'member@example.com', role: CONST.POLICY.ROLE.USER};
+
+        it('lets an admin of a workspace set up for travel change a member who has joined, with the beta on', () => {
+            // Given an admin, a workspace set up for travel, a member who has joined, and the beta
+            // When checking whether the admin can change that member's travel access
+            // Then they can
+            expect(canChangeMemberTravelAccess(travelPolicy, member, true)).toBe(true);
+        });
+
+        it('blocks the change without the beta, for a non-admin, before travel is set up, or while the member is being added', () => {
+            // Given each condition that should hide the control, one at a time
+            const nonAdminPolicy = {...travelPolicy, role: CONST.POLICY.ROLE.USER} as Policy;
+            const unprovisionedPolicy = {...travelPolicy, travelSettings: undefined} as Policy;
+            const invitedMember = {...member, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+
+            // When checking whether the change is allowed
+            // Then each is blocked, since the server would reject it or the member has no accountID the server knows yet
+            expect(canChangeMemberTravelAccess(travelPolicy, member, false)).toBe(false);
+            expect(canChangeMemberTravelAccess(nonAdminPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
         });
     });
 });

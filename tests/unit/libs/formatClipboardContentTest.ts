@@ -1,9 +1,6 @@
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
-import type * as ClipboardTextWebModule from '@libs/Clipboard/getClipboardText/index';
 import resolveComposerPaste from '@libs/Clipboard/resolveComposerPaste';
-
-// Jest resolves the native clipboard text module. These cases describe the web plain-text flavor.
-jest.mock('@libs/Clipboard/getClipboardText', () => jest.requireActual<typeof ClipboardTextWebModule>('@libs/Clipboard/getClipboardText/index.ts'));
+import transformPastedHTML, {isEditorMarkdownWrapper} from '@libs/Clipboard/transformPastedHTML';
 
 describe('formatClipboardContent', () => {
     it('keeps a single message and its HTML flavor', () => {
@@ -127,9 +124,46 @@ describe('formatClipboardContent', () => {
             },
         );
 
-        // Then plain text names the person and the room instead of leaving the raw tags
+        // Then plain text names the person and the room, and both HTML mentions carry those names for apps that read HTML
         expect(content.plainText).toBe('hey @Ada Lovelace in #general');
+        expect(content.html).toBe('hey <mention-user accountID="42">@Ada Lovelace</mention-user> in <mention-report reportID="7">#general</mention-report>');
+    });
+
+    it('keeps an unknown room mention empty instead of guessing a name', () => {
+        // Given a room mention whose name is not in the caller map
+        const source = 'see <mention-report reportID="9"/>';
+
+        // When the clipboard flavors are built without that room
+        const content = formatClipboardContent({html: source}, {reportIDToName: {}});
+
+        // Then the HTML is unchanged, because inventing a name would mislabel the room
         expect(content.html).toBe(source);
+    });
+
+    it('keeps an unknown user mention empty instead of guessing a name', () => {
+        // Given a user mention whose name is not in the caller map
+        const source = 'Ask <mention-user accountID="42"></mention-user> for an update';
+
+        // When the clipboard flavors are built without that person
+        const content = formatClipboardContent({html: source}, {accountIDToName: {}});
+
+        // Then the HTML is unchanged, because inventing a name would mislabel the person
+        expect(content.html).toBe(source);
+    });
+
+    it('keeps a user mention when the copied HTML is pasted back into the composer', async () => {
+        // Given a copied mention whose HTML now carries the visible name
+        const source = 'Ask <mention-user accountID="42"></mention-user> for an update';
+        const accountIDToName: Record<string, string> = {};
+        accountIDToName['42'] = 'Ada';
+        const content = formatClipboardContent({html: source}, {accountIDToName});
+
+        // When that HTML is pasted back, without passing a name map to the composer
+        const markdown = await transformPastedHTML(content.html, 'Ask  for an update');
+
+        // Then the draft keeps the mention, because an empty tag would paste as @Hidden or disappear
+        expect(content.html).toBe('Ask <mention-user accountID="42">@Ada</mention-user> for an update');
+        expect(markdown).toBe('Ask @Ada for an update');
     });
 
     it('leaves an already plain message unchanged and writes no HTML flavor', () => {
@@ -183,12 +217,61 @@ describe('resolveComposerPaste', () => {
         expect(paste).toEqual({kind: 'plain'});
     });
 
-    it('keeps the native markdown input on the plain-text path', () => {
-        // Given the wrapper the native markdown input adds around stored markdown
-        // When the composer chooses a paste flavor
-        const paste = resolveComposerPaste('<p dir="ltr"><span>hello</span></p>', toMarkdown);
+    it('converts an external direction paragraph that contains a real link', () => {
+        // Given HTML another app can produce, where the direction is not evidence that the text is already Markdown
+        const html = '<p dir="ltr"><a href="https://expensify.com">Expensify</a></p>';
 
-        // Then plain text is used, because converting that wrapper would replace the stored markdown
-        expect(paste).toEqual({kind: 'plain'});
+        // When the shared resolver chooses a flavor
+        const paste = resolveComposerPaste(html, toMarkdown);
+
+        // Then the link is converted, because rejecting every direction paragraph would drop the target
+        expect(paste).toEqual({kind: 'html', markdown: `md:${html}`});
+    });
+});
+
+describe('transformPastedHTML', () => {
+    it('uses converted HTML when the plain flavor is different', async () => {
+        // Given semantic HTML whose readable text is not the plain flavor
+        const html = '<strong>hello</strong> <a href="https://expensify.com">Expensify</a>';
+
+        // When the native composer converts the paste
+        const markdown = await transformPastedHTML(html, 'different plain');
+
+        // Then the link target is kept, because the plain flavor does not contain it
+        expect(markdown).toBe('*hello* [Expensify](https://expensify.com)');
+    });
+
+    it('keeps the original plain text, including its spaces, when HTML converts to nothing', async () => {
+        // Given HTML that has no visible content and a plain flavor whose spaces matter
+        // When conversion finds nothing to insert
+        const markdown = await transformPastedHTML('<div> </div>', '  kept  ');
+
+        // Then the plain flavor is inserted with its spaces, because trimming it would change what the user copied
+        expect(markdown).toBe('  kept  ');
+    });
+
+    it('keeps an external direction paragraph link', async () => {
+        // Given another app's direction paragraph with a named link
+        const html = '<p dir="ltr">See <a href="https://expensify.com">Expensify</a></p>';
+
+        // When the native composer converts it
+        const markdown = await transformPastedHTML(html, 'See Expensify');
+
+        // Then the target survives, because text direction is not evidence of an editor wrapper
+        expect(markdown).toContain('https://expensify.com');
+        expect(markdown).not.toBe('See Expensify');
+    });
+
+    it('does not format a native editor wrapper around literal Markdown', async () => {
+        // Given the editor wrapper around Markdown that is already the plain flavor
+        const plainText = '*hello* [Expensify](https://expensify.com)';
+        const html = `<p dir="ltr"><span>${plainText}</span></p>`;
+
+        // When the wrapper is recognized
+        const markdown = await transformPastedHTML(html, plainText);
+
+        // Then the stored Markdown is kept, because converting the styling would format it again
+        expect(isEditorMarkdownWrapper(html, plainText)).toBe(true);
+        expect(markdown).toBe(plainText);
     });
 });

@@ -88,6 +88,8 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryDispatchContext, rec
         reportActionsList: undefined,
         getCurrencyDecimals,
         rules,
+        // Only used for the optimistic manager of a new workspace expense report, and this retry only rebuilds expenses tracked in the self DM
+        personalDetailsByLogins: undefined,
     };
 }
 

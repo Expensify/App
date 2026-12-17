@@ -2,6 +2,9 @@
  * The draggable edge of a pane or a table column on web, with the range input that takes its keyboard focus inside it.
  * Both handles render it, so the code that goes from the handle to its input and back relies on this markup alone.
  */
+
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
+
 import type React from 'react';
 
 import type {KeyboardResizeInputProps} from './useKeyboardResize';
@@ -13,7 +16,8 @@ type ResizeHandleBaseProps = Omit<React.ComponentPropsWithRef<'div'>, 'children'
     /** What screen readers call the input, e.g. "Resize panel". */
     label: string;
 
-    sentryLabel: string;
+    /** The label Sentry and FullStory report the handle's interactions under. */
+    sentryLabel: SentryLabel;
 
     /** The lines and hit areas drawn on the handle. */
     children?: React.ReactNode;

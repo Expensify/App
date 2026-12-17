@@ -6,7 +6,7 @@ import CONST from '@src/CONST';
 import * as Sentry from '@sentry/react-native';
 
 type AuthenticationFunction = typeof AUTHENTICATION_COMMAND | 'reauthenticate';
-type AuthenticationErrorType = 'missing_params' | 'network_retry' | 'auth_failure' | 'unexpected_error' | 'retries_exhausted';
+type AuthenticationErrorType = 'missing_params' | 'network_retry' | 'network_retries_exhausted' | 'auth_failure' | 'unexpected_error' | 'retries_exhausted';
 
 type AuthenticationErrorContext = {
     errorType: AuthenticationErrorType;
@@ -22,8 +22,10 @@ type AuthenticationErrorContext = {
  * Error types that are expected during normal operation, so they are forwarded as Sentry logs instead of the
  * error stream. `network_retry` is the `UNABLE_TO_RETRY` path in `Reauthentication`: the request failed on a
  * spotty connection, the user is deliberately kept signed in, and the retry mechanism handles it from there.
+ * `network_retries_exhausted` is the same failure after the retries run out: the session is kept and the next expired
+ * request re-authenticates again.
  */
-const NON_ACTIONABLE_ERROR_TYPES = new Set<AuthenticationErrorType>(['network_retry']);
+const NON_ACTIONABLE_ERROR_TYPES = new Set<AuthenticationErrorType>(['network_retry', 'network_retries_exhausted']);
 
 /**
  * Authenticate response codes that sign the user out on purpose, so an `auth_failure` carrying one of them is
