@@ -582,7 +582,7 @@ describe('TransactionInlineEdit', () => {
                 expect(permissions).toEqual(allFalsePermissions);
             });
 
-            it('should disable all editing when the expense report is archived', () => {
+            it('should disable all editing when the expense report and its policy are archived', () => {
                 // Given a workspace admin viewing an expense on an expense report, with and without an archived report NVP
                 const reportedTransaction: Transaction = {
                     ...baseTransaction,
@@ -593,7 +593,7 @@ describe('TransactionInlineEdit', () => {
                     transaction: reportedTransaction,
                     // An empty message array reads as a deleted action, which would lock the expense before the archived check
                     parentReportAction: {...baseParentReportAction, reportID: '100', message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}]},
-                    policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN},
+                    policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN, archivedDate: '2026-04-22 10:00:00'},
                 };
                 const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
                     [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}100`]: {private_isArchived: 'true'},
@@ -602,10 +602,12 @@ describe('TransactionInlineEdit', () => {
                 // When resolving the permissions with and without the archived NVP
                 const editable = getTransactionEditPermissions(adminParams);
                 const archived = getTransactionEditPermissions({...adminParams, reportNameValuePairs});
+                const archivedWithActivePolicy = getTransactionEditPermissions({...adminParams, policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN}, reportNameValuePairs});
 
                 // Then only the archived NVP locks the expense
                 expect(editable.canEditDescription).toBe(true);
                 expect(archived).toEqual(allFalsePermissions);
+                expect(archivedWithActivePolicy.canEditDescription).toBe(true);
             });
         });
 
