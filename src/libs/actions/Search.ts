@@ -2642,6 +2642,10 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         searchViolationNameList,
+        exportMode,
+        entryIDs,
+        feedCountry,
+        policyID,
     }: ExportSearchItemsToCSVParams,
     onDownloadFailed: () => void,
     translate: LocalizedTranslate,
@@ -2682,6 +2686,10 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         ...(searchViolationNameList?.length ? {searchViolationNameList} : {}),
+        // In settlement mode the backend uses these explicit IDs and scope, so forward them instead of the query scope.
+        ...(exportMode === CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS
+            ? {exportMode, entryIDs: entryIDs ?? [], ...(feedCountry ? {feedCountry} : {}), ...(policyID ? {policyID} : {})}
+            : {}),
     });
 
     const formData = new FormData();
