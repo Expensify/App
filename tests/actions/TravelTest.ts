@@ -1,6 +1,6 @@
 import {acceptSpotnanaTerms, getUpcomingHotelStaysForDefaultWorkspaceChange, requestTravelAccess, setTravelProvisioningTaxID} from '@libs/actions/Travel';
-import {makeRequestWithSideEffects} from '@libs/API';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {makeRequestWithSideEffects, read} from '@libs/API';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {TravelProvisioning, TravelSettings} from '@src/types/onyx';
@@ -13,6 +13,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API');
 const mockMakeRequestWithSideEffects = jest.mocked(makeRequestWithSideEffects);
+const mockRead = jest.mocked(read);
 
 const DOMAIN = 'example.com';
 const POLICY_ID = 'policy-1';
@@ -127,27 +128,24 @@ describe('actions/Travel', () => {
     });
 
     describe('getUpcomingHotelStaysForDefaultWorkspaceChange', () => {
-        it('returns the count of upcoming hotel stays for the workspace', async () => {
-            // Given the API finds 2 upcoming hotel stays on the card the change would deactivate
-            mockMakeRequestWithSideEffects.mockResolvedValueOnce({jsonCode: 200, upcomingHotelStayCount: 2});
-
-            // When the count is requested for the workspace being made the default
-            const upcomingHotelStayCount = await getUpcomingHotelStaysForDefaultWorkspaceChange(POLICY_ID);
-
-            // Then that workspace is sent and the count comes back
-            expect(mockMakeRequestWithSideEffects).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE, {policyID: POLICY_ID}, {});
-            expect(upcomingHotelStayCount).toBe(2);
-        });
-
-        it('returns 0 when the response has no count', async () => {
-            // Given an API that doesn't return the count yet
-            mockMakeRequestWithSideEffects.mockResolvedValueOnce({jsonCode: 200});
+        it('reads the count for the workspace and tags the answer with the check', () => {
+            // Given a check for the workspace being made the default
+            const checkID = '1234';
+            const key = `${ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE}${POLICY_ID}`;
 
             // When the count is requested
-            const upcomingHotelStayCount = await getUpcomingHotelStaysForDefaultWorkspaceChange(POLICY_ID);
+            getUpcomingHotelStaysForDefaultWorkspaceChange(POLICY_ID, checkID);
 
-            // Then there's nothing to warn about, so the default workspace changes as usual
-            expect(upcomingHotelStayCount).toBe(0);
+            // Then the read marks this check as loading, and only this check's answer is marked done, so the menu acts on its own count
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE,
+                {policyID: POLICY_ID},
+                {
+                    optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: true}}],
+                    successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {checkID, isLoading: false}}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: false}}],
+                },
+            );
         });
     });
 });
