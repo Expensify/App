@@ -54,9 +54,9 @@ function OdooAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const accountingMethod = odooConfig?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL;
     const syncReimbursedReports = odooConfig?.sync?.syncReimbursedReports ?? true;
     const billPaymentJournal = odooData?.journals?.find((journal) => journal.id === odooConfig?.sync?.billPaymentJournalID);
-    const syncExpensifyCardSettlements = odooConfig?.sync?.syncExpensifyCardSettlements ?? true;
+    const syncExpensifyCardSettlements = odooConfig?.sync?.syncExpensifyCardSettlements ?? false;
     const settlementsJournal = odooData?.journals?.find((journal) => journal.id === odooConfig?.sync?.settlementsJournalID);
-    const syncTravelInvoicingSettlements = odooConfig?.sync?.syncTravelInvoicingSettlements ?? true;
+    const syncTravelInvoicingSettlements = odooConfig?.sync?.syncTravelInvoicingSettlements ?? false;
     const travelBillingSettlementsJournal = odooData?.journals?.find((journal) => journal.id === odooConfig?.sync?.travelInvoicingSettlementsJournalID);
     const travelBillingPayableAccount = odooData?.accounts?.find((account) => account.id === odooConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
