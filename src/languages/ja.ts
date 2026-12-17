@@ -7415,6 +7415,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             cardAlreadyAssignedError: 'このカードは、別のワークスペースのユーザーにすでに割り当てられています。',
             feedNotLinkedError: 'このカードフィードはこのワークスペースにリンクされていません。',
             linkFeed: 'フィードをリンク',
+            linkFeedFailedError: 'このカードフィードをワークスペースにリンクできませんでした。もう一度お試しください。',
             importTransactions: {
                 title: 'ファイルから取引をインポート',
                 description: 'インポート時に適用されるファイルの設定を調整してください。',

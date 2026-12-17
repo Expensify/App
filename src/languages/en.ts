@@ -8370,6 +8370,7 @@ const translations = {
             cardAlreadyAssignedError: 'This card is already assigned to a user in another workspace.',
             feedNotLinkedError: "This card feed isn't linked to this workspace.",
             linkFeed: 'Link feed',
+            linkFeedFailedError: "We couldn't link this card feed to your workspace. Please try again.",
             importTransactions: {
                 title: 'Import transactions from file',
                 description: 'Please adjust the settings for your file that will be applied on import.',

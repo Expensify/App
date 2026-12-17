@@ -7510,6 +7510,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             cardAlreadyAssignedError: 'Este cartão já está atribuído a um usuário em outro workspace.',
             feedNotLinkedError: 'Este feed de cartões não está vinculado a este workspace.',
             linkFeed: 'Vincular feed',
+            linkFeedFailedError: 'Não foi possível vincular este feed de cartões ao seu workspace. Tente novamente.',
             importTransactions: {
                 title: 'Importar transações de arquivo',
                 description: 'Ajuste as configurações do seu arquivo que serão aplicadas na importação.',
