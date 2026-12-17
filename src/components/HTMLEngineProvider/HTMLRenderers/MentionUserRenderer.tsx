@@ -7,6 +7,7 @@ import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentU
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
+import useRecordableAccessibilityLabel from '@hooks/useRecordableAccessibilityLabel';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -51,7 +52,7 @@ function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigatio
     const flattenStyle = StyleSheet.flatten(style) ?? {};
     const {color, ...styleWithoutColor} = flattenStyle;
     // Screen readers read the mention as it is shown, not the profile route behind it
-    const accessibilityLabel = !htmlAttribAccountID && 'data' in tnode ? tnode.data.replace(CONST.UNICODE.LTR, '') : `@${mentionDisplayText}`;
+    const accessibilityLabel = useRecordableAccessibilityLabel(!htmlAttribAccountID && 'data' in tnode ? tnode.data.replace(CONST.UNICODE.LTR, '') : `@${mentionDisplayText}`);
 
     return (
         <Text
