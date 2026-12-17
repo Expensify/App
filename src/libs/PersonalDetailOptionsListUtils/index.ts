@@ -106,7 +106,8 @@ function createNameOnlyAttendeeOption(displayName: string, avatarUrl?: string): 
         alternateText: '',
         login,
         accountID,
-        keyForList: login,
+        // List keys become DOM attributes, so do not include the guest's name in the key.
+        keyForList: `external-attendee:${accountID}`,
         searchText: deburr(name.toLocaleLowerCase()),
         isNameOnlyAttendee: true,
         isOptimisticPersonalDetail: true,

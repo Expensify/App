@@ -89,6 +89,7 @@ function MoneyRequestAttendeeListItem(props: ListItemProps<OptionData>) {
                     </ListItemComposed.TextColumn>
                 </View>
                 <ListItemComposed.SelectionButton
+                    testID="MoneyRequestNameOnlyAttendeeSelectionButton"
                     item={item}
                     onPress={props.onSelectionButtonPress ?? props.onSelectRow}
                     canSelectMultiple={props.canSelectMultiple}

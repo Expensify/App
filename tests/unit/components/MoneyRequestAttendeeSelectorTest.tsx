@@ -95,11 +95,17 @@ describe('MoneyRequestAttendeeSelector', () => {
             <Row
                 item={typedGuest}
                 showTooltip={false}
+                canSelectMultiple
                 onSelectRow={jest.fn()}
             />,
         );
         expect(screen.getByTestId('MoneyRequestNameOnlyAttendeeRow')).toBeTruthy();
         expect(screen.queryByTestId(name)).toBeNull();
+        const rowKey = `external-attendee:${typedGuest.accountID}`;
+        expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${rowKey}`)).toHaveProp('id', rowKey);
+        expect(screen.queryByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${typedGuest.login}`)).toBeNull();
+        expect(screen.getByTestId('MoneyRequestNameOnlyAttendeeSelectionButton')).toBeTruthy();
+        expect(screen.queryByTestId(`${CONST.SELECTION_BUTTON_TEST_ID}${name}`)).toBeNull();
         expect(jest.mocked(UserAvatar).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({source: getLetterAvatarURLForName(name)}));
     });
 
