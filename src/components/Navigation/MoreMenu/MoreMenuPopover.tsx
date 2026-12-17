@@ -48,8 +48,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ComponentRef} from 'react';
+import type {LayoutChangeEvent} from 'react-native';
+
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
@@ -186,6 +189,19 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
         startMoreMenuCardEntry(visibility);
     }, [visibility]);
     const {cardStyle, rowsStyle} = getMoreMenuCardMotionStyles(visibility, isFloatingButtonGlassAvailable);
+
+    // The scroll view and the active row are laid out in no set order, so the active row is scrolled into view once both are.
+    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const scrollViewHeightRef = useRef<number>(undefined);
+    const activeRowBottomRef = useRef<number>(undefined);
+    const scrollActiveRowIntoView = () => {
+        if (scrollViewHeightRef.current === undefined || activeRowBottomRef.current === undefined) {
+            return;
+        }
+        // The rows view pads its bottom by the card padding (pv2), so the active row shows with that padding under it.
+        const offset = activeRowBottomRef.current + variables.moreMenuCardPadding - scrollViewHeightRef.current;
+        scrollViewRef.current?.scrollTo({y: Math.max(offset, 0), animated: false});
+    };
     const rowStyle = styles.moreMenuRow(isFloatingButtonGlassAvailable);
 
     return (
@@ -220,9 +236,11 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
                         styles.moreMenuCardTransformOrigin,
                         styles.flexShrink1,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
-                        styles.p2,
+                        styles.ph2,
+                        styles.overflowHidden,
                         cardStyle,
                     ]}
+                    testID="MoreMenuCardSurface"
                 >
                     {/* The card above the glass bar is made of the same material as the bar and the floating buttons. */}
                     <FloatingButtonGlass
@@ -231,54 +249,74 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
                         style={styles.moreMenuCardGlass}
                         isInteractive={false}
                     />
-                    {/* The card shrinks to the area where its rows do not fit, as in landscape, and the rows scroll. A vertical
-                        scroll view on iOS bounces even when its rows fit, so bouncing is off. */}
-                    <ScrollView bounces={false}>
-                        <NativeDrivenAnimated.View style={rowsStyle}>
+                    {/* Where the rows do not fit above the bar, as in landscape, the card shrinks to the area and the rows scroll
+                        to its edges. iOS bounces a vertical scroll view even when its content fits, so bouncing is off. */}
+                    <ScrollView
+                        ref={scrollViewRef}
+                        bounces={false}
+                        onLayout={(event) => {
+                            scrollViewHeightRef.current = event.nativeEvent.layout.height;
+                            scrollActiveRowIntoView();
+                        }}
+                    >
+                        <NativeDrivenAnimated.View style={[styles.pv2, rowsStyle]}>
                             {items.map((item, index) => {
                                 const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
                                 const text = translate(item.translationPath);
                                 const isFocused = focusedIndex === index;
                                 const isPressed = !item.isActive && pressedItemID === item.id;
                                 return (
-                                    <FocusableMenuItem
+                                    <View
                                         key={item.id}
-                                        title={text}
-                                        accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
-                                        // The highlight and the bold title only show the active entry to the eye.
-                                        accessibilityState={{selected: item.isActive}}
-                                        role={CONST.ROLE.BUTTON}
-                                        focused={isFocused}
-                                        onFocus={() => setFocusedIndex(index)}
-                                        // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
-                                        leftComponent={
-                                            <MoreMenuItemIcon
-                                                itemID={item.id}
-                                                src={icons[item.iconName]}
-                                                fill={getTabIconFill(item.isActive, isPressed, theme)}
-                                                indicatorColor={indicatorColor}
-                                                backgroundColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
-                                                testID={`MoreMenuItemStatusIndicator-${item.id}`}
-                                            />
+                                        testID={`MoreMenuRow-${item.id}`}
+                                        onLayout={
+                                            item.isActive
+                                                ? (event: LayoutChangeEvent) => {
+                                                      const {y, height} = event.nativeEvent.layout;
+                                                      activeRowBottomRef.current = y + height;
+                                                      scrollActiveRowIntoView();
+                                                  }
+                                                : undefined
                                         }
-                                        innerContainerStyle={styles.alignItemsCenter}
-                                        wrapperStyle={[
-                                            rowStyle,
-                                            isPressed
-                                                ? styles.highlightBG
-                                                : StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG),
-                                        ]}
-                                        shouldRemoveHoverBackground={item.isActive}
-                                        onPressIn={() => setPressedItemID(item.id)}
-                                        onPressOut={() => setPressedItemID((previousItemID) => (previousItemID === item.id ? undefined : previousItemID))}
-                                        shouldShowBasicTitle={!item.isActive}
-                                        titleStyle={[styles.flex1, !item.isActive && !isPressed && styles.textSupporting]}
-                                        badgeText={'badgeText' in item ? item.badgeText : undefined}
-                                        // The badge is a todo count, which is green everywhere else it is shown.
-                                        isBadgeSuccess
-                                        sentryLabel={SENTRY_LABELS[item.id]}
-                                        onPress={() => selectItem(item)}
-                                    />
+                                    >
+                                        <FocusableMenuItem
+                                            title={text}
+                                            accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
+                                            // The highlight and the bold title only show the active entry to the eye.
+                                            accessibilityState={{selected: item.isActive}}
+                                            role={CONST.ROLE.BUTTON}
+                                            focused={isFocused}
+                                            onFocus={() => setFocusedIndex(index)}
+                                            // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
+                                            leftComponent={
+                                                <MoreMenuItemIcon
+                                                    itemID={item.id}
+                                                    src={icons[item.iconName]}
+                                                    fill={getTabIconFill(item.isActive, isPressed, theme)}
+                                                    indicatorColor={indicatorColor}
+                                                    backgroundColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
+                                                    testID={`MoreMenuItemStatusIndicator-${item.id}`}
+                                                />
+                                            }
+                                            innerContainerStyle={styles.alignItemsCenter}
+                                            wrapperStyle={[
+                                                rowStyle,
+                                                isPressed
+                                                    ? styles.highlightBG
+                                                    : StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG),
+                                            ]}
+                                            shouldRemoveHoverBackground={item.isActive}
+                                            onPressIn={() => setPressedItemID(item.id)}
+                                            onPressOut={() => setPressedItemID((previousItemID) => (previousItemID === item.id ? undefined : previousItemID))}
+                                            shouldShowBasicTitle={!item.isActive}
+                                            titleStyle={[styles.flex1, !item.isActive && !isPressed && styles.textSupporting]}
+                                            badgeText={'badgeText' in item ? item.badgeText : undefined}
+                                            // The badge is a todo count, which is green everywhere else it is shown.
+                                            isBadgeSuccess
+                                            sentryLabel={SENTRY_LABELS[item.id]}
+                                            onPress={() => selectItem(item)}
+                                        />
+                                    </View>
                                 );
                             })}
                         </NativeDrivenAnimated.View>

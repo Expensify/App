@@ -25,7 +25,8 @@ import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
-import {BackHandler, StyleSheet} from 'react-native';
+// eslint-disable-next-line no-restricted-imports -- The menu scrolls through the React Native scroll view the wrapper renders, so the test spies on its scrollTo
+import {BackHandler, ScrollView as RNScrollView, StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
 
@@ -370,18 +371,42 @@ describe('MoreMenuPopover', () => {
     });
 
     it('keeps the card below the status bar and scrolls its rows where they do not fit', () => {
-        // Given the menu open over Home on a device with a status bar
+        // Given a device with a status bar
+        // When the menu is rendered over Home
         renderMenu(true, SCREENS.HOME);
 
-        // When the area the card sits in is laid out
-        // Then it keeps the card the card gap below the status bar, as a short landscape window would otherwise push the card under it
+        // Then the area keeps the card the card gap below the status bar, as a short landscape window would otherwise push the card under it
         expect(StyleSheet.flatten(screen.getByTestId('MoreMenuArea').props.style)).toEqual(expect.objectContaining({paddingTop: MOCK_TOP_INSET + variables.moreMenuCardGap}));
         // And the card and the view around it can shrink below their content height, so the card stays inside the area
-        const cardWrapper = screen.getByTestId('MoreMenuCard');
-        expect(StyleSheet.flatten(cardWrapper.props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
-        const card = cardWrapper.findAll((node) => typeof node.type === 'string' && node !== cardWrapper).at(0);
-        expect(StyleSheet.flatten(card?.props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
-        // And the rows sit in a scroll view inside the card, so the ones a shrunk card cuts off can be scrolled to
-        expect(card?.findAll((node) => node.type === ScrollView)).toHaveLength(1);
+        expect(StyleSheet.flatten(screen.getByTestId('MoreMenuCard').props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
+        expect(StyleSheet.flatten(screen.getByTestId('MoreMenuCardSurface').props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
+        // And the rows sit in a scroll view, so the ones a shrunk card cuts off can be scrolled to
+        expect(screen.UNSAFE_getAllByType(ScrollView)).toHaveLength(1);
+    });
+
+    it('scrolls the active row into view when the card is too short for the rows', () => {
+        // Given the menu open over Workspaces, whose row is the last one, nearest the bar
+        renderMenu(true, NAVIGATORS.WORKSPACE_NAVIGATOR);
+        const scrollTo = jest.spyOn(RNScrollView.prototype, 'scrollTo');
+
+        // When a landscape window shrinks the card below the rows and lays out the Workspaces row past its bottom
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 200}}});
+        fireEvent(screen.getByTestId(`MoreMenuRow-${MORE_MENU.ITEM.WORKSPACES}`), 'layout', {nativeEvent: {layout: {x: 0, y: 232, width: 300, height: 56}}});
+
+        // Then the rows scroll at once so the whole Workspaces row and the card padding under it show, since the user is on it
+        expect(scrollTo).toHaveBeenLastCalledWith({y: 232 + 56 + variables.moreMenuCardPadding - 200, animated: false});
+    });
+
+    it('keeps the rows at the top when the card fits them', () => {
+        // Given the menu open over Workspaces
+        renderMenu(true, NAVIGATORS.WORKSPACE_NAVIGATOR);
+        const scrollTo = jest.spyOn(RNScrollView.prototype, 'scrollTo');
+
+        // When the card is tall enough for every row, as in portrait
+        fireEvent(screen.getByTestId(`MoreMenuRow-${MORE_MENU.ITEM.WORKSPACES}`), 'layout', {nativeEvent: {layout: {x: 0, y: 232, width: 300, height: 56}}});
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 296}}});
+
+        // Then the rows stay where they start, so a card that needs no scrolling looks the same as before
+        expect(scrollTo).toHaveBeenLastCalledWith({y: 0, animated: false});
     });
 });
