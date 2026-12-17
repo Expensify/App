@@ -70,7 +70,10 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
 
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: fieldIds ?? [],
-        onNext,
+        onNext: (finishData) => {
+            setHolderRegion(undefined);
+            onNext(finishData);
+        },
         shouldSaveDraft: true,
     });
 

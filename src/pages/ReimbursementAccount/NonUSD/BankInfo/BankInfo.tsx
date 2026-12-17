@@ -123,6 +123,11 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         buildRoute,
     });
 
+    const handleNextPage: BankInfoSubStepProps['onNext'] = (finishData) => {
+        setSelectedHolderCountry(undefined);
+        nextPage(finishData);
+    };
+
     const handleBackButtonPress = () => {
         clearErrors(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM);
         if (isEditing) {
@@ -166,7 +171,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
             ) : (
                 <CurrentPage
                     isEditing={isEditing}
-                    onNext={nextPage}
+                    onNext={handleNextPage}
                     onMove={moveTo}
                     currentPageName={currentPageName}
                     corpayFields={corpayFields}
