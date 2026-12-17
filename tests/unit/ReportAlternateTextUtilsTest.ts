@@ -140,6 +140,7 @@ type AlternateTextCase = {
     reportAttributesDerived?: ReportNamesDerivedValue;
     billProcessorAccountID?: number;
     billParticipant?: BillPayHistoryParticipantInfo;
+    lastOriginalAction?: ReportAction;
 };
 
 function getAlternateText({
@@ -152,11 +153,12 @@ function getAlternateText({
     reportAttributesDerived,
     billProcessorAccountID,
     billParticipant,
+    lastOriginalAction,
 }: AlternateTextCase): string | undefined {
     return getReportAlternateText({
         billProcessorAccountID,
         billParticipant,
-        lastOriginalAction: undefined,
+        lastOriginalAction,
         report,
         lastAction,
         lastActionReport: undefined,
@@ -2281,8 +2283,25 @@ describe('ReportAlternateTextUtils', () => {
                 // When the preview is built without the bill participant
                 const preview = getAlternateText({report, lastAction, lastMessageTextFromReport: ''});
 
-                // Then it does not guess Concierge as the author
-                expect(preview).not.toContain('Concierge');
+                // Then it keeps the regular submission preview and its stored actor
+                expect(preview).toBe('Alice: submitted');
+            });
+
+            it('names the stored actor, not the processor, when a closed account archived the linked invoice', () => {
+                // Given an archived invoice linked to a bill whose last visible action is the submission and whose account was closed
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: 1, managerID: 2};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 2}});
+                const lastOriginalAction = makeAction(CONST.REPORT.ACTIONS.TYPE.CLOSED, {
+                    reportActionID: '2',
+                    originalMessage: {policyName: '', reason: CONST.REPORT.ARCHIVE_REASON.ACCOUNT_CLOSED},
+                });
+                const archived = {report, lastAction, lastOriginalAction, lastMessageTextFromReport: '', isReportArchived: true};
+
+                // When the inbox builds the preview with the bill's processor
+                const preview = getAlternateText({...archived, billProcessorAccountID: 2, billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined)});
+
+                // Then the archive reason names the same person as without Bill Pay attribution
+                expect(preview).toBe(getAlternateText(archived));
             });
 
             it('should return automatic submitted message if submitted via harvesting', async () => {

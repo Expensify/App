@@ -121,4 +121,19 @@ describe('Bill Pay thread titles in the derived report names', () => {
         // Then it reads like the bill's history row
         expect(await threadName()).toBe('sent this bill to Smith & Jones');
     });
+
+    it('goes back to the generic title when the invoice is no longer linked to a bill', async () => {
+        // Given a linked invoice submission thread named after the invoice history
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_ID}`, {reportID: PARENT_ID, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: 2, managerID: RECEIVER_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${PARENT_ID}`, {billID: 9878});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_ID}`, {[submitted.reportActionID]: submitted});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_ID}`, thread);
+        expect(await threadName()).toBe('sent this invoice to receiver@example.com');
+
+        // When the invoice's name-value pairs are replaced without the bill link
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${PARENT_ID}`, {});
+
+        // Then the title is the regular submission title again
+        expect(await threadName()).toBe('submitted');
+    });
 });

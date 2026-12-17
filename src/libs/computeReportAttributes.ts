@@ -466,9 +466,8 @@ function computeReportAttributes(
         // A thread on a bill's or linked invoice's history is named after it, so it follows the parent report and its bill link.
         const billPayParentKeys = new Set([
             ...Object.keys(reportUpdates),
-            ...Object.keys(reportNameValuePairsUpdates)
-                .filter((key) => reportNameValuePairsUpdates[key]?.billID !== undefined)
-                .map(getReportKey),
+            // The bill link can arrive or go away, so any invoice NVP change counts.
+            ...Object.keys(reportNameValuePairsUpdates).map(getReportKey),
         ]);
         for (const parentReportKey of billPayParentKeys) {
             const parentReportType = reports[parentReportKey]?.type;
@@ -476,7 +475,11 @@ function computeReportAttributes(
                 continue;
             }
             for (const reportAction of Object.values(reportActions?.[parentReportKey.replace(ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
-                if (reportAction?.childReportID) {
+                const isBillPayHistoryCandidate =
+                    isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
+                    isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
+                    isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED);
+                if (isBillPayHistoryCandidate && reportAction.childReportID) {
                     reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
                 }
             }

@@ -170,13 +170,13 @@ function useActionAvatar({action: passedAction, report, shouldUseRealActor}: Use
     });
     const reportPreviewSenderID = isIOUReportPreview ? iouReportIcons.senderAccountID : senderAccountIDFromLookup;
 
-    const {isBillPayHistory, isInvoiceLinkedToBill, billProcessorAccountID} = useBillPayHistoryAvatar(action, isOtherAction ? iouReport : undefined);
-    const [personalDetails] = useReportActionPersonalDetails({action, chatReport, iouReport, reportChatReport, billProcessorAccountID, reportPreviewSenderID});
+    const {isBillPayHistory, isInvoiceLinkedToBill, billActorAccountID} = useBillPayHistoryAvatar(action, isOtherAction ? iouReport : undefined);
+    const [personalDetails] = useReportActionPersonalDetails({action, chatReport, iouReport, reportChatReport, billProcessorAccountID: billActorAccountID, reportPreviewSenderID});
     const delegateAccountIDFromAction = getDelegateAccountIDFromReportAction(action);
     const delegatePersonalDetails = delegateAccountIDFromAction ? personalDetails?.[delegateAccountIDFromAction] : undefined;
     const actorAccountID = getReportActionActorAccountID(action, iouReport, chatReport, delegatePersonalDetails, shouldUseRealActor, {
         isInvoiceLinkedToBill,
-        processorAccountID: billProcessorAccountID,
+        processorAccountID: billActorAccountID,
     });
     const accountID = reportPreviewSenderID || (actorAccountID ?? CONST.DEFAULT_NUMBER_ID);
     const actorPersonalDetails = personalDetails?.[accountID] ?? undefined;

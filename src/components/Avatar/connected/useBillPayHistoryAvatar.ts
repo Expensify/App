@@ -10,7 +10,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {getBillProcessorAccountIDSelector} from '@selectors/ReportAction';
+import {getBillPayHistoryActorAccountIDSelector} from '@selectors/ReportAction';
 import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 
 export default function useBillPayHistoryAvatar(action: OnyxEntry<ReportAction>, report: OnyxEntry<Report>) {
@@ -19,8 +19,9 @@ export default function useBillPayHistoryAvatar(action: OnyxEntry<ReportAction>,
         {selector: isLinkedToBillSelector},
     );
     const isBillPayHistory = isBillPayHistoryAction(action, report, isInvoiceLinkedToBill);
-    const [billProcessorAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isBillPayHistory ? report?.reportID : undefined)}`, {
-        selector: getBillProcessorAccountIDSelector,
+    // The processor, or Concierge for email intake, once the bill's creation action has loaded.
+    const [billActorAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isBillPayHistory ? report?.reportID : undefined)}`, {
+        selector: getBillPayHistoryActorAccountIDSelector,
     });
-    return {isBillPayHistory, isInvoiceLinkedToBill, billProcessorAccountID};
+    return {isBillPayHistory, isInvoiceLinkedToBill, billActorAccountID};
 }

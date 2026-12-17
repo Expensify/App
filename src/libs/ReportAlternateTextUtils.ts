@@ -1438,7 +1438,8 @@ function getReportAlternateText({
     };
 
     // Only the Inbox passes the bill participant, because only it reads the creation action that names the processor.
-    const isBillPayHistory = !!billParticipant;
+    // An archived bill's preview explains why it closed, naming the stored actor rather than the processor.
+    const isBillPayHistory = !!billParticipant && !isArchivedNonExpenseReport(report, isReportArchived);
     // An unknown processor leaves the bill message without an author rather than crediting the wrong person.
     const lastActorAccountID = isBillPayHistory ? billProcessorAccountID : getReportActionActorAccountID(lastAction, undefined, undefined) || report.lastActorAccountID;
     // The stored person belongs to the receiver or vendor, so it cannot supply the processor's name.

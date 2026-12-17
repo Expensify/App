@@ -102,8 +102,9 @@ function ChatThreadAvatar({reportID, size, backdropColor, containerStyle, subscr
     const delegateAccountID = isParentActionLinked && !isConciergeThread ? getDelegateAccountIDFromReportAction(parentAction) : undefined;
     const humanAgentAccountID = isParentActionLinked ? getHumanAgentAccountIDFromReportAction(parentAction) : undefined;
     const [personalDetails] = useAllPersonalDetailsWithoutSnapshots(personalDetailsListSelector([delegateAccountID, humanAgentAccountID]));
-    const {isInvoiceLinkedToBill, billProcessorAccountID} = useBillPayHistoryAvatar(parentAction, parent);
-    const actorAccountID = getReportActionActorAccountID(parentAction, parent, undefined, undefined, false, {isInvoiceLinkedToBill, processorAccountID: billProcessorAccountID});
+    const {isBillPayHistory, billActorAccountID} = useBillPayHistoryAvatar(parentAction, parent);
+    // A bill history thread shows the processor or Concierge. Until the bill's creation action loads, it keeps the action's actor, like its Inbox row.
+    const actorAccountID = (isBillPayHistory && billActorAccountID) || getReportActionActorAccountID(parentAction, undefined, undefined);
     // The copilot and a revealed agent only show once their personal details have loaded. Until then the actor or Concierge stands alone, though the copilot badge still shows.
     const loadedDelegateAccountID = delegateAccountID && personalDetails?.[delegateAccountID] ? delegateAccountID : undefined;
     const loadedHumanAgentAccountID = humanAgentAccountID && personalDetails?.[humanAgentAccountID] ? humanAgentAccountID : undefined;
