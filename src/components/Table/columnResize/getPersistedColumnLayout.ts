@@ -5,6 +5,7 @@ import type {CappedColumnGroup} from './getCappedColumnGroupWidths';
 import type {ResizableColumnLayout, RowChromeWidths} from './getResizableColumnLayout';
 import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
+import {getGroupExcessWidth} from './getCappedColumnGroupWidths';
 import getFrozenColumnWidths from './getFrozenColumnWidths';
 import getResizableColumnLayout, {getAvailableColumnsWidth} from './getResizableColumnLayout';
 
@@ -43,13 +44,34 @@ function getPersistedColumnLayout({
     const availableColumnsWidth = getAvailableColumnsWidth(tableWidth, rowChromeWidths);
 
     // After the first drag, only room changes move the columns, so new content never shifts them.
-    const resolvedColumnWidths = storedTableColumnWidths ? getFrozenColumnWidths({columns, storedTableColumnWidths, availableColumnsWidth}) : freshColumnWidths;
+    const frozenColumnWidths = storedTableColumnWidths ? getFrozenColumnWidths({columns, storedTableColumnWidths, availableColumnsWidth}) : freshColumnWidths;
     const resizedColumnKeys = storedTableColumnWidths?.resizedColumnKeys ?? [];
     const heldColumnKey = storedTableColumnWidths?.heldColumnKey;
     const groupColumnKeys = cappedColumnGroup?.columnKeys ?? [];
+
+    // Columns saved narrower start from their uncapped width. Only those still before the held column narrow back.
+    const heldIndex = heldColumnKey ? groupColumnKeys.indexOf(heldColumnKey) : -1;
+    const resolvedColumnWidths = {...frozenColumnWidths};
+    const earlierColumnDeficits: Record<string, number> = {};
+    for (const [columnKey, uncappedWidth] of Object.entries(storedTableColumnWidths?.uncappedColumnWidths ?? {})) {
+        const frozenWidth = frozenColumnWidths[columnKey];
+        const deficit = uncappedWidth - (storedTableColumnWidths?.columnWidths[columnKey] ?? uncappedWidth);
+        if (frozenWidth === undefined || deficit <= 0) {
+            continue;
+        }
+
+        resolvedColumnWidths[columnKey] = frozenWidth + deficit;
+        const groupIndex = groupColumnKeys.indexOf(columnKey);
+        if (groupIndex !== -1 && groupIndex < heldIndex) {
+            earlierColumnDeficits[columnKey] = deficit;
+        }
+    }
+
     const {uncappedColumnWidths, ...layout} = getResizableColumnLayout({
         columns,
         resolvedColumnWidths,
+        earlierColumnDeficits,
+        heldNarrowingWidth: storedTableColumnWidths?.heldNarrowingWidth,
         resizedColumnKeys,
         tableWidth,
         rowChromeWidths,
@@ -72,21 +94,36 @@ function getPersistedColumnLayout({
                 nextHeldColumnKey = isResized ? columnKey : undefined;
             }
 
-            // The group's other columns are saved as they were before the cap narrowed them, so the narrowing stays temporary.
-            // The columns before a column the user just resized keep the width they show, so they don't move when it's saved.
-            const heldIndex = nextHeldColumnKey === columnKey ? groupColumnKeys.indexOf(columnKey) : -1;
-            const uncappedGroupWidths = Object.fromEntries(
-                groupColumnKeys.flatMap((groupColumnKey, index) => {
-                    const uncappedWidth = uncappedColumnWidths[groupColumnKey];
-                    return groupColumnKey === columnKey || index < heldIndex || uncappedWidth === undefined ? [] : [[groupColumnKey, uncappedWidth]];
-                }),
-            );
+            // Group columns are saved uncapped. Those before the held one are saved as shown, plus uncapped, to widen back later.
+            const nextHeldIndex = nextHeldColumnKey ? groupColumnKeys.indexOf(nextHeldColumnKey) : -1;
+            const uncappedGroupWidths: Record<string, number> = {};
+            const earlierUncappedWidths: Record<string, number> = {};
+            for (const [index, groupColumnKey] of groupColumnKeys.entries()) {
+                const uncappedWidth = uncappedColumnWidths[groupColumnKey];
+                if (groupColumnKey === columnKey || uncappedWidth === undefined) {
+                    continue;
+                }
+
+                if (index >= nextHeldIndex) {
+                    uncappedGroupWidths[groupColumnKey] = uncappedWidth;
+                } else if (uncappedWidth > (columnWidths[groupColumnKey] ?? uncappedWidth)) {
+                    earlierUncappedWidths[groupColumnKey] = uncappedWidth;
+                }
+            }
+
+            const nextColumnWidths = {...columnWidths, ...uncappedGroupWidths};
+            const totalDeficit = Object.entries(earlierUncappedWidths).reduce((total, [groupColumnKey, uncappedWidth]) => total + uncappedWidth - (nextColumnWidths[groupColumnKey] ?? 0), 0);
+            const heldNarrowingWidth =
+                cappedColumnGroup && totalDeficit > 0
+                    ? getGroupExcessWidth(columns, {...nextColumnWidths, ...earlierUncappedWidths}, cappedColumnGroup, availableColumnsWidth) - totalDeficit
+                    : undefined;
 
             return {
                 availableColumnsWidth,
-                columnWidths: {...columnWidths, ...uncappedGroupWidths},
+                columnWidths: nextColumnWidths,
                 resizedColumnKeys: nextResizedColumnKeys,
                 ...(nextHeldColumnKey ? {heldColumnKey: nextHeldColumnKey} : {}),
+                ...(heldNarrowingWidth === undefined ? {} : {uncappedColumnWidths: earlierUncappedWidths, heldNarrowingWidth}),
             };
         },
     };

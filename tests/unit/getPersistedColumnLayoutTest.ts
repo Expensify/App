@@ -154,8 +154,68 @@ describe('getPersistedColumnLayout with a capped column group', () => {
         // When the table widens past what the columns need
         const widerLayout = getLayout(saved ?? storedTableColumnWidths, 1100);
 
-        // Then the last column is back at the 200px it had before the cap, while the dragged one and the one before it keep their widths
-        expect(widerLayout.resolvedColumnWidths).toMatchObject({a: 100, b: 130, c: 200});
+        // Then the first column is back at the 200px it had before the cap and the dragged one keeps its width, while the last
+        // one still gives up the 30px the row overflows by
+        expect(widerLayout.resolvedColumnWidths).toMatchObject({a: 200, b: 130, c: 170});
+    });
+
+    it('saves the column before the dragged one at the width it shows, so an older app that ignores its uncapped width paints it as the drag left it', () => {
+        // Given the group narrowed to 100px columns in a 600px table
+        const layout = getLayout(storedTableColumnWidths);
+
+        // When the middle column is dragged 30px wider
+        const saved = settle(layout, 'b', 130, true);
+
+        // Then the first column is saved at the 100px it shows, with the 200px it had before the cap next to it
+        expect(saved).toMatchObject({columnWidths: {a: 100, b: 130, c: 200}, heldColumnKey: 'b', uncappedColumnWidths: {a: 200}});
+    });
+
+    it('widens the column before the dragged one back first as the table widens, and only then the one after it', () => {
+        // Given the middle column dragged 30px wider, which left the first one at 100px
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+
+        // When the table widens from 600px to 950px, where the cap asks the group for 50px less than the drag took
+        const widerLayout = getLayout(saved, 950);
+
+        // Then the first column takes those 50px back, while the last one stays at 70px until the first is back at its 200px
+        expect(widerLayout.resolvedColumnWidths).toMatchObject({a: 150, b: 130, c: 70});
+        expect(getLayout(saved, 1000).resolvedColumnWidths).toMatchObject({a: 200, b: 130, c: 70});
+    });
+
+    it('gives the column before the dragged one its whole width back once it leaves the group', () => {
+        // Given the middle column dragged 30px wider, which left the first one at 100px
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+
+        // When the first column is unpinned, so the cap no longer narrows it
+        const unpinnedLayout = getPersistedColumnLayout({
+            columns,
+            freshColumnWidths: columnWidths,
+            storedTableColumnWidths: saved,
+            tableWidth: 600,
+            rowChromeWidths: NO_ROW_CHROME,
+            cappedColumnGroup: {...cappedColumnGroup, columnKeys: ['b', 'c']},
+        });
+
+        // Then it's back at the 200px it had before the cap
+        expect(unpinnedLayout.resolvedColumnWidths).toMatchObject({a: 200, b: 130});
+    });
+
+    it('keeps the dragged column at its width when the column after it leaves the group', () => {
+        // Given the middle column dragged 30px wider, which the last column made room for
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+
+        // When the last column is unpinned, so it no longer gives up any width to the cap
+        const unpinnedLayout = getPersistedColumnLayout({
+            columns,
+            freshColumnWidths: columnWidths,
+            storedTableColumnWidths: saved,
+            tableWidth: 600,
+            rowChromeWidths: NO_ROW_CHROME,
+            cappedColumnGroup: {...cappedColumnGroup, columnKeys: ['a', 'b']},
+        });
+
+        // Then the first column gives up the 30px the group is past its cap, so the dragged one keeps its 130px
+        expect(unpinnedLayout.resolvedColumnWidths).toMatchObject({a: 170, b: 130, c: 200});
     });
 
     it('gives a column the cap squeezed its room back when the column before it narrows later', () => {

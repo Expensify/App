@@ -11,7 +11,7 @@ import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
 import {SCROLL_EXTENT_FLOOR_VARIABLE, getColumnWidthValue, getColumnsWidthExpression, getGrowableColumnTrack} from './columnWidthExpressions';
 import getAbsorbedColumnWidths from './getAbsorbedColumnWidths';
-import getCappedColumnGroupWidths, {getDraggedGroupColumnWidths} from './getCappedColumnGroupWidths';
+import getCappedColumnGroupWidths, {getDraggedGroupColumnWidths, getEarlierColumnWidths} from './getCappedColumnGroupWidths';
 import getColumnsWidthSum from './getColumnsWidthSum';
 import resolveDraggedColumnWidths, {getColumnAbsorbers, isColumnResizable} from './resolveDraggedColumnWidths';
 
@@ -55,6 +55,12 @@ type GetResizableColumnLayoutParams = {
 
     /** The capped group's column the user resized last. Omitted when the user hasn't resized one. */
     heldColumnKey?: string;
+
+    /** How much narrower than in `resolvedColumnWidths` the capped group's columns before `heldColumnKey` were saved, in px. */
+    earlierColumnDeficits?: Record<string, number>;
+
+    /** Width the capped group's columns from `heldColumnKey` on gave up to the cap when saved. Defaults to 0. */
+    heldNarrowingWidth?: number;
 };
 
 type ResizableColumnLayout = {
@@ -115,6 +121,8 @@ function getResizableColumnLayout({
     freshColumnWidths,
     cappedColumnGroup,
     heldColumnKey,
+    earlierColumnDeficits,
+    heldNarrowingWidth = 0,
 }: GetResizableColumnLayoutParams): ResizableColumnLayout {
     const {selectionColumnWidth, totalGapWidth, rowMarginWidth, rowPaddingWidth} = rowChromeWidths;
     // Absorbs leftover width, so trailing headless columns like an arrow, menu or icon keep their size and stay at the right edge.
@@ -143,6 +151,13 @@ function getResizableColumnLayout({
 
     // Before the leftover goes to the growable column, so the room the group gives up stays with the columns after it.
     if (cappedColumnGroup) {
+        // First, so the columns before the held one paint what the drag that saved them showed.
+        if (heldColumnKey && earlierColumnDeficits) {
+            Object.assign(
+                columnWidths,
+                getEarlierColumnWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey, deficits: earlierColumnDeficits, heldNarrowingWidth}),
+            );
+        }
         Object.assign(columnWidths, getCappedColumnGroupWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}));
     }
 
