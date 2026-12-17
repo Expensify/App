@@ -500,7 +500,7 @@ describe('useFilesValidation', () => {
             const {result, onFilesValidated} = setup();
             triggerValidation(result, [largeImage], [], {isValidatingReceipts: false});
 
-            // Then it is resized against the 24 MiB attachment limit, not the 10 MiB receipt limit
+            // Then chat attachments still resize against their own configured limit
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
             expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(largeImage, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
         });

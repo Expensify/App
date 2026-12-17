@@ -247,13 +247,17 @@ describe('validateAttachmentFile', () => {
         });
 
         it('returns invalid result with FILE_TOO_LARGE for non-image receipt over RECEIPT_MAX_SIZE', async () => {
-            const file = createMockFile('receipt.pdf', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1);
+            // Given a PDF one byte above the server's 24 MiB receipt limit
+            const file = createMockFile('receipt.pdf', 24 * 1024 * 1024 + 1);
+
+            // When validating it as a receipt
             const error = await validateAttachmentFile(file, undefined, true);
 
             if (error.isValid) {
                 throw new Error('validateAttachmentFile should return an invalid result');
             }
 
+            // Then it is rejected before uploading
             expect(error.error).toEqual(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
         });
 
@@ -372,11 +376,20 @@ describe('validateAttachmentFile', () => {
             expect(error.isValid).toBe(true);
         });
 
-        it('returns valid result for valid receipt at exact RECEIPT_MAX_SIZE', async () => {
-            const file = createMockFile('receipt.jpg', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
-            const error = await validateAttachmentFile(file, undefined, true);
+        it.each([
+            ['receipt.jpg', 12],
+            ['receipt.pdf', 12],
+            ['receipt.jpg', 24],
+            ['receipt.pdf', 24],
+        ])('accepts %s at %i MiB up to the server receipt limit', async (name, sizeInMiB) => {
+            // Given a receipt above 10 MiB but no larger than the server's 24 MiB limit
+            const file = createMockFile(name, sizeInMiB * 1024 * 1024);
 
-            expect(error.isValid).toBe(true);
+            // When validating it as a receipt
+            const result = await validateAttachmentFile(file, undefined, true);
+
+            // Then it is accepted without requiring image resizing or rejecting the PDF
+            expect(result.isValid).toBe(true);
         });
 
         it('returns valid result for valid PDF receipt', async () => {
