@@ -218,7 +218,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
     });
 
     describe('Distance rates toggle', () => {
-        it('locks Distance rates and explains why while home and office commuter exclusions are enabled', async () => {
+        it.each(Object.values(CONST.POLICY.COMMUTER_EXCLUSION_METHOD))('locks Distance rates and explains why while %s commuter exclusions are enabled', async (method) => {
+            // Given Distance rates are enabled with a saved commuter exclusion dependency
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(
@@ -226,15 +227,17 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     buildPolicy({
                         id: POLICY_ID,
                         areDistanceRatesEnabled: true,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                        commuterExclusions: {method},
                     }),
                 );
             });
 
+            // When an admin tries to turn off Distance rates from More features
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle'));
 
+            // Then either exclusion method explains why Distance rates must remain enabled
             await waitFor(() => {
                 expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.commuterExclusionsOnTitle'))).toBeOnTheScreen();
                 expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.disableLockedByCommuterExclusionsPrompt'))).toBeOnTheScreen();
@@ -242,7 +245,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             });
         });
 
-        it('keeps Distance rates available to re-enable when commuter exclusions remain active', async () => {
+        it.each(Object.values(CONST.POLICY.COMMUTER_EXCLUSION_METHOD))('keeps Distance rates available to re-enable when %s commuter exclusions remain active', async (method) => {
+            // Given Distance rates are already off despite a saved exclusion configuration
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(
@@ -250,14 +254,38 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     buildPolicy({
                         id: POLICY_ID,
                         areDistanceRatesEnabled: false,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                        commuterExclusions: {method},
                     }),
                 );
             });
 
+            // When the admin opens More features to re-enable the feature
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
 
+            // Then neither exclusion method prevents re-enabling Distance rates
+            await expect(findUnlockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
+        });
+
+        it('unlocks Distance rates after commuter exclusions are turned off', async () => {
+            // Given fixed-distance exclusions prevent turning off Distance rates
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(
+                    `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
+                    buildPolicy({id: POLICY_ID, areDistanceRatesEnabled: true, commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE}}),
+                );
+            });
+            renderPage({policyID: POLICY_ID});
+            await waitForBatchedUpdatesWithAct();
+            await expect(findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
+
+            // When Do not exclude commutes removes the saved configuration optimistically
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {commuterExclusions: null});
+            });
+
+            // Then the dependency no longer prevents turning off Distance rates
             await expect(findUnlockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
         });
     });
