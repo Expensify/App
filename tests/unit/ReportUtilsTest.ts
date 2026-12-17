@@ -21408,18 +21408,22 @@ describe('ReportUtils', () => {
     });
 
     describe('getReportStatusSortRank', () => {
-        it('ranks a submitted and closed bill with Done while leaving other unrecognized statuses blank', () => {
-            // Given a submitted and closed bill and a normal Done report
+        it('ranks a submitted and closed report with Done for every report type while leaving other unrecognized statuses blank', () => {
+            // Given submitted and closed reports of each type, which a canceled or bounced ACH payment can produce, and a normal Done report
             const submittedAndClosed = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
             const done = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
 
-            // When their ranks are resolved, including an expense report with the same numbers as the bill
-            const billRank = getReportStatusSortRank({...submittedAndClosed, reportType: CONST.REPORT.TYPE.BILL});
+            // When their ranks are resolved, including one without a report type as Search passes it, and a combination no status maps to
             const doneRank = getReportStatusSortRank(done);
-            const unknownRank = getReportStatusSortRank({...submittedAndClosed, reportType: CONST.REPORT.TYPE.EXPENSE});
+            const billRank = getReportStatusSortRank({...submittedAndClosed, reportType: CONST.REPORT.TYPE.BILL});
+            const expenseRank = getReportStatusSortRank({...submittedAndClosed, reportType: CONST.REPORT.TYPE.EXPENSE});
+            const searchRowRank = getReportStatusSortRank(submittedAndClosed);
+            const unknownRank = getReportStatusSortRank({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
 
-            // Then only the bill ranks as Done, and the blank status sorts before Unreported
+            // Then every submitted and closed report ranks as Done, matching the backend sort, and the unmapped status sorts before Unreported
             expect(billRank).toBe(doneRank);
+            expect(expenseRank).toBe(doneRank);
+            expect(searchRowRank).toBe(doneRank);
             expect(unknownRank).toBeLessThan(getReportStatusSortRank({}));
         });
 

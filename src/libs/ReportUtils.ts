@@ -16527,8 +16527,15 @@ function getReportStatusTranslation({translate, ...params}: GetReportStatusParam
     return status ? translate(REPORT_STATUS_TRANSLATION_KEY[status]) : '';
 }
 
-/** All Paid states share a rank. Unrecognized statuses get -1 so they sort before every known status. */
+/**
+ * All Paid states share a rank. A submitted and closed report ranks as Done for every report type, matching the backend Search sort,
+ * because a canceled or bounced ACH payment can leave any report in that state. Other unrecognized statuses get -1 so they sort before every known status.
+ */
 function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
+    if (!params.isDeleted && params.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && params.statusNum === CONST.REPORT.STATUS_NUM.CLOSED) {
+        return REPORT_STATUS_SORT_RANK[CONST.SEARCH.STATUS.EXPENSE.DONE];
+    }
+
     const status = getReportStatus(params);
     return status ? REPORT_STATUS_SORT_RANK[status] : -1;
 }
