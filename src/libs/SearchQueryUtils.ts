@@ -219,6 +219,7 @@ const VALID_IS_TYPES = new Set<string>(Object.values(CONST.SEARCH.IS_VALUES));
 const VALID_WITHDRAWAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.WITHDRAWAL_TYPE));
 const VALID_WITHDRAWAL_STATUSES = new Set<string>(Object.values(CONST.SEARCH.SETTLEMENT_STATUS));
 const VALID_PAID_STATUSES = new Set<string>(Object.values(CONST.SEARCH.PAID_STATUS));
+const VALID_APPROVAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.APPROVAL_TYPE));
 const VALID_FOOTER_COUNTS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_COUNT));
 const VALID_FOOTER_TOTALS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_TOTAL));
 const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
@@ -1965,7 +1966,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.COLUMNS ||
                     filterKey === FILTER_KEYS.STATUS ||
                     filterKey === FILTER_KEYS.WITHDRAWAL_STATUS ||
-                    filterKey === FILTER_KEYS.PAID_STATUS) &&
+                    filterKey === FILTER_KEYS.PAID_STATUS ||
+                    filterKey === FILTER_KEYS.APPROVAL_TYPE) &&
                 Array.isArray(filterValue) &&
                 filterValue.length > 0
             ) {
@@ -2381,6 +2383,14 @@ function buildFilterFormValuesFromQuery(
                 filtersForm[FILTER_KEYS.PAID_STATUS_NOT] = paidStatusValues;
             } else {
                 filtersForm[FILTER_KEYS.PAID_STATUS] = paidStatusValues;
+            }
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE) {
+            const approvalTypeValues = filterValues.filter((approvalType): approvalType is ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> => VALID_APPROVAL_TYPES.has(approvalType));
+            if (isNegated) {
+                filtersForm[FILTER_KEYS.APPROVAL_TYPE_NOT] = approvalTypeValues;
+            } else {
+                filtersForm[FILTER_KEYS.APPROVAL_TYPE] = approvalTypeValues;
             }
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
