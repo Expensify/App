@@ -80,7 +80,7 @@ function useOtherFeedsForFeedSelector(policyID: string): OtherWorkspaceCardFeedL
             const firstLinkedPolicyID = feed?.linkedPolicyIDs?.at(0);
             // POLICY collection entries are keyed by uppercase policy IDs, so we uppercase before indexing (matches the Expensify-card path).
             const linkedPolicy = firstLinkedPolicyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${firstLinkedPolicyID.toUpperCase()}`] : undefined;
-            const shouldShowRBR = shouldShowRbrForFeedNameWithDomainID[feed.id];
+            const shouldShowRBR = feedValueForActivePolicy ? shouldShowRbrForFeedNameWithDomainID[feedValueForActivePolicy] : undefined;
 
             otherPolicyFeeds.push({
                 value: feed.id,

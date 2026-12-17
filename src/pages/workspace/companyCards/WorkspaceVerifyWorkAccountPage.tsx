@@ -1,11 +1,13 @@
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
-import useCardFeedsForActivePolicies from '@hooks/useCardFeedsForActivePolicies';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
-import {getFeedInfo} from '@libs/CardFeedUtils';
+import {getVisibleCompanyCardFeedsForSelector} from '@libs/CardFeedUtils';
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -42,9 +44,21 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
     const workEmail = usePrimaryContactMethod();
 
     const [getAccessiblePoliciesAction] = useOnyx(ONYXKEYS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES);
-    const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
-    const isWorkEmailValidated = workEmail ? !!loginList?.[workEmail]?.validatedDate : false;
-    const feedInfo = getFeedInfo(feed, cardFeedsByPolicy);
+    const {accountID} = useCurrentUserPersonalDetails();
+    const feedKeysWithCards = useFeedKeysWithAssignedCards();
+    const feedInfo = useOnyxState((state) =>
+        getVisibleCompanyCardFeedsForSelector(
+            state[ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER],
+            translate,
+            feedKeysWithCards,
+            state[ONYXKEYS.COLLECTION.POLICY],
+            state[ONYXKEYS.COLLECTION.DOMAIN],
+            accountID,
+        ).find((item) => item.id === feed),
+    );
+    const normalizedWorkEmail = workEmail?.toLowerCase();
+    const isWorkEmailValidated = !!Object.entries(loginList ?? {}).find(([login]) => login.toLowerCase() === normalizedWorkEmail)?.[1]?.validatedDate;
+    const {fundID, feed: feedName, country} = feedInfo ?? {};
     const [feedWithError, setFeedWithError] = useState<{error?: Errors} | undefined>(undefined);
     const [loading, setLoading] = useState(false);
 
@@ -64,31 +78,41 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
     };
 
     useEffect(() => {
-        if (!feedInfo) {
+        if (!fundID || !feedName || !isWorkEmailValidated) {
             return;
         }
-        if (isWorkEmailValidated) {
-            setLoading(true);
-            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            const feedValue = getCardFeedWithDomainID(feedInfo.feed, feedInfo.fundID) as CompanyCardFeedWithDomainID;
-            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            linkCardFeedToPolicy(Number(feedInfo.fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, feedInfo?.country, feedInfo.feed as CompanyCardFeedWithNumber)
-                .then(() => {
-                    updateSelectedFeed(feedValue, policyID);
-                    Navigation.closeRHPFlow();
-                })
-                .catch((error: TranslationPaths) => {
-                    setFeedWithError({
-                        error: getMicroSecondOnyxErrorWithTranslationKey(error),
-                    });
-                })
-                .finally(() => {
-                    setLoading(false);
+        let isCancelled = false;
+        setLoading(true);
+        // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const feedValue = getCardFeedWithDomainID(feedName, fundID) as CompanyCardFeedWithDomainID;
+        // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        linkCardFeedToPolicy(Number(fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, country, feedName as CompanyCardFeedWithNumber)
+            .then(() => {
+                if (isCancelled) {
+                    return;
+                }
+                updateSelectedFeed(feedValue, policyID);
+                Navigation.closeRHPFlow();
+            })
+            .catch((error: TranslationPaths) => {
+                if (isCancelled) {
+                    return;
+                }
+                setFeedWithError({
+                    error: getMicroSecondOnyxErrorWithTranslationKey(error),
                 });
-        }
-    }, [feed, feedInfo, isWorkEmailValidated, policyID]);
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setLoading(false);
+                }
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, [feed, fundID, feedName, country, isWorkEmailValidated, policyID]);
 
     return (
         <ValidateCodeActionContent

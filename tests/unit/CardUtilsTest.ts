@@ -2256,6 +2256,24 @@ describe('CardUtils', () => {
     });
 
     describe('getAllCardsForWorkspace', () => {
+        it.each([0, 9999])('includes only the matching linked domain feed at workspace account ID %s', (workspaceAccountID) => {
+            // Given a linked domain feed and unrelated card lists with overlapping identifiers
+            const feed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const card = createMock<Card>({cardID: 1, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+            const cardFeeds = {[getCardFeedWithDomainID(feed, 123)]: {domainID: 123, feed}};
+            const cardLists = {
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}`]: {'1': card},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1234_${feed}`]: {'2': {...card, cardID: 2}},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}2`]: {'3': {...card, cardID: 3}},
+            };
+
+            // When collecting the workspace's assigned cards
+            const result = getAllCardsForWorkspace(workspaceAccountID, cardLists, cardFeeds);
+
+            // Then combined feed keys resolve to the exact domain card collection
+            expect(result).toEqual({'1': card});
+        });
+
         it('should return all cards for a given workspace', () => {
             const workspaceAccountID = 11111111;
             expect(getAllCardsForWorkspace(workspaceAccountID, allCardsList)).toEqual({

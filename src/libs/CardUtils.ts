@@ -978,7 +978,7 @@ function feedHasCards(feedName: string, domainID: number, feedKeysWithCards: Fee
  * - Direct feeds (isDirectFeed): shown if they have oAuthAccountDetails OR assigned cards
  * - Gray zone feeds (everything else): shown only if they have assigned cards
  */
-function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number): CompanyFeeds {
+function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number, includeCSVFeedsWithoutCards = false): CompanyFeeds {
     const oAuthAccountDetails = cardFeeds?.settings?.oAuthAccountDetails;
     const resolvedDomainID = domainID ?? CONST.DEFAULT_NUMBER_ID;
     return Object.fromEntries(
@@ -992,6 +992,11 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
 
             // When we don't have card data, we can't make informed filtering decisions - show all feeds.
             if (!feedKeysWithCards) {
+                return true;
+            }
+
+            // The feed selector must allow linking CSV feeds before their cards have been loaded.
+            if (includeCSVFeedsWithoutCards && isCSVUploadFeed(key)) {
                 return true;
             }
 
@@ -1732,14 +1737,14 @@ function getAllCardsForWorkspace(
     includeDeactivated = false,
 ): CardList {
     const cards: CardList = {};
-    const companyCardsDomainFeeds = Object.entries(cardFeeds ?? {}).map(([feedName, feedData]) => ({domainID: feedData.domainID, feedName}));
+    const companyCardsDomainKeys = new Set(Object.values(cardFeeds ?? {}).map(({domainID, feed}) => `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainID}_${feed}`));
     const expensifyCardsDomainIDs = Object.keys(expensifyCardSettings ?? {})
         .map((key) => key.split('_').at(-1))
         .filter((id): id is string => !!id);
 
     for (const key of Object.keys(allCardList ?? {})) {
         const isWorkspaceAccountCards = workspaceAccountID !== CONST.DEFAULT_NUMBER_ID && key.includes(workspaceAccountID.toString());
-        const isCompanyDomainCards = companyCardsDomainFeeds?.some((domainFeed) => domainFeed.domainID && key.includes(domainFeed.domainID.toString()) && key.includes(domainFeed.feedName));
+        const isCompanyDomainCards = companyCardsDomainKeys.has(key);
         const isExpensifyDomainCards = expensifyCardsDomainIDs.some((domainID) => key.includes(domainID.toString()) && key.includes(CONST.EXPENSIFY_CARD.BANK));
         if (!isWorkspaceAccountCards && !isCompanyDomainCards && !isExpensifyDomainCards) {
             continue;

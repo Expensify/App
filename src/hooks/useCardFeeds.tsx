@@ -34,31 +34,6 @@ const useCardFeeds = (policyID: string | undefined): [CombinedCardFeeds | undefi
 
     const upperPolicyID = policyID?.toUpperCase();
 
-    // When workspaceAccountID is 0, find the domain ID by looking for a feed linked to this policy.
-    // This handles domain-based card accounts where no workspace account exists yet.
-    let effectiveWorkspaceAccountID = workspaceAccountID;
-    if (workspaceAccountID === CONST.DEFAULT_NUMBER_ID && policyID && allFeeds) {
-        const linkedDomainEntry = Object.entries(allFeeds).find(([onyxKey, feeds]) => {
-            const domainID = Number(onyxKey.split('_').at(-1));
-            if (!domainID) {
-                return false;
-            }
-            const companyCards = feeds?.settings?.companyCards;
-            if (!companyCards) {
-                return false;
-            }
-            // Linked policy IDs can differ in casing, so match the case-insensitive filter below.
-            // Otherwise domain discovery leaves the account ID at 0 and hides other feeds from that domain.
-            return Object.values(companyCards).some(
-                (feedSettings) =>
-                    feedSettings?.preferredPolicy === policyID || (feedSettings?.linkedPolicyIDs ?? []).some((linkedPolicyID) => linkedPolicyID.toUpperCase() === upperPolicyID),
-            );
-        });
-        if (linkedDomainEntry) {
-            effectiveWorkspaceAccountID = Number(linkedDomainEntry[0].split('_').at(-1));
-        }
-    }
-
     let workspaceFeeds: CombinedCardFeeds | undefined;
     if (policyID && allFeeds) {
         const shouldIncludeFeedPredicate = (combinedCardFeed: CombinedCardFeed) => {
@@ -66,7 +41,9 @@ const useCardFeeds = (policyID: string | undefined): [CombinedCardFeeds | undefi
             if (validLinkedPolicyIDs?.length) {
                 return validLinkedPolicyIDs.some((linkedPolicyID) => linkedPolicyID.toUpperCase() === upperPolicyID);
             }
-            return combinedCardFeed.preferredPolicy ? combinedCardFeed.preferredPolicy === policyID : combinedCardFeed.domainID === effectiveWorkspaceAccountID;
+            return combinedCardFeed.preferredPolicy
+                ? combinedCardFeed.preferredPolicy === policyID
+                : workspaceAccountID !== CONST.DEFAULT_NUMBER_ID && combinedCardFeed.domainID === workspaceAccountID;
         };
         workspaceFeeds = getCombinedCardFeedsFromAllFeeds(allFeeds, shouldIncludeFeedPredicate, feedKeysWithCards);
     }

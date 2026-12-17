@@ -261,23 +261,28 @@ describe('useOtherFeedsForFeedSelector', () => {
         expect(result.current.at(0)?.isSelected).toBe(true);
     });
 
-    it('should surface RBR when shouldShowRbrForFeedNameWithDomainID is true for the feed id', () => {
-        const feedId = '999_visa';
+    it('surfaces RBR using the combined feed key rather than the selector row ID', () => {
+        // Given an error keyed the same way as the derived feed error map
+        const feedName = CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE;
+        const feedId = `999_${feedName}`;
         mockUseCardFeedErrors.mockReturnValue({
-            shouldShowRbrForFeedNameWithDomainID: {[feedId]: true},
+            shouldShowRbrForFeedNameWithDomainID: {[`${feedName}#999`]: true},
         });
         mockVisibleFeeds([
             {
                 id: feedId,
-                feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                feed: feedName,
                 fundID: '999',
-                name: 'Visa feed',
+                name: 'Chase feed',
                 linkedPolicyIDs: ['policy_unrelated'],
             },
         ]);
 
+        // When the feed is displayed under From other workspaces
         const {result} = renderHook(() => useOtherFeedsForFeedSelector(currentPolicyID));
 
+        // Then the row retains its selector identity and displays the connection error
+        expect(result.current.at(0)?.value).toBe(feedId);
         expect(result.current.at(0)).toMatchObject({
             brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
             canShowSeveralIndicators: true,

@@ -124,7 +124,7 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 illustrationStyle={styles.getEmptyStateCompanyCardsIllustration(shouldUseNarrowLayout)}
                 illustrationContainerStyle={styles.getEmptyStateCompanyCardsIllustrationContainer(shouldUseNarrowLayout)}
                 titleStyles={styles.textHeadlineH1}
-                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID}
+                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID && otherFeeds.length === 0}
             >
                 {illustrations.CreditCardsNew !== null && (
                     <FeatureList.Item icon={illustrations.CreditCardsNew}>{translate('workspace.moreFeatures.companyCards.feed.features.support')}</FeatureList.Item>

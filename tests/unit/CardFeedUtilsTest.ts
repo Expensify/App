@@ -461,6 +461,24 @@ describe('getVisibleCompanyCardFeedsForSelector', () => {
     const fundID = 1234;
     const currentUserAccountID = 777;
 
+    it.each([undefined, ['OTHER']])('shows CSV feeds without loaded cards regardless of existing linkage: %s', (linkedPolicyIDs) => {
+        // Given a domain admin and CSV feeds whose cards have not been loaded
+        const cardFeeds = createCompanyCardFeeds({
+            ccupload: {linkedPolicyIDs},
+            ccupload1: {linkedPolicyIDs},
+            ccupload2: {pending: true},
+            ccupload3: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE]: {},
+        });
+        const domains: OnyxCollection<Domain> = {[`domain_${fundID}`]: createAdminDomain(fundID, currentUserAccountID)};
+
+        // When the selector builds linkable feeds with an empty card index
+        const result = getVisibleCompanyCardFeedsForSelector(cardFeeds, translateLocal, {}, {}, domains, currentUserAccountID);
+
+        // Then CSV feeds remain linkable without exposing pending, deleted or stale direct feeds
+        expect(result.map(({feed}) => feed)).toEqual(['ccupload', 'ccupload1']);
+    });
+
     function createCompanyCardFeeds(companyCards: NonNullable<NonNullable<CardFeeds['settings']>['companyCards']>): OnyxCollection<CardFeeds> {
         return {
             [`sharedNVP_private_domain_member_${fundID}`]: {
