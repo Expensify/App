@@ -33,6 +33,7 @@ import type {OnyxData} from '@src/types/onyx/Request';
 
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {deepEqual} from 'fast-equals';
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
@@ -380,11 +381,18 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
                     continue;
                 }
 
+                const reportValues = reportField.values ?? [];
                 const reportDisabledByValue = new Map<string, boolean>();
-                (reportField.values ?? []).forEach((value, index) => reportDisabledByValue.set(value, reportField.disabledOptions?.[index] ?? false));
+                for (let index = 0; index < reportValues.length; index++) {
+                    reportDisabledByValue.set(reportValues[index], reportField.disabledOptions?.[index] ?? false);
+                }
                 const disabledOptions = (field.values ?? []).map((value, index) => (field.disabledOptions?.[index] ?? false) || (reportDisabledByValue.get(value) ?? false));
+                const optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions, externalIDs: field.externalIDs ?? []};
+                if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
+                    continue;
+                }
 
-                optimisticFieldList[fieldKey] = {values: field.values, keys: field.keys ?? [], disabledOptions, externalIDs: field.externalIDs ?? []};
+                optimisticFieldList[fieldKey] = optimisticField;
                 failureFieldList[fieldKey] = {
                     values: reportField.values,
                     keys: reportField.keys ?? null,
