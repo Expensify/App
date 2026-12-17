@@ -213,10 +213,12 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
+    const shouldShowLoadingSkeleton = shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton;
     // A report opened for the first time shows its header and actions before the expense pane loads, so the Home review
     // arrows wait until the pane can render. Otherwise the pane pops in after the swap.
     const isExpensePaneLoading = !shouldDisplayMoneyRequestActionsList && visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReportID && !transactionThreadReport;
-    const isHomeTodoSwapContentReady = !shouldShowOpenReportLoadingSkeleton && !shouldShowEmptyActionsSkeleton && !shouldShowAppLoadSkeleton && !isExpensePaneLoading;
+    // A skeleton moves in right away, so a report that has not loaded yet shows its loading state instead of an empty RHP.
+    const isHomeTodoSwapContentReady = shouldShowLoadingSkeleton || !isExpensePaneLoading;
     const homeTodoContentSwapStyle = useHomeTodoReportContentSwap(route.key, reportIDFromRoute, isHomeTodoSwapContentReady);
     const newTransactions = useReportNewTransactions({
         report,
@@ -226,7 +228,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
         isTableShown: shouldDisplayMoneyRequestActionsList && !shouldShowOpenReportLoadingSkeleton && !shouldShowEmptyActionsSkeleton && !!report && !shouldShowAppLoadSkeleton,
     });
     // These skeletons render before the report lands in Onyx, so the mark uses the route id.
-    useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton);
+    useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowLoadingSkeleton);
 
     let loadingSkeleton;
     if (shouldShowOpenReportLoadingSkeleton) {

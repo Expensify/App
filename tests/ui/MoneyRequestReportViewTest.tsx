@@ -7,6 +7,7 @@ import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequest
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
+import useHomeTodoReportContentSwap from '@hooks/useHomeTodoReportContentSwap';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -45,6 +46,7 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useRoute: () => ({key: 'route-key', name: 'route', params: {}}),
 }));
+jest.mock('@hooks/useHomeTodoReportContentSwap', () => jest.fn(() => undefined));
 jest.mock('@hooks/useInFlightRequests', () => ({
     useIsAppLoadPending: jest.fn(),
     useIsReportLoadPending: jest.fn(),
@@ -84,6 +86,7 @@ jest.mock('@components/OfflineWithFeedback', () => {
 
 const mockUseNetwork = useNetwork as jest.MockedFunction<typeof useNetwork>;
 const mockUseIsAppLoadPending = jest.mocked(useIsAppLoadPending);
+const mockUseHomeTodoReportContentSwap = jest.mocked(useHomeTodoReportContentSwap);
 const mockUseIsReportLoadPending = jest.mocked(useIsReportLoadPending);
 const mockUseOnyx = useOnyx as jest.MockedFunction<typeof useOnyx>;
 const mockUseResponsiveLayout = useResponsiveLayout as jest.MockedFunction<typeof useResponsiveLayout>;
@@ -231,6 +234,18 @@ describe('MoneyRequestReportView', () => {
         expect(mockReportActionsSkeletonView.mock.calls.at(-1)?.at(0)).toEqual(expect.objectContaining({shouldAnimate: false}));
         expect(mockReportActionsListBody).not.toHaveBeenCalled();
         expect(mockMoneyRequestReportActionsList).not.toHaveBeenCalled();
+    });
+
+    it('lets the Home review swap move a loading skeleton in right away', () => {
+        // Given the arrows opened a report whose actions have not loaded yet, so the view shows a skeleton
+        jest.spyOn(ReportActionsUtils, 'getFilteredReportActionsForReportView').mockReturnValue([]);
+
+        // When the view renders
+        renderMoneyRequestReportView(jest.fn());
+
+        // Then the skeleton counts as ready content, so the swap shows it instead of an empty RHP until the fallback
+        expect(screen.getByTestId('ReportActionsSkeletonCover')).toBeTruthy();
+        expect(mockUseHomeTodoReportContentSwap).toHaveBeenLastCalledWith('route-key', REPORT_ID, true);
     });
 
     it('uses the bottom-padded cover while the app is loading', () => {
