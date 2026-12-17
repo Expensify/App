@@ -1570,6 +1570,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
             ...resetQueryJSON,
             flatFilters: resetQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
             groupBy: undefined,
+            excludedViolations: undefined,
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
             columns: undefined,
@@ -1618,6 +1619,7 @@ function buildQueryStringWithResetDisplay(currentQueryJSON: SearchQueryJSON, sea
         leftPinnedColumns: defaultQueryJSON.leftPinnedColumns,
         rightPinnedColumns: defaultQueryJSON.rightPinnedColumns,
         flatFilters: [...keptFilters, ...defaultGroupCurrencyFilters],
+        // Excluded violation types only leave rows out of the violation grouping, so they go when the reset drops it
         excludedViolations: defaultQueryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? currentQueryJSON.excludedViolations : undefined,
     });
 }

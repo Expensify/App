@@ -167,4 +167,20 @@ describe('excluded violations in Search queries', () => {
         // Then only display options reset, because the exclusion is a filter the grouping still uses
         expect(resetQueryJSON?.excludedViolations).toEqual([DUPLICATED_TRANSACTION]);
     });
+
+    it('drops the default exclusion when the filter Reset removes the violation grouping with its Has pill', () => {
+        // Given a saved violation-grouped search with an exclusion, where the user added the violation Has pill that pairs with the grouping
+        const defaultQueryJSON = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${DUPLICATED_TRANSACTION}`);
+        const currentQueryJSON = buildSearchQueryJSON(`type:expense groupBy:violation has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION} excludedViolations:${DUPLICATED_TRANSACTION}`);
+        if (!defaultQueryJSON || !currentQueryJSON) {
+            throw new Error('Failed to parse the queries');
+        }
+
+        // When the user presses Reset in the filters bar
+        const resetQueryJSON = buildSearchQueryJSON(buildQueryStringWithResetFilters(currentQueryJSON, defaultQueryJSON));
+
+        // Then the exclusion goes with the grouping, so expenses that only have the excluded violation are listed again
+        expect(resetQueryJSON?.groupBy).toBeUndefined();
+        expect(resetQueryJSON?.excludedViolations).toBeUndefined();
+    });
 });
