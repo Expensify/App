@@ -2261,7 +2261,7 @@ describe('CardUtils', () => {
             const feed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
             const card = createMock<Card>({cardID: 1, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
             const cardFeeds = {[getCardFeedWithDomainID(feed, 123)]: {domainID: 123, feed}};
-            const cardLists = {
+            const cardLists: OnyxCollection<WorkspaceCardsList> = {
                 [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}`]: {'1': card},
                 [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1234_${feed}`]: {'2': {...card, cardID: 2}},
                 [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}2`]: {'3': {...card, cardID: 3}},

@@ -304,7 +304,7 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
         // Given an account-less workspace with a settled request and a domain feed to link
         const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
         await Onyx.merge(pageKey, {hasOnceLoadedPage: true});
-        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([{value: '123_visa', feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}]);
+        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([{value: '123_visa', keyForList: '123_visa', feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}]);
         const companyCards = buildCompanyCards({workspaceCardFeedsStatus: {}});
         const overrides = {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID};
 

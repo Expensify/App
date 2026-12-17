@@ -1,9 +1,11 @@
-import {act, render, waitFor} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
+import useOnyx from '@hooks/useOnyx';
+
 import Navigation from '@navigation/Navigation';
-import type {PlatformStackNavigationProp} from '@navigation/PlatformStackNavigation/types';
+import type {PlatformStackNavigationProp, PlatformStackScreenProps} from '@navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import WorkspaceVerifyWorkAccountPage from '@pages/workspace/companyCards/WorkspaceVerifyWorkAccountPage';
@@ -18,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 import type {ReactNode} from 'react';
-import type {OnyxStateView, UseOnyxStateSelector} from 'react-native-onyx';
+import type {OnyxStateView} from 'react-native-onyx';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
@@ -26,7 +28,8 @@ import React from 'react';
 import createMock from '../../utils/createMock';
 
 let mockLoginList: Record<string, {validatedDate?: string}> = {};
-let mockOnyxState = createMock<OnyxStateView>({});
+type MockOnyxState = Pick<OnyxStateView, typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.DOMAIN>;
+let mockOnyxState = createMock<MockOnyxState>({});
 
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
 jest.mock(
@@ -38,8 +41,8 @@ jest.mock(
 jest.mock('@hooks/useLocalize', () => () => ({
     translate: (key: string) => key,
 }));
-jest.mock('@hooks/useOnyx', () => (key: string) => [key === ONYXKEYS.LOGINS ? mockLoginList : undefined]);
-jest.mock('@hooks/useOnyxState', () => (selector: UseOnyxStateSelector<unknown>) => selector(mockOnyxState));
+jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/useOnyxState', () => (selector: (state: MockOnyxState) => unknown) => selector(mockOnyxState));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 777}));
 jest.mock('@hooks/useFeedKeysWithAssignedCards', () => () => ({}));
 jest.mock('@hooks/usePrimaryContactMethod', () => () => 'work@company.com');
@@ -69,16 +72,23 @@ describe('Workspace work account verification pages', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockLoginList = {};
-        mockOnyxState = createMock<OnyxStateView>({});
+        mockOnyxState = createMock<MockOnyxState>({});
+        jest.mocked(useOnyx).mockImplementation((key) => [key === ONYXKEYS.LOGINS ? mockLoginList : undefined, {status: 'loaded'}]);
         jest.mocked(linkCardFeedToPolicy).mockResolvedValue(undefined);
     });
 
     it('links an unlinked CSV feed after verification, including late-arriving feed data, only once', async () => {
         // Given a verified work email and an unlinked feed absent from all policy groupings
-        mockLoginList = {'WORK@COMPANY.COM': {validatedDate: '2026-12-17'}};
+        const workEmail = 'WORK@COMPANY.COM';
+        mockLoginList = {[workEmail]: {validatedDate: '2026-12-17'}};
+        const route: PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARD_VERIFY_WORK_EMAIL>['route'] = {
+            key: 'company-card-verify',
+            name: SCREENS.WORKSPACE.COMPANY_CARD_VERIFY_WORK_EMAIL,
+            params: {policyID: 'policy1', feed: '123_ccupload1'},
+        };
         const page = (
             <WorkspaceVerifyWorkAccountPage
-                route={{key: 'company-card-verify', name: SCREENS.WORKSPACE.COMPANY_CARD_VERIFY_WORK_EMAIL, params: {policyID: 'policy1', feed: '123_ccupload1'}}}
+                route={route}
                 navigation={createMock<PlatformStackNavigationProp<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARD_VERIFY_WORK_EMAIL>>({})}
             />
         );
@@ -86,30 +96,31 @@ describe('Workspace work account verification pages', () => {
         expect(linkCardFeedToPolicy).not.toHaveBeenCalled();
 
         // When admin-visible domain data arrives without loaded cards or any linked workspace
-        mockOnyxState = createMock<OnyxStateView>({
+        mockOnyxState = createMock<MockOnyxState>({
             [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER]: {
-                sharedNVP_private_domain_member_123: {settings: {companyCards: {ccupload1: {country: 'US'}}}},
+                [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}123`]: {settings: {companyCards: {ccupload1: {country: 'US'}}}},
             },
             [ONYXKEYS.COLLECTION.DOMAIN]: {
-                domain_123: {accountID: 123, expensify_adminPermissions_0: 777},
+                [`${ONYXKEYS.COLLECTION.DOMAIN}123`]: {accountID: 123, [`${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0` as const]: 777},
             },
         });
-        rerender(React.cloneElement(page));
+        // The mocked store has no subscription, so a new route reference also rerenders the compiler-cached content.
+        rerender(React.cloneElement(page, {route: {...route}}));
 
         // Then verification links and selects the feed rather than silently doing nothing
         await waitFor(() => expect(linkCardFeedToPolicy).toHaveBeenCalledTimes(1));
         expect(linkCardFeedToPolicy).toHaveBeenCalledWith(123, 'policy1', CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, 'US', 'ccupload1');
         await waitFor(() => expect(Navigation.closeRHPFlow).toHaveBeenCalledTimes(1));
         expect(updateSelectedFeed).toHaveBeenCalledWith('ccupload1#123', 'policy1');
-        mockOnyxState = createMock<OnyxStateView>({
+        mockOnyxState = createMock<MockOnyxState>({
             [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER]: {
-                sharedNVP_private_domain_member_123: {settings: {companyCards: {ccupload1: {country: 'US', linkedPolicyIDs: ['policy1']}}}},
+                [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}123`]: {settings: {companyCards: {ccupload1: {country: 'US', linkedPolicyIDs: ['policy1']}}}},
             },
             [ONYXKEYS.COLLECTION.DOMAIN]: {
-                domain_123: {accountID: 123, expensify_adminPermissions_0: 777},
+                [`${ONYXKEYS.COLLECTION.DOMAIN}123`]: {accountID: 123, [`${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0` as const]: 777},
             },
         });
-        await act(async () => rerender(React.cloneElement(page)));
+        rerender(React.cloneElement(page, {route: {...route}}));
         expect(linkCardFeedToPolicy).toHaveBeenCalledTimes(1);
     });
 

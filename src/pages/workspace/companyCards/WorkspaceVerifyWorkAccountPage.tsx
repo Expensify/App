@@ -27,7 +27,6 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type {CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
@@ -83,12 +82,8 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         }
         let isCancelled = false;
         setLoading(true);
-        // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const feedValue = getCardFeedWithDomainID(feedName, fundID) as CompanyCardFeedWithDomainID;
-        // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        linkCardFeedToPolicy(Number(fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, country, feedName as CompanyCardFeedWithNumber)
+        const feedValue = getCardFeedWithDomainID(feedName, fundID);
+        linkCardFeedToPolicy(Number(fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, country, feedName)
             .then(() => {
                 if (isCancelled) {
                     return;
@@ -105,9 +100,10 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
                 });
             })
             .finally(() => {
-                if (!isCancelled) {
-                    setLoading(false);
+                if (isCancelled) {
+                    return;
                 }
+                setLoading(false);
             });
         return () => {
             isCancelled = true;

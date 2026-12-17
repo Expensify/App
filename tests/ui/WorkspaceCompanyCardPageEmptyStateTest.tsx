@@ -132,7 +132,11 @@ describe('WorkspaceCompanyCardPageEmptyState', () => {
         pressAddCards();
 
         // Then only a workspace with a linkable feed can continue
-        expect(screen.getByTestId('addCardsCta').props.disabled).toBe(!hasOtherFeeds);
+        if (hasOtherFeeds) {
+            expect(screen.getByTestId('addCardsCta')).toBeEnabled();
+        } else {
+            expect(screen.getByTestId('addCardsCta')).toBeDisabled();
+        }
         expect(mockNavigate).toHaveBeenCalledTimes(hasOtherFeeds ? 1 : 0);
         if (hasOtherFeeds) {
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(POLICY_ID));
