@@ -482,7 +482,25 @@ describe('PaymentUtils', () => {
             ).toHaveLength(0);
         });
 
-        it('keeps every non-deleted state', () => {
+        it('drops accounts in a state the pay flow does not handle', () => {
+            // Given a business account that is VALIDATING, which is neither usable nor resumable from the pay menu
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({
+                    accountData: {
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.VALIDATING,
+                    },
+                }),
+            ];
+
+            // When the pay menu options are built
+            const result = getBusinessBankAccountOptions(methods);
+
+            // Then it is left out, so picking it can't send a payment through an account that isn't ready
+            expect(result).toHaveLength(0);
+        });
+
+        it('keeps usable and partially setup accounts', () => {
             const methods: PaymentMethod[] = [
                 createMockPaymentMethod({
                     accountData: {

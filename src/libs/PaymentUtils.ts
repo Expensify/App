@@ -208,7 +208,7 @@ function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[],
             return (
                 accountData.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
                 !accountData.additionalData?.isForABA &&
-                accountData.state !== CONST.BANK_ACCOUNT.STATE.DELETED &&
+                (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED || isBankAccountPartiallySetup(accountData.state)) &&
                 method?.methodID != null &&
                 matchesCurrency(method, currency)
             );
