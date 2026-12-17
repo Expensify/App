@@ -154,7 +154,7 @@ function TroubleshootPage() {
                   }
                 : {
                       // If the exit survey was completed recently, Classic opens only after the server saves the switch, which can't happen offline
-                      disabled: isSwitchingToClassic || (isOffline && surveyCompletedWithinLastMonth),
+                      disabled: isSwitchingToClassic || isLoadingTryNewDot || (isOffline && surveyCompletedWithinLastMonth),
                       action() {
                           if (surveyCompletedWithinLastMonth) {
                               switchToClassic('');
