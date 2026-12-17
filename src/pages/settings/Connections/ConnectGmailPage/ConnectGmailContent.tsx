@@ -64,7 +64,8 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('connectGmailPage.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
             <FixedFooter>
-                <View style={styles.mb2}>
+                {/* The footer has no top padding, and the content pins its error to the footer's top edge */}
+                <View style={[styles.mt3, styles.mb2]}>
                     <RenderHTML html={translate('connectGmailPage.consent')} />
                 </View>
                 <ConfirmationPage.PrimaryButton
