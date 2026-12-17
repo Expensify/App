@@ -2627,7 +2627,9 @@ const ROUTES = {
         }) => {
             const rawQuerySegment = rawQuery ? `&rawQuery=${encodeURIComponent(rawQuery)}` : '';
             const searchKeySegment = searchKey ? `&searchKey=${encodeURIComponent(searchKey)}` : '';
-            return `search?q=${encodeURIComponent(query)}${name ? `&name=${name}` : ''}${rawQuerySegment}${searchKeySegment}${resolveCardFeed ? '&resolveCardFeed=true' : ''}` as const;
+            // A string segment keeps the shared Route union from growing for this optional flag.
+            const resolveCardFeedSegment: string = resolveCardFeed ? '&resolveCardFeed=true' : '';
+            return `search?q=${encodeURIComponent(query)}${name ? `&name=${name}` : ''}${rawQuerySegment}${searchKeySegment}${resolveCardFeedSegment}` as const;
         },
     },
     SEARCH_SAVE: 'search/save',
