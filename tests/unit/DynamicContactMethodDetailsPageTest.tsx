@@ -512,4 +512,39 @@ describe('DynamicContactMethodDetailsPage', () => {
         fireEvent.press(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}));
         expect(handleSubmitForm).toHaveBeenLastCalledWith('654321');
     });
+
+    it('lets the user retry the same code when revealing a card fails to load it', async () => {
+        // Given a code form that submitted a code on its own once all its digits were entered
+        const handleSubmitForm = jest.fn();
+        const renderForm = (validateError?: Errors) => (
+            <NavigationContainer>
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                    <HTMLProviderWrapper>
+                        <BaseValidateCodeForm
+                            validateCodeActionErrorField="revealExpensifyCardDetails"
+                            validateError={validateError}
+                            sendValidateCode={jest.fn()}
+                            clearError={jest.fn()}
+                            handleSubmitForm={handleSubmitForm}
+                        />
+                    </HTMLProviderWrapper>
+                </ComposeProviders>
+            </NavigationContainer>
+        );
+        const {rerender} = render(renderForm());
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'changeText', '123456');
+        await waitForBatchedUpdatesWithAct();
+        expect(handleSubmitForm).toHaveBeenCalledTimes(1);
+
+        // When loading the card fails, ie the network dropped
+        rerender(renderForm(getMicroSecondOnyxErrorWithMessage(translateLocal('cardPage.cardDetailsLoadingFailure'))));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Verify stays enabled and sends the same code again
+        expect(screen.UNSAFE_queryByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY, disabled: true})).toBeNull();
+        fireEvent.press(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}));
+        expect(handleSubmitForm).toHaveBeenCalledTimes(2);
+        expect(handleSubmitForm).toHaveBeenLastCalledWith('123456');
+    });
 });
