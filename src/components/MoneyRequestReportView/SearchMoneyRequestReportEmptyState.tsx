@@ -81,10 +81,10 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                           if (!reportId) {
                               return;
                           }
-                          const draftTransactionIDs = validTransactionDraftIDsSelector(await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT));
                           if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                               return;
                           }
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT));
                           startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportId, draftTransactionIDs);
                       },
                   },
@@ -98,15 +98,15 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                           if (!reportId) {
                               return;
                           }
-                          const [draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]);
-                          const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
-                          const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
                           if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                               return;
                           }
                           if (blockDistanceRequestIfNeeded()) {
                               return;
                           }
+                          const [draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]);
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+                          const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
                           startDistanceRequest(CONST.IOU.TYPE.SUBMIT, reportId, draftTransactionIDs, distanceExpenseType);
                       },
                   },
