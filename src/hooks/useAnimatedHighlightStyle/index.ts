@@ -121,6 +121,9 @@ export default function useAnimatedHighlightStyle({
     const visibility = useScreenVisibilityStore();
     const theme = useTheme();
 
+    const baseBackgroundColor = backgroundColor ?? theme.appBG;
+    const targetHighlightColor = highlightColor ?? theme.border;
+
     const highlightBackgroundStyle = useAnimatedStyle(() => {
         'worklet';
 
@@ -128,11 +131,11 @@ export default function useAnimatedHighlightStyle({
         const nonRepeatableValue = nonRepeatableProgress.get();
 
         return {
-            backgroundColor: interpolateColor(repeatableValue, [0, 1], [backgroundColor ?? theme.appBG, highlightColor ?? theme.border]),
+            backgroundColor: interpolateColor(repeatableValue, [0, 1], [baseBackgroundColor, targetHighlightColor]),
             opacity: interpolate(nonRepeatableValue, [0, 1], [0, 1]),
             ...(shouldApplyOtherStyles && {height: height ? interpolate(nonRepeatableValue, [0, 1], [0, height]) : 'auto', borderRadius}),
         };
-    }, [borderRadius, height, backgroundColor, highlightColor, theme.appBG, theme.border]);
+    }, [borderRadius, height, baseBackgroundColor, targetHighlightColor]);
 
     // Set in the commit rather than after it, so a pulse queued from the UI thread in between can't read the item the row showed before.
     useLayoutEffect(() => {

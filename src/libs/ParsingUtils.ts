@@ -13,6 +13,7 @@ type Extras = NonNullable<NonNullable<Parameters<typeof Parser.replace>[1]>['ext
 // Policy room names cannot contain uppercase letters (CONST.REGEX.ROOM_NAME), so a base-62 report ID like #R00SK9Qpc9BY is never a room mention.
 const BASE62_REPORT_ID_MENTION = /^#R[A-Za-z0-9]{11}$/;
 const BASE62_REPORT_ID_MENTION_HTML = /<mention-report>(#R[A-Za-z0-9]{11})<\/mention-report>/g;
+const MAX_MARKUP_LENGTH = CONST.MAX_MARKUP_LENGTH;
 
 /**
  * Handles possible short mentions inside ranges by verifying if the specific range refers to a user mention/login
@@ -73,7 +74,7 @@ function decorateRangesWithShortMentions(ranges: MarkdownRange[], text: string, 
 function parseExpensiMarkWithShortMentions(text: string, availableMentions: string[], currentUserMentions?: string[]) {
     'worklet';
 
-    const parsedRanges = parseExpensiMark(text, CONST.MAX_MARKUP_LENGTH);
+    const parsedRanges = parseExpensiMark(text, MAX_MARKUP_LENGTH);
     return decorateRangesWithShortMentions(parsedRanges, text, availableMentions, currentUserMentions);
 }
 

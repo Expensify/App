@@ -150,7 +150,6 @@ function FloatingMessageCounter({
     }, [isVisible, show, hide]);
 
     const wrapperStyle = useAnimatedStyle(() => ({
-        ...styles.floatingMessageCounterWrapper,
         transform: [{translateY: translateY.get()}],
     }));
 
@@ -159,7 +158,7 @@ function FloatingMessageCounter({
     return (
         <Animated.View
             accessibilityHint={translate(shouldRenderActionBadgePill ? 'accessibilityHints.scrollToActionBadgeTarget' : 'accessibilityHints.scrollToNewestMessages')}
-            style={wrapperStyle}
+            style={[styles.floatingMessageCounterWrapper, wrapperStyle]}
         >
             <View style={styles.floatingMessageCounter}>
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter]}>

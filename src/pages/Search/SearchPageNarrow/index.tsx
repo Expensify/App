@@ -140,8 +140,9 @@ function SearchPageNarrow({
     const {saveScrollOffset} = useContext(ScrollOffsetContext);
     const receiptDropTargetRef = useRef<ComponentRef<typeof View>>(null);
 
+    const searchHeaderDefaultOffset = StyleUtils.searchHeaderDefaultOffset;
     const scrollOffset = useSharedValue(0);
-    const topBarOffset = useSharedValue<number>(StyleUtils.searchHeaderDefaultOffset);
+    const topBarOffset = useSharedValue<number>(searchHeaderDefaultOffset);
 
     // Distance the header may travel before it is fully off screen. Only used while the header floats above the list;
     // where it scrolls away with the list area there is nothing to animate.
@@ -176,7 +177,7 @@ function SearchPageNarrow({
                     scheduleOnRN(onListScrollForScrollAwayHeader, currentOffset);
                 }
                 if (windowHeight > contentSize.height) {
-                    topBarOffset.set(StyleUtils.searchHeaderDefaultOffset);
+                    topBarOffset.set(searchHeaderDefaultOffset);
                     return;
                 }
                 const isScrollingDown = currentOffset > scrollOffset.get();
@@ -185,9 +186,9 @@ function SearchPageNarrow({
                 scheduleOnRN(saveScrollOffset, route, currentOffset);
 
                 if (isScrollingDown && contentOffset.y > 0) {
-                    topBarOffset.set(clamp(topBarOffset.get() - distanceScrolled, minTopBarOffset, StyleUtils.searchHeaderDefaultOffset));
+                    topBarOffset.set(clamp(topBarOffset.get() - distanceScrolled, minTopBarOffset, searchHeaderDefaultOffset));
                 } else if (!isScrollingDown && distanceScrolled < 0 && contentOffset.y + layoutMeasurement.height < contentSize.height - TOO_CLOSE_TO_BOTTOM_DISTANCE) {
-                    topBarOffset.set(withTiming(StyleUtils.searchHeaderDefaultOffset, {duration: ANIMATION_DURATION_IN_MS}));
+                    topBarOffset.set(withTiming(searchHeaderDefaultOffset, {duration: ANIMATION_DURATION_IN_MS}));
                 }
                 scrollOffset.set(currentOffset);
             },

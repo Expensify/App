@@ -12,6 +12,8 @@ import {useAnimatedScrollHandler, useSharedValue} from 'react-native-reanimated'
 
 import type {KeyboardDismissibleFlatListActionsContextValue, KeyboardDismissibleFlatListStateContextValue, ListBehavior} from './types';
 
+const REGULAR_LIST_BEHAVIOR = CONST.LIST_BEHAVIOR.REGULAR;
+
 const defaultStateValue: KeyboardDismissibleFlatListStateContextValue = {
     keyboardHeight: createDummySharedValue(0),
     keyboardOffset: createDummySharedValue(0),
@@ -70,7 +72,7 @@ function KeyboardDismissibleFlatListContextProvider({children}: PropsWithChildre
                 return;
             }
 
-            if (listBehavior === CONST.LIST_BEHAVIOR.REGULAR) {
+            if (listBehavior === REGULAR_LIST_BEHAVIOR) {
                 const isAtTop = scrollY.get() <= 0;
 
                 if (!willKeyboardOpen && isAtTop) {
@@ -96,7 +98,7 @@ function KeyboardDismissibleFlatListContextProvider({children}: PropsWithChildre
 
             height.set(e.height);
 
-            if (listBehavior === CONST.LIST_BEHAVIOR.REGULAR) {
+            if (listBehavior === REGULAR_LIST_BEHAVIOR) {
                 return offset.set(scrollY.get() - e.height);
             }
 

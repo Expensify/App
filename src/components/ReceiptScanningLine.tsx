@@ -17,6 +17,7 @@ import RESIZE_MODES from './Image/resizeModes';
 import LoadingIndicator from './LoadingIndicator';
 
 const LOADING_CONTEXT = {context: 'ReceiptScanningLine'};
+const TRANSLATION_SCAN_LINE_HEIGHT = CONST.RECEIPT.TRANSLATION_SCAN_LINE_HEIGHT;
 
 type ReceiptScanningLineProps = {
     /** Receipt image being translated */
@@ -68,7 +69,7 @@ function ReceiptScanningLine({imageUri, isAuthTokenRequired, onLoad}: ReceiptSca
     }
 
     const animatedStyle = useAnimatedStyle(() => ({
-        top: progress.get() * (displayHeight - CONST.RECEIPT.TRANSLATION_SCAN_LINE_HEIGHT),
+        top: progress.get() * (displayHeight - TRANSLATION_SCAN_LINE_HEIGHT),
     }));
 
     const onContainerLayout = (event: LayoutChangeEvent) => {

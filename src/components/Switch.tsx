@@ -120,8 +120,10 @@ function Switch({
         transform: [{translateX: offsetX.get()}],
     }));
 
+    const inactiveTrackColor = theme.icon;
+    const activeTrackColor = theme.success;
     const animatedSwitchTrackStyle = useAnimatedStyle(() => ({
-        backgroundColor: interpolateColor(offsetX.get(), [OFFSET_X.OFF, OFFSET_X.ON], [theme.icon, theme.success]),
+        backgroundColor: interpolateColor(offsetX.get(), [OFFSET_X.OFF, OFFSET_X.ON], [inactiveTrackColor, activeTrackColor]),
     }));
 
     // Announce the locked state whenever the switch is disabled or shows the lock icon (e.g. a pressable switch that routes to an upgrade)

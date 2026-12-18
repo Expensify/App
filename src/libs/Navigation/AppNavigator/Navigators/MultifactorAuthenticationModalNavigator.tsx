@@ -43,6 +43,7 @@ import getRHPFrameStyle from './getRHPFrameStyle';
 type Phase = 'open' | 'closing' | 'closed';
 
 const Stack = createPlatformStackNavigator<MultifactorAuthenticationModalNavigatorInternalParamList>();
+const RHP_OVERLAY_OPACITY = variables.rhpOverlayOpacity;
 
 const loadValidateCodePage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/ValidateCodePage').default;
 const loadOutcomePage = () => require<ReactComponentModule>('../../../../pages/MultifactorAuthentication/OutcomePage').default;
@@ -145,7 +146,7 @@ function MultifactorAuthenticationModalNavigator() {
     }, [phase, backdropProgress, dispatch]);
 
     const backdropAnimatedStyle = useAnimatedStyle(() => ({
-        opacity: backdropProgress.get() * variables.rhpOverlayOpacity,
+        opacity: backdropProgress.get() * RHP_OVERLAY_OPACITY,
     }));
 
     const [resizeHandleElement, setResizeHandleElement] = useState<HTMLDivElement | null>(null);

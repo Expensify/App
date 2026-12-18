@@ -13,6 +13,7 @@ import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import type TextInputLabelProps from './types';
 
 import LabelScaleSettleListener from './LabelScaleSettleListener';
+import textInputLabelTransformation from './textInputLabelTransformation';
 
 function TextInputLabel({for: inputId = '', label, labelTranslateY, labelScale, isMultiline, shouldLabelStayOnSingleLine, onTruncationChange}: TextInputLabelProps) {
     const shouldClipToSingleLine = !isMultiline || shouldLabelStayOnSingleLine;
@@ -41,7 +42,7 @@ function TextInputLabel({for: inputId = '', label, labelTranslateY, labelScale, 
         checkTruncation();
     }, [label, checkTruncation]);
 
-    const animatedStyle = useAnimatedStyle(() => styles.textInputLabelTransformation(labelTranslateY, labelScale));
+    const animatedStyle = useAnimatedStyle(() => textInputLabelTransformation(labelTranslateY, labelScale));
 
     return (
         <>
