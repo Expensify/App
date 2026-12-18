@@ -1,3 +1,4 @@
+import {applyUpdates} from '@libs/actions/OnyxUpdateManager/utils/applyUpdates';
 import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
@@ -437,6 +438,76 @@ describe('SequentialQueue', () => {
         await Promise.resolve();
         await waitForBatchedUpdates();
         expect(SequentialQueue.getQueueFlushedData()).toEqual([flushedUpdate]);
+    });
+
+    it('should apply queueFlushedData when the queue drained while paused and unpauses with nothing left', async () => {
+        // Given the queue is paused to catch up on missed updates after its last request saved flush data
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+
+        // When the queue unpauses with no requests left
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data is applied right away instead of waiting for some later request to drain the queue
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
+    });
+
+    it('should leave the flush data to the leader when a tab that lost leadership while paused unpauses', async () => {
+        // Given the queue is paused with flush data saved, and another tab became the leader meanwhile
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+        mockedIsClientTheLeader.mockReturnValue(false);
+
+        // When this tab unpauses anyway, for example through the pause watchdog
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+        mockedIsClientTheLeader.mockReturnValue(true);
+
+        // Then the flush data stays for the new leader to apply after its own queue drains
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([flushedUpdate]);
+    });
+
+    it('should apply the flush data of a deferred response only after that response is applied', async () => {
+        // Given a write whose response has a gap in update IDs, so it pauses the queue and is deferred until the gap closes
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        const deferredRequest: AnyRequest = {command: WRITE_COMMANDS.OPEN_REPORT, data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}, queueFlushedData: [flushedUpdate]};
+        const lastUpdateID = 2;
+        const previousUpdateID = 1;
+        const deferredResponse: Response<typeof ONYXKEYS.NVP_PRIORITY_MODE> = {
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            lastUpdateID,
+            previousUpdateID,
+            onyxData: [{key: ONYXKEYS.NVP_PRIORITY_MODE, onyxMethod: Onyx.METHOD.SET, value: CONST.PRIORITY_MODE.GSD}],
+        };
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({...deferredResponse, shouldPauseQueue: true});
+        SequentialQueue.push(deferredRequest);
+        await waitForBatchedUpdates();
+        processSpy.mockRestore();
+
+        // When the gap fetch got queued behind earlier writes, so the queue unpauses before the deferred response is replayed
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data hasn't landed, because it would get ahead of the response it belongs to
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+
+        // When the deferred response is replayed in the next catch-up cycle and the queue unpauses again
+        SequentialQueue.pause();
+        await applyUpdates({[lastUpdateID]: {type: CONST.ONYX_UPDATE_TYPES.HTTPS, lastUpdateID, previousUpdateID, request: deferredRequest, response: deferredResponse}});
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the response and its flush data both land
+        expect(await getOnyxValue(ONYXKEYS.NVP_PRIORITY_MODE)).toBe(CONST.PRIORITY_MODE.GSD);
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
     });
 
     it('should treat a request as success and drain it without retry when the server says the record already exists', async () => {
