@@ -13,7 +13,7 @@ import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 // Only the web popover chooses between the two, and jest resolves the native variant by default
-jest.mock('@components/Popover', () => jest.requireActual<typeof PopoverWeb>('@components/Popover/index.tsx'));
+jest.mock('@components/Popover', () => jest.requireActual<typeof PopoverWeb>('@components/Popover/index.web.tsx'));
 
 // The overlay-free popover is portalled to the document body, which is outside the tree the queries search
 jest.mock('react-dom', () => ({...jest.requireActual<typeof ReactDOM>('react-dom'), createPortal: (children: React.ReactNode) => children}));

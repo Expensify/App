@@ -7,6 +7,8 @@ import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
 
+import type GetQAAccessToken from './GetQAAccessToken';
+
 import {isQAServerRequest} from './Config';
 
 /** Thrown when the session can't be recovered. The caller has to start a fresh authorize round trip */
@@ -20,9 +22,7 @@ type QAAuthRequestOptions = {
 };
 
 /** The Cloudflare Access token a request to this URL carries as its bearer, or null when it carries none */
-function getQAAccessToken(url: string): string | null {
-    return isQAServerRequest(url) ? (readCloudflareSession()?.accessToken ?? null) : null;
-}
+const getQAAccessToken: GetQAAccessToken = (url) => (isQAServerRequest(url) ? (readCloudflareSession()?.accessToken ?? null) : null);
 
 /**
  * Attaches the bearer only for an exact match on one of the configured QA origins. On a 401 it refreshes once and
