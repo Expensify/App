@@ -1,15 +1,18 @@
 /** Exercises the web carousel's viewability, focus, arrow bounds and shared gesture ref through its real component. */
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type AttachmentCarouselViewComponent from '@components/Attachments/AttachmentCarousel/AttachmentCarouselView/index';
 import type AttachmentCarouselViewProps from '@components/Attachments/AttachmentCarousel/AttachmentCarouselView/types';
 import CarouselButtons from '@components/Attachments/AttachmentCarousel/CarouselButtons';
 import CarouselItem from '@components/Attachments/AttachmentCarousel/CarouselItem';
-import {AttachmentCarouselPagerStateContext} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
-import type {AttachmentCarouselPagerStateContextType} from '@components/Attachments/AttachmentCarousel/Pager/types';
+import {AttachmentCarouselPagerActionsContext, AttachmentCarouselPagerStateContext} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
+import type {AttachmentCarouselPagerActionsContextType, AttachmentCarouselPagerStateContextType} from '@components/Attachments/AttachmentCarousel/Pager/types';
 import type {Attachment, AttachmentSource} from '@components/Attachments/types';
 import Text from '@components/Text';
 import {useFullScreenState} from '@components/VideoPlayerContexts/FullScreenContextProvider';
+
+import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 
@@ -19,7 +22,7 @@ import type * as GestureHandler from 'react-native-gesture-handler';
 import type * as Reanimated from 'react-native-reanimated';
 
 import React, {useContext} from 'react';
-import {Keyboard} from 'react-native';
+import {Keyboard, PixelRatio, View} from 'react-native';
 import {GestureDetector} from 'react-native-gesture-handler';
 
 import createMock from '../utils/createMock';
@@ -29,7 +32,10 @@ jest.mock('@components/Attachments/AttachmentCarousel/CarouselActions', () => je
 jest.mock('@components/Attachments/AttachmentCarousel/CarouselItem', () => jest.fn(() => null));
 jest.mock('@components/VideoPlayerContexts/FullScreenContextProvider', () => ({useFullScreenState: jest.fn()}));
 jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: jest.fn()}));
-jest.mock('@hooks/useResponsiveLayout');
+jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: true})));
+jest.mock('@hooks/useSafeAreaInsets', () => jest.fn(() => ({left: 0, right: 0, top: 0, bottom: 0})));
+jest.mock('@hooks/useWindowDimensions', () => jest.fn());
+jest.mock('@libs/getPlatform', () => () => 'web');
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('react-native-gesture-handler', () => ({
     ...jest.requireActual<typeof GestureHandler>('react-native-gesture-handler'),
@@ -43,8 +49,10 @@ const AttachmentCarouselView = jest.requireActual<{default: typeof AttachmentCar
 const mockScrollToIndex = jest.fn();
 const mockScrollRef = Object.assign(jest.fn(), {current: createMock<FlatList<Attachment>>({scrollToIndex: mockScrollToIndex})});
 let pagerState: AttachmentCarouselPagerStateContextType | null = null;
+let pagerActions: AttachmentCarouselPagerActionsContextType | null = null;
 const mockFlatList = jest.fn(({data, renderItem}: FlatListProps<Attachment>) => {
     pagerState = useContext(AttachmentCarouselPagerStateContext);
+    pagerActions = useContext(AttachmentCarouselPagerActionsContext);
     return (
         <>
             {Array.from(data ?? []).map((item, index) => (
@@ -91,6 +99,9 @@ describe('AttachmentCarouselView web', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         pagerState = null;
+        pagerActions = null;
+        jest.mocked(useSafeAreaInsets).mockReturnValue({left: 0, right: 0, top: 0, bottom: 0});
+        jest.mocked(useWindowDimensions).mockReturnValue(createMock<ReturnType<typeof useWindowDimensions>>({windowWidth: 780, windowHeight: 400}));
         jest.mocked(canUseTouchScreen).mockReturnValue(true);
         jest.mocked(useFullScreenState).mockReturnValue(createMock<ReturnType<typeof useFullScreenState>>({isFullScreen: false, isFullScreenRef: {current: false}}));
         jest.mocked(CarouselItem).mockImplementation(({item, isFocused}) => {
@@ -101,6 +112,115 @@ describe('AttachmentCarouselView web', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    it.each([
+        [0, 0],
+        [47, 0],
+        [0, 47],
+        [20, 20],
+    ])('uses modal-safe-area fallback for left %i and right %i, then prefers the measured viewport', (left, right) => {
+        // Given a web modal with zero, asymmetric or bilateral safe-area padding
+        jest.mocked(useSafeAreaInsets).mockReturnValue({left, right, top: 0, bottom: 0});
+        const {UNSAFE_getByType: getByType} = renderCarousel();
+        const expectedFallback = PixelRatio.roundToNearestPixel(780 - left - right);
+        const firstLayout = mockFlatList.mock.calls.at(-1)?.[0].getItemLayout;
+        expect(firstLayout?.(null, 1)).toEqual({length: expectedFallback, offset: expectedFallback, index: 1});
+        const container = getByType(AttachmentCarouselView).find((node) => node.type === View && typeof node.props.onMouseEnter === 'function');
+
+        // When layout supplies the already-padded viewport width
+        fireEvent(container, 'layout', {nativeEvent: {layout: {width: 600, height: 300}}});
+
+        // Then paging uses the measurement without subtracting safe areas a second time
+        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 2)).toEqual({length: 600, offset: 1200, index: 2});
+    });
+
+    it('realigns a selected PDF after measurement changes without navigating or dismissing the keyboard', () => {
+        // Given a selected middle PDF and its measured portrait viewport
+        const {props, UNSAFE_getByType: getByType} = renderCarousel({
+            page: 1,
+            attachments: [{source: 'first.png'}, {source: 'protected.pdf'}, {source: 'last.png'}],
+            source: 'protected.pdf',
+        });
+        const container = getByType(AttachmentCarouselView).find((node) => node.type === View && typeof node.props.onMouseEnter === 'function');
+        fireEvent(container, 'layout', {nativeEvent: {layout: {width: 390, height: 600}}});
+        const dismiss = jest.spyOn(Keyboard, 'dismiss');
+        mockScrollToIndex.mockClear();
+
+        // When rotation changes the viewport and is followed by invalid transient measurements
+        fireEvent(container, 'layout', {nativeEvent: {layout: {width: 684, height: 300}}});
+        for (const width of [0, -1, NaN, Infinity]) {
+            fireEvent(container, 'layout', {nativeEvent: {layout: {width, height: 0}}});
+        }
+
+        // Then only geometry changes: the selected attachment remains focused and invalid widths are ignored
+        expect(mockScrollToIndex).toHaveBeenCalledTimes(1);
+        expect(mockScrollToIndex).toHaveBeenCalledWith({index: 1, animated: false});
+        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 1)).toEqual({length: 684, offset: 684, index: 1});
+        expect(dismiss).not.toHaveBeenCalled();
+        expect(props.setPage).not.toHaveBeenCalled();
+        expect(props.onNavigate).not.toHaveBeenCalled();
+        expect(screen.getByText('protected.pdf:true')).toBeOnTheScreen();
+    });
+
+    it.each(['dimensions-first', 'insets-first'])('keeps measured geometry authoritative during %s rotation updates', (order) => {
+        // Given an already measured carousel before rotation
+        const {props, rerender, UNSAFE_getByType: getByType} = renderCarousel();
+        const container = getByType(AttachmentCarouselView).find((node) => node.type === View && typeof node.props.onMouseEnter === 'function');
+        fireEvent(container, 'layout', {nativeEvent: {layout: {width: 390, height: 600}}});
+        const changeDimensions = () => jest.mocked(useWindowDimensions).mockReturnValue(createMock<ReturnType<typeof useWindowDimensions>>({windowWidth: 844, windowHeight: 390}));
+        const changeInsets = () => jest.mocked(useSafeAreaInsets).mockReturnValue({left: 47, right: 0, top: 0, bottom: 0});
+        const updates = order === 'dimensions-first' ? [changeDimensions, changeInsets] : [changeInsets, changeDimensions];
+
+        // When browser dimensions and safe-area updates arrive separately, ahead of the final layout
+        for (const update of updates) {
+            update();
+            rerender(<AttachmentCarouselView {...props} />);
+            expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 0)?.length).toBe(390);
+        }
+        fireEvent(container, 'layout', {nativeEvent: {layout: {width: 797, height: 300}}});
+
+        // Then the final measured width wins without an intermediate fallback or extra safe-area subtraction
+        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 0)?.length).toBe(797);
+    });
+
+    it('keeps entry arrows suppressed across normal visibility changes and ignores stale registration cleanup', () => {
+        // Given a password entry registration while normal arrow visibility is enabled
+        const {props, rerender} = renderCarousel();
+        const register = pagerActions?.registerPasswordEntry;
+        if (!register) {
+            throw new Error('Expected password entry registration');
+        }
+        let releaseFirst = () => {};
+        let releaseSecond = () => {};
+        act(() => {
+            releaseFirst = register();
+        });
+        expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(false);
+
+        // When another entry takes ownership before the old form cleans up, including normal arrow updates
+        act(() => {
+            releaseSecond = register();
+        });
+        act(() => releaseFirst());
+        rerender(
+            <AttachmentCarouselView
+                {...props}
+                shouldShowArrows={false}
+            />,
+        );
+        rerender(
+            <AttachmentCarouselView
+                {...props}
+                shouldShowArrows
+            />,
+        );
+
+        // Then suppression survives stale cleanup and visibility updates, and only its owner can restore arrows
+        expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(false);
+        act(() => releaseSecond());
+        expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(true);
+        expect(props.setShouldShowArrows).toHaveBeenCalledWith(true);
     });
 
     it.each<Attachment>([{source: 'image.png', attachmentID: 'report_2'}, {source: 'image.png'}, {source: 123}])(

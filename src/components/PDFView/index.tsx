@@ -169,6 +169,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const actions = useAttachmentCarouselPagerActions();
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.
@@ -279,6 +280,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                             isPasswordInvalid={isPasswordInvalid}
                             onSubmit={onSubmit}
                             onPasswordUpdated={onPasswordChange}
+                            onPasswordEntry={actions?.registerPasswordEntry}
                         />
                     )}
                 />

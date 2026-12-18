@@ -12,6 +12,8 @@ import {useFullScreenState} from '@components/VideoPlayerContexts/FullScreenCont
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -21,7 +23,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {ListRenderItemInfo} from 'react-native';
+import type {LayoutChangeEvent, ListRenderItemInfo} from 'react-native';
 import type {PanGesture} from 'react-native-gesture-handler';
 
 import React, {useEffect, useInsertionEffect, useRef, useState} from 'react';
@@ -69,6 +71,7 @@ function AttachmentCarouselView({
 }: AttachmentCarouselViewProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const illustrations = useMemoizedLazyIllustrations(['ToddBehindCloud']);
     const canUseTouchScreen = canUseTouchScreenUtil();
     const {isFullScreen, isFullScreenRef} = useFullScreenState();
@@ -79,13 +82,45 @@ function AttachmentCarouselView({
     // Track focused state rather than incoming props: deletion can replace the attachment at the same index.
     const activeAttachmentIDRef = useRef(activeAttachmentID);
 
+    const [passwordEntryToken, setPasswordEntryToken] = useState<symbol | null>(null);
+    const passwordEntryTokenRef = useRef<symbol | null>(null);
+    const registerPasswordEntry = () => {
+        const token = Symbol('password-entry');
+        passwordEntryTokenRef.current = token;
+        setPasswordEntryToken(token);
+
+        return () => {
+            // An older form can unmount after the next slide has started password entry.
+            if (passwordEntryTokenRef.current !== token) {
+                return;
+            }
+
+            passwordEntryTokenRef.current = null;
+            setPasswordEntryToken(null);
+            setShouldShowArrows(true);
+        };
+    };
+
     const scrollRef = useAnimatedRef<Animated.FlatList<Attachment>>();
 
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const modalStyles = styles.centeredModalStyles(shouldUseNarrowLayout, true);
     const {windowWidth} = useWindowDimensions();
 
-    const cellWidth = PixelRatio.roundToNearestPixel(windowWidth - (modalStyles.marginHorizontal + modalStyles.borderWidth) * 2);
+    const insets = useSafeAreaInsets();
+    const {paddingLeft, paddingRight} = StyleUtils.getPlatformSafeAreaPadding(insets);
+    const fallbackCellWidth = PixelRatio.roundToNearestPixel(Math.max(0, windowWidth - (modalStyles.marginHorizontal + modalStyles.borderWidth) * 2 - paddingLeft - paddingRight));
+    const [measuredContainerWidth, setMeasuredContainerWidth] = useState<number>();
+    const cellWidth = measuredContainerWidth ?? fallbackCellWidth;
+
+    const updateContainerWidth = ({nativeEvent: {layout}}: LayoutChangeEvent) => {
+        if (!Number.isFinite(layout.width) || layout.width <= 0) {
+            return;
+        }
+
+        // The container is already inside the modal's safe-area padding.
+        setMeasuredContainerWidth(PixelRatio.roundToNearestPixel(layout.width));
+    };
 
     // FlatList does not accept a new onViewableItemsChanged after it has mounted, so the current page is read from a
     // ref instead of making the callback depend on it.
@@ -209,6 +244,7 @@ function AttachmentCarouselView({
         onScaleChanged: handleScaleChange,
         onSwipeDown,
         onAttachmentError,
+        registerPasswordEntry,
     };
 
     /** Defines how a single attachment should be rendered */
@@ -238,6 +274,7 @@ function AttachmentCarouselView({
     return (
         <View
             style={[styles.flex1, styles.attachmentCarouselContainer]}
+            onLayout={updateContainerWidth}
             onMouseEnter={() => !canUseTouchScreen && setShouldShowArrows(true)}
             onMouseLeave={() => !canUseTouchScreen && setShouldShowArrows(false)}
         >
@@ -253,7 +290,7 @@ function AttachmentCarouselView({
                     <CarouselButtons
                         page={page}
                         attachments={attachments}
-                        shouldShowArrows={shouldShowArrows}
+                        shouldShowArrows={shouldShowArrows && passwordEntryToken === null}
                         onBack={() => cycleThroughAttachments(-1)}
                         onForward={() => cycleThroughAttachments(1)}
                         autoHideArrow={autoHideArrows}
