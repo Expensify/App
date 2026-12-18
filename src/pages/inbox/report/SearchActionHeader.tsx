@@ -6,7 +6,7 @@ import TextLink from '@components/TextLink';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,7 +21,6 @@ import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -51,11 +50,10 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
     } else if (isInvoiceReport(report)) {
         reportForHeaderReportID = report?.reportID;
     }
-    const [isInvoiceLinkedToBill = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportForHeaderReportID)}`, {selector: isLinkedToBillSelector});
     const reportTransactionsCollection = useReportTransactionsCollection(reportForHeaderReportID);
     const linkedTransactions = Object.values(reportTransactionsCollection ?? {}).filter((transaction): transaction is Transaction => !!transaction);
 
-    const derivedReportName = useDerivedReportNameByReportID(report?.reportID);
+    const derivedReportName = useReportName(report?.reportID);
     const reportName = getChatListItemReportName(
         action,
         report,
@@ -66,7 +64,6 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
         convertToDisplayString,
         personalDetailsList,
         derivedReportName,
-        isInvoiceLinkedToBill,
     );
 
     return (

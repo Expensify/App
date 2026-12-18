@@ -4,6 +4,7 @@
 import useCreateReport from '@hooks/useCreateReport';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -36,6 +37,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {primaryLoginSelector} from '@src/selectors/Account';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
+import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import {emailSelector} from '@src/selectors/Session';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type {Policy} from '@src/types/onyx';
@@ -47,8 +49,6 @@ import {Str} from 'expensify-common';
 import {useState} from 'react';
 
 import type {NavigationSuggestionSourceItem} from './SearchRouterHelpers';
-
-import {isNavigationIntentOnlyQuery, matchesNavigationQuery, stripNavigationIntentPrefix} from './SearchRouterHelpers';
 
 const NO_CREATE_NAVIGATION_SUGGESTIONS: NavigationSuggestionSourceItem[] = [];
 
@@ -76,7 +76,7 @@ function buildCreateNavigationItems(items: CreateNavigationItem[]): NavigationSu
 
 // Search Router is already hidden when this runs, so the topmost modal is an underlying RHP.
 // Wait for it to close before opening the Create flow to avoid stacking modal routes.
-function replaceTopmostModalWithAction(action: () => void) {
+function replaceTopmostModalWithAction(action: () => void | Promise<void>) {
     if (!Navigation.isTopmostRouteModalScreen()) {
         action();
         return;
@@ -109,7 +109,7 @@ function useCreateNavigationMatchTerms() {
     };
 }
 
-function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): NavigationSuggestionSourceItem[] {
+function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSuggestionSourceItem[] {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Coins', 'Receipt', 'Cash', 'Transfer', 'MoneyCircle', 'Location', 'Document', 'ChatBubble', 'InvoiceGeneric', 'Suitcase', 'NewWorkspace']);
@@ -126,6 +126,9 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
     const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(sessionEmail);
+    const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
@@ -135,14 +138,8 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const matchTerms = useCreateNavigationMatchTerms();
-    const matchQuery = stripNavigationIntentPrefix(query);
-    const shouldPrepareCreateReport =
-        isNavigationIntentOnlyQuery(query) ||
-        [matchTerms.createExpense, matchTerms.createReport, matchTerms.trackDistance, matchTerms.chat, matchTerms.invoice, matchTerms.workspace].some((terms) =>
-            matchesNavigationQuery(matchQuery, ...terms),
-        );
 
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
             if (!policy?.id) {
                 return;
@@ -174,7 +171,6 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
         },
         onNavigateToWorkspaceSelection: () => navigateToCreateReportWorkspaceSelection({forceReplace: isOnSearchMoneyRequestReportPage()}),
         shouldHandleNavigationBack: false,
-        shouldSkipEmptyReportConfirmation: !shouldPrepareCreateReport,
     });
 
     if (!shouldBuildItems) {
@@ -182,7 +178,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
     }
 
     const isInvoiceVisible = canSendInvoice(allPolicies ?? null, sessionEmail);
-    const isTravelVisible = !!activePolicy?.isTravelEnabled;
+    const isTravelVisible = !!hasTravelEnabledPolicy;
     const isBlockedFromSpotnanaTravel = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
     const primaryContactMethod = primaryLogin ?? sessionEmail ?? '';
     const isTravelEnabled =
@@ -210,7 +206,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             keyForList: 'create_expense',
         },
         {
-            visible: isCreateReportVisible,
+            visible: true,
             text: translate('report.newReport.createReport'),
             icon: icons.Document,
             matchTerms: matchTerms.createReport,
@@ -266,7 +262,12 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             matchTerms: matchTerms.travel,
             action: () =>
                 replaceTopmostModalWithAction(() => {
-                    interceptAnonymousUser(() => openBookTravel(activePolicy?.id, isTravelEnabled), session);
+                    interceptAnonymousUser(() => {
+                        if (blockIfTravelUnavailable()) {
+                            return;
+                        }
+                        openBookTravel(activePolicy?.id, isTravelEnabled);
+                    }, session);
                 }),
             keyForList: 'create_travel',
         },

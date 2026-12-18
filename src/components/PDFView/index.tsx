@@ -3,6 +3,7 @@ import LoadingIndicator from '@components/LoadingIndicator';
 import MultiGestureCanvas from '@components/MultiGestureCanvas';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -160,6 +161,8 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const prevWindowHeight = usePrevious(windowHeight);
     const {translate} = useLocalize();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
 
     const [maxCanvasArea] = useOnyx(ONYXKEYS.MAX_CANVAS_AREA);
     const [maxCanvasHeight] = useOnyx(ONYXKEYS.MAX_CANVAS_HEIGHT);
@@ -238,6 +241,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
 
         const renderPDFPreviewer = (shouldDisablePDFScroll = false) => {
             const contentContainerStyle = {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-fast-pdf takes a DOM CSSProperties object; the React Native style passed here has no typed conversion to it
                 ...(style as CSSProperties),
                 // While zoomed we hand vertical scrolling back to the browser (`pan-y`) instead of blocking all
                 // native scroll (`none`), so a multi-page PDF can still be scrolled to its other pages. The gesture
@@ -307,7 +311,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
             onPress={() => onPress()}
             style={[styles.flex1, styles.flexRow, styles.alignSelfStretch]}
             accessibilityRole={CONST.ROLE.BUTTON}
-            accessibilityLabel={fileName || translate('attachmentView.unknownFilename')}
+            accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName || translate('attachmentView.unknownFilename')}
             sentryLabel={CONST.SENTRY_LABEL.PDF_VIEW.DOCUMENT}
         >
             {renderPDFView()}

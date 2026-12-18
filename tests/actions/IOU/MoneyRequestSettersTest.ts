@@ -4,12 +4,15 @@ import {
     getSyncedParticipantAccountIDs,
     initMoneyRequest,
     resetDraftTransactionsCustomUnit,
+    setCustomUnitID,
+    setCustomUnitRateID,
     setMoneyRequestAmount,
     setMoneyRequestBillable,
     setMoneyRequestCategory,
     setMoneyRequestCreated,
     setMoneyRequestDateAttribute,
     setMoneyRequestDistanceRate,
+    setDraftHasUserEdits,
     setMoneyRequestMerchant,
     setMoneyRequestParticipantsFromReport,
     setMultipleMoneyRequestParticipantsFromReport,
@@ -138,13 +141,46 @@ describe('actions/IOU', () => {
         jest.clearAllMocks();
     });
 
+    describe('setCustomUnitID', () => {
+        it('retains the selected workspace and dates while the per diem unit is loading', async () => {
+            // Given a per diem draft whose dates have already been selected
+            const transactionID = 'per-diem-draft';
+            const dates = {start: '2026-11-01', end: '2026-11-02'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                comment: {customUnit: {attributes: {dates}}},
+            });
+
+            // When workspace selection precedes loading its real custom unit
+            setCustomUnitID(transactionID, CONST.CUSTOM_UNITS.FAKE_P2P_ID, 'workspace-1');
+            await waitForBatchedUpdates();
+
+            // Then the draft can resolve the workspace independently of the unit ID
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`))?.comment?.customUnit).toEqual({
+                attributes: {dates},
+                customUnitID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                customUnitPolicyID: 'workspace-1',
+            });
+
+            // When the rates arrive, existing callers can update the unit without losing the workspace
+            setCustomUnitID(transactionID, 'loaded-per-diem-unit');
+            await waitForBatchedUpdates();
+
+            // Then the selected workspace and dates remain available through subsequent steps
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`))?.comment?.customUnit).toEqual({
+                attributes: {dates},
+                customUnitID: 'loaded-per-diem-unit',
+                customUnitPolicyID: 'workspace-1',
+            });
+        });
+    });
+
     describe('setMoneyRequestDistanceRate', () => {
         it('does not set distance rate if transaction is invalid', async () => {
             // Given an invalid transaction
             const consoleWarnSpy = jest.spyOn(Log, 'warn').mockImplementation(() => {});
 
             // When calling setMoneyRequestDistanceRate with invalid transaction
-            setMoneyRequestDistanceRate(undefined, 'customUnitRateID123', createRandomPolicy(1), false);
+            setMoneyRequestDistanceRate(undefined, 'customUnitRateID123', createRandomPolicy(1), false, undefined);
             // Then a warning should be logged and distance rate should not be set
             expect(consoleWarnSpy).toHaveBeenCalledWith('setMoneyRequestDistanceRate is called without a valid transaction, skipping setting distance rate.');
             const distanceRates = await getOnyxValue(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -171,7 +207,7 @@ describe('actions/IOU', () => {
 
             // When calling setMoneyRequestDistanceRate with valid transaction
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false, undefined);
             await waitForBatchedUpdates();
             // Then the distance rate should be set in Onyx
             const lastDistanceRates = (await getOnyxValue(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES)) as LastSelectedDistanceRates | undefined;
@@ -206,7 +242,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, true);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, true, testTransaction);
             await waitForBatchedUpdates();
 
             const transactionDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`);
@@ -246,7 +282,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false, undefined);
             await waitForBatchedUpdates();
 
             const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`);
@@ -254,6 +290,62 @@ describe('actions/IOU', () => {
             expect(transaction?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
             // 10 miles to kilometers = 10 / 0.000621371 * 0.001 = 16.093444978925636
             expect(transaction?.comment?.customUnit?.quantity).toBe(16.093444978925636);
+        });
+
+        it('converts the distance quantity of the draft transaction, not the current transaction, if the distance unit changes', async () => {
+            // Given a policy whose distance unit is kilometers
+            const policy = createRandomPolicy(1);
+            policy.customUnits = {
+                distanceUnitID: {
+                    customUnitID: 'distanceUnitID',
+                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    attributes: {
+                        unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    },
+                    rates: {},
+                },
+            };
+
+            // And a draft transaction measured in miles
+            const transactionDraft: Transaction = {
+                transactionID: 'draftTransaction123',
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                comment: {
+                    comment: 'Test transaction',
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        quantity: 10,
+                    },
+                },
+                created: DateUtils.getDBTime(),
+                merchant: 'Test Merchant',
+                reportID: 'testReport123',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`, transactionDraft);
+
+            // And a current transaction with the same ID that is already in kilometers, so it would need no conversion
+            const currentTransaction: Transaction = {
+                ...transactionDraft,
+                comment: {
+                    comment: 'Test transaction',
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                        quantity: 10,
+                    },
+                },
+            };
+
+            // When setting the distance rate on the draft
+            const customUnitRateID = 'customUnitRateID123';
+            setMoneyRequestDistanceRate(currentTransaction, customUnitRateID, policy, true, transactionDraft);
+            await waitForBatchedUpdates();
+
+            // Then the quantity is converted from the draft's miles to kilometers
+            const updatedDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`);
+            expect(updatedDraft?.comment?.customUnit?.customUnitRateID).toBe(customUnitRateID);
+            expect(updatedDraft?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+            expect(updatedDraft?.comment?.customUnit?.quantity).toBe(16.093444978925636);
         });
 
         it('does not convert distance quantity if distance unit changes but it is an odometer request', async () => {
@@ -288,7 +380,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false, undefined);
             await waitForBatchedUpdates();
 
             const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`);
@@ -316,12 +408,95 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, undefined, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, undefined, false, undefined);
             await waitForBatchedUpdates();
 
             const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`);
             expect(transaction?.comment?.customUnit?.customUnitRateID).toBe(customUnitRateID);
             expect(transaction?.comment?.customUnit?.defaultP2PRate).toBe(CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS);
+        });
+    });
+
+    describe('setCustomUnitRateID', () => {
+        const CUSTOM_UNIT_RATE_ID = 'customUnitRateID123';
+
+        function createPolicyWithKilometreRate(): Policy {
+            const policy = createRandomPolicy(1);
+            policy.customUnits = {
+                distanceUnitID: {
+                    customUnitID: 'distanceUnitID',
+                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    attributes: {
+                        unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    },
+                    rates: {
+                        [CUSTOM_UNIT_RATE_ID]: {
+                            customUnitRateID: CUSTOM_UNIT_RATE_ID,
+                            name: 'Kilometre rate',
+                            rate: 70,
+                            currency: CONST.CURRENCY.USD,
+                            enabled: true,
+                        },
+                    },
+                },
+            };
+            return policy;
+        }
+
+        function createDistanceDraft(iouRequestType?: Transaction['iouRequestType']): Transaction {
+            return {
+                transactionID: 'testTransaction123',
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                ...(iouRequestType && {iouRequestType}),
+                comment: {
+                    comment: 'Test transaction',
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        quantity: 10,
+                    },
+                },
+                created: DateUtils.getDBTime(),
+                merchant: 'Test Merchant',
+                reportID: 'testReport123',
+            };
+        }
+
+        it('converts distance quantity into the new rate unit', async () => {
+            // Given a draft measured in miles that needs to retain its physical distance
+            const testTransaction = createDistanceDraft();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`, testTransaction);
+
+            // When the destination rate uses kilometers instead
+            setCustomUnitRateID(testTransaction.transactionID, CUSTOM_UNIT_RATE_ID, testTransaction, createPolicyWithKilometreRate(), false, CONST.CURRENCY.USD);
+            await waitForBatchedUpdates();
+
+            // Then both the quantity and unit change so they describe the same distance
+            const transactionDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`);
+            expect(transactionDraft?.comment?.customUnit?.customUnitRateID).toBe(CUSTOM_UNIT_RATE_ID);
+            expect(transactionDraft?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+            // 10 miles to kilometers = 10 / 0.000621371 * 0.001 = 16.093444978925636
+            expect(transactionDraft?.comment?.customUnit?.quantity).toBe(16.093444978925636);
+        });
+
+        it('converts distance quantity for an odometer request but keeps the readings as entered', async () => {
+            // Given odometer readings that must continue matching the vehicle's photos
+            const testTransaction = createDistanceDraft(CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER);
+            testTransaction.comment = {...testTransaction.comment, odometerStart: 1000, odometerEnd: 1010};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`, testTransaction);
+
+            // When the destination rate uses kilometers instead of miles
+            setCustomUnitRateID(testTransaction.transactionID, CUSTOM_UNIT_RATE_ID, testTransaction, createPolicyWithKilometreRate(), false, CONST.CURRENCY.USD);
+            await waitForBatchedUpdates();
+
+            // Then the total converts without changing the readings shown in the photos
+            const transactionDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`);
+            expect(transactionDraft?.comment?.customUnit?.customUnitRateID).toBe(CUSTOM_UNIT_RATE_ID);
+            expect(transactionDraft?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+            expect(transactionDraft?.comment?.customUnit?.quantity).toBe(16.093444978925636);
+            // The readings must still match the odometer photos
+            expect(transactionDraft?.comment?.odometerStart).toBe(1000);
+            expect(transactionDraft?.comment?.odometerEnd).toBe(1010);
         });
     });
 
@@ -449,6 +624,45 @@ describe('actions/IOU', () => {
                     });
                 });
         });
+
+        it('resets the explicit currency marker when reinitializing the same request type', async () => {
+            // Given a draft whose explicit currency choice differs from the new default
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
+                ...transactionResult,
+                currency: 'EUR',
+                isCurrencySet: true,
+                isAmountSet: false,
+                merchant: 'Lunch',
+                comment: {comment: 'Keep description'},
+            });
+
+            // When initialization reseeds the currency without replacing the rest of the draft
+            initMoneyRequest({
+                reportID: fakeReport.reportID,
+                policy: fakePolicy,
+                personalPolicy: fakePersonalPolicy,
+                isFromGlobalCreate: true,
+                currentIouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                newIouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                report: fakeReport,
+                parentReport: fakeParentReport,
+                currentDate,
+                hasOnlyPersonalPolicies: false,
+                draftTransactionIDs: [],
+            });
+            await waitForBatchedUpdates();
+
+            // Then recipient defaults can apply again, while unrelated entered data is preserved
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`)).toMatchObject({
+                currency: 'USD',
+                isCurrencySet: false,
+                amount: 0,
+                isAmountSet: false,
+                merchant: 'Lunch',
+                comment: {comment: 'Keep description'},
+            });
+        });
+
         it('should return personal currency when policy is missing', async () => {
             await waitForBatchedUpdates()
                 .then(() => {
@@ -848,6 +1062,44 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
             const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
             expect(draft?.billable).toBe(true);
+        });
+
+        it('setDraftHasUserEdits keeps the draft marked until a re-init switches its request type', async () => {
+            const draftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}` as const;
+            const initManualRequest = (currentIouRequestType: Transaction['iouRequestType']) =>
+                initMoneyRequest({
+                    reportID: '1',
+                    policy: undefined,
+                    personalPolicy: undefined,
+                    isFromGlobalCreate: true,
+                    currentIouRequestType,
+                    newIouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    report: undefined,
+                    parentReport: undefined,
+                    currentDate: '2025-04-01',
+                    hasOnlyPersonalPolicies: false,
+                    draftTransactionIDs: [],
+                });
+
+            // Given a manual draft whose category the user picked
+            initManualRequest(undefined);
+            setDraftHasUserEdits(CONST.IOU.OPTIMISTIC_TRANSACTION_ID);
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(draftKey))?.hasUserEdits).toBe(true);
+
+            // When the flow re-initializes the draft with the same request type, which keeps the user's data
+            initManualRequest(CONST.IOU.REQUEST_TYPE.MANUAL);
+            await waitForBatchedUpdates();
+
+            // Then the draft is still marked as edited
+            expect((await getOnyxValue(draftKey))?.hasUserEdits).toBe(true);
+
+            // When switching tabs re-initializes it from another request type, which wipes the draft
+            initManualRequest(CONST.IOU.REQUEST_TYPE.SCAN);
+            await waitForBatchedUpdates();
+
+            // Then the mark goes with the wiped data
+            expect((await getOnyxValue(draftKey))?.hasUserEdits).toBeUndefined();
         });
     });
 

@@ -4,19 +4,21 @@ import * as AppActions from '@libs/actions/App';
 import * as Device from '@libs/actions/Device';
 import {hasAuthToken} from '@libs/actions/Session';
 import * as Session from '@libs/actions/Session';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
-import Navigation from '@libs/Navigation/Navigation';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import type * as ClassicSignIn from '@libs/ClassicSignIn';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import {getCurrentUserEmail, setLastShortAuthToken} from '@libs/Network/NetworkStore';
 
 import App from '@src/App';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 
+import type {NavigationState, PartialState} from '@react-navigation/native';
 import type {OnyxEntry, OnyxMultiSetInput} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import {Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
@@ -24,6 +26,7 @@ import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
 import {createRandomReport} from '../utils/collections/reports';
 import createMock from '../utils/createMock';
 import PusherHelper from '../utils/PusherHelper';
+import {setInitialURL} from '../utils/ReactNativeMockUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -38,6 +41,17 @@ jest.mock('@components/Modal/ReanimatedModal', () => {
     const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
     return MockReanimatedModal;
 });
+
+// The page a signed-out tab remembered before leaving for the Classic sign-in page, returned once like the web implementation does
+let mockClassicSignInDestination: string | undefined;
+jest.mock('@libs/ClassicSignIn', () => ({
+    ...jest.requireActual<typeof ClassicSignIn>('@libs/ClassicSignIn'),
+    takeClassicSignInDestination: () => {
+        const destination = mockClassicSignInDestination;
+        mockClassicSignInDestination = undefined;
+        return destination;
+    },
+}));
 
 const TEST_USER_ACCOUNT_ID_1 = 123;
 const TEST_USER_LOGIN_1 = 'test@test.com';
@@ -60,15 +74,20 @@ const mockFetch = TestHelper.setupGlobalFetchMock();
 
 const report = createRandomReport(7, undefined);
 
-function getInitialURL() {
+function getInitialURL(exitTo = `${ROUTES.REPORT}/${report.reportID}`) {
     const params = new URLSearchParams();
 
-    params.set('exitTo', `${ROUTES.REPORT}/${report.reportID}`);
+    params.set('exitTo', exitTo);
     params.set('email', TEST_USER_LOGIN_1);
     params.set('shortLivedAuthToken', TEST_AUTH_TOKEN_1);
 
     const deeplinkUrl = `${CONST.DEEPLINK_BASE_URL}/transition?${params.toString()}`;
     return deeplinkUrl;
+}
+
+/** Whether any navigator in the state still holds a route with the given name */
+function hasRouteNamed(state: NavigationState | PartialState<NavigationState> | undefined, name: string): boolean {
+    return !!state?.routes.some((route) => route.name === name || hasRouteNamed(route.state, name));
 }
 
 // cspell:disable-next-line
@@ -108,7 +127,7 @@ describe('Deep linking', () => {
         // the real signInWithShortLivedAuthToken so it sets NetworkStore.lastShortAuthToken —
         // the token-cache guard in LogInWithShortLivedAuthTokenPage reads that value to skip
         // re-authentication after sign-out, which is exactly what the second test asserts.
-        jest.spyOn(Session, 'signInWithShortLivedAuthToken').mockImplementation(() => {
+        jest.spyOn(Session, 'signInWithShortLivedAuthToken').mockImplementation((authToken, currentAuthToken, isSAML, exitTo, login) => {
             Onyx.multiSet({
                 [ONYXKEYS.CREDENTIALS]: {
                     login: TEST_USER_LOGIN_1,
@@ -127,7 +146,7 @@ describe('Deep linking', () => {
                 },
                 [ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID]: 'randomID',
             });
-            return originalSignInWithShortLivedAuthToken(TEST_AUTH_TOKEN_1, undefined, false, undefined, undefined);
+            return originalSignInWithShortLivedAuthToken(authToken, currentAuthToken, isSAML, exitTo, login);
         });
 
         // Set the keys the app needs to finish loading rather than going through
@@ -164,7 +183,8 @@ describe('Deep linking', () => {
         PusherHelper.teardown();
         jest.clearAllMocks();
         lastVisitedPath = undefined;
-        Linking.setInitialURL('');
+        mockClassicSignInDestination = undefined;
+        setInitialURL('');
         setLastShortAuthToken(null);
     });
 
@@ -177,7 +197,7 @@ describe('Deep linking', () => {
 
             const url = getInitialURL();
             // User signs in automatically when the app is rendered because of the deep link
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -199,6 +219,33 @@ describe('Deep linking', () => {
 
             expect(lastVisitedPath).toBeDefined();
             expect(decodeURIComponent(lastVisitedPath ?? '')).not.toContain(reportPath);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+        },
+        FULL_APP_UI_TEST_TIMEOUT_MS,
+    );
+
+    // Renders the full App through a sign-in, so it runs longer than the suite default (see FULL_APP_UI_TEST_TIMEOUT_MS).
+    it(
+        'opens the page remembered before the Classic sign-in and leaves no transition route behind',
+        async () => {
+            // Given a tab that remembered a report before leaving for the Classic sign-in page
+            const reportPath = `/${ROUTES.REPORT}/${report.reportID}`;
+            mockClassicSignInDestination = reportPath;
+
+            // When Classic sends it back with a transition link that asks for no page in particular, which it sends as `/`
+            setInitialURL(getInitialURL('/'));
+            const {unmount} = render(<App />);
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the user lands on the report, and going back can't reach the transition page
+            expect(hasAuthToken()).toBe(true);
+            expect(decodeURIComponent(Navigation.getActiveRoute())).toContain(reportPath);
+            expect(hasRouteNamed(navigationRef.getRootState(), SCREENS.TRANSITION_BETWEEN_APPS)).toBe(false);
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -230,7 +277,7 @@ describe('Deep linking', () => {
             const url = getInitialURL();
             // User signs in automatically when the app is remounted because of the deep link.
             // This overrides the previous sign-in.
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -280,7 +327,7 @@ describe('Deep linking', () => {
 
             // When the app remounts because of a deep link that would sign them in as account 1 instead
             const url = getInitialURL();
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -312,7 +359,7 @@ describe('Deep linking', () => {
 
             // When the app remounts because of a deep link that would sign them in as account 1, and they cancel the switch
             const url = getInitialURL();
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -345,7 +392,7 @@ describe('Deep linking', () => {
 
             // When they open the same transition link again
             const url = getInitialURL();
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -390,7 +437,7 @@ describe('Support auth token login', () => {
         await waitForNetworkPromises();
         PusherHelper.teardown();
         jest.clearAllMocks();
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
     });
 
@@ -417,7 +464,7 @@ describe('Support auth token login', () => {
             // LogOutPreviousUserPage. It must skip the duplicate sign-in; before the fix it fired
             // unconditionally and tripped the support-token rate limit.
             setLastShortAuthToken(TEST_SUPPORT_AUTH_TOKEN);
-            Linking.setInitialURL(getSupportAuthURL());
+            setInitialURL(getSupportAuthURL());
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -458,7 +505,7 @@ describe('Switching accounts with a rejected shortLivedAuthToken', () => {
         await waitForNetworkPromises();
         PusherHelper.teardown();
         jest.clearAllMocks();
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
 
         // Put back the default response so the rejection does not reach later blocks. mockFetch.mockReset() would also drop the fetch implementation.
@@ -481,7 +528,7 @@ describe('Switching accounts with a rejected shortLivedAuthToken', () => {
             mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED, message: ''}));
 
             // When the app is opened on a transition link for a different account, and the switch is confirmed
-            Linking.setInitialURL(getInitialURL());
+            setInitialURL(getInitialURL());
             const {unmount: unmount2} = render(<App />);
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal('deeplinkWrapper.switchAccount.confirm')}));
@@ -520,7 +567,7 @@ describe('SAML re-fire loop guard', () => {
         await waitForNetworkPromises();
         PusherHelper.teardown();
         jest.clearAllMocks();
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
     });
 
@@ -569,6 +616,89 @@ describe('SAML re-fire loop guard', () => {
     );
 });
 
+describe('Google sign-in on a domain that requires SAML', () => {
+    const SAML_USER_LOGIN = 'employee@samlrequired.com';
+
+    beforeEach(() => {
+        jest.restoreAllMocks();
+        wrapOnyxWithWaitForBatchedUpdates(Onyx);
+    });
+
+    afterEach(async () => {
+        cleanup();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+        await waitForNetworkPromises();
+        PusherHelper.teardown();
+        jest.clearAllMocks();
+        mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({}));
+    });
+
+    async function signInWithGoogle() {
+        const {unmount} = render(<App />);
+        await waitForBatchedUpdatesWithAct();
+        await waitForNetworkPromises();
+
+        await act(async () => {
+            Session.beginGoogleSignIn('googleToken', CONST.LOCALES.EN);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await waitForNetworkPromises();
+        await waitForBatchedUpdatesWithAct();
+        return unmount;
+    }
+
+    it(
+        'continues sign-in with the email Google was refused for',
+        async () => {
+            // Given a Google account on a domain that requires SAML, because the API refuses it and sends its email back
+            mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({
+                jsonCode: CONST.JSON_CODE.EXP_ERROR,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {loginRequiringSAML: SAML_USER_LOGIN}}],
+            }));
+
+            // When the user signs in with Google and is refused
+            const unmount = await signInWithGoogle();
+
+            // Then BeginSignIn is called once with that email, because it sends a SAML required account to SAML sign-in
+            const beginSignInCalls = TestHelper.getFetchMockCalls(READ_COMMANDS.BEGIN_SIGNIN);
+            expect(beginSignInCalls).toHaveLength(1);
+            const beginSignInBody = beginSignInCalls.at(0)?.[1]?.body;
+            expect(beginSignInBody instanceof FormData ? beginSignInBody.get('email') : undefined).toBe(SAML_USER_LOGIN);
+            const account = await Onyx.get(ONYXKEYS.ACCOUNT);
+            expect(account?.loginRequiringSAML).toBeUndefined();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+        },
+        FULL_APP_UI_TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'does not start SAML sign-in when Google sign-in fails for another reason',
+        async () => {
+            // Given a Google sign-in that fails without an email sent back, because SAML isn't why it was refused
+            const navigateSpy = jest.spyOn(Navigation, 'navigate');
+            mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({jsonCode: CONST.JSON_CODE.EXP_ERROR}));
+
+            // When the user signs in with Google and is refused
+            const unmount = await signInWithGoogle();
+
+            // Then nothing continues to SAML sign-in, because there is no company SSO page to send them to
+            TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.BEGIN_SIGNIN, 0);
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SAML_SIGN_IN);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+        },
+        FULL_APP_UI_TEST_TIMEOUT_MS,
+    );
+});
+
 describe('signInWithShortLivedAuthToken', () => {
     beforeEach(() => {
         jest.restoreAllMocks();
@@ -582,6 +712,50 @@ describe('signInWithShortLivedAuthToken', () => {
         await waitForBatchedUpdates();
         jest.clearAllMocks();
         setLastShortAuthToken(null);
+    });
+
+    // The sign-in screen on the shared product host opens the Classic sign-in page while there is neither a token nor a sign-in in flight,
+    // so a successful sign-in has to store the token before it clears the in-flight guard.
+    it('stores the session before it clears the in-flight guard', async () => {
+        // Given a sign-in whose response carries the session, and a record of the token stored each time the guard clears
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            onyxData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SESSION,
+                    value: {authToken: TEST_AUTH_TOKEN_1, accountID: TEST_USER_ACCOUNT_ID_1, email: TEST_USER_LOGIN_1},
+                },
+            ],
+        }));
+        let authToken: string | undefined;
+        const authTokensWhenGuardCleared: Array<string | undefined> = [];
+        const sessionConnection = Onyx.connect({
+            key: ONYXKEYS.SESSION,
+            callback: (value) => {
+                authToken = value?.authToken;
+            },
+        });
+        const guardConnection = Onyx.connect({
+            key: ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN,
+            callback: (value) => {
+                if (value !== false) {
+                    return;
+                }
+                authTokensWhenGuardCleared.push(authToken);
+            },
+        });
+
+        // When the sign-in finishes
+        await Session.signInWithShortLivedAuthToken('token', undefined, false, undefined, undefined);
+        await waitForBatchedUpdates();
+        await waitForNetworkPromises();
+        sessionConnection.unsubscribe();
+        guardConnection.unsubscribe();
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({}));
+
+        // Then the token was already stored when the guard cleared
+        expect(authTokensWhenGuardCleared).toEqual([TEST_AUTH_TOKEN_1]);
     });
 
     // The RAM-only in-flight guard that SignInPage reads must be set SYNCHRONOUSLY, not deferred behind

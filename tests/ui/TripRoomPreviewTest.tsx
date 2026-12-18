@@ -1,11 +1,17 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import TripRoomPreview from '@components/ReportActionItem/TripRoomPreview';
+
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getReportRouteForCurrentContext from '@libs/Navigation/helpers/getReportRouteForCurrentContext';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -118,6 +124,33 @@ describe('TripRoomPreview', () => {
         expect(screen.getByText('View')).toBeOnTheScreen();
     });
 
+    it.each([false, true])('leaves reservation and booking presses to the trip card with travel approval=%s', async (isTravelApprovalEnabled) => {
+        // Given a preview that can list either reservations or bookings.
+        await setUpTrip({accountID: TRAVELER_ACCOUNT_ID, betas: isTravelApprovalEnabled ? [CONST.BETAS.TRAVEL_APPROVAL] : []});
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        renderPreview();
+        await waitForBatchedUpdatesWithAct();
+        const rows = screen.UNSAFE_getAllByType(MenuItem.Root);
+
+        // When the card receives a press, including presses passed through its inert rows.
+        const card = screen.UNSAFE_getAllByType(PressableWithoutFeedback).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.CARD);
+        expect(card).toBeDefined();
+        if (card) {
+            fireEvent.press(card);
+        }
+
+        // Then no row is a nested button, and the card still opens the correct trip.
+        expect(rows).toHaveLength(isTravelApprovalEnabled ? 2 : 4);
+        expect(rows.every(({props}) => props.onPress === undefined)).toBe(true);
+        for (const row of rows) {
+            expect(row.parent).toHaveStyle({pointerEvents: 'none'});
+        }
+        expect(screen.getAllByRole('button')).toHaveLength(2);
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(getReportRouteForCurrentContext({reportID: TRIP_ROOM_ID}));
+        navigate.mockRestore();
+    });
+
     it('asks an approver to review an outstanding booking', async () => {
         // Given an outstanding booking the signed-in user approves
         await setUpTrip({accountID: APPROVER_ACCOUNT_ID, betas: [CONST.BETAS.TRAVEL_APPROVAL], bookingApprovalState: {[OUTBOUND_PNR_ID]: outstandingBooking}});
@@ -144,5 +177,26 @@ describe('TripRoomPreview', () => {
         expect(screen.getByText('Outstanding')).toBeOnTheScreen();
         expect(screen.getByText('View')).toBeOnTheScreen();
         expect(screen.queryByText('Review')).not.toBeOnTheScreen();
+    });
+
+    it('shows a failed decision on its booking until the user dismisses it', async () => {
+        // Given an approval that failed, which puts the booking back to outstanding with an error
+        const failedBooking: BookingApproval = {...outstandingBooking, errors: getMicroSecondOnyxErrorWithTranslationKey('travel.approval.genericError')};
+        await setUpTrip({accountID: APPROVER_ACCOUNT_ID, betas: [CONST.BETAS.TRAVEL_APPROVAL], bookingApprovalState: {[OUTBOUND_PNR_ID]: failedBooking}});
+
+        // When the workspace chat shows its preview
+        renderPreview();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the booking shows the error so the approver knows the decision didn't go through
+        expect(screen.getByText("Couldn't update this booking. Please try again.")).toBeOnTheScreen();
+
+        // When they dismiss it
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error is gone and the booking keeps its status
+        expect(screen.queryByText("Couldn't update this booking. Please try again.")).not.toBeOnTheScreen();
+        expect(screen.getByText('Outstanding')).toBeOnTheScreen();
     });
 });

@@ -115,6 +115,7 @@ function DynamicIOURequestStepDistanceManual({
     const [skipConfirmation] = useOnyx(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
+    const [reportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const [iouReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(parentReport?.ownerAccountID));
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -239,6 +240,7 @@ function DynamicIOURequestStepDistanceManual({
             if (isEditingSplit && transaction) {
                 const splitDraftTransaction = await Onyx.get(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
                 setDraftSplitTransaction(
+                    translate,
                     transaction.transactionID,
                     splitDraftTransaction ?? transaction,
                     {distance: distanceAsFloat},
@@ -257,15 +259,18 @@ function DynamicIOURequestStepDistanceManual({
             const shouldUpdateTransaction = isDistanceChanged || isDistanceUnitChanged;
 
             if (shouldUpdateTransaction) {
-                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints] = await Onyx.multiGet([
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs] = await Onyx.multiGet([
                     ONYXKEYS.COLLECTION.RULE,
                     `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                     ONYXKEYS.NVP_INTRO_SELECTED,
                     ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                    `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
                 ]);
                 updateMoneyRequestDistance({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
@@ -290,6 +295,7 @@ function DynamicIOURequestStepDistanceManual({
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     rules,
+                    parentReportNameValuePairs,
                 });
             }
             Navigation.goBack(backTo);
@@ -368,6 +374,8 @@ function DynamicIOURequestStepDistanceManual({
             participantsPolicyTags,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
+            existingTransactionDraft: transactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+            policyDraft: reportPolicyDraft,
         });
     };
 

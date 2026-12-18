@@ -1,6 +1,7 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import type {DropdownFieldHandle} from '@components/DropdownField';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import CategoryField from '@components/MoneyRequestConfirmationList/sections/CategoryField';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
@@ -19,17 +20,6 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../../utils/collections/policies';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
-
-jest.mock('@components/MenuItemWithTopDescription', () => {
-    const {Text} = jest.requireActual<Record<'Text', React.ComponentType<{children?: React.ReactNode}>>>('react-native');
-    return ({title, description, rightLabel}: {title?: string; description?: string; rightLabel?: string}) => (
-        <>
-            <Text>{description}</Text>
-            <Text>{title}</Text>
-            {rightLabel ? <Text>{rightLabel}</Text> : null}
-        </>
-    );
-});
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
@@ -60,11 +50,25 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 
 const mockOpenDropdown = jest.fn();
 let mockShouldOpenInDropdown: boolean | undefined;
+let mockOnDropdownOpen: (() => void) | undefined;
 jest.mock('@components/DropdownField', () => {
     const {useImperativeHandle} = jest.requireActual<typeof React>('react');
     const {Pressable, Text} = jest.requireActual<Record<'Pressable' | 'Text', React.ComponentType<{children?: React.ReactNode; onPress?: () => void; role?: string}>>>('react-native');
-    return ({name, onPress, shouldOpenInDropdown, ref}: {name: string; onPress: () => void; shouldOpenInDropdown: boolean; ref?: React.Ref<DropdownFieldHandle>}) => {
+    return ({
+        name,
+        onPress,
+        onOpen,
+        shouldOpenInDropdown,
+        ref,
+    }: {
+        name: string;
+        onPress: () => void;
+        onOpen?: () => void;
+        shouldOpenInDropdown: boolean;
+        ref?: React.Ref<DropdownFieldHandle>;
+    }) => {
         mockShouldOpenInDropdown = shouldOpenInDropdown;
+        mockOnDropdownOpen = onOpen;
         useImperativeHandle(ref, () => ({open: mockOpenDropdown}));
         return (
             <Pressable
@@ -119,6 +123,7 @@ describe('CategoryField', () => {
     beforeEach(async () => {
         // `jest.clearAllMocks()` does not touch this, so a value left by an earlier render could satisfy a later assertion.
         mockShouldOpenInDropdown = undefined;
+        mockOnDropdownOpen = undefined;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -169,6 +174,8 @@ describe('CategoryField', () => {
     it('promises an automatic category on a manual expense when auto-categorization is on', async () => {
         // Given a manual expense on a workspace that categorizes new expenses
         await givenManualExpense();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {category: ''});
+        await waitForBatchedUpdates();
 
         // When the confirmation form renders an optional category row
         renderCategoryField(false, enabledPolicy);
@@ -179,9 +186,23 @@ describe('CategoryField', () => {
         });
     });
 
+    it('hides the push-row automatic label after the category is filled', async () => {
+        // Given a manually categorized expense in a workspace with auto-categorization enabled.
+        await givenManualExpense();
+
+        // When the real composed push row renders its selected value.
+        renderCategoryField(false, enabledPolicy);
+        expect(await screen.findByText('Meals')).toBeOnTheScreen();
+
+        // Then the empty-field promise does not compete with the selected category.
+        expect(screen.queryByText('common.automatic')).toBeNull();
+    });
+
     it('still promises an automatic category when the workspace has never stored the setting', async () => {
         // Given a manual expense on a workspace that has not touched the setting, which defaults to on
         await givenManualExpense();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {category: ''});
+        await waitForBatchedUpdates();
 
         // When the confirmation form renders an optional category row
         renderCategoryField(false, createRandomPolicy(1));
@@ -209,6 +230,8 @@ describe('CategoryField', () => {
     it('promises an automatic category on a required scan row before the draft is initialized as a scan', async () => {
         // Given a draft the share flow has not marked as a scan yet, on a workspace that categorizes receipts
         await givenManualExpense();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {category: ''});
+        await waitForBatchedUpdates();
 
         // When the scan confirmation form renders a required category row
         renderCategoryField(true, enabledPolicy, CONST.IOU.TYPE.SUBMIT, true);
@@ -498,6 +521,8 @@ describe('CategoryField', () => {
     it('shows Required instead of Automatic when the category is required and auto-categorization is off', async () => {
         // Given a manual expense whose workspace both requires a category and will not pick one
         await givenManualExpense();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {category: ''});
+        await waitForBatchedUpdates();
 
         // When the confirmation form renders the category row
         renderCategoryField(true, disabledPolicy);
@@ -507,5 +532,46 @@ describe('CategoryField', () => {
             expect(screen.getByText('common.required')).toBeOnTheScreen();
         });
         expect(screen.queryByText('common.automatic')).toBeNull();
+    });
+
+    it('reports that the user left the inline inputs when they open the category list', async () => {
+        // Given a manual expense whose screen tracks the field the user is on
+        await givenManualExpense();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
+        render(
+            <ConfirmationFieldsProvider
+                transactionID={TRANSACTION_ID}
+                reportID={REPORT_ID}
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                onActiveFieldChange={onActiveFieldChange}
+            >
+                <ExpenseFormLayoutContext.Provider value={dropdownRowsExpenseFormLayout}>
+                    <CategoryField
+                        isCategoryRequired={false}
+                        didConfirm={false}
+                        isReadOnly={false}
+                        transactionID={TRANSACTION_ID}
+                        action={CONST.IOU.ACTION.CREATE}
+                        iouType={CONST.IOU.TYPE.SUBMIT}
+                        reportID={REPORT_ID}
+                        reportActionID={undefined}
+                        policy={enabledPolicy}
+                        formError=""
+                        shouldNavigateToUpgradePath={false}
+                        shouldSelectPolicy={false}
+                    />
+                </ExpenseFormLayoutContext.Provider>
+            </ConfirmationFieldsProvider>,
+        );
+        await waitFor(() => {
+            expect(mockOnDropdownOpen).toBeDefined();
+        });
+
+        // When the row opens its list
+        act(() => mockOnDropdownOpen?.());
+
+        // Then the screen hears the user moved on, so cancelling the discard prompt afterwards doesn't open the keyboard again
+        expect(onActiveFieldChange).toHaveBeenCalledWith();
     });
 });

@@ -10,6 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {rand64} from '@libs/NumberUtils';
 import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 
@@ -104,6 +105,9 @@ type NavigateOptions = {
     /** End odometer reading entered by the user, parsed to a number. */
     odometerEnd: number;
 
+    /** Unit the readings were entered in, which can differ from the current rate's unit. */
+    odometerUnit: Unit | undefined;
+
     /** Computed distance (`end − start`, rounded to two decimals). */
     odometerDistance: number;
 
@@ -164,8 +168,9 @@ function useOdometerNavigation({
 
     const delegateAccountID = useDelegateAccountID();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const [reportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(report?.policyID)}`);
 
-    return async ({odometerStart, odometerEnd, odometerDistance, unit, previousOdometerDraft}: NavigateOptions) => {
+    return async ({odometerStart, odometerEnd, odometerUnit, odometerDistance, unit, previousOdometerDraft}: NavigateOptions) => {
         const optimisticTransactionID = rand64();
         const optimisticChatReportID = selfDMReport?.reportID ?? generateReportID();
         const [
@@ -229,6 +234,7 @@ function useOdometerNavigation({
             policyForMovingExpenses,
             odometerStart,
             odometerEnd,
+            odometerUnit,
             odometerDistance,
             previousOdometerDraft,
             recentWaypoints,
@@ -251,6 +257,8 @@ function useOdometerNavigation({
             participantsPolicyTags,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
+            existingTransactionDraft: allTransactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+            policyDraft: reportPolicyDraft,
         });
     };
 }

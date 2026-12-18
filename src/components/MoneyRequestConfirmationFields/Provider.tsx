@@ -8,6 +8,8 @@ import type {ReactNode} from 'react';
 
 import React from 'react';
 
+import type {OnActiveFieldChange} from './context';
+
 import ConfirmationFieldsContext from './context';
 
 type ProviderProps = {
@@ -44,6 +46,9 @@ type ProviderProps = {
     /** Whether the surface is in a policy-expense chat */
     isPolicyExpenseChat?: boolean;
 
+    /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
+    isDiscardModalVisible?: boolean;
+
     /** Whether the active transaction is a scan request */
     isScanRequest?: boolean;
 
@@ -71,14 +76,23 @@ type ProviderProps = {
     /** Scrolls the surface so an inline field's input is not hidden behind the keyboard when focused (new manual expense flow) */
     scrollFocusedInputIntoView?: (input: MeasurableInput) => void;
 
-    /** The refs the amount, merchant and date fields attach their outer view to, so a blocked confirm can scroll to them */
+    /** The refs the fields that show their own errors attach their outer view to, so a blocked confirm can scroll to them */
     fieldViewRefs?: ConfirmationFieldViewRefs;
 
     /** Submits the whole expense (used by inline inputs to keep Enter-to-confirm on hardware-keyboard setups) */
     onSubmitForm?: () => void;
 
-    /** Reports whether the inline tax amount field is currently empty, so submission can be blocked when it is left empty */
-    onTaxAmountEmptyChange?: (isEmpty: boolean) => void;
+    /** Records the receipt whose inline tax amount input was emptied, or undefined once it holds a value, so submission can be blocked while it is left empty */
+    setEmptyTaxAmountTransactionID?: (transactionID: string | undefined) => void;
+
+    /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
+    onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+
+    /** Records the receipt whose inline date input holds something that is not a date, or undefined once it reads as one, so submission can be blocked while it does not */
+    setDateValidationErrorTransactionID?: (transactionID: string | undefined) => void;
+
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** Block components rendered inside the Provider */
     children: ReactNode;
@@ -96,6 +110,7 @@ function Provider({
     isEditingSplitBill = false,
     canEnterScanFieldsManually = false,
     isPolicyExpenseChat = false,
+    isDiscardModalVisible = false,
     isScanRequest = false,
     isDistanceRequest = false,
     isPerDiemRequest = false,
@@ -107,7 +122,10 @@ function Provider({
     scrollFocusedInputIntoView,
     fieldViewRefs,
     onSubmitForm,
-    onTaxAmountEmptyChange,
+    setEmptyTaxAmountTransactionID,
+    onUnsavedAmountInputChange,
+    setDateValidationErrorTransactionID,
+    onActiveFieldChange,
     children,
 }: ProviderProps) {
     const value = {
@@ -122,6 +140,7 @@ function Provider({
         isEditingSplitBill,
         canEnterScanFieldsManually,
         isPolicyExpenseChat,
+        isDiscardModalVisible,
         isScanRequest,
         isDistanceRequest,
         isPerDiemRequest,
@@ -133,7 +152,10 @@ function Provider({
         scrollFocusedInputIntoView,
         fieldViewRefs,
         onSubmitForm,
-        onTaxAmountEmptyChange,
+        setEmptyTaxAmountTransactionID,
+        onUnsavedAmountInputChange,
+        setDateValidationErrorTransactionID,
+        onActiveFieldChange,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;
 }

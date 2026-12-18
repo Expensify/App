@@ -1,6 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import HttpsError from '@libs/Errors/HttpsError';
 import fileURIToPath from '@libs/fileURIToPath';
 
 import CONST from '@src/CONST';
@@ -12,14 +11,33 @@ import RNFS from 'react-native-fs';
 
 import type {FileDownload} from './types';
 
-import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload, rejectWithFileDownloadError, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
+import {
+    appendTimeToFileName,
+    getFileName,
+    getMimeType,
+    getMimeTypeFromUri,
+    isErrorResponseForFileDownload,
+    readBlobAsBase64,
+    showGeneralErrorAlert,
+    showPermissionErrorAlert,
+    showSuccessAlert,
+    splitExtensionFromFileName,
+} from './FileUtils';
 import hasGalleryWritePermission from './hasGalleryWritePermission';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
 /**
  * Handling the download
  */
-function handleDownload(translate: LocalizedTranslate, url: string, fileName?: string, successMessage?: string, shouldUnlink = true, appendTimestamp = true): Promise<void> {
+function handleDownload(
+    translate: LocalizedTranslate,
+    url: string,
+    fileName?: string,
+    successMessage?: string,
+    shouldUnlink = true,
+    appendTimestamp = true,
+    shouldShowOpenButton = false,
+): Promise<void> {
     return new Promise((resolve) => {
         const dirs = RNFetchBlob.fs.dirs;
 
@@ -29,6 +47,7 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
         const resolvedFileName = fileName || getFileName(url);
         const attachmentName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
 
+        const mimeType = getMimeTypeFromUri(attachmentName) ?? getMimeType(splitExtensionFromFileName(attachmentName).fileExtension);
         const isLocalFile = url.startsWith('file://');
 
         // copyToMediaStore and fs.unlink take a bare POSIX path, not a file:// URI.
@@ -40,10 +59,12 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
             fetchedAttachment = RNFetchBlob.config({
                 fileCache: true,
                 path: `${path}/${attachmentName}`,
-                addAndroidDownloads: {
-                    useDownloadManager: true,
-                    notification: false,
-                    path: `${path}/Expensify/${attachmentName}`,
+                android: {
+                    downloadManager: {
+                        useDownloadManager: true,
+                        notification: false,
+                        path: `${path}/Expensify/${attachmentName}`,
+                    },
                 },
             }).fetch('GET', url);
         }
@@ -51,21 +72,27 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
         // Resolving the fetched attachment
         fetchedAttachment
             .then((attachment) => {
-                if (!isLocalFile && (!attachment || !attachment.info())) {
-                    return Promise.reject();
-                }
-
                 if (!isLocalFile) {
-                    attachmentPath = (attachment as FetchBlobResponse).path();
+                    if (!attachment || !attachment.info()) {
+                        return Promise.reject();
+                    }
+                    attachmentPath = attachment.path() ?? undefined;
                 }
 
-                return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName);
+                return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName, mimeType);
             })
-            .then(() => {
+            .then((savedFileURI) => {
                 if (attachmentPath && shouldUnlink) {
                     RNFetchBlob.fs.unlink(attachmentPath);
                 }
-                showSuccessAlert(translate, successMessage);
+                // Nothing to do when no installed app can open this type: the file is saved either way.
+                const openSavedFile =
+                    shouldShowOpenButton && savedFileURI
+                        ? () => {
+                              RNFetchBlob.open.file(savedFileURI, {mime: mimeType}).catch(() => {});
+                          }
+                        : undefined;
+                showSuccessAlert(translate, successMessage, openSavedFile);
             })
             .catch(() => {
                 showGeneralErrorAlert(translate);
@@ -74,14 +101,7 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
     });
 }
 
-const postDownloadFile = (
-    translate: LocalizedTranslate,
-    url: string,
-    fileName?: string,
-    formData?: FormData,
-    onDownloadFailed?: (error?: HttpsError) => void,
-    appendTimestamp = true,
-): Promise<void> => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -94,41 +114,38 @@ const postDownloadFile = (
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return rejectWithFileDownloadError(response);
+                throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
             const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-            return RNFS.writeFile(downloadPath, fileData, 'utf8').then(() => downloadPath);
+            return RNFS.writeFile(downloadPath, fileData, 'base64').then(() => downloadPath);
         })
         .then((downloadPath) => saveLocalFileToGallery(downloadPath, getFileName(downloadPath)).then(() => downloadPath))
         .then((downloadPath) => {
             RNFetchBlob.fs.unlink(downloadPath);
             showSuccessAlert(translate);
         })
-        .catch((error: unknown) => {
+        .catch(() => {
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.(error instanceof HttpsError ? error : undefined);
+            onDownloadFailed?.();
         });
 };
 
 /**
- * Checks permission and downloads the file for Android
+ * Runs the download only when the app may write to the Downloads directory
  */
-const fileDownload: FileDownload = (translate, url, fileName, successMessage, _, formData, requestType, onDownloadFailed, shouldUnlink, appendTimestamp = true) =>
+const downloadWithGalleryWritePermission = (translate: LocalizedTranslate, download: () => Promise<void>): Promise<void> =>
     new Promise((resolve) => {
         hasGalleryWritePermission()
             .then((hasPermission) => {
                 if (hasPermission) {
-                    if (requestType === CONST.NETWORK.METHOD.POST) {
-                        return postDownloadFile(translate, url, fileName, formData, onDownloadFailed, appendTimestamp);
-                    }
-                    return handleDownload(translate, url, fileName, successMessage, shouldUnlink, appendTimestamp);
+                    return download();
                 }
                 showPermissionErrorAlert(translate);
             })
@@ -138,4 +155,22 @@ const fileDownload: FileDownload = (translate, url, fileName, successMessage, _,
             .finally(() => resolve());
     });
 
+/**
+ * Checks permission and downloads the file for Android
+ */
+const fileDownload: FileDownload = (translate, url, fileName, successMessage, _, formData, requestType, onDownloadFailed, shouldUnlink, appendTimestamp = true) =>
+    downloadWithGalleryWritePermission(translate, () => {
+        if (requestType === CONST.NETWORK.METHOD.POST) {
+            return postDownloadFile(translate, url, fileName, formData, onDownloadFailed, appendTimestamp);
+        }
+        return handleDownload(translate, url, fileName, successMessage, shouldUnlink, appendTimestamp);
+    });
+
+/**
+ * Downloads an attachment and offers to open the saved file
+ */
+const downloadAndOfferToOpen = (translate: LocalizedTranslate, url: string, fileName: string, shouldUnlink?: boolean): Promise<void> =>
+    downloadWithGalleryWritePermission(translate, () => handleDownload(translate, url, fileName, undefined, shouldUnlink, true, true));
+
 export default fileDownload;
+export {downloadAndOfferToOpen};

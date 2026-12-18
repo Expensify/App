@@ -18,7 +18,7 @@ Expensify offers two workspace plans for organizations:
 
 This article provides a high-level comparison to help you choose the right workspace plan. For the complete feature comparison and current pricing, visit [Expensify Pricing](https://www.expensify.com/pricing).
 
-Expensify also offers a free **Submit** plan for individual employees who want to code their expenses and submit them to an approver if their company hasn't adopted Expensify yet. To learn more, see [Use a Free Submit Workspace](/articles/new-expensify/getting-started/Submit-Workspace).
+Expensify also offers a free **Submit** plan for individual employees who want to code their expenses and submit them to an approver if their company hasn't adopted Expensify yet. To learn more, see [Use a Free Submit Workspace](/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Submit-Workspace).
 
 ## When to choose the Collect plan
 
@@ -40,6 +40,7 @@ Control is best for organizations that need additional financial controls, inclu
 - HR integrations like Workday and BambooHR
 - Multiple corporate card connections
 - Custom expense rules and automation
+- Compliance insights for workspace admins and auditors
 - Enterprise security features such as SAML/SSO
 - Greater administrative control over company spending
 
@@ -54,7 +55,12 @@ The table below highlights some of the most common feature differences between t
 | HR and payroll integrations | ❌ | ✅ |
 | Multiple corporate card connections | ❌ | ✅ |
 | Custom expense rules | ❌ | ✅ |
+| Compliance insights | ❌ | ✅ |
 | SAML/SSO | ❌ | ✅ |
+
+Compliance insights require workspace admin or auditor access. Collect workspaces show an upgrade prompt. Spend insights are available on all plans, and Efficiency insights are available to workspace admins and auditors on all workspace plans.
+
+[Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
 # FAQ
 

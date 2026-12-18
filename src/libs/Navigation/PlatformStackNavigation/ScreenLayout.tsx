@@ -1,4 +1,5 @@
 import HorizontalSafeArea from '@components/HorizontalSafeArea';
+import ScreenSafeAreaInsets from '@components/ScreenSafeAreaInsets';
 
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {TransitionHandle} from '@libs/Navigation/TransitionTracker';
@@ -12,6 +13,8 @@ import type {ParamListBase, ScreenLayoutArgs} from '@react-navigation/native';
 import React, {useLayoutEffect, useRef} from 'react';
 
 import type {PlatformSpecificNavigationOptions, PlatformStackNavigationOptions} from './types';
+
+import Presentation from './navigationOptions/presentation';
 
 const NAVIGATOR_NAMES = new Set<string>(Object.values(NAVIGATORS));
 
@@ -35,12 +38,18 @@ function keepOutOfHorizontalSafeArea(routeName: string, screen: React.ReactEleme
 function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBase, string, PlatformSpecificNavigationOptions, string>) {
     // The type cast is needed because useNavigationBuilder hardcodes the Navigation generic to `string`.
     const transitionAwareNavigation = navigation as unknown as TransitionAwareNavigation;
-    return keepOutOfHorizontalSafeArea(
-        rest.route.name,
-        <ScreenLayout
-            {...rest}
-            navigation={transitionAwareNavigation}
-        />,
+    // Only screens in the navigation stack get the inset of a foldable iPhone's vertical bar, which modal screens read.
+    const isInNavigationStack = !rest.options.presentation || rest.options.presentation === Presentation.CARD;
+    return (
+        <ScreenSafeAreaInsets isInNavigationStack={isInNavigationStack}>
+            {keepOutOfHorizontalSafeArea(
+                rest.route.name,
+                <ScreenLayout
+                    {...rest}
+                    navigation={transitionAwareNavigation}
+                />,
+            )}
+        </ScreenSafeAreaInsets>
     );
 }
 

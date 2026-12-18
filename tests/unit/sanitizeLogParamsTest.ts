@@ -15,6 +15,9 @@ describe('sanitizeLogParams', () => {
                 activationData: 'activation',
                 ephemeralPublicKey: 'ephemeral',
                 opaquePaymentCard: 'opaque',
+                googleOpaquePaymentCard: 'google-opaque',
+                serverSessionID: '11111111-2222-3333-4444-555555555555',
+                walletProvisioningToken: 'a'.repeat(64),
             },
         };
         // When the shared API logging boundary sanitizes these parameters.
@@ -175,7 +178,7 @@ describe('sanitizeLogParams', () => {
         const result = sanitizeLogParams(deep);
 
         // Beyond depth 5 the sanitizer returns the object as-is, so the deeply-nested value is not redacted.
-        expect(result.a.b.c.d.e.f.cardNumber).toBe('4111111111111111');
+        expect(result).toEqual(deep);
     });
 
     it('returns primitives unchanged', () => {

@@ -64,6 +64,8 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             introSelected,
             conciergeChat,
             isSelfTourViewed: hasSeenTourSelector(onboarding),
+            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
+            hasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
             delegateAccountID,
             participantsPersonalDetails,
             timezone: personalDetail?.timezone,

@@ -7,7 +7,7 @@ import Tooltip from '@components/Tooltip';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useThrottledButtonState from '@hooks/useThrottledButtonState';
+import useThrottledPress from '@hooks/useThrottledPress';
 
 import getButtonState from '@libs/getButtonState';
 
@@ -15,7 +15,7 @@ import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {StyleProp, TextProps, TextStyle, ViewStyle} from 'react-native';
 import type {DistributedOmit} from 'type-fest';
 
 import React from 'react';
@@ -25,8 +25,10 @@ import type PressableProps from './GenericPressable/types';
 
 import PressableWithoutFeedback from './PressableWithoutFeedback';
 
-type PressableWithDelayToggleProps = DistributedOmit<PressableProps, 'sentryLabel'> &
+type PressableWithDelayToggleProps = DistributedOmit<PressableProps, 'sentryLabel' | 'onPress'> &
     WithRequiredSentryLabel & {
+        /** False or a rejected promise leaves the control available for retry. */
+        onPress?: () => boolean | void | Promise<boolean | void>;
         text?: string;
 
         /** The text to display once the pressable is pressed */
@@ -56,7 +58,8 @@ type PressableWithDelayToggleProps = DistributedOmit<PressableProps, 'sentryLabe
          * vertical text alignment of non-Text elements
          */
         inline?: boolean;
-        accessibilityRole?: string;
+        /** Limited to the roles Text accepts, since the inline variant renders a Text (React Native 0.88 added Android-only roles it rejects) */
+        accessibilityRole?: TextProps['accessibilityRole'];
         ref?: PressableRef;
 
         /** Whether to use background color based on button states, e.g., hovered, active, pressed...  */
@@ -98,17 +101,9 @@ function PressableWithDelayToggle({
 }: PressableWithDelayToggleProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const [isActive, temporarilyDisableInteractions] = useThrottledButtonState();
+    const [isActive, updatePressState] = useThrottledPress(() => onPress?.());
     const lazyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const resolvedIconChecked = iconChecked ?? lazyIcons.Checkmark;
-
-    const updatePressState = () => {
-        if (!isActive) {
-            return;
-        }
-        temporarilyDisableInteractions();
-        onPress?.();
-    };
 
     const tooltipTexts = !isActive ? tooltipTextChecked : tooltipText;
     // Using || intentionally so empty string tooltip/text values fall through to the next fallback
@@ -186,7 +181,9 @@ function PressableWithDelayToggle({
             // Using `ref as any` due to variable component (Text or View) based on 'inline' prop; TypeScript workaround.
             // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment
             ref={ref as any}
-            onPress={updatePressState}
+            onPress={() => {
+                updatePressState();
+            }}
             accessibilityLabel={accessibilityLabel}
             suppressHighlighting
             accessibilityRole={accessibilityRole}

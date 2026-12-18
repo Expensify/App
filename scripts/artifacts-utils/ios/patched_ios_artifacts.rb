@@ -27,6 +27,8 @@ module PatchedIOSArtifacts
     # Matches the resolver and Gradle, so one tag covers artifact logging on both platforms.
     LOG_PREFIX = '[PatchedArtifacts]'
 
+    ARCHIVE_CLASSIFIERS = JSON.parse(File.read(File.join(__dir__, 'archiveClassifiers.json')))
+
     def self.log(message, level = :info)
         return unless defined?(Pod::UI)
         level == :error ? Pod::UI.warn("#{LOG_PREFIX} #{message}") : Pod::UI.puts("#{LOG_PREFIX} #{message}")
@@ -229,14 +231,15 @@ module PatchedIOSArtifacts
 
     # Shared with stable_tarball_url, so the prefetch cannot miss a classifier the install asks for.
     def self.classifier(build_type, dsyms)
-        "reactnative-core-#{dsyms ? 'dSYM-' : ''}#{build_type}"
+        ARCHIVE_CLASSIFIERS.fetch(dsyms ? 'symbols' : 'frameworks').fetch(build_type.to_s)
     end
 
     def self.required_classifiers
-        build_types = [:debug, :release]
         # dSYMs only when asked for, matching ReactNativeCoreUtils' @@download_dsyms.
-        dsym_types = ENV['RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS'] == '1' ? build_types : []
-        build_types.map { |type| classifier(type, false) } + dsym_types.map { |type| classifier(type, true) }
+        frameworks = ARCHIVE_CLASSIFIERS.fetch('frameworks').values
+        return frameworks unless ENV['RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS'] == '1'
+
+        frameworks + ARCHIVE_CLASSIFIERS.fetch('symbols').values
     end
 
     def self.prefetched_path(tarball_url)
@@ -323,12 +326,9 @@ module PatchedIOSArtifacts
     end
 
     def self.resolve(is_hybrid)
-        react_native_path = File.join(NEW_DOT_ROOT, 'node_modules/react-native')
-        require_relative File.join(react_native_path, 'sdks/hermes-engine/hermes-utils.rb')
-        hermes_version_file = hermestag_file(react_native_path)
         cmd = [
             'bun', File.join(NEW_DOT_ROOT, 'scripts/artifacts-utils/resolve-artifacts.ts'),
-            '--platform=ios', "--hybrid=#{is_hybrid}", "--new-dot-root=#{NEW_DOT_ROOT}", "--hermes-version-file=#{hermes_version_file}"
+            '--platform=ios', "--hybrid=#{is_hybrid}", "--new-dot-root=#{NEW_DOT_ROOT}"
         ]
         # stdout is pure JSON; the resolver logs to stderr.
         output = IO.popen(cmd, chdir: NEW_DOT_ROOT, &:read)

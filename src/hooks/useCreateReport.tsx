@@ -3,25 +3,25 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {canCreateReportOnPolicy, getDefaultChatEnabledPolicySelection, isGroupPolicy} from '@libs/PolicyUtils';
-import {generateReportID} from '@libs/ReportUtils';
+import {generateReportID, hasEmptyReportsForPolicy} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {accountIDSelector} from '@selectors/Session';
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import usePreferredPolicy from './usePreferredPolicy';
-import useShouldShowEmptyReportConfirmation from './useShouldShowEmptyReportConfirmation';
+import {reportIDsWithActiveTransactionsSelector} from './useShouldShowEmptyReportConfirmation';
 
 type UseCreateReportParams = {
     /** Callback that creates the report on the resolved workspace and navigates after creation */
@@ -30,16 +30,10 @@ type UseCreateReportParams = {
     onNavigateToWorkspaceSelection?: () => void;
     /** Whether the empty-report confirmation modal should push a history entry so browser-back dismisses it (default: true) */
     shouldHandleNavigationBack?: boolean;
-    /** Whether to skip the empty-report confirmation scan until the entry point is relevant */
-    shouldSkipEmptyReportConfirmation?: boolean;
 };
 
-type UseCreateReportResult = {
-    /** The callback to trigger when the user clicks "Create report" */
-    createReport: () => void;
-    /** Whether the menu item/button should be visible */
-    isVisible: boolean;
-};
+/** The callback to trigger when the user clicks "Create report". The FAB menu passes menuHidden, which it awaits after the Onyx read and before it acts. */
+type UseCreateReportResult = (menuHidden?: Promise<void>) => Promise<void>;
 
 /**
  * Hook that encapsulates the shared "create report" branching logic used across
@@ -52,36 +46,20 @@ type UseCreateReportResult = {
  * 3. Show empty report confirmation or create directly if workspace is valid
  * 4. Navigate to restricted action if billing restricts the workspace
  */
-export default function useCreateReport({
-    onCreateReport,
-    onNavigateToWorkspaceSelection,
-    shouldHandleNavigationBack = true,
-    shouldSkipEmptyReportConfirmation = false,
-}: UseCreateReportParams): UseCreateReportResult {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
+export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSelection, shouldHandleNavigationBack = true}: UseCreateReportParams): UseCreateReportResult {
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    // Read live: under SearchScopeProvider (Reports empty view) useOnyx would serve stale snapshot policies.
-    const [activePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const {accountID, login} = useCurrentUserPersonalDetails();
     const defaultChatEnabledPolicySelector = (policies: OnyxCollection<OnyxTypes.Policy>) => getDefaultChatEnabledPolicySelection(policies, login, activePolicyID);
-    const [defaultChatEnabledPolicySelection, policiesLoadStatus] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.POLICY, {selector: defaultChatEnabledPolicySelector});
+    const [defaultChatEnabledPolicySelection] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.POLICY, {selector: defaultChatEnabledPolicySelector});
     const [defaultChatEnabledPolicyByKey] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(defaultChatEnabledPolicySelection?.defaultChatEnabledPolicyID)}`);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const {isRestrictedToPreferredPolicy, preferredPolicyID, isLoadingPreferredPolicy} = usePreferredPolicy();
-    const [preferredPolicy, preferredPolicyLoadStatus] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(preferredPolicyID)}`);
+    const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
+    const [preferredPolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(preferredPolicyID)}`);
 
-    // Wait for policies and security group to load, or a cold start reads as "no workspaces" / "not restricted".
-    const arePoliciesLoaded = !isLoadingOnyxValue(policiesLoadStatus, preferredPolicyLoadStatus) && !isLoadingPreferredPolicy;
-    const isVisible = arePoliciesLoaded;
     const shouldNavigateToUpgradePath = !defaultChatEnabledPolicySelection?.hasChatEnabledPolicies;
 
     const isLockedToPreferredPolicy = isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login);
     const defaultChatEnabledPolicy = isLockedToPreferredPolicy ? preferredPolicy : defaultChatEnabledPolicyByKey;
     const defaultChatEnabledPolicyID = defaultChatEnabledPolicy?.id;
-
-    const shouldShowEmptyReportConfirmation = useShouldShowEmptyReportConfirmation(defaultChatEnabledPolicyID, shouldSkipEmptyReportConfirmation);
 
     const {openCreateReportConfirmation} = useCreateEmptyReportConfirmation({
         policyID: defaultChatEnabledPolicyID,
@@ -90,12 +68,20 @@ export default function useCreateReport({
         shouldHandleNavigationBack,
     });
 
-    const createReport = () => {
+    const createReport = async (menuHidden?: Promise<void>) => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- none of this hook's callers render inside a SearchScopeProvider (EmptySearchView calls it above its provider), so useOnyx would read the same live data here
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy, hasDismissedConfirmation, transactions, reports] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            `${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`,
+            ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.REPORT,
+        ]);
+        await menuHidden;
         interceptAnonymousUser(() => {
-            if (!arePoliciesLoaded) {
-                return;
-            }
-
             // No valid policy at all → upgrade + create workspace flow
             if (shouldNavigateToUpgradePath) {
                 const freshReportID = generateReportID();
@@ -137,6 +123,9 @@ export default function useCreateReport({
 
             // Default workspace is not restricted → create report directly (or show empty-report confirmation)
             if (!shouldRestrictUserBillableActions(defaultChatEnabledPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
+                const shouldShowEmptyReportConfirmation =
+                    !hasDismissedConfirmation &&
+                    hasEmptyReportsForPolicy(reports, defaultChatEnabledPolicyID, reportIDsWithActiveTransactionsSelector(transactions), accountIDSelector(session));
                 if (shouldShowEmptyReportConfirmation) {
                     openCreateReportConfirmation();
                 } else {
@@ -149,5 +138,5 @@ export default function useCreateReport({
         }, session);
     };
 
-    return {createReport, isVisible};
+    return createReport;
 }

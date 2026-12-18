@@ -4,6 +4,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -23,6 +24,7 @@ import useConnectedAccountingIntegration from '@pages/workspace/accounting/useCo
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import {openOldDotLink} from '@userActions/Link';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -30,12 +32,15 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 import {View} from 'react-native';
 
+import ConnectionIdentifiers from './ConnectionIdentifiers';
+
 /** Settings for the workspace's connected accounting integration, opened from the Connections page. */
 function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.accounting');
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
+    const session = useSession();
     const policyID = policy?.id;
     const {
         connectedIntegration,
@@ -47,6 +52,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         canWriteAccounting,
         overflowMenu,
         connectionDetails,
+        hasAccountingConnection,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
@@ -54,7 +60,9 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         // These settings have nothing to show once the integration is gone
         onDisconnectConfirmed: (disconnect) => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID), {afterTransition: disconnect}),
     });
-    const connectionsMenuItems = connectionDetails?.settingsMenuItems ?? [];
+    const entityRow = connectionDetails?.entityRow;
+    const configurationRows = connectionDetails?.configurationRows ?? [];
+    const entityPressProps = entityRow?.onPress ? {onPress: callIfAuthenticated(entityRow.onPress, session), sentryLabel: entityRow.sentryLabel} : {};
     const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
 
     return (
@@ -85,13 +93,11 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                         subtitle={connectionDetails?.connectionMessage}
                         titleStyles={[styles.textNormal, styles.lineHeightLarge]}
                     />
-                    <Header.Right>
-                        {!!connectionDetails && isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
-                        {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
-                    </Header.Right>
+                    {!!connectionDetails && isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
+                    {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
                 </Header>
                 <ScrollView
-                    contentContainerStyle={styles.pt3}
+                    contentContainerStyle={[styles.flexGrow1, styles.pt3]}
                     addBottomSafeAreaPadding
                 >
                     <View style={styles.flex1}>
@@ -110,20 +116,54 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}
+                        {!hasUnsupportedNDIntegration && !!entityRow && (
+                            <OfflineWithFeedback
+                                pendingAction={entityRow.pendingAction}
+                                shouldDisableStrikeThrough
+                            >
+                                <MenuItem.Root {...entityPressProps}>
+                                    <MenuItem.Row>
+                                        <MenuItem.Content>
+                                            <MenuItem.FieldName>{entityRow.description}</MenuItem.FieldName>
+                                            {!!entityRow.title && <MenuItem.FieldValue style={styles.fontWeightNormal}>{entityRow.title}</MenuItem.FieldValue>}
+                                        </MenuItem.Content>
+                                        {(!!entityRow.brickRoadIndicator || !!entityRow.onPress) && (
+                                            <MenuItem.Trailing>
+                                                {!!entityRow.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={entityRow.brickRoadIndicator} />}
+                                                {!!entityRow.onPress && <MenuItem.Chevron />}
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
+                            </OfflineWithFeedback>
+                        )}
                         {!hasUnsupportedNDIntegration &&
-                            connectionsMenuItems.map((menuItem) => (
-                                <OfflineWithFeedback
-                                    pendingAction={menuItem.pendingAction}
-                                    key={menuItem.title}
-                                    shouldDisableStrikeThrough
-                                >
-                                    <MenuItem
-                                        brickRoadIndicator={menuItem.brickRoadIndicator}
+                            configurationRows.map((menuItem) => {
+                                const pressProps = menuItem.onPress ? {onPress: callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel} : {};
+
+                                return (
+                                    <OfflineWithFeedback
+                                        pendingAction={menuItem.pendingAction}
                                         key={menuItem.title}
-                                        {...menuItem}
-                                    />
-                                </OfflineWithFeedback>
-                            ))}
+                                        shouldDisableStrikeThrough
+                                    >
+                                        <MenuItem.Root {...pressProps}>
+                                            <MenuItem.Row>
+                                                <MenuItem.Leading>
+                                                    <MenuItem.Icon src={menuItem.icon} />
+                                                </MenuItem.Leading>
+                                                <MenuItem.Content>
+                                                    <MenuItem.Title>{menuItem.title}</MenuItem.Title>
+                                                </MenuItem.Content>
+                                                <MenuItem.Trailing>
+                                                    {!!menuItem.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={menuItem.brickRoadIndicator} />}
+                                                    <MenuItem.Chevron />
+                                                </MenuItem.Trailing>
+                                            </MenuItem.Row>
+                                        </MenuItem.Root>
+                                    </OfflineWithFeedback>
+                                );
+                            })}
                         {hasUnsupportedNDIntegration && hasSyncError && !!policyID && (
                             <FormHelpMessage
                                 isError
@@ -151,6 +191,13 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                             </FormHelpMessage>
                         )}
                     </View>
+                    {!hasUnsupportedNDIntegration && hasAccountingConnection && (
+                        // The panel's flex1 content above pushes these to the bottom, where the design puts them
+                        <ConnectionIdentifiers
+                            policy={policy}
+                            connectionName={connectedIntegration}
+                        />
+                    )}
                 </ScrollView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
