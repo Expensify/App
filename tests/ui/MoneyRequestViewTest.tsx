@@ -1697,6 +1697,49 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it('hides a saved vendor name after a server-side clear leaves the old name in Onyx', async () => {
+        // Given a company card expense with a selected Vendor whose name is saved on the transaction
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.VENDOR_MATCHING]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                reimbursable: false,
+                comment: {vendor: {externalID: 'old-vendor-id', name: 'American Express', wasManuallySet: false}},
+            });
+        });
+        const policy = {
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                    config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                    data: {vendors: []},
+                },
+            },
+        };
+        const view = renderMoneyRequestView(threadReport, policy);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/American Express/);
+
+        // When a server update clears only the Vendor ID, Onyx retains the previous name
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {comment: {vendor: {externalID: ''}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense no longer displays that unselected Vendor, including after remounting
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.vendor'))).not.toHaveTextContent(/American Express/);
+        });
+        view.unmount();
+        renderMoneyRequestView(threadReport, policy);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByLabelText(fieldLabel('common.vendor'))).not.toHaveTextContent(/American Express/);
+    });
+
     it('falls back to the vendor externalID before the synced vendor list has loaded', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
