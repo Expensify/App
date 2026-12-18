@@ -320,23 +320,25 @@ type StableReport = Omit<Report, TupleToUnion<ExcludedFields>>;
  * `ExcludedFields` if it updates on every message/read and the subtree does not read it.
  *
  * Onyx merge replaces arrays wholesale even when their content is identical (arrays are
- * non-mergeable leaf values compared by reference), so `report.permissions` can arrive with a new
- * reference on every report push. Intern the array by content so the projection keeps a stable
- * reference and downstream shallow-equality (snapshot cache, memoized subtrees) holds.
- * The cache is bounded: values are combinations of the few CONST.REPORT.PERMISSIONS members.
+ * non-mergeable leaf values compared by reference), so `report.permissions` and
+ * `report.approvedAccountIDs` can arrive with a new reference on every report push. Intern each array
+ * by content so the projection keeps a stable reference and downstream shallow-equality (snapshot
+ * cache, memoized subtrees) holds. The caches stay small: permissions are combinations of the few
+ * CONST.REPORT.PERMISSIONS members, and approvedAccountIDs only hold the approvers of the user's reports.
  */
 const stablePermissionsByContent = new Map<string, Report['permissions']>();
-function getStablePermissions(permissions: Report['permissions']): Report['permissions'] {
-    if (!permissions) {
-        return permissions;
+const stableApprovedAccountIDsByContent = new Map<string, Report['approvedAccountIDs']>();
+function getStableArrayByContent<TArray extends Array<string | number>>(array: TArray | undefined, stableArraysByContent: Map<string, TArray | undefined>): TArray | undefined {
+    if (!array) {
+        return array;
     }
-    const contentKey = permissions.join(',');
-    const cached = stablePermissionsByContent.get(contentKey);
+    const contentKey = array.join(',');
+    const cached = stableArraysByContent.get(contentKey);
     if (cached) {
         return cached;
     }
-    stablePermissionsByContent.set(contentKey, permissions);
-    return permissions;
+    stableArraysByContent.set(contentKey, array);
+    return array;
 }
 
 function getStableReportSelector(report: OnyxEntry<Report>) {
@@ -408,6 +410,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         isCancelledIOU: report.isCancelledIOU,
         hasReportBeenRetracted: report.hasReportBeenRetracted,
         hasReportBeenReopened: report.hasReportBeenReopened,
+        approvedAccountIDs: getStableArrayByContent(report.approvedAccountIDs, stableApprovedAccountIDsByContent),
         isExportedToIntegration: report.isExportedToIntegration,
         hasExportError: report.hasExportError,
         iouReportID: report.iouReportID,
@@ -415,7 +418,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         nonReimbursableTotal: report.nonReimbursableTotal,
         privateNotes: report.privateNotes,
         fieldList: report.fieldList,
-        permissions: getStablePermissions(report.permissions),
+        permissions: getStableArrayByContent(report.permissions, stablePermissionsByContent),
         welcomeMessage: report.welcomeMessage,
         nextStep: report.nextStep,
         pendingAction: report.pendingAction,
