@@ -73,7 +73,16 @@ jobs:
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
         if: ${{ matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
+        env:
+          NODE_OPTIONS: ${{ matrix.chunk == 2 && '--experimental-vm-modules --max-old-space-size=8192 --cpu-prof --cpu-prof-dir=/tmp/prof' || '--experimental-vm-modules --max-old-space-size=8192' }}
         run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
+
+      - name: Upload profile
+        if: ${{ matrix.chunk == 2 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: prof
+          path: /tmp/prof
 
       - name: Jest tests that read files instead of importing them
         if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 17 }}
