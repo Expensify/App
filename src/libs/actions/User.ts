@@ -2427,4 +2427,4 @@ export {
     dismissMarketingWindow,
 };
 
-export {type CreateWhatsAppConnectCodeResult, type LockAccountOnyxKey};
+export {type LockAccountOnyxKey};
