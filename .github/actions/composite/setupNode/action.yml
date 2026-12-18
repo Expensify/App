@@ -31,6 +31,17 @@ runs:
       shell: bash
       run: jq 'del(.version, .packages[""].version)' package-lock.json > normalized-package-lock.json
 
+    - id: node-version
+      shell: bash
+      run: echo "version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
+
+    - id: cache-node
+      # v5.0.1
+      uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
+      with:
+        path: ${{ runner.tool_cache }}/node/${{ steps.node-version.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node-version.outputs.version }}
+
     - id: setup-node
       # v6.1.0
       uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
