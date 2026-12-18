@@ -1,27 +1,25 @@
-import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemProvider';
-
 import {getTransactionViolations} from '@libs/TransactionUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {TransactionViolations} from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
+import type {ReportTransactionsAndViolations, TransactionViolations} from '@src/types/onyx';
 
 import {loginSelector} from '@selectors/PersonalDetails';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
+import useReportTransactionsAndViolations from './useReportTransactionsAndViolations';
 
 const DEFAULT_RETURN_VALUE: ReportTransactionsAndViolations = {transactions: {}, violations: {}};
 
 function useTransactionsAndViolationsForReport(reportID?: string) {
-    const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
+    const reportTransactionsAndViolations = useReportTransactionsAndViolations(reportID);
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
 
-    const {transactions, violations} = reportID ? (allReportsTransactionsAndViolations?.[reportID] ?? DEFAULT_RETURN_VALUE) : DEFAULT_RETURN_VALUE;
+    const {transactions, violations} = reportTransactionsAndViolations ?? DEFAULT_RETURN_VALUE;
 
     const filteredViolations: Record<string, TransactionViolations> = {};
     for (const transactionViolationKey of Object.keys(violations)) {
@@ -31,7 +29,7 @@ function useTransactionsAndViolationsForReport(reportID?: string) {
             getTransactionViolations(transaction, violations, currentUserDetails.email ?? '', currentUserDetails.accountID, report, reportOwnerLogin, policy) ?? [];
     }
 
-    return {transactions, violations: filteredViolations, isLoaded: allReportsTransactionsAndViolations !== undefined};
+    return {transactions, violations: filteredViolations, isLoaded: reportTransactionsAndViolations !== undefined};
 }
 
 export default useTransactionsAndViolationsForReport;
