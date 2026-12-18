@@ -96,7 +96,7 @@ type ExpenseReportPinnedGroupBackgroundProps = React.PropsWithChildren<{
     isDisabled: boolean;
 }>;
 
-/** Gives the row's pinned group the row's own background. Reads the row's hover and focus state, which only the list item's children can. */
+/** Gives the row's pinned group and avatar ring the row's own background. Reads the row's hover and focus state, which only the list item's children can. */
 function ExpenseReportPinnedGroupBackground({isSelected, isDisabled, children}: ExpenseReportPinnedGroupBackgroundProps) {
     const backgroundColor = useSearchListItemBackgroundColor(isSelected, isDisabled);
 

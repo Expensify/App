@@ -2,10 +2,9 @@ import DiagonalAvatars from '@components/Avatar/layouts/DiagonalAvatars';
 import getAvatarLayout from '@components/Avatar/layouts/getAvatarLayout';
 import SingleAvatar from '@components/Avatar/layouts/SingleAvatar';
 import SubscriptAvatar from '@components/Avatar/layouts/SubscriptAvatar';
-import useSearchListItemBackgroundColor from '@components/Search/hooks/useSearchListItemBackgroundColor';
+import {usePinnedGroupBackground} from '@components/Search/PinnedColumnsContext';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import type {ExpenseReportListItemType} from '@components/Search/SearchList/ListItem/types';
-import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -25,8 +24,8 @@ function ExpenseReportListItemAvatar({item}: ExpenseReportListItemAvatarProps) {
     const styles = useThemeStyles();
     const getSearchColumnStyles = useSearchColumnStyles();
 
-    const {isSelected} = useRowSelection(item.keyForList);
-    const finalAvatarBorderColor = useSearchListItemBackgroundColor(isSelected, !!item.isDisabled);
+    // The row's background, so the ring matches it also when the report is selected through its expenses.
+    const finalAvatarBorderColor = usePinnedGroupBackground();
 
     // Without a primary avatar there is nothing to anchor the row on, and compacting the array would promote the secondary avatar into the primary slot.
     if (!item.primaryAvatar) {

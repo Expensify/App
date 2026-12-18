@@ -54,10 +54,6 @@ const parseSource = (source: AvatarSource | IconAsset): string => {
     return source?.toString() ?? 'No Source';
 };
 
-jest.mock('@components/Search/SearchSelectionProvider', () => ({
-    useRowSelection: () => ({isSelected: false}),
-}));
-
 jest.mock('@components/Avatar/UserAvatar', () => {
     return ({source, accountID, testID = 'Avatar'}: UserAvatarProps) => {
         return (
