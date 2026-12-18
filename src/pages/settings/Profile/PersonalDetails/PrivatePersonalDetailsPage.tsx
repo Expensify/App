@@ -83,6 +83,7 @@ function PrivatePersonalDetailsPage() {
     // payload as soon as we navigate to the confirm-validate-code RHP. Skip clearing in that case and let the confirm-validate-code
     // success path (or the next intentional back out) handle cleanup.
     const skipClearDraftOnUnmountRef = useRef(false);
+    // Returning from verification re-enables cleanup so abandoning the form later still clears its draft.
     useFocusEffect(() => {
         skipClearDraftOnUnmountRef.current = false;
     });
