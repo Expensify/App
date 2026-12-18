@@ -882,26 +882,26 @@ describe('getBestMatchingPath', () => {
 
     describe('repeated calls', () => {
         it('returns the same redirect when the same path is matched twice in a row', () => {
-            // Given a legacy path, resolved once so the patterns are already compiled
+            // Given a legacy workspace members path, resolved once
             const path = '/settings/workspaces/ABC/members';
             const firstRedirect = getMatchingNewRoute(path);
 
-            // When the same path is resolved again, which reuses the compiled patterns
+            // When the same path is resolved again
             const secondRedirect = getMatchingNewRoute(path);
 
-            // Then both calls give the same redirect, so the reused patterns keep no state between calls
+            // Then both calls redirect to the workspace members page
             expect(firstRedirect).toBe('/workspaces/ABC/members');
             expect(secondRedirect).toBe(firstRedirect);
         });
 
         it('still picks the longest matching pattern after a shorter pattern matched on the previous call', () => {
-            // Given a path that only the shorter `/workspaces/*/tags/tags-settings/*` pattern matches, resolved first
+            // Given a sub-page of the removed tags Settings page, resolved first
             const shorterMatch = getMatchingNewRoute('/workspaces/p123/tags/tags-settings/workspace-edit-tags/10');
 
-            // When a path that the shorter pattern and the longer `/workspaces/*/tags/tags-settings/edit/*` pattern both match is resolved next
+            // When a tag edit link under the same Settings page is resolved next
             const longerMatch = getMatchingNewRoute('/workspaces/p123/tags/tags-settings/edit/10');
 
-            // Then each call uses its own longest match, so the previous call's best match does not leak into the next one
+            // Then the first goes to the tags list and the second still goes to the tag edit page
             expect(shorterMatch).toBe('/workspaces/p123/tags');
             expect(longerMatch).toBe('/workspaces/p123/tags/workspace-edit-tags/10');
         });
