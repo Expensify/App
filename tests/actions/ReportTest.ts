@@ -2139,6 +2139,55 @@ describe('actions/Report', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
     });
 
+    it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
+        const REPORT_ID = 'openReport_linkedResult';
+        const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
+
+        // Given the app is offline, so the OpenReport requests stay in the queue where we can read them
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+
+        // When the report is opened on a linked message, and again without one
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            reportActionID: '100',
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        });
+        const linkedRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        PersistedRequests.clear();
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        });
+        const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
+        expect(linkedRequest).toBeDefined();
+        expect(plainRequest).toBeDefined();
+        const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
+        const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
+        expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
+        expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
+        expect(failureResult?.key).toBe(successResult?.key);
+        expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
+        expect(plainRequest?.queueFlushedData).toBeUndefined();
+        expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should not optimistically inject default report name when report has no known name', async () => {
         const REPORT_ID = 'openReport_noKnownName';
 
@@ -4374,7 +4423,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
         Report.deleteReportComment({
             report,
@@ -4386,7 +4435,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
 
         await waitForBatchedUpdates();
@@ -4394,6 +4443,57 @@ describe('actions/Report', () => {
         report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
         expect(report?.lastMentionedTime).toBeUndefined();
+    });
+
+    it('keeps lastMentionedTime on the newest remaining mention that is visible to the current user', async () => {
+        const reportID = '3880';
+        const currentUserAccountID = 3881;
+        const mentionHtml = 'hey <mention-user accountID="3881"></mention-user>';
+
+        const whisperedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
+            reportActionID: '1',
+            reportID,
+            created: '2024-01-01 00:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml, whisperedTo: [currentUserAccountID]}],
+            originalMessage: {html: mentionHtml, whisperedTo: [currentUserAccountID], mentionedAccountIDs: [currentUserAccountID]},
+        });
+        const deletedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
+            reportActionID: '2',
+            reportID,
+            created: '2024-01-02 00:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml}],
+            originalMessage: {html: mentionHtml, mentionedAccountIDs: [currentUserAccountID]},
+        });
+        const originalReportActions = {[whisperedMention.reportActionID]: whisperedMention, [deletedMention.reportActionID]: deletedMention};
+
+        // Given a report whose last mention of the current user by account ID is about to be deleted, with an older whisper to them that also mentions them by account ID, while the session belongs to another account
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID + 1});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, originalReportActions);
+        const report = {...createRandomReport(Number(reportID), undefined), lastMentionedTime: deletedMention.created};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+        await waitForBatchedUpdates();
+        const {result: ancestors} = renderHook(() => useAncestors(report));
+
+        // When the newest mention is deleted by the mentioned account
+        Report.deleteReportComment({
+            report,
+            reportAction: deletedMention,
+            originalReportActions,
+            reportActions: undefined,
+            ancestors: ancestors.current,
+            isReportArchived: undefined,
+            isOriginalReportArchived: undefined,
+            currentEmail: '',
+            isOffline: false,
+            currentUserAccountID,
+        });
+        await waitForBatchedUpdates();
+
+        // Then lastMentionedTime moves to the whisper, because the passed account is both mentioned in it and its target
+        const updatedReport = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+        expect(updatedReport?.lastMentionedTime).toBe(whisperedMention.created);
     });
 
     describe('deleteReportComment SEARCH_REPORT navigation', () => {

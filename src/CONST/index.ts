@@ -477,9 +477,6 @@ const CONST = {
         // 24 megabytes in bytes, this is limit set on servers, do not update without wider internal discussion
         MAX_SIZE: 25165824,
 
-        // 10 megabytes in bytes, this is limit set on servers for receipt images, do not update without wider internal discussion
-        RECEIPT_MAX_SIZE: 10485760,
-
         // An arbitrary size, but the same minimum as in the PHP layer
         MIN_SIZE: 240,
 
@@ -1111,6 +1108,9 @@ const CONST = {
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
 
+        /** The value of that param when the form failed on Wise's side, so the user needs a new session of the form */
+        KYC_REVIEW_REDIRECT_STATUS_ERROR: 'error',
+
         /**
          * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
          * Routes can't import this constant, so the status route's query params and its param list spell it out too.
@@ -1673,6 +1673,7 @@ const CONST = {
         MULTIPLE_APPROVERS: 'multipleApprovers',
         GLOBAL_REIMBURSEMENTS: 'globalReimbursements',
         WISE_REIMBURSEMENTS: 'wiseReimbursements',
+        MISMATCHED_REIMBURSEMENT_CURRENCY: 'mismatchedReimbursementCurrency',
         DEFAULT_LETTER_AVATARS: 'defaultLetterAvatars',
         ARCHIVE_POLICIES: 'archivePolicies',
         MERGE_ATS: 'mergeATSConnections',
@@ -1921,6 +1922,11 @@ const CONST = {
         BACKSPACE: {
             descriptionKey: null,
             shortcutKey: 'Backspace',
+            modifiers: [],
+        },
+        DELETE: {
+            descriptionKey: null,
+            shortcutKey: 'Delete',
             modifiers: [],
         },
         SPACE: {
@@ -3239,6 +3245,7 @@ const CONST = {
         SPAN_ENTRY_TO_SCAN_READY: 'ManualEntryToScanReady',
         SPAN_SHUTTER_TO_CONFIRMATION: 'ManualShutterToConfirmation',
         SPAN_RECEIPT_CAPTURE: 'ManualReceiptCapture',
+        SPAN_RECEIPT_AUTO_CAPTURE_PENDING: 'ManualReceiptAutoCapturePending',
         SPAN_RECEIPT_PREPARE: 'ManualReceiptPrepare',
         SPAN_RECEIPT_UPGRADE: 'ManualReceiptUpgrade',
         SPAN_RECEIPT_ENHANCE: 'ManualReceiptEnhance',
@@ -3377,6 +3384,7 @@ const CONST = {
         ATTRIBUTE_IS_MULTI_SCAN: 'is_multi_scan',
         ATTRIBUTE_CAPTURE_METHOD: 'capture_method',
         ATTRIBUTE_FLASH_USED: 'flash_used',
+        ATTRIBUTE_CAPTURE_TRIGGER: 'capture_trigger',
         ATTRIBUTE_UPGRADE_ATTEMPTED: 'upgrade_attempted',
         ATTRIBUTE_UPGRADE_OUTCOME: 'upgrade_outcome',
         ATTRIBUTE_RECEIPT_ENHANCED: 'receipt_enhanced',
@@ -3402,6 +3410,13 @@ const CONST = {
         CAPTURE_METHOD: {
             PHOTO: 'photo',
             SNAPSHOT: 'snapshot',
+        },
+        CAPTURE_TRIGGER: {
+            MANUAL: 'manual',
+            AUTO: 'auto',
+        },
+        CAPTURE_CANCEL_REASON: {
+            GO_BACK: 'go_back',
         },
         UPGRADE_OUTCOME: {
             UPGRADED: 'upgraded',
@@ -4105,6 +4120,14 @@ const CONST = {
         },
         EVENT: {
             CONCIERGE_MESSAGE_SENT: 'Concierge_message_sent',
+            MERGE_REPORTS_SUGGESTION: 'Merge_reports_suggestion',
+        },
+        MERGE_REPORTS_SUGGESTION_OUTCOME: {
+            SHOWN: 'shown',
+            MERGED: 'merged',
+            MOVED_ANYWAY: 'moved_anyway',
+            DISMISSED: 'dismissed',
+            MERGE_BLOCKED: 'merge_blocked',
         },
     },
 
@@ -4659,6 +4682,7 @@ const CONST = {
         '_canada',
         '_chile',
         '_china',
+        '_colombia',
         '_costaRica',
         '_croatia',
         '_croatiaHrvatska',
@@ -5126,6 +5150,17 @@ const CONST = {
     COUNT_CONFIG: {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        DEFAULT_VENDORID: 'defaultVendorID',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+    },
+
+    COUNT_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
     },
 
     COUNT_MAPPING_VALUE: {
@@ -5797,6 +5832,7 @@ const CONST = {
             CARD_ADMIN: 'cardAdmin',
             PEOPLE_ADMIN: 'peopleAdmin',
             PAYMENTS_ADMIN: 'paymentsAdmin',
+            INTEGRATION_ADMIN: 'integrationAdmin',
             APPROVE_ONLY: 'approveOnly',
         },
         APPROVE_ONLY_BLOCKED_REASONS: {
@@ -5808,10 +5844,25 @@ const CONST = {
             ACTIVE: 'active',
             ARCHIVED: 'archived',
         },
-        THREE_DOT_MENU_ACTION: {
-            LEAVE: 'leave',
-            TRANSFER_OWNERSHIP: 'transferOwnership',
+        WORKSPACES_BULK_ACTION_TYPES: {
+            SET_AS_DEFAULT: 'setAsDefault',
+            EXPORT_MEMBERS: 'exportMembers',
+            TRANSFER_OWNER: 'transferOwner',
+            COPY_SETTINGS: 'copySettings',
+            DUPLICATE: 'duplicate',
+            ARCHIVE: 'archive',
+            DELETE: 'delete',
             UNARCHIVE: 'unarchive',
+            LEAVE: 'leave',
+        },
+        LEAVE_WORKSPACE_WARNINGS: {
+            MEMBER: 'member',
+            AUDITOR: 'auditor',
+            ADMIN: 'admin',
+            APPROVER: 'approver',
+            EXPORTER: 'exporter',
+            TECHNICAL_CONTACT: 'technicalContact',
+            PAYER: 'payer',
         },
         POLICY_FEATURE: {
             OVERVIEW: 'overview',
@@ -9184,6 +9235,7 @@ const CONST = {
             TAG_GL_CODE: 'tagglcode',
             AVERAGE_TIME: 'groupaverageduration',
         },
+        FEED_COLUMN_TRANSLATION_KEY: 'search.filters.feed',
         GROUP_BY: {
             FROM: 'from',
             CARD: 'card',
@@ -9292,6 +9344,11 @@ const CONST = {
                     column: this.TABLE_COLUMNS.CARD,
                     search: true,
                     reportView: true,
+                },
+                FEED: {
+                    column: this.TABLE_COLUMNS.FEED,
+                    search: true,
+                    reportView: false,
                 },
                 CATEGORY: {
                     column: this.TABLE_COLUMNS.CATEGORY,
@@ -11075,6 +11132,7 @@ const CONST = {
 
     INBOX_TAB_STALE_UNREAD_MONTHS: 3,
     CHANGE_POLICY_TRAINING_MODAL: 'changePolicyModal',
+    MERGE_REPORTS_SUGGESTION_TRAINING_MODAL: 'mergeReportsSuggestionModal',
     AGENTS_RULES_BANNER: 'agentsRulesBanner',
     NEW_WORKSPACE_ROLES_BANNER: 'newWorkspaceRolesBanner',
     WISE_GLOBAL_REIMBURSEMENTS_WALLET_BANNER: 'wiseGlobalReimbursementsWalletBanner',
