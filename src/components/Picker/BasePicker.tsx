@@ -195,7 +195,7 @@ function BasePickerImpl({
                     </Text>
                 )}
                 <Text numberOfLines={1}>{typeof value === 'string' || typeof value === 'number' ? value : null}</Text>
-                {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldHelpMessage]}>{hintText}</Text>}
+                {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldMessage]}>{hintText}</Text>}
             </View>
         );
     }
@@ -267,9 +267,9 @@ function BasePickerImpl({
             </View>
             <FormHelpMessage
                 message={errorText}
-                style={formSpacingStyles.fieldHelpMessage}
+                style={formSpacingStyles.fieldMessage}
             />
-            {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldHelpMessage]}>{hintText}</Text>}
+            {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldMessage]}>{hintText}</Text>}
         </>
     );
 }

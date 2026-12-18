@@ -545,7 +545,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
-                        style={formSpacingStyles.fieldHelpMessage}
+                        style={formSpacingStyles.fieldMessage}
                     />
                 )}
             </View>

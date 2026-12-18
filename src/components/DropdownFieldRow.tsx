@@ -217,7 +217,7 @@ function DropdownFieldRow({
             {!!errorText && (
                 <FormHelpMessage
                     message={errorText}
-                    style={formSpacingStyles.fieldHelpMessage}
+                    style={formSpacingStyles.fieldMessage}
                 />
             )}
             {!!hintText && (
@@ -225,7 +225,7 @@ function DropdownFieldRow({
                     isError={false}
                     shouldShowRedDotIndicator={false}
                     message={hintText}
-                    style={formSpacingStyles.fieldHelpMessage}
+                    style={formSpacingStyles.fieldMessage}
                 />
             )}
         </>
