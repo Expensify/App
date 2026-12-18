@@ -171,7 +171,7 @@ function ReceiptImage({
             <LocalPDFReceiptPreview
                 sourceURL={source ?? ''}
                 shouldUseFullHeight={shouldUseFullHeight}
-                onLoadSuccess={onLoad}
+                onLoadSuccess={() => onLoad?.()}
                 onLoadFailure={onLoadFailure}
             />
         );

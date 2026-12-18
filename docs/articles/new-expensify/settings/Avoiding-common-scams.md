@@ -74,7 +74,7 @@ Here's what to do:
 If you accidentally gave someone your security code, act fast to: 
 
 1. **[Lock your Expensify account](/articles/expensify-classic/settings/Report-Suspicious-Activity)** immediately to block unauthorized access.
-2. **Contact Concierge** from a safe device and explain the situation.
+2. From a safe device, select **Account > Help > Talk to a human** and explain the situation. If you cannot sign in, email support@expensify.com.
 3. **[Enable two-factor authentication](/articles/new-expensify/settings/Two-Factor-Authentication)** to protect your account going forward.
 
 ---
@@ -84,10 +84,10 @@ If you accidentally gave someone your security code, act fast to:
 If you believe your account has been targeted or compromised:
 
 1. **[Lock your Expensify account](/articles/expensify-classic/settings/Report-Suspicious-Activity)** immediately to block unauthorized access.
-2. **Message Concierge immediately** via [email](mailto:concierge@expensify.com), or from within the Expensify app (web or mobile).
+2. From a safe device, select **Account > Help > Talk to a human**. If you cannot sign in, email support@expensify.com.
 3. Let us know if you’ve received a suspicious message or phone call.
 4. Our team will work to secure your account.
-5. Once things are secure, we’ll guide you through restoring access safely.
+5. The support team can advise on next steps after the security review; access remains subject to security checks.
 
 **Note:** You can also forward phishing emails to **abuse@expensify.com** so we can investigate and take action.
 
@@ -110,4 +110,3 @@ No. Receiving a security code you didn't request does not mean your account is c
 ## Can Expensify call me?
 
 Expensify will **never** call you asking for login codes, passwords, or payment information. If you receive such a call, it's a scam.
-

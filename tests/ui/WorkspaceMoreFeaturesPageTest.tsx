@@ -218,7 +218,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
     });
 
     describe('Distance rates toggle', () => {
-        it('locks Distance rates and explains why while home and office commuter exclusions are enabled', async () => {
+        it.each(Object.values(CONST.POLICY.COMMUTER_EXCLUSION_METHOD))('locks Distance rates and explains why while %s commuter exclusions are enabled', async (method) => {
+            // Given Distance rates are enabled with a saved commuter exclusion dependency
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(
@@ -226,15 +227,17 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     buildPolicy({
                         id: POLICY_ID,
                         areDistanceRatesEnabled: true,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                        commuterExclusions: {method},
                     }),
                 );
             });
 
+            // When an admin tries to turn off Distance rates from More features
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle'));
 
+            // Then either exclusion method explains why Distance rates must remain enabled
             await waitFor(() => {
                 expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.commuterExclusionsOnTitle'))).toBeOnTheScreen();
                 expect(screen.getByText(TestHelper.translateLocal('workspace.moreFeatures.distanceRates.disableLockedByCommuterExclusionsPrompt'))).toBeOnTheScreen();
@@ -242,7 +245,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             });
         });
 
-        it('keeps Distance rates available to re-enable when commuter exclusions remain active', async () => {
+        it.each(Object.values(CONST.POLICY.COMMUTER_EXCLUSION_METHOD))('keeps Distance rates available to re-enable when %s commuter exclusions remain active', async (method) => {
+            // Given Distance rates are already off despite a saved exclusion configuration
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(
@@ -250,14 +254,38 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     buildPolicy({
                         id: POLICY_ID,
                         areDistanceRatesEnabled: false,
-                        commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+                        commuterExclusions: {method},
                     }),
                 );
             });
 
+            // When the admin opens More features to re-enable the feature
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
 
+            // Then neither exclusion method prevents re-enabling Distance rates
+            await expect(findUnlockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
+        });
+
+        it('unlocks Distance rates after commuter exclusions are turned off', async () => {
+            // Given fixed-distance exclusions prevent turning off Distance rates
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(
+                    `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
+                    buildPolicy({id: POLICY_ID, areDistanceRatesEnabled: true, commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE}}),
+                );
+            });
+            renderPage({policyID: POLICY_ID});
+            await waitForBatchedUpdatesWithAct();
+            await expect(findLockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
+
+            // When Do not exclude commutes removes the saved configuration optimistically
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {commuterExclusions: null});
+            });
+
+            // Then the dependency no longer prevents turning off Distance rates
             await expect(findUnlockedSwitch('workspace.moreFeatures.distanceRates.subtitle')).resolves.toBeOnTheScreen();
         });
     });
@@ -568,9 +596,9 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(screen.queryByRole(CONST.ROLE.SWITCH, {name: new RegExp(escapeRegExp(TestHelper.translateLocal('workspace.moreFeatures.vendors.subtitle')), 'i')})).toBeNull();
         });
 
-        it('shows the Vendors row for a connected NetSuite workspace', async () => {
+        it('hides the Vendors row for an unsupported integration (NetSuite)', async () => {
             await renderWithVendorMatching({[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {config: {}}});
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            expect(screen.queryByRole(CONST.ROLE.SWITCH, {name: new RegExp(escapeRegExp(TestHelper.translateLocal('workspace.moreFeatures.vendors.subtitle')), 'i')})).toBeNull();
         });
 
         it('shows the Vendors row locked for a supported integration and explains the lock on press', async () => {
@@ -756,6 +784,29 @@ describe('WorkspaceMoreFeaturesPage', () => {
             }
         });
 
+        it('shows the Vendors row for COUNT without the beta', async () => {
+            // Given a configured COUNT connection
+            const connections = {[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}}};
+
+            // When the More features page renders without the vendor matching beta
+            await renderWithVendorMatching(connections, false);
+
+            // Then the Vendors row stays visible and active
+            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
+        });
+
+        it('hides the Vendors row on an Odoo-only workspace', async () => {
+            // Given Odoo is connected for accounting exports
+            const connections = {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {isConfigured: true}}};
+
+            // When the admin opens More features with the vendor matching beta enabled
+            await renderWithVendorMatching(connections, true);
+
+            // Then Odoo alone does not qualify the workspace for expense vendor matching
+            expect(vendorsSwitchQuery()).toBeNull();
+        });
+
+        // Business Central vendor matching is generally available without the beta.
         it('shows the Vendors row for Business Central when the beta is disabled', async () => {
             // Given a configured Business Central connection
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {config: {isConfigured: true}}};
@@ -763,8 +814,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders without the vendorMatching beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is visible because workspace Vendors is available across accounting connections
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            // Then the Vendors row is visible and active because Business Central is generally available
+            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
         });
 
         // Certinia FFA is GA, so the row shows regardless of the vendorMatching beta while PSA stays hidden.
@@ -790,16 +841,15 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('shows the Vendors row locked OFF for a Certinia PSA connection', async () => {
-            // Given a Certinia PSA connection
+        it('hides the Vendors row for a Certinia PSA connection even when the beta is enabled', async () => {
+            // Given a Certinia PSA connection with vendor matching beta enabled
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: {config: {isConfigured: true, hasPSA: true}}};
 
             // When the More features page renders
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is visible in discovery state and inactive
-            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
-            expect(vendorsSwitch).not.toBeChecked();
+            // Then the Vendors row should be hidden because PSA does not support vendor matching
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
         // QBD is beta-gated and has no discovery state: the row is absent unless beta + Codat + CREDIT_CARD_CHARGE are all true.
@@ -822,8 +872,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(vendorsSwitch).toBeChecked();
         });
 
-        it('shows the Vendors row for a QBD Codat + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
-            // Given a QBD connection with apiProvider=codat and CREDIT_CARD_CHARGE export, and the vendorMatching beta disabled
+        it('hides the Vendors row for a QBD Codat + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
+            // Given a QBD connection with apiProvider=codat and CREDIT_CARD_CHARGE export, but the vendorMatching beta disabled
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {
@@ -836,28 +886,27 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders without the beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is visible and active
-            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
-            expect(vendorsSwitch).toBeChecked();
+            // Then the Vendors row is hidden — QBD has no discovery state, so it never shows without the beta
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
-        it('shows the Vendors row for a QBD connection with a CHECK export type', async () => {
-            // Given a QBD Codat connection whose export is CHECK
+        it('hides the Vendors row for a QBD connection with a CHECK export type even when the beta is enabled', async () => {
+            // Given a QBD Codat connection whose export is CHECK, not CREDIT_CARD_CHARGE
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT, export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CHECK}},
                 },
             };
 
-            // When the More features page renders
+            // When the More features page renders with the beta enabled
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is visible
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            // Then the Vendors row is hidden because the export type does not scope vendor matching
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
-        it('shows the Vendors row for a QBD connection with a VENDOR_BILL export type', async () => {
-            // Given a QBD Codat connection whose export is VENDOR_BILL
+        it('hides the Vendors row for a QBD connection with a VENDOR_BILL export type even when the beta is enabled', async () => {
+            // Given a QBD Codat connection whose export is VENDOR_BILL, not CREDIT_CARD_CHARGE
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {
@@ -867,26 +916,26 @@ describe('WorkspaceMoreFeaturesPage', () => {
                 },
             };
 
-            // When the More features page renders
+            // When the More features page renders with the beta enabled
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is visible
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            // Then the Vendors row is hidden because the export type does not scope vendor matching
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
-        it('shows the Vendors row for a legacy (non-Codat) QBD connection', async () => {
-            // Given a QBD connection without an apiProvider
+        it('hides the Vendors row for a legacy (non-Codat) QBD connection even when the beta is enabled', async () => {
+            // Given a QBD connection without an apiProvider (legacy pre-Codat connection)
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD}},
                 },
             };
 
-            // When the More features page renders
+            // When the More features page renders with the beta enabled
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is visible
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            // Then the Vendors row is hidden because legacy QBD connections lack the Codat apiProvider
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
         it('shows the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is enabled', async () => {
@@ -910,7 +959,7 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(vendorsSwitch).toBeChecked();
         });
 
-        it('shows the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
+        it('hides the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
             // Given a NetSuite REST + CREDIT_CARD_CHARGE connection without the vendorMatching beta
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
@@ -926,13 +975,12 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders without the beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is visible and active
-            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
-            expect(vendorsSwitch).toBeChecked();
+            // Then the Vendors row is hidden because NetSuite has no discovery state
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
-        it('shows the Vendors row for a NetSuite SOAP or VENDOR_BILL connection', async () => {
-            // Given a NetSuite SOAP connection with CREDIT_CARD_CHARGE
+        it('hides the Vendors row for a NetSuite SOAP or VENDOR_BILL connection even when the beta is enabled', async () => {
+            // Given a NetSuite SOAP connection with CREDIT_CARD_CHARGE and a REST connection with VENDOR_BILL
             const soapConnections = {
                 [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
                     options: {
@@ -947,8 +995,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders for the SOAP connection
             await renderWithVendorMatching(soapConnections, true);
 
-            // Then the Vendors row is visible
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            // Then the Vendors row is hidden
+            expect(vendorsSwitchQuery()).toBeNull();
         });
     });
 });
