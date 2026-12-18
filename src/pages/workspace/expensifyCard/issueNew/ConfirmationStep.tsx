@@ -200,6 +200,7 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
             shouldShowOfflineIndicatorInWideScreen
