@@ -1,9 +1,12 @@
 import {act, render} from '@testing-library/react-native';
 
+import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import SelectionList from '@components/SelectionList';
 import type {ListItem} from '@components/SelectionList/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
+import useLoadPolicyTags from '@hooks/useLoadPolicyTags';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
@@ -55,6 +58,7 @@ const mockPolicyTags: PolicyTagLists = {
 
 jest.mock('@components/ActivityIndicator', () => jest.fn(() => null));
 jest.mock('@components/BlockingViews/BlockingView', () => jest.fn(() => null));
+jest.mock('@components/BlockingViews/FullPageErrorView', () => jest.fn(({children, shouldShow}: PropsWithChildren<{shouldShow?: boolean}>) => (shouldShow ? null : children)));
 jest.mock('@components/FormAlertWithSubmitButton', () => jest.fn(() => null));
 jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
@@ -64,7 +68,8 @@ jest.mock('@components/SelectionList/ListItem/MultiSelectListItem', () => jest.f
 jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: jest.fn()})));
 jest.mock('@hooks/useInitialSelection', () => jest.fn((initialSelection: string[]) => initialSelection));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyIllustrations: jest.fn(() => ({}))}));
-jest.mock('@hooks/useLoadPolicyTags', () => jest.fn(() => ({isLoadingCompletePolicyTags: false})));
+jest.mock('@hooks/useLoadPolicyTags', () => jest.fn());
+jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)})));
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/usePermissions', () => jest.fn(() => ({isBetaEnabled: () => true})));
@@ -130,6 +135,9 @@ describe('WorkspaceMemberTagVisibilityPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(useOnyx).mockReturnValue([mockPolicyTags, {status: 'loaded'}]);
+        jest.mocked(useLoadPolicyTags).mockReturnValue(
+            createMock<ReturnType<typeof useLoadPolicyTags>>({hasLoadedPolicyTags: true, hasFailedToLoadPolicyTags: false, retryLoadPolicyTags: jest.fn()}),
+        );
     });
 
     it("lists the list's enabled tags and checks the ones the member can use", () => {
@@ -197,6 +205,33 @@ describe('WorkspaceMemberTagVisibilityPage', () => {
         // Then the "at least one tag" modal shows and nothing is saved
         expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: 'workspace.people.tagVisibilityRequiredModal.title'}));
         expect(setPolicyMemberTagVisibility).not.toHaveBeenCalled();
+    });
+
+    it('shows a retry view instead of a partial list when the tags fail to load', () => {
+        // Given the read of the complete tag list failed, so Onyx may only hold the tags already on expenses
+        const retryLoadPolicyTags = jest.fn();
+        jest.mocked(useLoadPolicyTags).mockReturnValue(createMock<ReturnType<typeof useLoadPolicyTags>>({hasLoadedPolicyTags: false, hasFailedToLoadPolicyTags: true, retryLoadPolicyTags}));
+
+        // When the admin opens Carol's Department visibility
+        renderPage(CAROL_ACCOUNT_ID, 0);
+
+        // Then the error view offers a retry and the list isn't shown, since saving a partial list would take the other tags away from her
+        expect(jest.mocked(FullPageErrorView).mock.lastCall?.[0]).toEqual(expect.objectContaining({shouldShow: true, onButtonPress: retryLoadPolicyTags}));
+        expect(SelectionList).not.toHaveBeenCalled();
+    });
+
+    it('uses the cached tags offline', () => {
+        // Given an admin who is offline, so the complete tag list can't be read
+        jest.mocked(useNetwork).mockReturnValue(createMock<ReturnType<typeof useNetwork>>({isOffline: true}));
+        jest.mocked(useLoadPolicyTags).mockReturnValue(
+            createMock<ReturnType<typeof useLoadPolicyTags>>({hasLoadedPolicyTags: false, hasFailedToLoadPolicyTags: false, retryLoadPolicyTags: jest.fn()}),
+        );
+
+        // When they open Carol's Department visibility
+        renderPage(CAROL_ACCOUNT_ID, 0);
+
+        // Then the cached tags are listed, like any other offline edit
+        expect(getListProps().selectedItems).toEqual(['Sales']);
     });
 
     it('is blocked when the beta is off', () => {

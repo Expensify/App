@@ -3,11 +3,13 @@
  * page. Saving replaces the member's allowed tags in that list with the checked ones.
  */
 import ActivityIndicator from '@components/ActivityIndicator';
+import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLoadPolicyTags from '@hooks/useLoadPolicyTags';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
@@ -53,12 +55,17 @@ function WorkspaceMemberTagVisibilityPage({policy, route}: WorkspaceMemberTagVis
     const memberLogin = employeeLogins.find((login) => employeePersonalDetails[login]?.accountID === accountID);
 
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, {selector: policyTagsVisibilitySelector});
-    const {isLoadingCompletePolicyTags} = useLoadPolicyTags(policyID);
+    const {hasLoadedPolicyTags, hasFailedToLoadPolicyTags, retryLoadPolicyTags} = useLoadPolicyTags(policyID);
+    const {isOffline} = useNetwork();
 
+    // Saving replaces every tag the member can use in the list, so online the list only shows once a read has succeeded:
+    // a lazy-loaded account may only hold the tags already on expenses, and saving that subset would take the rest away.
+    // Offline nothing can be read, so the cached tags are used, like every other offline edit.
     // The spinner only shows until the tags first load. A later read, such as the one on reconnect, keeps the list on
     // screen, since swapping it for a spinner would drop the checks the admin hasn't saved yet.
-    const [hasLoadedTags, setHasLoadedTags] = useState(!isLoadingCompletePolicyTags);
-    if (!hasLoadedTags && !isLoadingCompletePolicyTags) {
+    const canShowTags = hasLoadedPolicyTags || isOffline;
+    const [hasLoadedTags, setHasLoadedTags] = useState(canShowTags);
+    if (!hasLoadedTags && canShowTags) {
         setHasLoadedTags(true);
     }
 
@@ -114,20 +121,28 @@ function WorkspaceMemberTagVisibilityPage({policy, route}: WorkspaceMemberTagVis
                     title={tagListName ? translate('workspace.people.tagVisibility', tagListName) : ''}
                     onBackButtonPress={() => Navigation.goBack(backToRoute)}
                 />
-                {hasLoadedTags ? (
-                    <MemberVisibilitySelectionList
-                        options={enabledTags.map((tag) => ({value: tag.name, text: getCleanedTagName(tag.name)}))}
-                        initialSelectedValues={memberVisibleTags}
-                        onSave={saveTagVisibility}
-                        requiredModalTitle={translate('workspace.people.tagVisibilityRequiredModal.title')}
-                        requiredModalDescription={translate('workspace.people.tagVisibilityRequiredModal.description', tagListName)}
-                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY_SAVE}
-                    />
-                ) : (
-                    <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
-                        <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-                    </View>
-                )}
+                <FullPageErrorView
+                    shouldShow={!hasLoadedTags && hasFailedToLoadPolicyTags}
+                    title={translate('errorPage.title', {isBreakLine: false})}
+                    subtitle={translate('errorPage.subtitle')}
+                    buttonTranslationKey="common.tryAgain"
+                    onButtonPress={retryLoadPolicyTags}
+                >
+                    {hasLoadedTags ? (
+                        <MemberVisibilitySelectionList
+                            options={enabledTags.map((tag) => ({value: tag.name, text: getCleanedTagName(tag.name)}))}
+                            initialSelectedValues={memberVisibleTags}
+                            onSave={saveTagVisibility}
+                            requiredModalTitle={translate('workspace.people.tagVisibilityRequiredModal.title')}
+                            requiredModalDescription={translate('workspace.people.tagVisibilityRequiredModal.description', tagListName)}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY_SAVE}
+                        />
+                    ) : (
+                        <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                            <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                        </View>
+                    )}
+                </FullPageErrorView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
