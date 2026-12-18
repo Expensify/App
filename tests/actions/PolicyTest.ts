@@ -824,13 +824,16 @@ describe('actions/Policy', () => {
             expect(categories?.[CONST.POLICY.DEFAULT_CATEGORIES.BENEFITS]?.areCommentsRequired).toBeFalsy();
         });
 
-        it('duplicate workspace omits pending deletions from copied settings while offline', async () => {
-            // Given source settings already removed locally but still queued for deletion.
+        it('duplicate workspace omits pending deletions and failed field adds from copied settings while offline', async () => {
+            // Given source settings queued for deletion, a failed field add, and an error-free offline field add.
             const pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+            const offlineField = createMock<PolicyReportField>({fieldID: 'offline', name: 'Offline', type: 'text', target: 'expense'});
             const source: PolicyType = {
                 ...createRandomPolicy(32, CONST.POLICY.TYPE.TEAM),
                 employeeList: {[EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, role: CONST.POLICY.ROLE.USER, pendingAction}},
                 fieldList: {
+                    failed: {...offlineField, fieldID: 'failed', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: {sourceError: 'Creation failed'}},
+                    offline: {...offlineField, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
                     deleted: {
                         fieldID: 'deleted',
                         name: 'Deleted',
@@ -892,6 +895,8 @@ describe('actions/Policy', () => {
             expect(duplicate?.employeeList?.[EMPLOYEE_EMAIL]).toBeUndefined();
             expect(duplicate?.employeeList?.[ESH_EMAIL]).toBeDefined();
             expect(duplicate?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]?.defaultValue).toBe(CONST.POLICY.DEFAULT_REPORT_NAME_PATTERN);
+            expect(duplicate?.fieldList?.failed).toBeUndefined();
+            expect(duplicate?.fieldList?.offline).toEqual(offlineField);
             expect(duplicate?.taxRates?.taxes).toEqual({});
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetPolicyID}`)).toEqual({
                 Kept: {name: 'Kept', enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
@@ -900,6 +905,7 @@ describe('actions/Policy', () => {
                 Kept: {name: 'Kept', required: false, orderWeight: 1, tags: {Kept: {name: 'Kept', enabled: true}}},
             });
             expect(source.employeeList?.[EMPLOYEE_EMAIL]?.pendingAction).toBe(pendingAction);
+            expect(source.fieldList?.failed?.errors).toEqual({sourceError: 'Creation failed'});
         });
 
         it.each([true, false])('duplicate workspace retains human members with personal details loaded: %s', async (hasMemberDetails) => {

@@ -119,11 +119,13 @@ function shouldShowPolicyErrorFields(policy: OnyxEntry<Policy>): boolean {
     return isPolicyAdmin(policy) && Object.values(policy?.errorFields ?? {}).some((fieldErrors) => Object.keys(fieldErrors ?? {}).length > 0);
 }
 
-/**
- * Check if the policy has any errors, and if it doesn't, then check if it has any error fields.
- */
+/** Report-field save failures live on each field rather than in policy.errorFields. */
+function shouldShowReportFieldError(policy: OnyxEntry<Policy>): boolean {
+    return isPolicyAdmin(policy) && Object.values(policy?.fieldList ?? {}).some((field) => Object.keys(field?.errors ?? {}).length > 0);
+}
+
 function shouldShowPolicyError(policy: OnyxEntry<Policy>): boolean {
-    return Object.keys(policy?.errors ?? {}).length > 0 ? isPolicyAdmin(policy) : shouldShowPolicyErrorFields(policy);
+    return Object.keys(policy?.errors ?? {}).length > 0 ? isPolicyAdmin(policy) : shouldShowPolicyErrorFields(policy) || shouldShowReportFieldError(policy);
 }
 
 /**
@@ -170,6 +172,7 @@ function getPolicyBrickRoadIndicatorStatus(policy: OnyxEntry<Policy>, isConnecti
         shouldShowCustomUnitsError(policy) ||
         shouldShowUKFuelRateTaxError(policy) ||
         shouldShowPolicyErrorFields(policy) ||
+        shouldShowReportFieldError(policy) ||
         shouldShowSyncError(policy, isConnectionInProgress, getAccountingConnectionNames()) ||
         shouldShowReimbursableExportDestinationAccountError(policy) ||
         shouldShowHRConnectionError(policy, isConnectionInProgress, canCurrentUserWriteAccounting(policy))
