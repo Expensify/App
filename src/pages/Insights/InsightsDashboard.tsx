@@ -157,6 +157,8 @@ type InsightsDashboardContentProps = {
 
     /** Ref on the scrolling dashboard content so the export includes cards below the fold */
     captureRef: InsightsCaptureRef;
+
+    /** Must start the clipboard write during the menu click so Safari allows it. */
     onCopyChartImage?: CopyInsightsChart;
 
     /** Dashboard controls rendered inside the scroller to free vertical space on narrow layouts */
