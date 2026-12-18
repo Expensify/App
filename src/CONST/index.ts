@@ -3237,6 +3237,7 @@ const CONST = {
         SPAN_OPEN_CATEGORY_VISIBLE_TO: 'ManualOpenCategoryVisibleTo',
         SPAN_OPEN_INVITE_CATEGORY_VISIBILITY: 'ManualOpenInviteCategoryVisibility',
         SPAN_OPEN_CATEGORY_PICKER: 'ManualOpenCategoryPicker',
+        SPAN_OPEN_VIOLATION_FIXER: 'ManualOpenViolationFixer',
         SPAN_SHARE_EXTENSION_OPEN_SUBMIT_FLOW: 'ShareExtensionOpenSubmitFlow',
         SPAN_CAMERA_INIT: 'ManualCameraInit',
         SPAN_ENTRY_TO_SCAN: 'ManualEntryToScan',
@@ -8698,6 +8699,33 @@ const CONST = {
      */
     MAX_TO_RENDER_PER_BATCH: {
         CAROUSEL: 3,
+    },
+
+    /** Gesture and animation values for the violation fixer's card stack */
+    VIOLATION_FIXER: {
+        /** How far a drag moves sideways before the card claims it, and how far it moves vertically before the page's scroll does */
+        SWIPE_ACTIVATION_OFFSET: 10,
+
+        /** Share of the stack's width a card must be dragged past to count as a swipe */
+        SWIPE_THRESHOLD_RATIO: 0.3,
+
+        /** How far a swiped card flies, as a share of the stack's width, so it fully leaves the screen while rotated */
+        FLY_OFF_DISTANCE_RATIO: 1.5,
+        FLY_OFF_DURATION: 200,
+        MAX_ROTATION_DEG: 8,
+
+        /** How far below and how far in from each side every card behind the top one sits, relative to the card in front */
+        STACKED_CARD_OFFSET: 8,
+        STACKED_CARD_INSET: 10,
+
+        /** How many cards at most show behind the top one */
+        MAX_STACKED_CARDS_BEHIND: 3,
+
+        /** Share of the stack's width the top card moves while the next card's content fades in */
+        NEXT_CARD_CONTENT_FADE_IN_END: 0.05,
+
+        /** How long Next waits for the saved expense's violations to update before moving on regardless */
+        RECHECK_DELAY_MS: 300,
     },
 
     /**

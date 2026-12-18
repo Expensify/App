@@ -2,10 +2,12 @@ import AnchoredSelectionListPopover from '@components/AnchoredSelectionListPopov
 import type {AnchoredSelectionListPopoverProps} from '@components/AnchoredSelectionListPopover';
 
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {shouldUseTransactionDraft} from '@libs/IOUUtils';
+import {formatTaxRateName, resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import type {TaxRatesOption} from '@libs/TaxOptionsListUtils';
-import {getEnabledTaxRateCount} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -16,8 +18,20 @@ import React from 'react';
 
 import TaxPicker from '.';
 
-/** The list's name and how many rates it offers: all the pop-over needs from the policy to size and title itself */
-const taxRatesSummarySelector = (policy: Policy | undefined) => ({name: policy?.taxRates?.name, enabledCount: getEnabledTaxRateCount(policy?.taxRates?.taxes ?? {})});
+/** The names of the rates the list offers, as the list names them */
+function getEnabledRateNames(policy: Policy | undefined): string[] {
+    return Object.values(policy?.taxRates?.taxes ?? {})
+        .filter((taxRate) => !taxRate.isDisabled)
+        .map((taxRate) => formatTaxRateName(taxRate.name, taxRate.value));
+}
+
+/**
+ * Whether the row's rate is one of the enabled rates. The row names the rate as the list does, which marks the default
+ * rate with a suffix after the dot separator.
+ */
+function isEnabledRateName(selectedTaxRate: string, enabledRateNames: string[]): boolean {
+    return enabledRateNames.some((name) => selectedTaxRate === name || selectedTaxRate.startsWith(`${name} ${CONST.DOT_SEPARATOR}`));
+}
 
 type TaxPickerModalProps = {
     /** The policy whose tax rates should be shown */
@@ -49,8 +63,28 @@ type TaxPickerModalProps = {
 function TaxPickerModal({policyID, transactionID, selectedTaxRate, action, iouType, onSelected, allowDeselect = false, onClose, ...popoverProps}: TaxPickerModalProps) {
     const {translate} = useLocalize();
 
-    const [taxRatesSummary] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: taxRatesSummarySelector});
-    const enabledTaxRatesCount = taxRatesSummary?.enabledCount ?? 0;
+    // Read from the same expense as the list: the draft one while it is being created.
+    const transactionCollection = shouldUseTransactionDraft(action) ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION;
+    const transactionKey = `${transactionCollection}${getNonEmptyStringOnyxID(transactionID)}` as const;
+    const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+    // All the pop-over needs from the policy and the expense to size and title itself.
+    const taxRatesSummary = useOnyxState((state) => {
+        const policy = state[policyKey];
+        const transaction = state[transactionKey];
+        const expenseTaxCode = transaction?.taxCode;
+        return {
+            name: policy?.taxRates?.name,
+            enabledRateNames: getEnabledRateNames(policy),
+            hasDeletedExpenseRate: !!expenseTaxCode && transaction?.taxValue !== undefined && !policy?.taxRates?.taxes?.[resolveCurrentTaxCode(policy, expenseTaxCode)],
+        };
+    });
+    const enabledRateNames = taxRatesSummary?.enabledRateNames ?? [];
+    const hasDeletedExpenseRate = !!taxRatesSummary?.hasDeletedExpenseRate;
+    const enabledTaxRatesCount = enabledRateNames.length;
+    // The list shows one row per enabled rate, plus a row for the expense's rate when the workspace has since disabled
+    // or deleted it.
+    const hasExtraRow = (!!selectedTaxRate && !isEnabledRateName(selectedTaxRate, enabledRateNames)) || hasDeletedExpenseRate;
+    const rowCount = hasExtraRow ? enabledTaxRatesCount + 1 : enabledTaxRatesCount;
 
     const handleTaxRateSelected = (tax: TaxRatesOption, shouldClearTax?: boolean) => {
         onSelected?.(tax, shouldClearTax);
@@ -61,9 +95,7 @@ function TaxPickerModal({policyID, transactionID, selectedTaxRate, action, iouTy
         <AnchoredSelectionListPopover
             {...popoverProps}
             onClose={onClose}
-            // The list shows one row per enabled rate. A rate the expense holds that the workspace since removed adds a row the
-            // sheet is not sized for, and the list scrolls that one row.
-            optionCount={enabledTaxRatesCount}
+            optionCount={rowCount}
             // The list shows its search input from the standard limit, and sizes itself the same way.
             isSearchable={enabledTaxRatesCount >= CONST.STANDARD_LIST_ITEM_LIMIT}
             title={taxRatesSummary?.name ?? translate('iou.taxRate')}

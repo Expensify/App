@@ -1,11 +1,8 @@
-import useNavigateToTransactionThread from '@hooks/useNavigateToTransactionThread';
 import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
-import {getSubmitterUnfixableViolationNames, isOneTransactionReport, isReportEligibleForViolationFix} from '@libs/ReportUtils';
+import {getSubmitterUnfixableViolationNames, isReportEligibleForViolationFix} from '@libs/ReportUtils';
+import startOpenViolationFixerSpan from '@libs/telemetry/startOpenViolationFixerSpan';
 import {getVisibleTransactionViolations} from '@libs/TransactionUtils';
 
 import getHomeReportIndex from '@pages/home/getHomeReportIndex';
@@ -13,7 +10,7 @@ import getHomeReportIndex from '@pages/home/getHomeReportIndex';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Policy, Report, Session, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportActions, Session, Transaction} from '@src/types/onyx';
 import type TransactionViolations from '@src/types/onyx/TransactionViolation';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -21,18 +18,13 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {forwardedSinceLastSubmitReportIDsSelector} from '@selectors/ReportAction';
-import noop from 'lodash/noop';
 import {useState} from 'react';
 
 type ReviewFlaggedExpenses = {
     /** Number of flagged expenses awaiting review, used to decide whether to render the review row */
     count: number;
 
-    /**
-     * Opens the flagged expenses for review. With multiple flagged expenses it opens the first one's transaction
-     * thread with the full set as the review carousel; with a single flagged expense it opens that expense report
-     * directly (see the handler for why).
-     */
+    /** Opens the violation fixer, which pages through the flagged expenses one card at a time */
     reviewExpenses: () => void;
 };
 
@@ -63,15 +55,15 @@ function isCurrentUserReportEligibleForViolationFix(
     return isReportEligibleForViolationFix(report, policy, hasBeenForwardedSinceLastSubmit);
 }
 
-// True when a violation should show in "Review expenses".
-function hasReviewableViolation(violations: TransactionViolations | null | undefined, report: OnyxEntry<Report>): boolean {
+/** The violations that should show in "Review expenses": the ones the submitter is asked to fix on this report. */
+function getReviewableViolations(violations: TransactionViolations | null | undefined, report: OnyxEntry<Report>): TransactionViolations {
     if (!violations || violations.length === 0) {
-        return false;
+        return [];
     }
 
     const {excludedViolations, excludedNotices} = getSubmitterUnfixableViolationNames(report);
 
-    return violations.some((violation) => {
+    return violations.filter((violation) => {
         if (!violation) {
             return false;
         }
@@ -130,6 +122,35 @@ function pickViolationsForTransactions(allTransactionViolations: OnyxCollection<
     return violations;
 }
 
+/** The violations on one of the current user's expenses that the violation fixer asks them to review, in their stored order */
+function getSubmitterReviewableViolations(
+    transaction: OnyxEntry<Transaction>,
+    violations: TransactionViolations | null | undefined,
+    report: OnyxEntry<Report>,
+    policy: OnyxEntry<Policy>,
+    session: OnyxEntry<Session>,
+): TransactionViolations {
+    if (!violations || violations.length === 0) {
+        return [];
+    }
+    const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+    const currentUserEmail = session?.email ?? '';
+    // The report is owned by the current user, so the owner login is currentUserEmail.
+    const visibleViolations = getVisibleTransactionViolations(transaction, violations, currentUserEmail, currentUserAccountID, report, currentUserEmail, policy);
+    return getReviewableViolations(visibleViolations, report);
+}
+
+/** Whether one of the current user's expenses has a violation the violation fixer asks them to review */
+function hasReviewableViolations(
+    transaction: OnyxEntry<Transaction>,
+    violations: TransactionViolations | null | undefined,
+    report: OnyxEntry<Report>,
+    policy: OnyxEntry<Policy>,
+    session: OnyxEntry<Session>,
+): boolean {
+    return getSubmitterReviewableViolations(transaction, violations, report, policy, session).length > 0;
+}
+
 // Scans the current user's still-fixable expense reports for transactions with a reviewable violation.
 function getFlaggedExpenses(
     allReports: OnyxCollection<Report>,
@@ -144,7 +165,6 @@ function getFlaggedExpenses(
     }
 
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
-    const currentUserEmail = session?.email ?? '';
     const flaggedExpenses: FlaggedExpense[] = [];
 
     for (const transactionKey of Object.keys(allTransactions)) {
@@ -161,47 +181,64 @@ function getFlaggedExpenses(
         }
 
         const violations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`];
-        if (!violations || violations.length === 0) {
+        if (!hasReviewableViolations(transaction, violations, report, policy, session)) {
             continue;
         }
 
-        // The report is owned by the current user, so the owner login is currentUserEmail.
-        const visibleViolations = getVisibleTransactionViolations(transaction, violations, currentUserEmail, currentUserAccountID, report, currentUserEmail, policy);
-        if (!hasReviewableViolation(visibleViolations, report)) {
-            continue;
-        }
-
-        flaggedExpenses.push({transactionID: transaction.transactionID, reportID: transaction.reportID});
+        flaggedExpenses.push({
+            transactionID: transaction.transactionID,
+            reportID: transaction.reportID,
+        });
     }
 
     return flaggedExpenses;
 }
 
 /**
- * Powers the "Review X expenses" row: scans the current user's OPEN expense reports for flagged transactions
- * and exposes a handler that opens the first one's transaction thread (single-expense RHP + review carousel).
+ * Scans the current user's OPEN expense reports for flagged transactions. Home's row and the violation fixer both read
+ * it, so the row's count and the fixer's queue always match.
  *
  * The selectors narrow the collections on every write, so writes to other reports and expenses don't re-render.
- * `useIsFocused()` gates the transaction scan and the flagged-expense scan: while the screen is blurred both are
- * skipped and the row keeps its last count.
+ * `isFocused` gates every selector and the flagged-expense scan: while the screen is blurred none of them run on a
+ * write and the result is undefined. It is also undefined until Onyx has loaded its data, so an empty result always means
+ * there is nothing to review.
  */
-function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
-    const isFocused = useIsFocused();
+function useFlaggedExpenses(isFocused: boolean): FlaggedExpense[] | undefined {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     // Narrowed to what the scan can accept, so writes to other reports and expenses don't re-render Home.
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: (reports: OnyxCollection<Report>) => pickOwnExpenseReports(reports, currentUserAccountID)});
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: (reports: OnyxCollection<Report>) => (isFocused ? pickOwnExpenseReports(reports, currentUserAccountID) : undefined),
+    });
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
         selector: (transactions: OnyxCollection<Transaction>) => (isFocused ? pickTransactionsOnReports(transactions, allReports) : undefined),
     });
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {
         selector: (violations: OnyxCollection<TransactionViolations>) => pickViolationsForTransactions(violations, allTransactions),
     });
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies: OnyxCollection<Policy>) => (isFocused ? policies : undefined),
+    });
     // Catches a forward that lands via REPORT_ACTIONS alone, with no report write to trigger a re-render.
-    const [forwardedSinceLastSubmitReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: forwardedSinceLastSubmitReportIDsSelector});
+    const [forwardedSinceLastSubmitReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
+        selector: (reportActions: OnyxCollection<ReportActions>) => (isFocused ? forwardedSinceLastSubmitReportIDsSelector(reportActions) : undefined),
+    });
 
-    const flaggedExpenses = isFocused ? getFlaggedExpenses(allReports, allTransactions, allTransactionViolations, allPolicies, session, forwardedSinceLastSubmitReportIDs) : undefined;
+    // While focused the reports selector always returns an object, so the reports are undefined only until Onyx has
+    // loaded its data.
+    if (!isFocused || !allReports) {
+        return undefined;
+    }
+    return getFlaggedExpenses(allReports, allTransactions, allTransactionViolations, allPolicies, session, forwardedSinceLastSubmitReportIDs);
+}
+
+/**
+ * Powers the "Review X expenses" row: counts the flagged expenses and exposes a handler that opens the violation fixer.
+ * While Home is blurred the scan is skipped and the row keeps its last count.
+ */
+function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
+    const isFocused = useIsFocused();
+    const flaggedExpenses = useFlaggedExpenses(isFocused);
 
     // Retain the count across blur via "adjust state during render". It's a primitive, so this guard can't loop
     // and doesn't depend on the scan being referentially stable.
@@ -210,60 +247,14 @@ function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
         setCount(flaggedExpenses.length);
     }
 
-    // First flagged expense's report actions, for the navigation hook. Resolved only while focused.
-    const firstReportID = flaggedExpenses?.at(0)?.reportID;
-    const [firstFlaggedReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(firstReportID)}`);
-
-    const navigateToTransactionThread = useNavigateToTransactionThread();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
-
-    // While blurred the row isn't pressable and the scan result is undefined, so expose a stable no-op
-    // instead of a fresh closure. The Onyx collection subscriptions keep firing on background writes while blurred;
-    // returning `noop` keeps `reviewExpenses` referentially stable so consumers don't re-render until refocus.
-    const reviewExpenses = isFocused
-        ? () => {
-              // The row is only pressable while focused, so the live scan result is available here.
-              const firstFlaggedExpense = flaggedExpenses?.at(0);
-              if (!flaggedExpenses || !firstFlaggedExpense) {
-                  return;
-              }
-              const firstFlaggedReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${firstFlaggedExpense.reportID}`];
-              const firstFlaggedTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstFlaggedExpense.transactionID}`];
-
-              const siblingTransactionIDs = flaggedExpenses.map((flaggedExpense) => flaggedExpense.transactionID);
-
-              if (isOneTransactionReport(firstFlaggedReport) && (flaggedExpenses.length === 1 || !shouldUseNarrowLayout)) {
-                  // A lone flagged expense has nothing to page between, so it skips seeding the carousel entirely.
-                  const shouldSeedCarousel = flaggedExpenses.length > 1;
-                  const openReport = () =>
-                      Navigation.navigate(
-                          shouldUseNarrowLayout
-                              ? ROUTES.REPORT_WITH_ID.getRoute(firstFlaggedExpense.reportID, undefined, undefined, ROUTES.HOME)
-                              : ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: firstFlaggedExpense.reportID, backTo: ROUTES.HOME}),
-                      );
-
-                  if (!shouldSeedCarousel) {
-                      openReport();
-                      return;
-                  }
-                  setActiveTransactionIDs(siblingTransactionIDs, {source: CAROUSEL_SOURCE.homeReviewFlagged}).then(openReport);
-                  return;
-              }
-
-              navigateToTransactionThread({
-                  transactionID: firstFlaggedExpense.transactionID,
-                  reportActions: Object.values(firstFlaggedReportActions ?? {}),
-                  report: firstFlaggedReport,
-                  transaction: firstFlaggedTransaction,
-                  siblingTransactionIDs,
-                  carouselSource: CAROUSEL_SOURCE.homeReviewFlagged,
-                  backTo: ROUTES.HOME,
-              });
-          }
-        : noop;
+    const reviewExpenses = () => {
+        startOpenViolationFixerSpan();
+        Navigation.navigate(ROUTES.VIOLATION_FIXER);
+    };
 
     return {count, reviewExpenses};
 }
 
 export default useReviewFlaggedExpenses;
-export {getFlaggedExpenses};
+export {getFlaggedExpenses, getReviewableViolations, getSubmitterReviewableViolations, hasReviewableViolations, useFlaggedExpenses};
+export type {FlaggedExpense};

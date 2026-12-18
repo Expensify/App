@@ -92,7 +92,6 @@ import {
     isPerDiemEnabled,
     isPolicyAccessible,
     isTaxTrackingEnabled,
-    resolveCurrentTaxCode,
 } from '@libs/PolicyUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
@@ -133,9 +132,11 @@ import {
     getTagForDisplay,
     getTaxName,
     getTaxRateTitle,
+    getTaxRemovalConfirmCopy,
     hasMissingSmartscanFields,
     hasReservationList,
     hasRoute as hasRouteTransactionUtils,
+    hasTaxRateValueChanged,
     isCardTransactionReimbursableEditable,
     isFromCreditCardImport as isCardTransactionTransactionUtils,
     isCategoryBeingAnalyzed,
@@ -153,6 +154,8 @@ import {
     isScanning,
     isTimeRequest as isTimeRequestTransactionUtils,
     shouldShowAttendees as shouldShowAttendeesTransactionUtils,
+    shouldShowTaxDisabledAlert as shouldShowTaxDisabledAlertTransactionUtils,
+    shouldShowTaxRemovalAlert as shouldShowTaxRemovalAlertTransactionUtils,
 } from '@libs/TransactionUtils';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
@@ -412,9 +415,7 @@ function MoneyRequestView({
     const {taxCode, taxValue} = baseTransaction ?? {};
 
     const taxRateTitle = getTaxName(translate, policy, baseTransaction, isExpenseUnreported);
-    const resolvedTaxCode = taxCode ? resolveCurrentTaxCode(policy, taxCode) : undefined;
-    const selectedPolicyTaxValue = resolvedTaxCode ? policy?.taxRates?.taxes?.[resolvedTaxCode]?.value : undefined;
-    const hasTaxValueChanged = taxCode && taxValue !== undefined ? selectedPolicyTaxValue !== taxValue : false;
+    const hasTaxValueChanged = hasTaxRateValueChanged(policy, baseTransaction);
 
     const actualTransactionDate = isFromMergeTransaction && updatedTransaction ? getFormattedCreated(updatedTransaction) : transactionDate;
     const fallbackTaxRateTitle = transaction?.taxValue;
@@ -647,11 +648,9 @@ function MoneyRequestView({
     const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
 
     const isTaxEnabled = isTaxTrackingEnabled(isPolicyExpenseChat || isExpenseUnreported, policy, isDistanceRequest, isPerDiemRequest, isTimeRequest);
-    const hasTransactionTaxData = !!transaction?.taxCode || !!transaction?.taxValue || !!transaction?.taxAmount;
-    const shouldShowTaxDisabledAlert = !isTaxEnabled && hasTransactionTaxData && !isTimeRequest && !isPerDiemRequest;
-    const hasTaxOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
-    // Distance tax is derived from the distance rate, but invalid carried-over tax must still be removable.
-    const shouldShowTaxRemovalAlert = shouldShowTaxDisabledAlert || (isDistanceRequest && hasTransactionTaxData && hasTaxOutOfPolicyViolation);
+    const taxRemovalParams = {transaction, isTaxEnabled, isDistance: isDistanceRequest, isPerDiem: isPerDiemRequest, isTime: isTimeRequest};
+    const shouldShowTaxDisabledAlert = shouldShowTaxDisabledAlertTransactionUtils(taxRemovalParams);
+    const shouldShowTaxRemovalAlert = shouldShowTaxRemovalAlertTransactionUtils({...taxRemovalParams, violations: transactionViolations});
     const canRemoveTax = canEdit && shouldShowTaxRemovalAlert;
     const canPressTaxFields = canEditTaxFields || canRemoveTax;
     const shouldShowTax = isFromMergeTransaction ? !!transaction?.taxName : isTaxEnabled || shouldShowTaxDisabledAlert;
@@ -954,9 +953,7 @@ function MoneyRequestView({
         }
 
         showConfirmModal({
-            title: isTaxEnabled ? translate('violations.taxOutOfPolicy') : translate('iou.taxDisabledAlert.title'),
-            prompt: isTaxEnabled ? translate('workspace.taxes.deleteTaxConfirmation') : translate('iou.taxDisabledAlert.prompt'),
-            confirmText: translate('iou.taxDisabledAlert.confirmText'),
+            ...getTaxRemovalConfirmCopy(translate, isTaxEnabled),
             cancelText: translate('common.cancel'),
         }).then(({action}) => {
             if (action !== ModalActions.CONFIRM || !canRemoveTax) {
