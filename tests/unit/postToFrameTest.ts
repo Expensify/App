@@ -1,4 +1,4 @@
-import postToFrame from '@components/WalletStatementModal/postToFrame';
+import postToFrame from '@components/WalletStatementModal/postToFrame.web';
 
 const STATEMENT_PAGE_URL = 'https://www.expensify.com/statement.php?period=202611';
 const FRAME_NAME = 'walletStatement_r_1_';

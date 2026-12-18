@@ -25,11 +25,12 @@ type InsightsDetailsSummary = {
     averagePeriodCount: number;
 };
 
-/** One period of an item's recent spend, identified by fields that depend on the panel's period */
+/** One period of an item's recent spend or violations, identified by fields that depend on the panel's period */
 type InsightsDetailsHistoryPeriod = {
-    /** Spend in the period, in the group currency's smallest unit */
+    /** Spend in the period, in the group currency's smallest unit. On Compliance, the number of violations instead. */
     total: number;
 
+    /** Expenses in the period. On Compliance, the expenses with at least one violation. */
     count: number;
 } & ({year: number; month: number} | {year: number; quarter: number} | {year: number} | {week: string} | {day: string});
 
@@ -53,7 +54,7 @@ type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy
 type InsightsDetails = {
     summary?: InsightsDetailsSummary;
 
-    /** The item's spend in the summarized period and the ones before it, newest first */
+    /** The item's spend or violations in the summarized period and the ones before it, newest first */
     recentHistory?: InsightsDetailsHistoryPeriod[];
 
     /** Items with the largest change from their own average, largest first, keyed by grouping */

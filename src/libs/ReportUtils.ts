@@ -55,8 +55,8 @@ import type {
     TransactionViolations,
     ViolationName,
     VisibleReportActionsDerivedValue,
+    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
@@ -3399,7 +3399,6 @@ function canSubmitAndIsAwaitingForCurrentUser(
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     currentUserEmailParam: string,
     currentUserAccountIDParam: number,
-    iouReportOwnerLogin: string | undefined,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const hasAutoRejectedTransactionsForManager =
@@ -3415,21 +3414,13 @@ function canSubmitAndIsAwaitingForCurrentUser(
             return transactionViolationList.some((violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE);
         });
     const shouldWaitForSubmission = shouldCurrentUserSubmitReport(iouReport, chatReport, policy, reportActions);
+    // Reports waiting on the current user to submit are their own, so their login is the owner login without a personal details lookup.
+    const iouReportOwnerLogin = iouReport?.ownerAccountID === currentUserAccountIDParam ? currentUserEmailParam : undefined;
     // canSubmitReport checks every transaction and its violations, so skip it when the report is not waiting on the current user
     return !!(
         !hasAutoRejectedTransactionsForManager &&
         shouldWaitForSubmission &&
-        canSubmitReport(
-            iouReport,
-            // TODO: Callers are threaded in Parts 8 and 14. Remove this fallback in Part 14 once none of them pass undefined. See https://github.com/Expensify/App/issues/66413.
-            iouReportOwnerLogin ?? getLoginByAccountID(iouReport?.ownerAccountID, getAllPersonalDetails()),
-            policy,
-            transactions,
-            undefined,
-            false,
-            currentUserEmailParam,
-            currentUserAccountIDParam,
-        )
+        canSubmitReport(iouReport, iouReportOwnerLogin, policy, transactions, undefined, false, currentUserEmailParam, currentUserAccountIDParam)
     );
 }
 
@@ -3768,8 +3759,6 @@ function getBadgeFromIOUReport({
         allViolations,
         currentUserLogin,
         currentUserAccountID,
-        // TODO: Pass iouReportOwnerLogin in Part 14. canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-        undefined,
         iouReportActions,
     );
     if (isWaitingSubmitFromCurrentUser) {
@@ -4010,10 +3999,6 @@ function hasOutstandingChildRequest(
                 allTransactionViolations,
                 currentUserEmailParam,
                 currentUserAccountIDParam,
-                // TODO: Resolve the owner login per iouReport in Part 8. This loop visits a different iouReport on every iteration, so a single login param on
-                // hasOutstandingChildRequest cannot serve it and a precomputed map of accountID to login is needed instead.
-                // canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                undefined,
                 getAllReportActions(iouReportID),
             )
         );
@@ -11755,6 +11740,7 @@ function shouldHideReport(
     report: OnyxEntry<Report>,
     currentReportId: string | undefined,
     isReportArchived: boolean | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
 ): boolean {
     const currentReport = getReportOrDraftReport({reportID: currentReportId});
@@ -11765,7 +11751,8 @@ function shouldHideReport(
     const isChildReportHasComment =
         !!reportID &&
         Object.values(reportActions ?? {})?.some(
-            (reportAction) => (reportAction?.childVisibleActionCount ?? 0) > 0 && isReportActionVisible(reportAction, reportID, canPerformWrite, visibleReportActionsData),
+            (reportAction) =>
+                (reportAction?.childVisibleActionCount ?? 0) > 0 && isReportActionVisible(reportAction, reportID, canPerformWrite, visibleReportActionsData, currentUserAccountID),
         );
     return parentReport?.reportID !== report?.reportID && !isChildReportHasComment;
 }
@@ -12248,7 +12235,7 @@ type ShouldReportBeInOptionListParams = {
     includeSelfDM?: boolean;
     login?: string;
     currentUserLogin?: string;
-    currentUserAccountID?: number;
+    currentUserAccountID: number;
     includeDomainEmail?: boolean;
     isReportArchived: boolean | undefined;
     hasDraftComment: boolean | undefined;
@@ -12369,22 +12356,14 @@ function reasonForReportToBeInOptionList({
 
     if (
         requiresAttention ??
-        requiresAttentionFromCurrentUser(
-            report,
-            currentUserLogin ?? '',
-            currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-            transactionViolations,
-            pendingExpenseActionMetadata,
-            undefined,
-            isReportArchived,
-        )
+        requiresAttentionFromCurrentUser(report, currentUserLogin ?? '', currentUserAccountID, transactionViolations, pendingExpenseActionMetadata, undefined, isReportArchived)
     ) {
         return CONST.REPORT_IN_LHN_REASONS.HAS_GBR;
     }
 
     const isEmptyChat = isEmptyReport(report, isReportArchived, derivedIsEmptyReport);
     // shouldHideReport reads every action in the report, and both checks that use it only apply to empty chats
-    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived);
+    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived, currentUserAccountID);
 
     // Drafts already return early above, so no draft check needed here
     if (isChatThreadReport && isEmptyChat) {
@@ -13147,6 +13126,7 @@ function navigateToLinkedReportAction(
     ancestor: Ancestor,
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
 ) {
     if (isInNarrowPaneModal) {
@@ -13209,7 +13189,7 @@ function navigateToLinkedReportAction(
     Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID));
 
     const reportID = ancestor.report.reportID;
-    const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData);
+    const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData, currentUserAccountID);
 
     if (isVisibleAction) {
         // Pop the chat report screen before navigating to the linked report action.

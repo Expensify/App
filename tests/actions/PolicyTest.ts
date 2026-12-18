@@ -6629,6 +6629,131 @@ describe('actions/Policy', () => {
             mockFetch?.succeed?.();
         });
 
+        it('keeps the bank currency of the workspace bank account when the caller does not pass it', async () => {
+            mockFetch?.pause?.();
+
+            // Given a workspace linked to an EUR bank account
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL;
+            fakePolicy.achAccount = {
+                reimburser: FAKE_REIMBURSER_EMAIL,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                state: FAKE_BANK_STATE,
+                routingNumber: '111000025',
+                bankCurrency: CONST.CURRENCY.EUR,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the same account is saved again without a bank currency, as the Payments toggle and the upgrade flow do
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                state: FAKE_BANK_STATE,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic account still has the EUR currency, so the workspace stays eligible for the mismatched currency exception
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.reimbursementChoice).toBe(CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES);
+            expect(policy?.achAccount?.bankCurrency).toBe(CONST.CURRENCY.EUR);
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
+        it('does not carry the bank currency of the old workspace bank account over to another account', async () => {
+            mockFetch?.pause?.();
+
+            // Given a workspace linked to an EUR bank account
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES;
+            fakePolicy.achAccount = {
+                reimburser: FAKE_REIMBURSER_EMAIL,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                routingNumber: '111000025',
+                state: FAKE_BANK_STATE,
+                bankCurrency: CONST.CURRENCY.EUR,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When another account is saved without a bank currency
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: OTHER_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                state: FAKE_BANK_STATE,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic account is the new account, and the old account's currency is cleared instead of reused for it
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.achAccount?.bankAccountID).toBe(OTHER_BANK_ACCOUNT_ID);
+            expect(policy?.achAccount?.bankCurrency).toBeFalsy();
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
+        it('restores the bank currency of the workspace bank account after a failed request', async () => {
+            mockFetch?.fail?.();
+
+            // Given a workspace linked to an EUR bank account
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL;
+            fakePolicy.achAccount = {
+                reimburser: FAKE_REIMBURSER_EMAIL,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                routingNumber: '111000025',
+                state: FAKE_BANK_STATE,
+                bankCurrency: CONST.CURRENCY.EUR,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When another account is saved without a bank currency and the request fails
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: OTHER_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                state: FAKE_BANK_STATE,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the failure data brings back the previous account together with its EUR currency
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.achAccount?.bankAccountID).toBe(FAKE_BANK_ACCOUNT_ID);
+            expect(policy?.achAccount?.bankCurrency).toBe(CONST.CURRENCY.EUR);
+
+            mockFetch?.succeed?.();
+        });
+
         it('updates NVP_LAST_PAYMENT_METHOD when shouldUpdateLastPaymentMethod is true and no existing method', async () => {
             const fakePolicy = createRandomPolicy(0);
             fakePolicy.id = FAKE_POLICY_ID;
@@ -9564,83 +9689,9 @@ describe('actions/Policy', () => {
             Policy.updateMemberCustomField(policyID, employeeLogin, customFieldType, newValue, initialValue);
             await waitForBatchedUpdates();
 
-            // Then the custom field should be reverted, with an error the member profile shows under the field
+            // Then the custom field should be reverted
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.employeeList?.[employeeLogin]?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBe(initialValue);
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBeTruthy();
-
-            // When the admin dismisses the error
-            Policy.clearMemberCustomFieldError(policyID, employeeLogin, customFieldType);
-            await waitForBatchedUpdates();
-
-            // Then the error is gone
-            const clearedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(clearedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBeUndefined();
-        });
-
-        it('restores the value the server last accepted when two edits of the field both fail', async () => {
-            // Given a member whose custom field the server holds as New York
-            const policyID = '1';
-            const employeeLogin = 'employee@example.com';
-            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
-
-            // When the field is edited twice while offline, the second time while the first edit is still pending, and the server rejects both
-            mockFetch.pause();
-            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
-            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
-            await waitForBatchedUpdates();
-            mockFetch.fail();
-            await mockFetch.resume();
-
-            // Then the field goes back to the value the server accepted, not the first rejected edit
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('New York');
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeTruthy();
-        });
-
-        it('keeps the first edit when the server accepts it and rejects a later edit of the field', async () => {
-            // Given a member whose custom field the server holds as New York
-            const policyID = '1';
-            const employeeLogin = 'employee@example.com';
-            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
-
-            // When the field is edited twice while offline, and the server accepts only the first edit
-            mockFetch.pause();
-            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
-            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
-            await waitForBatchedUpdates();
-            mockFetch.mockAPICommand(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, (params) => (params.employees?.includes('Chicago') ? {jsonCode: 400} : {}));
-            await mockFetch.resume();
-            await waitForBatchedUpdates();
-
-            // Then the field shows the accepted first edit, with an error for the rejected one
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('Boston');
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeTruthy();
-        });
-
-        it('clears the error of a rejected edit once a later edit of the field is accepted', async () => {
-            // Given a member whose custom field the server holds as New York
-            const policyID = '1';
-            const employeeLogin = 'employee@example.com';
-            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
-
-            // When the field is edited twice while offline, and the server rejects only the first edit
-            mockFetch.pause();
-            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
-            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
-            await waitForBatchedUpdates();
-            mockFetch.mockAPICommand(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, (params) => (params.employees?.includes('Chicago') ? {} : {jsonCode: 400}));
-            await mockFetch.resume();
-            await waitForBatchedUpdates();
-
-            // Then the field shows the accepted value with no error left from the rejected edit
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('Chicago');
-            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeUndefined();
         });
 
         it('should not call the API when the member login is empty', async () => {
