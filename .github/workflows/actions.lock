@@ -91,6 +91,7 @@ workflows:
         - 'useblacksmith/checkout@v1.7.0'
         - 'useblacksmith/stickydisk@74f3f01ab1392726dd6ee06904f0452b0ec1e151'
     '.github/workflows/cloudflareWorkerTests.yml':
+        - 'actions/cache@v5.0.1'
         - 'actions/setup-node@v6.1.0'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'useblacksmith/checkout@v1.7.0'
@@ -377,6 +378,11 @@ dependencies:
         owner_id: 8043276
         repo_id: 202563790
     'actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb':
+        ref: 'v5.0.1'
+        commit: 'sha1-9255dc7a253b0ccc959486e2bca901246202afeb'
+        owner_id: 44036562
+        repo_id: 215566462
+    'actions/cache@v5.0.1':
         ref: 'v5.0.1'
         commit: 'sha1-9255dc7a253b0ccc959486e2bca901246202afeb'
         owner_id: 44036562
