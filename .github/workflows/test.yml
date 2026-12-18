@@ -42,8 +42,22 @@ jobs:
       - name: Setup Node
         uses: $/.github/actions/composite/setupNode
 
+      - name: Pick shard count
+        id: shards
+        env:
+          SELECTIVE: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' }}
+        run: |
+          total=16
+          if [[ "$SELECTIVE" == 'true' ]]; then
+            count=$(npx jest --listTests --json --changedSince=HEAD^1 | jq length)
+            total=$(( (count + 9) / 10 ))
+            total=$(( total > 16 ? 16 : total ))
+          fi
+          echo "total=$total" >> "$GITHUB_OUTPUT"
+
       - name: Cache Jest cache
         id: cache-jest-cache
+        if: ${{ matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
         # v5.0.1
         uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
@@ -58,14 +72,15 @@ jobs:
 
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
-        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ strategy.job-total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
+        if: ${{ matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
+        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
 
       - name: Jest tests that read files instead of importing them
-        if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 1 }}
+        if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 16 }}
         run: git grep -lE "['\"](node:)?(fs|fs/promises|child_process)['\"]" -- tests/unit tests/ui tests/actions tests/navigation | xargs -r npm test -- --silent
 
       - name: Upload coverage to Codecov (PRs - tokenless)
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' && matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
         uses: codecov/codecov-action@v7.0.0
         with:
           files: coverage/shard-${{ matrix.chunk }}/coverage-final.json,coverage/shard-${{ matrix.chunk }}/lcov.info
