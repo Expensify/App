@@ -28,7 +28,7 @@ function InsightsBiggestChangesControl({dashboardID, groupBy, options, onChange}
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const groupByOptions = getInsightsBiggestChangesGroupByOptions(dashboardID);
-    const [defaultOption] = groupByOptions;
+    const defaultGroupBy = options.at(0) ?? groupBy;
     const getLabel = (value: InsightsBiggestChangesGroupBy) => {
         const labelKey = groupByOptions.find((option) => option.groupBy === value)?.labelKey;
         return labelKey ? translate(labelKey) : '';
@@ -37,7 +37,7 @@ function InsightsBiggestChangesControl({dashboardID, groupBy, options, onChange}
         <InsightsGroupByPopup
             optionGroups={[options.map((value) => ({value, label: getLabel(value)}))]}
             selectedValue={groupBy}
-            defaultValue={defaultOption.groupBy}
+            defaultValue={defaultGroupBy}
             label={translate('insightsPage.biggestChanges')}
             resetSentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_RESET.BIGGEST_CHANGES}
             applySentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_APPLY.BIGGEST_CHANGES}

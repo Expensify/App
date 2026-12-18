@@ -28,11 +28,6 @@ type BiggestChangesGroupBy = {
     setGroupBy: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 
-/** Checks whether a grouping lists members */
-function isMemberGroupBy(groupBy: InsightsBiggestChangesGroupBy): boolean {
-    return groupBy === CONST.SEARCH.GROUP_BY.FROM || groupBy === CONST.SEARCH.GROUP_BY.APPROVER;
-}
-
 function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: string[]): BiggestChangesGroupBy {
     const savedGroupByKey = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY : ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY;
     // Read once loaded, so a pick made in another session doesn't switch the open panel
@@ -40,21 +35,21 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
     const [pickedGroupBy, setPickedGroupBy] = useState<InsightsBiggestChangesGroupBy>();
     const {login} = useCurrentUserPersonalDetails();
     const groupByOptions = getInsightsBiggestChangesGroupByOptions(dashboardID);
-    const [defaultOption] = groupByOptions;
 
-    // Groupings by member are offered only to people who can see the member's chart in one of the workspaces in scope
-    const memberGraphKeys = new Set(groupByOptions.filter((option) => isMemberGroupBy(option.groupBy)).map((option) => option.graphKey));
-    const [visibleMemberGraphKeys = getEmptyArray<InsightsGraphKey>()] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+    // A grouping is offered only to people who can see its chart in one of the workspaces in scope
+    const optionGraphKeys = new Set(groupByOptions.map((option) => option.graphKey));
+    const [visibleGraphKeys = getEmptyArray<InsightsGraphKey>()] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
             const {supportingCharts, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
-            const memberCharts = supportingCharts.filter(({graphKey}) => memberGraphKeys.has(graphKey));
-            return getVisibleCharts(memberCharts, getPoliciesInScope(policies, policyIDs), login, isPolicyEligible).map(({graphKey}) => graphKey);
+            const optionCharts = supportingCharts.filter(({graphKey}) => optionGraphKeys.has(graphKey));
+            return getVisibleCharts(optionCharts, getPoliciesInScope(policies, policyIDs), login, isPolicyEligible).map(({graphKey}) => graphKey);
         },
     });
-    const options = groupByOptions.filter((option) => !isMemberGroupBy(option.groupBy) || visibleMemberGraphKeys.includes(option.graphKey)).map((option) => option.groupBy);
+    const options = groupByOptions.filter((option) => visibleGraphKeys.includes(option.graphKey)).map((option) => option.groupBy);
+    const defaultGroupBy = options.at(0) ?? groupByOptions[0].groupBy;
 
-    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy ?? defaultOption.groupBy;
-    const groupBy = options.includes(pickedOrSavedGroupBy) ? pickedOrSavedGroupBy : defaultOption.groupBy;
+    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy ?? defaultGroupBy;
+    const groupBy = options.includes(pickedOrSavedGroupBy) ? pickedOrSavedGroupBy : defaultGroupBy;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
         setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);

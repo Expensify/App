@@ -56,8 +56,8 @@ function InsightsBiggestChangeRow({dashboardID, change, groupBy, asOfDate, perio
     const itemKey = getBiggestChangeItemKey(change);
     const title = resolveInsightsDetailsItem({groupBy, itemKey, member, dateFnsLocale, translate})?.title;
 
-    // How far the item's spend or violations in the period moved from its own average
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+    // How far the item's spend or violations in the period moved from its own average
     const value = isCompliance ? change.count : (change.total ?? 0);
     const difference = value - change.average;
     const isIncrease = difference > 0;

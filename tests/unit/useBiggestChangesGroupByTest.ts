@@ -15,12 +15,13 @@ const ADMIN_LOGIN = 'admin@example.com';
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({login: 'admin@example.com'})));
 
-/** Stores a group workspace with the given members and approvals turned on, where the admin login is an admin. */
-async function setPolicy(memberLogins: string[]) {
+/** Stores a group workspace with the given members and approvals and categories turned on, where the admin login is an admin. */
+async function setPolicy(memberLogins: string[], areCategoriesEnabled = true) {
     const policy: Policy = {
         ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
         role: CONST.POLICY.ROLE.ADMIN,
         approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        areCategoriesEnabled,
         employeeList: Object.fromEntries(memberLogins.map((email) => [email, {email, role: email === ADMIN_LOGIN ? CONST.POLICY.ROLE.ADMIN : CONST.POLICY.ROLE.USER}])),
     };
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
@@ -60,6 +61,19 @@ describe('useBiggestChangesGroupBy', () => {
         expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
         expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.FROM);
+    });
+
+    it('falls back to Merchants when no workspace in scope shows Top categories', async () => {
+        // Given a workspace with categories turned off, where Top categories isn't shown
+        await setPolicy([ADMIN_LOGIN, 'member@example.com'], false);
+
+        // When the Biggest changes options are resolved
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.SPEND, []));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Categories isn't offered and the panel opens on Merchants, the first grouping offered
+        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]);
+        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 
     it('keeps the grouping it opened with when another session saves a different one', async () => {

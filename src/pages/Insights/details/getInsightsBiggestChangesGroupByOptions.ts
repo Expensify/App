@@ -1,4 +1,4 @@
-/** Returns the options Biggest changes can group by on a dashboard, the default first, with the chart each one ranks its items on. */
+/** Returns the options Biggest changes can group by on a dashboard, the default first, with the chart whose panel its rows open. */
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsGraphKey} from '@src/types/onyx';
