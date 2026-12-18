@@ -1,3 +1,4 @@
+import {loadIllustrationsChunk} from '@components/Icon/IllustrationLoader';
 import ImageSVG from '@components/ImageSVG';
 import Lottie from '@components/Lottie';
 import LottieAnimations from '@components/LottieAnimations';
@@ -11,7 +12,7 @@ import {isAnonymousUser} from '@libs/actions/Session';
 
 import variables from '@styles/variables';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 import SignInHands from './SignInHands';
@@ -21,6 +22,14 @@ function SignInHeroImage() {
     const session = useSession();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
+
+    // Start the shared download at sign-in so Home can still show its illustrations if connectivity drops after login.
+    useEffect(() => {
+        loadIllustrationsChunk().catch(() => {
+            // The loader allows the next illustration request to retry if this preload fails.
+        });
+    }, []);
+
     let imageSize;
     if (shouldUseNarrowLayout) {
         imageSize = {

@@ -27,22 +27,10 @@ type ProactiveAppReviewModalProps = {
     onSkip: () => void;
 };
 
-// Keep the illustration request inside the modal content so a closed prompt does not load the entire illustration bundle.
-function AppReviewIllustration() {
-    const illustrations = useMemoizedLazyIllustrations(['ToddWithPhones']);
-    return (
-        <ImageSVG
-            src={illustrations.ToddWithPhones}
-            contentFit="contain"
-            width={200}
-            height={200}
-        />
-    );
-}
-
 function ProactiveAppReviewModal({isVisible, onPositive, onNegative, onSkip}: ProactiveAppReviewModalProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
+    const illustrations = useMemoizedLazyIllustrations(['ToddWithPhones']);
     const {translate} = useLocalize();
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({
         addBottomSafeAreaPadding: shouldUseNarrowLayout,
@@ -62,7 +50,12 @@ function ProactiveAppReviewModal({isVisible, onPositive, onNegative, onSkip}: Pr
             <View style={bottomSafeAreaPaddingStyle}>
                 {/* Todd with phones illustration */}
                 <View style={[styles.alignItemsCenter, styles.mb3]}>
-                    <AppReviewIllustration />
+                    <ImageSVG
+                        src={illustrations.ToddWithPhones}
+                        contentFit="contain"
+                        width={200}
+                        height={200}
+                    />
                 </View>
 
                 {/* Title and prompt */}
