@@ -85,6 +85,9 @@ type CameraViewportProps = {
     /** Callback fired when the camera preview is laid out */
     onLayout?: (event: LayoutChangeEvent) => void;
 
+    /** Callback fired when the box that clips the preview is laid out, since a preview filling the screen can be larger than it */
+    onContainerLayout?: (event: LayoutChangeEvent) => void;
+
     /** Whether the flash button is rendered on top of the viewfinder */
     shouldShowFlashButton: boolean;
 
@@ -128,6 +131,7 @@ function CameraViewport({
     onStarted,
     onSessionConfigSelected,
     onLayout,
+    onContainerLayout,
     shouldShowFlashButton,
     flashSentryLabel = CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.FLASH,
     cameraPermissionStatus,
@@ -178,7 +182,10 @@ function CameraViewport({
     };
 
     return (
-        <View style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}>
+        <View
+            style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}
+            onLayout={onContainerLayout}
+        >
             <GestureDetector gesture={tapGesture}>
                 <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport, shouldFitViewfinder)}>
                     <NavigationAwareCamera

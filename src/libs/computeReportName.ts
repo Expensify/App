@@ -1,5 +1,5 @@
 /**
- * Only the reportAttributes derived value may import this outside tests.
+ * Only computeReportAttributes may import this outside tests.
  * It lives outside ReportNameUtils because it uses ModifiedExpenseMessage, which imports ReportNameUtils.
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
@@ -667,11 +667,11 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-        return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction, report?.policyID));
+        return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
-        return Parser.htmlToText(getExportFailedMessage(translate, parentReportAction, report?.policyID));
+        return getExportFailedMessage(translate, parentReportAction);
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
@@ -1074,7 +1074,7 @@ function computeReportName({
     }
 
     if (isGroupChat(report)) {
-        return getGroupChatName(formatPhoneNumber, translate, undefined, true, report, pendingDeleteMemberAccountIDs) ?? '';
+        return getGroupChatName(formatPhoneNumber, translate, undefined, true, report, pendingDeleteMemberAccountIDs, personalDetailsList) ?? '';
     }
 
     let formattedName: string | undefined;

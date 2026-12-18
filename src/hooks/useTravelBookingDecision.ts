@@ -3,9 +3,11 @@ import {getBookingTitle, getPNRReservationDataFromTripReport} from '@libs/TripRe
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
-import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+import {tripBookingApprovalSelector} from '@selectors/ReportNameValuePairs';
+import Onyx from 'react-native-onyx';
 
 import useAlertModals from './useAlertModals';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -13,8 +15,6 @@ import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-
-const tripDataSelector = (reportNameValuePairs: OnyxEntry<ReportNameValuePairs>) => reportNameValuePairs?.tripData;
 
 /**
  * Approve and Reject for a trip room's bookings. Offline they show the Spend offline message and send nothing,
@@ -26,19 +26,23 @@ function useTravelBookingDecision(tripRoomReport: OnyxEntry<Report>) {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const {translate} = useLocalize();
-    const [tripData] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`, {selector: tripDataSelector});
+    const [tripData] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`, {selector: tripBookingApprovalSelector});
 
-    const getBookingTitles = (pnrIDs: string[]) => {
-        const bookings = getPNRReservationDataFromTripReport(tripRoomReport, {tripData}).filter(({pnrID}) => pnrIDs.includes(pnrID));
-        return Object.fromEntries(bookings.map(({pnrID, reservations}) => [pnrID, getBookingTitle(translate, reservations)]));
-    };
+    // The decision message names each booking. Its title needs Spotnana's whole trip payload, so it's read once on tap instead of subscribing to it
+    const getBookingTitles = (pnrIDs: string[]) =>
+        Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`).then((reportNameValuePairs) => {
+            const bookings = getPNRReservationDataFromTripReport(tripRoomReport, reportNameValuePairs, undefined, true).filter(({pnrID}) => pnrIDs.includes(pnrID));
+            return Object.fromEntries(bookings.map(({pnrID, reservations}) => [pnrID, getBookingTitle(translate, reservations)]));
+        });
 
     const approveBookings = (pnrIDs: string[]) => {
         if (isOffline) {
             showOfflineModal();
             return;
         }
-        approveTravelBookings({tripRoomReport, tripData, currentUserAccountID, delegateAccountID, bookingTitles: getBookingTitles(pnrIDs)}, pnrIDs);
+        getBookingTitles(pnrIDs).then((bookingTitles) => {
+            approveTravelBookings({tripRoomReport, tripData, currentUserAccountID, delegateAccountID, bookingTitles}, pnrIDs);
+        });
     };
 
     const rejectBooking = (pnrID: string, reason?: string) => {
@@ -46,7 +50,9 @@ function useTravelBookingDecision(tripRoomReport: OnyxEntry<Report>) {
             showOfflineModal();
             return;
         }
-        rejectTravelBooking({tripRoomReport, tripData, currentUserAccountID, delegateAccountID, bookingTitles: getBookingTitles([pnrID])}, pnrID, reason);
+        getBookingTitles([pnrID]).then((bookingTitles) => {
+            rejectTravelBooking({tripRoomReport, tripData, currentUserAccountID, delegateAccountID, bookingTitles}, pnrID, reason);
+        });
     };
 
     return {approveBookings, rejectBooking};
