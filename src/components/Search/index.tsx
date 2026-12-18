@@ -1501,8 +1501,13 @@ function Search({
         );
     }
 
-    if (searchResults === undefined) {
-        Log.alert('[Search] Undefined search type');
+    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
+    // would fall through to the empty view and look like the search matched nothing.
+    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
+    if (searchResults === undefined || isInvalidQueryWhileOffline) {
+        if (searchResults === undefined) {
+            Log.alert('[Search] Undefined search type');
+        }
         cancelNavigationSpans();
         return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
     }

@@ -41,6 +41,7 @@ const config: KnipConfig = {
                 'rock.config.mjs',
                 'rspack.config.mjs',
                 'tests/perf-test/**/*.perf-test.{ts,tsx}',
+                'tests/perf-test/setupAfterEnv.ts',
                 'tests/perf-local/**/*.perf-local.ts',
                 'jest/TimezoneEnvironment.ts',
                 'jest/dependencyExtractor.ts',

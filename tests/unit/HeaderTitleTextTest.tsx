@@ -56,9 +56,15 @@ describe('HeaderTitleText', () => {
                 shouldShowTooltip
             />,
         );
-        fireEvent(screen.getByRole('header', {name: 'Workspace settings'}), 'layout', {
-            nativeEvent: {target: {scrollWidth: 200, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}},
+        const heading = screen.getByRole('header', {name: 'Workspace settings'});
+        const element: unknown = heading.parent?.instance;
+        Object.defineProperties(element, {
+            scrollWidth: {value: 200},
+            offsetWidth: {value: 100},
+            scrollHeight: {value: 20},
+            offsetHeight: {value: 20},
         });
+        fireEvent(heading, 'layout', {nativeEvent: {target: element}});
 
         // Then the full title is available in a tooltip
         expect(screen.getByTestId('title-tooltip')).toHaveProp('accessibilityLabel', 'Workspace settings');
@@ -77,15 +83,24 @@ describe('HeaderTitleText', () => {
         );
         const heading = screen.getByRole('header', {name: title});
         expect(heading).toHaveProp('numberOfLines', 1);
+        let offsetWidth = 200;
+        const element: unknown = heading.parent?.instance;
+        Object.defineProperties(element, {
+            scrollWidth: {value: 200},
+            offsetWidth: {get: () => offsetWidth},
+            scrollHeight: {value: 20},
+            offsetHeight: {value: 20},
+        });
 
         // When the title fits in its available space
-        fireEvent(heading, 'layout', {nativeEvent: {target: {scrollWidth: 100, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}}});
+        fireEvent(heading, 'layout', {nativeEvent: {target: element}});
 
         // Then hovering should not offer a redundant tooltip
         expect(screen.queryByTestId('title-tooltip')).toBeNull();
 
         // When a narrower layout truncates the title
-        fireEvent(heading, 'layout', {nativeEvent: {target: {scrollWidth: 200, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}}});
+        offsetWidth = 100;
+        fireEvent(heading, 'layout', {nativeEvent: {target: element}});
 
         // Then the tooltip contains the entire title without losing heading semantics
         expect(screen.getByTestId('title-tooltip')).toHaveProp('accessibilityLabel', title);
@@ -93,7 +108,8 @@ describe('HeaderTitleText', () => {
         expect(screen.getByRole('header', {name: title})).toBeOnTheScreen();
 
         // When the layout expands so the title fits again
-        fireEvent(heading, 'layout', {nativeEvent: {target: {scrollWidth: 200, offsetWidth: 200, scrollHeight: 20, offsetHeight: 20}}});
+        offsetWidth = 200;
+        fireEvent(heading, 'layout', {nativeEvent: {target: element}});
 
         // Then the tooltip is disabled again
         expect(screen.queryByTestId('title-tooltip')).toBeNull();
@@ -126,7 +142,15 @@ describe('HeaderTitleText', () => {
                 Long workspace name
             </HeaderTitleText>,
         );
-        fireEvent(screen.getByRole('header'), 'layout', {nativeEvent: {target: {scrollWidth: 200, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}}});
+        const heading = screen.getByRole('header');
+        const element: unknown = heading.parent?.instance;
+        Object.defineProperties(element, {
+            scrollWidth: {value: 200},
+            offsetWidth: {value: 100},
+            scrollHeight: {value: 20},
+            offsetHeight: {value: 20},
+        });
+        fireEvent(heading, 'layout', {nativeEvent: {target: element}});
         expect(screen.getByTestId('title-tooltip')).toBeOnTheScreen();
 
         // When the workspace is renamed without changing the header's available dimensions
