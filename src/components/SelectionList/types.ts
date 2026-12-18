@@ -97,6 +97,9 @@ type BaseSelectionListProps<TItem extends ListItem> = {
 
     /** Maximum number of title lines per row. Values above 1 enable wrapping */
     titleNumberOfLines?: number;
+
+    /** Whether rows are choices (options in a listbox). Defaults to `true`; pass `false` for rows that open an editor, so they stay buttons */
+    shouldUseOptionRole?: boolean;
 };
 
 /**
@@ -233,6 +236,9 @@ type ConfirmButtonOptions<TItem extends ListItem> = {
 
     /** Whether the button is disabled */
     isDisabled?: boolean;
+
+    /** Whether the button shows a loading spinner */
+    isLoading?: boolean;
 
     /**
      * Visual size of the footer confirm button (SelectionList Footer only).

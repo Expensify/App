@@ -7,13 +7,13 @@ on:
 jobs:
   lockStagingDeploys:
     if: ${{ github.event.label.name == '🔐 LockCashDeploys 🔐' && contains(github.event.issue.labels.*.name, 'StagingDeployCash') && github.actor != 'OSBotify' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Wait for staging deploys to finish
-        uses: ./.github/actions/javascript/awaitStagingDeploys
+        uses: $/.github/actions/javascript/awaitStagingDeploys
         with:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -27,6 +27,6 @@ jobs:
 
       - name: Announce failed workflow
         if: ${{ failure() }}
-        uses: ./.github/actions/composite/announceFailedWorkflowInSlack
+        uses: $/.github/actions/composite/announceFailedWorkflowInSlack
         with:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}

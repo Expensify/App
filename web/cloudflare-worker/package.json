@@ -21,6 +21,9 @@
         "@types/ws": "8.18.1",
         "typescript": "7.0.2",
         "wrangler": "4.153.0",
-        "ws": "8.21.0"
+        "ws": "8.23.1"
+    },
+    "overrides": {
+        "ws": "$ws"
     }
 }

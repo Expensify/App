@@ -93,6 +93,52 @@ describe('FlagSearchTransactionWrites', () => {
         expect(signal).toBeUndefined();
     });
 
+    it('flags a resolved rejection only after its violation-only write succeeds', async () => {
+        // Given Mark as resolved changes violations and report actions, not the transaction object
+        let resolveResponse!: (response: {jsonCode: number}) => void;
+        const response = new Promise<{jsonCode: number}>((resolve) => {
+            resolveResponse = resolve;
+        });
+        const pending = flagSearchTransactionWrites(
+            response,
+            {
+                command: WRITE_COMMANDS.MARK_TRANSACTION_VIOLATION_AS_RESOLVED,
+                data: {transactionID: '1'},
+                failureData: [
+                    {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`, value: []},
+                    {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2`, value: {}},
+                ],
+            },
+            true,
+        );
+        await waitForBatchedUpdates();
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES)).toBeUndefined();
+
+        // When the sequential request succeeds, Search can safely refresh server-computed membership
+        resolveResponse({jsonCode: CONST.JSON_CODE.SUCCESS});
+        await pending;
+        await waitForBatchedUpdates();
+        const signal = await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES);
+
+        // Then the expense is flagged even though there was no transaction rollback entry
+        expect(getIDsOfLatestWrite(signal?.transactionIDs, signal?.writeID)).toEqual(['1']);
+    });
+
+    it.each([
+        {jsonCode: CONST.JSON_CODE.SUCCESS, sequential: false, transactionID: '1'},
+        {jsonCode: 666, sequential: true, transactionID: '1'},
+        {jsonCode: CONST.JSON_CODE.SUCCESS, sequential: true, transactionID: ''},
+        {jsonCode: CONST.JSON_CODE.SUCCESS, sequential: true, transactionID: undefined},
+    ])('ignores resolution without a successful sequential write and valid ID: %j', async ({jsonCode, sequential, transactionID}) => {
+        // Given a resolution request that must not notify Search
+        // When it passes through the middleware
+        await flagSearchTransactionWrites(Promise.resolve({jsonCode}), {command: WRITE_COMMANDS.MARK_TRANSACTION_VIOLATION_AS_RESOLVED, data: {transactionID}}, sequential);
+        await waitForBatchedUpdates();
+
+        // Then no premature or invalid refresh signal is emitted
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES)).toBeUndefined();
+    });
+
     it('keeps earlier writes when a later one changes other transactions', async () => {
         // Given two successful edits of different transactions before Search renders, as when its tab is frozen
         // When both pass through the middleware

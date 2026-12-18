@@ -8,6 +8,7 @@ import {
     getReportRowPolicy,
     getReportRowPolicyCategories,
     getReportRowReport,
+    getSelectedReportTransactionCountUpTo,
     getVisibleReportRowViolations,
     isBillableEnabledOnPolicy,
     isEveryReportTransactionSelected,
@@ -174,6 +175,21 @@ describe('MoneyRequestReportUtils', () => {
             expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [reportActionBaseMock])).toBe(true);
         });
 
+        it('applies the table preference to a Pay someone report moved to a workspace', () => {
+            // Given a Pay someone report moved to a workspace, which is now an expense report but keeps its pay action
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const movedReport = {...reportBaseMock, type: CONST.REPORT.TYPE.EXPENSE};
+            const sentMoneyAction: ReportAction = {
+                ...reportActionBaseMock,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''}},
+            };
+
+            // When layout and menu eligibility are calculated
+            // Then it can switch views like any other expense report, so the saved table preference isn't dropped
+            expect(canUseSingleExpenseTableView(movedReport, transactions, [sentMoneyAction])).toBe(true);
+            expect(shouldDisplayReportTableView(movedReport, transactions, true, [sentMoneyAction])).toBe(true);
+        });
+
         it('preserves table view for multiple expenses without offering the toggle', () => {
             // Given two expenses on a report
             const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID}), createMock<Transaction>({reportID: reportBaseMock.reportID})];
@@ -301,6 +317,47 @@ describe('MoneyRequestReportUtils', () => {
             // When a selection is left holding its ID
             // Then it does not read covered: `every` over an empty list is vacuously true, which would offer the actions on nothing
             expect(isEveryReportTransactionSelected([rejected], ['3'])).toBe(false);
+        });
+
+        test('skips a row nothing can select wherever it sits on the report', () => {
+            // Given a report whose refused reject comes before its ordinary expense
+            // When the ordinary expense is selected
+            // Then the report reads covered, since the unselectable row is passed over rather than ending the check
+            expect(isEveryReportTransactionSelected([rejected, ordinary], ['1'])).toBe(true);
+        });
+    });
+
+    describe('getSelectedReportTransactionCountUpTo', () => {
+        const first = createMock<Transaction>({transactionID: '1'});
+        const second = createMock<Transaction>({transactionID: '2'});
+        const third = createMock<Transaction>({transactionID: '3'});
+
+        test('counts the report expenses that are selected', () => {
+            // Given a report of three expenses
+            // When two of them are selected
+            // Then the count is two, which is what blocks Submit on a Submit workspace
+            expect(getSelectedReportTransactionCountUpTo([first, second, third], ['3', '1'], 2)).toBe(2);
+        });
+
+        test('stops counting at the limit', () => {
+            // Given a report of three expenses, all selected
+            // When the caller only needs to know whether two are selected
+            // Then the count stops at two, since the callers only compare it against the limit
+            expect(getSelectedReportTransactionCountUpTo([first, second, third], ['1', '2', '3'], 2)).toBe(2);
+        });
+
+        test('leaves out selected IDs that are not on the report', () => {
+            // Given a report of two expenses
+            // When the selection also holds an expense from somewhere else
+            // Then only the report's own expense counts, so Submit isn't blocked by an expense the report doesn't hold
+            expect(getSelectedReportTransactionCountUpTo([first, second], ['1', 'elsewhere'], 2)).toBe(1);
+        });
+
+        test('counts nothing when nothing is selected', () => {
+            // Given a report of two expenses
+            // When nothing is selected
+            // Then the count is zero, so an empty selection never blocks Submit
+            expect(getSelectedReportTransactionCountUpTo([first, second], [], 2)).toBe(0);
         });
     });
 
