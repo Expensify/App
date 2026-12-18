@@ -284,7 +284,6 @@ workflows:
         - '1password/load-secrets-action@v4.0.0'
         - 'actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb'
         - 'actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f'
-        - 'actions/upload-artifact@v6.0.0'
         - 'codecov/codecov-action@v7.0.0'
         - 'dorny/paths-filter@v4.0.1'
         - 'nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60'
