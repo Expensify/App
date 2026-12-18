@@ -1,6 +1,7 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 
+import {PASSKEY_AUTH_TYPE} from '@libs/MultifactorAuthentication/Passkeys/VALUES';
 import {
     arrayBufferToBase64URL,
     authenticateWithPasskey,
@@ -12,7 +13,6 @@ import {
     extractAAGUID,
     isSupportedTransport,
     isWebAuthnSupported,
-    PASSKEY_AUTH_TYPE,
 } from '@libs/MultifactorAuthentication/Passkeys/WebAuthn';
 import type {RegistrationChallenge} from '@libs/MultifactorAuthentication/shared/challengeTypes';
 import {createLocalMFAError} from '@libs/MultifactorAuthentication/shared/MFAResult';

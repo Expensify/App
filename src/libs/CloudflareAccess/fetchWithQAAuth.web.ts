@@ -3,11 +3,11 @@
  * expired one.
  */
 import {refreshCloudflareSession} from '@userActions/CloudflareSession';
-import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
 
-import {isQAServerRequest} from './Config';
+// Explicit `.web` path: Jest resolves native files first, and the native stub never returns a token
+import getQAAccessToken from './getQAAccessToken/index.web';
 
 /** Thrown when the session can't be recovered. The caller has to start a fresh authorize round trip */
 const CF_REAUTH_REQUIRED = 'Cloudflare re-authentication required';
@@ -18,11 +18,6 @@ type QAAuthRequestOptions = {
     headers?: Record<string, string>;
     body?: FormData | string;
 };
-
-/** The Cloudflare Access token a request to this URL carries as its bearer, or null when it carries none */
-function getQAAccessToken(url: string): string | null {
-    return isQAServerRequest(url) ? (readCloudflareSession()?.accessToken ?? null) : null;
-}
 
 /**
  * Attaches the bearer only for an exact match on one of the configured QA origins. On a 401 it refreshes once and
@@ -56,4 +51,4 @@ async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}, 
 }
 
 export default fetchWithQAAuth;
-export {CF_REAUTH_REQUIRED, getQAAccessToken};
+export {CF_REAUTH_REQUIRED};
