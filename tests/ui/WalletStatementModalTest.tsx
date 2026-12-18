@@ -9,9 +9,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Session} from '@src/types/onyx';
 
+import type {WebViewProps} from 'react-native-webview';
+
 import React from 'react';
 import {View as MockView} from 'react-native';
-import type {WebViewProps} from 'react-native-webview';
 
 const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('../../src/components/WalletStatementModal/index.web.tsx');
 const {default: NativeWalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('../../src/components/WalletStatementModal/index.tsx');
