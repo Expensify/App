@@ -2,6 +2,7 @@ import AddressSearch from '@components/AddressSearch';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import FSClassView from '@components/FSClassView';
 import PushRowWithModal from '@components/PushRowWithModal';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -12,11 +13,14 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getTextInputAutocorrectProps from '@libs/getTextInputAutocorrectProps';
+import {hasOwnKey} from '@libs/ObjectUtils';
 
 import type BankInfoSubStepProps from '@pages/ReimbursementAccount/NonUSD/BankInfo/types';
 import {getBankInfoStepValues} from '@pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getInputForValueSet from '@pages/ReimbursementAccount/NonUSD/utils/getInputForValueSet';
 import getInputKeysForBankInfoStep from '@pages/ReimbursementAccount/NonUSD/utils/getInputKeysForBankInfoStep';
+
+import {setDraftValues} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -24,11 +28,11 @@ import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type {CorpayFormField} from '@src/types/onyx';
 
 import {SafeString} from 'expensify-common';
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 const {ACCOUNT_HOLDER_COUNTRY} = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
-const {COUNTRY, ACCOUNT_HOLDER_NAME} = INPUT_IDS.ADDITIONAL_DATA;
+const {COUNTRY, ACCOUNT_HOLDER_NAME, ACCOUNT_HOLDER_REGION} = INPUT_IDS.ADDITIONAL_DATA;
 
 function getInputComponent(field: CorpayFormField) {
     if (CONST.CORPAY_FIELDS.SPECIAL_LIST_ADDRESS_KEYS.includes(field.id)) {
@@ -37,7 +41,7 @@ function getInputComponent(field: CorpayFormField) {
     return TextInput;
 }
 
-function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStepProps) {
+function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCountry, onAccountHolderCountryChange}: BankInfoSubStepProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
@@ -49,10 +53,27 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
     const defaultValues = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
     const defaultBankAccountCountry = reimbursementAccount?.achData?.[COUNTRY] ?? reimbursementAccountDraft?.[COUNTRY] ?? '';
+    const holderCountry = accountHolderCountry || defaultValues[ACCOUNT_HOLDER_COUNTRY] || defaultBankAccountCountry;
+    const [holderRegionOverride, setHolderRegion] = useState<string>();
+    const holderRegion = holderRegionOverride ?? SafeString(defaultValues[ACCOUNT_HOLDER_REGION]);
+
+    const changeHolderCountry = (value: string) => {
+        if (value === holderCountry || !hasOwnKey(CONST.ALL_COUNTRIES, value)) {
+            return;
+        }
+        setHolderRegion('');
+        if (!isEditing) {
+            setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {[ACCOUNT_HOLDER_REGION]: ''});
+        }
+        onAccountHolderCountryChange?.(value);
+    };
 
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: fieldIds ?? [],
-        onNext,
+        onNext: (finishData) => {
+            setHolderRegion(undefined);
+            onNext(finishData);
+        },
         shouldSaveDraft: true,
     });
 
@@ -85,29 +106,37 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
     };
 
     const inputs = accountHolderDetailsFields?.map((field) => {
-        if (field.valueSet !== undefined) {
-            return getInputForValueSet(field, SafeString(defaultValues[inputKeys[field.id]]), isEditing, styles);
-        }
-
+        const fieldID = inputKeys[field.id];
         if (field.id === ACCOUNT_HOLDER_COUNTRY) {
             return (
-                <View
+                <FSClassView
                     style={[styles.mb6, styles.mhn5]}
                     key={field.id}
+                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 >
                     <InputWrapper
                         InputComponent={PushRowWithModal}
+                        valueType="string"
                         optionsList={CONST.ALL_COUNTRIES}
                         description={field.label}
                         shouldSaveDraft={!isEditing}
-                        defaultValue={String(defaultValues[field.id] !== '' ? defaultValues[field.id] : defaultBankAccountCountry)}
+                        value={holderCountry}
+                        disabled={corpayFields?.isLoading}
+                        onValueChange={changeHolderCountry}
                         modalHeaderTitle={translate('countryStep.selectCountry')}
                         searchInputTitle={translate('countryStep.findCountry')}
                         inputID={field.id}
                         forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                     />
-                </View>
+                </FSClassView>
             );
+        }
+
+        if (field.valueSet !== undefined) {
+            return getInputForValueSet(field, SafeString(defaultValues[fieldID]), isEditing, styles, {
+                disabled: corpayFields?.isLoading,
+                ...(field.id === ACCOUNT_HOLDER_REGION ? {value: holderRegion, onValueChange: setHolderRegion} : {}),
+            });
         }
 
         const inputComponent = getInputComponent(field);
@@ -118,13 +147,22 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
             >
                 <InputWrapper
                     InputComponent={inputComponent}
+                    valueType="string"
                     inputID={field.id}
                     label={field.label}
                     aria-label={field.label}
                     role={CONST.ROLE.PRESENTATION}
-                    defaultValue={SafeString(defaultValues[inputKeys[field.id]])}
+                    defaultValue={SafeString(defaultValues[fieldID])}
+                    {...(field.id === ACCOUNT_HOLDER_REGION ? {value: holderRegion} : {})}
+                    onValueChange={(value, key) => {
+                        if (key === ACCOUNT_HOLDER_COUNTRY) {
+                            changeHolderCountry(value);
+                        } else if (key === ACCOUNT_HOLDER_REGION) {
+                            setHolderRegion(value);
+                        }
+                    }}
                     shouldSaveDraft={!isEditing}
-                    limitSearchesToCountry={defaultValues.accountHolderCountry || defaultBankAccountCountry}
+                    limitSearchesToCountry={holderCountry}
                     renamedInputKeys={{
                         street: 'accountHolderAddress1',
                         city: 'accountHolderCity',
@@ -132,6 +170,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
                     }}
                     hint={field.id === ACCOUNT_HOLDER_NAME ? translate('bankInfoStep.accountHolderNameDescription') : undefined}
                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                    sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CORPAY_HOLDER_FIELD}
                     {...(inputComponent === TextInput ? getTextInputAutocorrectProps() : {})}
                 />
             </View>
@@ -145,8 +184,9 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
             validate={validate}
             onSubmit={handleSubmit}
             style={[styles.mh5, styles.flexGrow1]}
-            isSubmitDisabled={!inputs}
             shouldHideFixErrorsAlert={(accountHolderDetailsFields?.length ?? 0) <= 1}
+            isSubmitDisabled={!accountHolderDetailsFields?.length || corpayFields?.isLoading}
+            isLoading={corpayFields?.isLoading}
         >
             <View>
                 <Text style={[styles.textHeadlineLineHeightXXL, styles.mb6]}>{translate('bankInfoStep.whatAreYour')}</Text>

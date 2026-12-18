@@ -11,6 +11,7 @@ import {
     createCorpayBankAccountForWalletFlow,
     deletePaymentBankAccount,
     getCorpayOnboardingFields,
+    getCorpayBankAccountFields,
 } from '@userActions/BankAccounts';
 
 import CONST from '@src/CONST';
@@ -45,6 +46,32 @@ const selectedPlaidBankAccount: PlaidBankAccount = {
 describe('BankAccounts', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    describe('getCorpayBankAccountFields', () => {
+        test.each(['US', 'CA', ''])('keeps the bank country separate from holder country %s', (accountHolderCountry) => {
+            // Given a Canadian CAD business withdrawal account
+            const parameters = {countryISO: 'CA', currency: 'CAD', accountHolderCountry, isWithdrawal: true, isBusinessBankAccount: true};
+
+            // When fetching its holder address rules
+            getCorpayBankAccountFields('CA', 'CAD', accountHolderCountry);
+
+            // Then the request retains both countries
+            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.GET_CORPAY_BANK_ACCOUNT_FIELDS, parameters, expect.anything());
+        });
+
+        test('preserves an omitted holder country as an empty string', () => {
+            // Given a Canadian business account without a selected holder country
+            // When fetching rules without the optional argument
+            getCorpayBankAccountFields('CA', 'CAD');
+
+            // Then the request keeps the default holder-country behavior
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_CORPAY_BANK_ACCOUNT_FIELDS,
+                {countryISO: 'CA', currency: 'CAD', accountHolderCountry: '', isWithdrawal: true, isBusinessBankAccount: true},
+                expect.anything(),
+            );
+        });
     });
 
     describe('connectBankAccountWithPlaid', () => {

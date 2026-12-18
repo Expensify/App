@@ -29,6 +29,11 @@ jest.mock('@userActions/BankAccounts', () => ({
     clearReimbursementAccountBankCreation: jest.fn(),
 }));
 
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+    useIsFocused: () => true,
+}));
+
 jest.mock('@components/InteractiveStepWrapper', () => ({
     __esModule: true,
     default: ({children, handleBackButtonPress, headerTitle}: {children: React.ReactNode; handleBackButtonPress: () => void; headerTitle: string}) => (
@@ -156,7 +161,7 @@ describe('Non-USD bank info offline', () => {
         // When connectivity returns and the request supplies the fields
         act(() => setHasRadio(true));
         await waitForBatchedUpdatesWithAct();
-        expect(getCorpayBankAccountFields).toHaveBeenCalledWith(CONST.COUNTRY.AU, CONST.CURRENCY.AUD);
+        expect(getCorpayBankAccountFields).toHaveBeenCalledWith(CONST.COUNTRY.AU, CONST.CURRENCY.AUD, CONST.COUNTRY.AU);
         expect(getCorpayBankAccountFields).toHaveBeenCalledTimes(1);
         await act(async () => {
             await Onyx.set(ONYXKEYS.CORPAY_FIELDS, cachedFields);
