@@ -32,7 +32,7 @@ import {useConciergeChatHistoryActions, useConciergeChatHistoryState} from '@pag
 import {useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/ConciergeDraftContext';
 import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages';
 import ReportActionsList from '@pages/inbox/report/ReportActionsList';
-import ReportActionsListContent from '@pages/inbox/report/ReportActionsList/ReportActionsListContent';
+import ReportActionsListContent, {MEDIA_DRAW_DISTANCE, TEXT_DRAW_DISTANCE} from '@pages/inbox/report/ReportActionsList/ReportActionsListContent';
 import ReportActionsListFloatingMessageCounter from '@pages/inbox/report/ReportActionsList/ReportActionsListFloatingMessageCounter';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 import ReportActionsSkeletonGuard from '@pages/inbox/report/ReportActionsSkeletonGuard';
@@ -207,6 +207,7 @@ jest.mock('@pages/inbox/report/ReportActionsListItemRenderer', () => jest.fn(() 
 jest.mock('@pages/inbox/report/CollapsedSystemMessages', () => jest.fn(() => null));
 
 type MockInvertedFlashListProps = {
+    drawDistance: number;
     data?: OnyxTypes.ReportAction[];
     extraData?: unknown;
     renderItem?: (info: {item: OnyxTypes.ReportAction; index: number}) => React.ReactElement | null;
@@ -396,6 +397,29 @@ describe('ReportActionsList (body)', () => {
     afterEach(async () => {
         await waitForBatchedUpdatesWithAct();
         await Onyx.clear();
+    });
+
+    it('keeps a larger scroll buffer for chats containing a captioned image', () => {
+        // Given a chat with ordinary messages, only a small buffer is needed beyond the visible rows.
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        const {unmount} = renderReportActionsList();
+        const textBuffer = getCapturedListProps()?.drawDistance;
+
+        // When opening a chat with a captioned image, the markup identifies media even without attachment flags.
+        unmount();
+        const imageAction: OnyxTypes.ReportAction = {
+            ...mockReportActions[1],
+            reportActionID: '3',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Receipt <img src="receipt.jpg" />', text: 'Receipt'}],
+        };
+        const actions = [imageAction, ...mockReportActions];
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: actions, sortedAllReportActions: actions});
+        renderReportActionsList();
+
+        // Then retain the existing media buffer to prevent image reloads when scrolling back.
+        expect(textBuffer).toBe(TEXT_DRAW_DISTANCE);
+        expect(textBuffer).toBeLessThan(MEDIA_DRAW_DISTANCE);
+        expect(getCapturedListProps()?.drawDistance).toBe(MEDIA_DRAW_DISTANCE);
     });
 
     it('leaves counter copy subscriptions in the counter wrapper while forwarding report and navigation props', () => {

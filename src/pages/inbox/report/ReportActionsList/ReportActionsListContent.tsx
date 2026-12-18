@@ -22,6 +22,7 @@ import useUnreadMarker from '@hooks/useUnreadMarker';
 import {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import {getReportActionHtml, isAddCommentAction} from '@libs/ReportActionsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -49,6 +50,10 @@ import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
+
+// Keep the larger buffer for previews and attachments so recycling their cells does not reload images during scrolling.
+const MEDIA_DRAW_DISTANCE = 1500;
+const TEXT_DRAW_DISTANCE = 500;
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
@@ -192,6 +197,12 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     // actions replace it. Removing it on reconnect would shrink the list and move the messages the user is reading.
     const shouldShowHistorySkeleton = isMissingOldestAction && (isOffline || (!!hasShownOfflineHistorySkeleton && isWaitingForOlderActions));
 
+    const hasOnlyTextMessages = listData.every(
+        (action) =>
+            action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED ||
+            (isAddCommentAction(action) && !action.isAttachmentOnly && !action.isAttachmentWithText && getReportActionHtml(action).search(CONST.REGEX.ATTACHMENT.ATTACHMENT_REGEX) === -1),
+    );
+
     const listFooterComponent =
         isMobilePhoneWeb || shouldShowHistorySkeleton ? (
             <>
@@ -247,7 +258,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     style={styles.overscrollBehaviorContain}
                     data={listData}
                     renderItem={renderItem}
-                    drawDistance={1500}
+                    drawDistance={hasOnlyTextMessages ? TEXT_DRAW_DISTANCE : MEDIA_DRAW_DISTANCE}
                     renderScrollComponent={renderActionSheetAwareScrollView}
                     contentContainerStyle={styles.chatContentScrollView}
                     ListHeaderComponent={listHeaderComponent}
@@ -266,3 +277,4 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 }
 
 export default ReportActionsListContent;
+export {MEDIA_DRAW_DISTANCE, TEXT_DRAW_DISTANCE};

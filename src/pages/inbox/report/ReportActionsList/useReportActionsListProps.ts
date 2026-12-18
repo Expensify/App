@@ -17,6 +17,9 @@ import type {UseReportActionsListPropsParams} from './types';
 import useReportActionsListPaging, {START_REACHED_THRESHOLD} from './useReportActionsListPaging';
 import useScrollReportActionIntoView from './useScrollReportActionIntoView';
 
+// Measure several visible rows per pass to avoid repeating layout for every two messages when opening a chat.
+const INITIAL_DRAW_BATCH_SIZE = 12;
+
 /**
  * Create a unique key for each action in the FlatList.
  * We use the reportActionID that is a string representation of a random 64-bit int, which should be
@@ -143,6 +146,7 @@ function useReportActionsListProps({
             onScroll: trackScrollPositionAndThreshold,
             onViewableItemsChanged: trackViewableRowIndexes,
             overrideProps: {
+                initialDrawBatchSize: INITIAL_DRAW_BATCH_SIZE,
                 isInvertedVirtualizedList: true,
                 contentOffset: shouldFocusToTopOnMount ? {x: 0, y: windowHeight} : undefined,
             },
