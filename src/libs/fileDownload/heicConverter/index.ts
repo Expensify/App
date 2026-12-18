@@ -10,10 +10,10 @@ type HeicConverter = {
     isHeic: (file: File) => Promise<boolean>;
 };
 
-const getHeicConverter = () => {
+const getHeicConverter = async (): Promise<HeicConverter> => {
     // Use the CSP variant to ensure the library is loaded in a secure context. See https://github.com/hoppergee/heic-to?tab=readme-ov-file#cotent-security-policy
-    // Use webpackMode: "eager" to ensure the library is loaded immediately without evaluating the code. See https://github.com/Expensify/App/pull/68727#issuecomment-3227196372
-    return import(/* webpackMode: "eager" */ 'heic-to/csp').then(({heicTo, isHeic}: HeicConverter) => ({heicTo, isHeic}));
+    const {heicTo, isHeic}: HeicConverter = await import('heic-to/csp');
+    return {heicTo, isHeic};
 };
 
 /**
@@ -36,10 +36,10 @@ const convertHeicImage: HeicConverterFunction = (file, {onSuccess = () => {}, on
     }
 
     // Start loading the conversion library in parallel with fetching the file
-    const libraryPromise = getHeicConverter().catch((importError) => {
+    // If the chunk can't load (e.g. offline), the canvas fallback still works where the browser decodes HEIC (Safari).
+    const libraryPromise = getHeicConverter().catch((importError: unknown) => {
         console.error('Error loading heic-to library:', importError);
-        // Re-throw a normalized error so the outer catch can handle it uniformly
-        throw new Error('HEIC conversion library unavailable');
+        return undefined;
     });
 
     const fetchBlobPromise = fetch(file.uri).then((response) => response.blob());

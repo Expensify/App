@@ -635,12 +635,18 @@ describe('useFilesValidation', () => {
             pdfFile: FileObject,
             callback: 'onLoadSuccess' | 'onLoadError' | 'onPassword',
             validationOptions?: Parameters<UseFilesValidationResult['validateFiles']>[2],
+            loadErrorReason: 'document' | 'worker' = 'document',
         ) {
             mockValid(pdfFile);
             triggerValidation(result, [pdfFile], [], validationOptions);
             await waitFor(() => expect(result.current.PDFValidationComponent).toBeDefined());
             act(() => {
-                getPDFValidationProps(result.current.PDFValidationComponent)?.[callback]?.();
+                const props = getPDFValidationProps(result.current.PDFValidationComponent);
+                if (callback === 'onLoadError') {
+                    props?.onLoadError?.(loadErrorReason);
+                    return;
+                }
+                props?.[callback]?.();
             });
         }
 
@@ -651,6 +657,19 @@ describe('useFilesValidation', () => {
             await triggerPDFCallback(result, pdfFile, 'onLoadSuccess');
 
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([pdfFile], []));
+        });
+
+        it('accepts a PDF it could not check because the PDF.js worker is unavailable', async () => {
+            // Given a PDF selected while offline, before the PDF.js worker was downloaded
+            const pdfFile = createFile({uri: 'file-pdf', name: 'document.pdf'});
+            const {result, onFilesValidated} = setup();
+
+            // When the worker can't be loaded
+            await triggerPDFCallback(result, pdfFile, 'onLoadError', undefined, 'worker');
+
+            // Then the PDF is accepted instead of reported as corrupted
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([pdfFile], []));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
         });
 
         it('shows a corrupted-file error when the PDF thumbnail fails to load', async () => {

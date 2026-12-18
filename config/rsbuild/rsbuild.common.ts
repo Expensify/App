@@ -1,5 +1,5 @@
 import type {RsbuildConfig} from '@rsbuild/core';
-import type {DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
+import type {Compiler, DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
 
 import {InjectManifest} from '@aaroon/workbox-rspack-plugin';
 import {pluginSvgr} from '@rsbuild/plugin-svgr';
@@ -36,6 +36,26 @@ import ModuleInitTimingPlugin from './ModuleInitTimingPlugin.ts';
 import RspackPreloadPlugin from './RspackPreloadPlugin.ts';
 
 const require = createRequire(import.meta.url);
+
+// The PDF.js worker ships minified; minifying it again makes it bigger and drops its license notice.
+const markPDFWorkerMinifiedPlugin: RspackPluginInstance = {
+    apply(compiler: Compiler) {
+        compiler.hooks.thisCompilation.tap('MarkPDFWorkerMinified', (compilation) => {
+            compilation.hooks.processAssets.tap({name: 'MarkPDFWorkerMinified', stage: rspack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONS}, () => {
+                for (const {name} of compilation.getAssets()) {
+                    if (name.startsWith('pdf.worker.min.')) {
+                        compilation.updateAsset(
+                            name,
+                            (source) => source,
+                            (info) => ({...info, minimized: true}),
+                        );
+                    }
+                }
+            });
+        });
+    },
+};
+
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
 
@@ -298,13 +318,12 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 };
 
                 addRules([
-                    // We are importing this worker as a string by using asset/source otherwise it will
-                    // default to loading via an HTTPS request later. This causes issues if we have gone
-                    // offline before the pdfjs web worker is set up as we won't be able to load it from
-                    // the server.
+                    // The PDF.js worker is its own file (usePDFWorker loads it), not a ~1.2 MB string in vendors.
                     {
                         test: new RegExp('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
-                        type: 'asset/source' as const,
+                        type: 'asset/resource' as const,
+                        // `.js` gets it a Brotli twin; the hash gets it the immutable cache header.
+                        generator: {filename: '[name].[contenthash:10].js'},
                     },
                     {
                         // Small Lottie archives cannot be inlined because they have no data URL MIME type.
@@ -542,6 +561,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
 
                 afterShared.plugins ??= [];
                 afterShared.plugins.push(
+                    markPDFWorkerMinifiedPlugin,
                     // Only emit the SW for non-development builds. In dev, the dev-server's HMR
                     // and the SW's caching behavior fight each other and confuse hot reloads.
                     // Remove this guard locally if you want to actually exercise the SW.
@@ -575,6 +595,23 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         fileWhitelist: [/(.+)\.prefetch(.*)\.js$/],
                         htmlPlugin: HtmlPlugin,
                     }),
+                    // Not needed for the first screen, so fetched after startup (prefetchDeferredAssets) instead of competing
+                    // with the startup scripts, but still on the first visit so they work offline.
+                    new RspackPreloadPlugin({
+                        rel: 'prefetch',
+                        as: 'script',
+                        // `heicTo.bundle.js` in development, `heicTo-<hash>.bundle.js` in production.
+                        fileWhitelist: [/^pdf\.worker\.min\.[0-9a-f]+\.js$/, /^heicTo(-[0-9a-f]+)?\.bundle\.js$/],
+                        htmlPlugin: HtmlPlugin,
+                        deferred: true,
+                    }),
+                    new RspackPreloadPlugin({
+                        rel: 'prefetch',
+                        as: 'fetch',
+                        fileWhitelist: [/\.lottie$/],
+                        htmlPlugin: HtmlPlugin,
+                        deferred: true,
+                    }),
                     // Only the woff2 UI fonts. The .ttf files emitted here (NotoSans-Symbols, NotoSansSC-Months) are chart fonts that
                     // Skia loads with fetch(), and a fetch() can't reuse a `preload as=font` response, so preloading them downloaded
                     // ~230 KB at high priority on every cold start and again when a chart rendered.
@@ -582,12 +619,6 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         rel: 'preload',
                         as: 'font',
                         fileWhitelist: [/^(?!.*seguiemj).*\.woff2$/],
-                        htmlPlugin: HtmlPlugin,
-                    }),
-                    new RspackPreloadPlugin({
-                        rel: 'prefetch',
-                        as: 'fetch',
-                        fileWhitelist: [/\.lottie$/],
                         htmlPlugin: HtmlPlugin,
                     }),
                     new rspack.ProvidePlugin({process: 'process/browser'}),

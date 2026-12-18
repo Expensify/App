@@ -37,6 +37,7 @@ import './libs/NetworkState';
 import Navigation from './libs/Navigation/Navigation';
 import NavigationRoot from './libs/Navigation/NavigationRoot';
 import PushNotification from './libs/Notification/PushNotification';
+import prefetchDeferredAssets from './libs/prefetchDeferredAssets';
 import {shouldRedirectToSharedProductHost} from './libs/SharedProductHostRedirect';
 import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
@@ -223,6 +224,7 @@ function Expensify() {
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER);
         scheduleInitialDatabaseSizeMeasurement();
+        prefetchDeferredAssets();
     }, [setSplashScreenState]);
 
     useLayoutEffect(() => {

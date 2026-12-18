@@ -35,6 +35,24 @@ jest.mock('@components/PDFThumbnail', () => {
     return {Document: MockDocument, Thumbnail: MockThumbnail};
 });
 
+// usePDFWorkerTest covers the download.
+const mockPDFWorker = {status: 'ready'};
+jest.mock('@hooks/usePDFWorker', () => {
+    const {useEffect} = jest.requireActual<typeof React>('react');
+    function useMockPDFWorker(_source: string, onLoadError?: () => void) {
+        useEffect(() => {
+            if (mockPDFWorker.status !== 'failed') {
+                return;
+            }
+            onLoadError?.();
+            // Report once, like a download that failed
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, []);
+        return mockPDFWorker.status;
+    }
+    return {__esModule: true, default: useMockPDFWorker};
+});
+
 jest.mock('@userActions/CanvasSize', () => ({
     retrieveMaxCanvasArea: jest.fn(),
     retrieveMaxCanvasHeight: jest.fn(),
@@ -82,6 +100,33 @@ describe('ReceiptPDFOverlay', () => {
     beforeEach(() => {
         mockPDFPreviewer.mockClear();
         mockRenderedThumbnails.length = 0;
+        mockPDFWorker.status = 'ready';
+    });
+
+    it('shows only the thumbnail underneath while the PDF.js worker is downloading', () => {
+        // Given the worker is still downloading
+        mockPDFWorker.status = 'loading';
+
+        // When the overlay renders, with and without a page
+        renderOverlay({});
+        renderOverlay({page: 1});
+
+        // Then it renders nothing
+        expect(mockPDFPreviewer).not.toHaveBeenCalled();
+        expect(mockRenderedThumbnails).toHaveLength(0);
+    });
+
+    it('falls back to the thumbnail when the PDF.js worker cannot be downloaded', () => {
+        // Given the worker download failed
+        mockPDFWorker.status = 'failed';
+        const onLoadFailure = jest.fn();
+
+        // When the overlay renders
+        renderOverlay({page: 1, onLoadFailure});
+
+        // Then it renders nothing and reports the failure
+        expect(mockRenderedThumbnails).toHaveLength(0);
+        expect(onLoadFailure).toHaveBeenCalledTimes(1);
     });
 
     it('keeps rendering the full PDFPreviewer when no page is requested', () => {
