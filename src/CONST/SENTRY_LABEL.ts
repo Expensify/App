@@ -1071,6 +1071,7 @@ const SENTRY_LABEL = {
         ACTIVE_FILTER_CHIP: 'Table-ActiveFilterChip',
         SEARCH_INPUT: 'Table-SearchInput',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
+        RESET_DISPLAY_BUTTON: 'Table-ResetDisplayButton',
         COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
     },
     RESIZE_HANDLE: {
