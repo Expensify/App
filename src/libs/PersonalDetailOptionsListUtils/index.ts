@@ -80,7 +80,8 @@ function createOption(
             accountID: personalDetail.accountID,
             formatPhoneNumber,
             personalDetailsData: {[personalDetail.accountID]: personalDetail},
-            hiddenTranslation: translate?.('common.hidden'),
+            // Callers without `translate` build invites and device contacts, which always have a login or a name, so they never reach this fallback
+            hiddenTranslation: translate?.('common.hidden') ?? '',
         }) || formatPhoneNumber(personalDetail.login ?? '');
     result.icons = [
         {
