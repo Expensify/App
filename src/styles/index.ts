@@ -5867,7 +5867,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         menuItemRow: {
             ...flex.flexRow,
-            ...pointerEventsAuto,
             ...spacing.gap3,
         },
 
@@ -8221,6 +8220,12 @@ const plainStyles = (theme: ThemeColors) =>
         insightsRankingTableChangeColumn: {
             width: variables.w96,
             alignItems: 'flex-end',
+        } satisfies ViewStyle,
+
+        insightsDetailsError: {
+            flex: 0,
+            minHeight: variables.insightsDetailsErrorMinHeight,
+            paddingBottom: 0,
         } satisfies ViewStyle,
 
         insightsRankingTableBar: (widthPercent: number) =>

@@ -79,7 +79,7 @@ import {
     canCreateCategoryInSitu,
     canShowReimbursableToggleForPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
-    getVendorDisplayNameOrID,
+    findVendorByID,
     getDistanceRateCustomUnitRate,
     getLengthOfTag,
     getPerDiemCustomUnit,
@@ -238,7 +238,7 @@ function MoneyRequestView({
     const {isOffline} = useNetwork();
     const {environmentURL} = useEnvironment();
     const buildDynamicRoute = useScreenBoundDynamicRoute();
-    const {translate, toLocaleDigit, localeCompare, dateFnsLocale, formatPhoneNumber} = useLocalize();
+    const {translate, toLocaleDigit, localeCompare, dateFnsLocale, formatPhoneNumber, numberFormat} = useLocalize();
     const {convertToDisplayString, getCurrencySymbol, getCurrencyDecimals} = useCurrencyListActions();
     const {getReportRHPActiveRoute} = useActiveRoute();
     const {showConfirmModal} = useConfirmModal();
@@ -606,8 +606,16 @@ function MoneyRequestView({
     // back to the raw externalID so admins still see a stable identifier for what was assigned — the
     // red INACTIVE_VENDOR violation (from ViolationsUtils, scoped to the active integration) provides
     // the "Vendor no longer valid" indicator separately.
-    const transactionVendorName = getVendorDisplayNameOrID(policy, transactionVendor);
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !isInvoice;
+    const matchedVendorName = findVendorByID(policy, transactionVendor?.externalID)?.name;
+    let transactionVendorName = '';
+    if (matchedVendorName) {
+        transactionVendorName = matchedVendorName;
+    } else if (transactionVendor?.name) {
+        transactionVendorName = transactionVendor.name;
+    } else if (transactionVendor?.externalID) {
+        transactionVendorName = transactionVendor.externalID;
+    }
+    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
@@ -693,6 +701,12 @@ function MoneyRequestView({
             : DistanceRequestUtils.getCommuterExclusionDisplayData(transaction?.comment?.customUnit, distanceUnitValue);
     const distanceToDisplay = DistanceRequestUtils.getDistanceForDisplay(hasRoute, distance, unit, translate, false, isManualDistanceRequest, commuterExclusionData);
     const {distanceToDisplayDescription, distanceToDisplayHintText} = DistanceRequestUtils.getDistanceDisplayDetailsWithCommuter(commuterExclusionData, distanceUnitValue, translate);
+    // The distance fields replace the merchant, which is the only other place that shows the odometer readings
+    const {odometerStart, odometerEnd} = (transactionBackup ?? transaction)?.comment ?? {};
+    const odometerReadingsHintText =
+        isOdometerDistanceRequest && odometerStart !== undefined && odometerEnd !== undefined
+            ? translate('distance.odometer.startAndEndReadings', numberFormat(odometerStart), numberFormat(odometerEnd))
+            : undefined;
 
     let merchantTitle = isEmptyMerchant ? '' : transactionMerchant;
     let amountTitle = formattedTransactionAmount?.toString() || '';
@@ -1302,7 +1316,8 @@ function MoneyRequestView({
                         value={distanceToDisplay}
                         numberOfLinesValue={2}
                         errorText={getErrorForField('waypoints')}
-                        hintText={distanceToDisplayHintText}
+                        // A commuter exclusion needs a mapped route, which an odometer expense never has, so only one of these hints applies
+                        hintText={odometerReadingsHintText ?? distanceToDisplayHintText}
                         onPress={openDistancePage}
                         copyValue={distanceCopyValue}
                         isInteractive={canEditDistance}
