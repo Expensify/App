@@ -190,6 +190,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
               rules,
               policyApprovalRules,
               cardList,
+              // Only the move expense action reads the managers' personal details, and this menu only uses the submit, approve, pay and unapprove actions
+              outstandingReportManagersPersonalDetails: undefined,
           })
         : [];
 

@@ -1188,6 +1188,7 @@ function getSecondaryReportActions({
     cardList,
     areStrictPolicyRulesEnabled = true,
     isSingleExpenseTableViewEnabled = false,
+    outstandingReportManagersPersonalDetails,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1205,6 +1206,7 @@ function getSecondaryReportActions({
     reportMetadata?: OnyxEntry<ReportMetadata>;
     policies?: OnyxCollection<Policy>;
     outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportManagersPersonalDetails: OnyxEntry<PersonalDetailsList>;
     canUseNewDotSplits?: boolean;
     isChatReportArchived?: boolean;
     parentReport?: OnyxEntry<Report>;
@@ -1391,9 +1393,10 @@ function getSecondaryReportActions({
                 reportAction: iouReportAction,
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                 isChatReportArchived,
-                outstandingReportsByPolicyID,
+                moveExpenseParams: {reportManagerLogin: managerLogin, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                 reportNameValuePairs: moveExpenseReportNameValuePairs,
                 transaction,
+                report,
                 reportActions,
                 rules,
             });
@@ -1491,6 +1494,7 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy = false,
     rules,
     cardList,
+    outstandingReportManagersPersonalDetails,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1521,6 +1525,7 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy?: boolean;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
+    outstandingReportManagersPersonalDetails: OnyxEntry<PersonalDetailsList>;
 }): Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> = [];
 
@@ -1588,9 +1593,10 @@ function getSecondaryTransactionThreadActions({
             reportAction,
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
             isChatReportArchived,
-            outstandingReportsByPolicyID,
+            moveExpenseParams: {reportManagerLogin: parentReportManagerLogin, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
             reportNameValuePairs,
             transaction: reportTransaction,
+            report: parentReport,
             rules,
         }) &&
         canUserPerformWriteActionReportUtils(parentReport, isChatReportArchived)

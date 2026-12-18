@@ -18,6 +18,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTagsForReport';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportManagersPersonalDetails from '@hooks/useOutstandingReportManagersPersonalDetails';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
@@ -232,6 +233,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(transaction?.transactionID ? [transaction.transactionID] : []);
     const isReportInSearch = route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT || route.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT;
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const [outstandingReportManagersPersonalDetails] = useOutstandingReportManagersPersonalDetails(outstandingReportsByPolicyID);
 
     const dropdownMenuRef = useRef<ButtonWithDropdownMenuRef>(null);
 
@@ -415,6 +417,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             isRestrictedToPreferredPolicy,
             rules,
             cardList,
+            outstandingReportManagersPersonalDetails,
         });
     })();
 

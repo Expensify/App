@@ -208,6 +208,8 @@ function useSelectionModeReportActions({
             reportMetadata,
             policies,
             outstandingReportsByPolicyID,
+            // Only the move expense action reads the managers' personal details, and selection mode only uses the submit, approve, pay and unapprove actions
+            outstandingReportManagersPersonalDetails: undefined,
             isChatReportArchived,
             isOffline,
             rules,
