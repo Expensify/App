@@ -70,6 +70,8 @@ function getMoneyRequestAdditionalFields({
 }: GetMoneyRequestAdditionalFieldsParams): MoneyRequestAdditionalField[] {
     const fields: MoneyRequestAdditionalField[] = [];
     const isTransactionScanning = isScanning(transaction);
+    // A scanning expense has no amount yet, so its amount fields show the scan status like the Amount field.
+    const getScanStatusField = (column: MoneyRequestAdditionalField['column']): MoneyRequestAdditionalField => ({column, value: translate('iou.receiptStatusTitle'), isStatus: true});
 
     for (const column of columns) {
         switch (column) {
@@ -90,14 +92,17 @@ function getMoneyRequestAdditionalFields({
                 fields.push({column, value: getExchangeRate(transaction, report.currency ?? policy?.outputCurrency, true)});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
-                // A scanning expense has no amount yet, so it shows the scan status like the Amount field.
                 if (isTransactionScanning) {
-                    fields.push({column, value: translate('iou.receiptStatusTitle'), isStatus: true});
+                    fields.push(getScanStatusField(column));
                     break;
                 }
                 fields.push({column, value: convertToDisplayString(getOriginalAmountForDisplay(transaction, true), getOriginalCurrencyForDisplay(transaction))});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.TOTAL: {
+                if (isTransactionScanning) {
+                    fields.push(getScanStatusField(column));
+                    break;
+                }
                 const {amount, currency} = getTotalForDisplay(transaction, report.currency ?? policy?.outputCurrency, true);
                 fields.push({column, value: convertToDisplayString(amount, currency)});
                 break;
@@ -131,7 +136,7 @@ function getMoneyRequestAdditionalFields({
                     break;
                 }
                 if (isTransactionScanning) {
-                    fields.push({column, value: translate('iou.receiptStatusTitle'), isStatus: true});
+                    fields.push(getScanStatusField(column));
                     break;
                 }
                 fields.push({column, value: convertToDisplayString(getAmount(transaction, true) / visibleAttendeeCount, getCurrency(transaction))});

@@ -485,7 +485,11 @@ describe('MoneyRequestView edit fields', () => {
                 iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
                 receipt: {state: CONST.IOU.RECEIPT_STATE.SCANNING, source: 'receipt.jpg'},
             });
-            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE]);
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [
+                CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT,
+                CONST.SEARCH.TABLE_COLUMNS.TOTAL,
+                CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE,
+            ]);
         });
         mockIsHovered = true;
 
@@ -493,10 +497,12 @@ describe('MoneyRequestView edit fields', () => {
         renderMoneyRequestView(threadReport, attendeePolicy);
         await waitForBatchedUpdatesWithAct();
 
-        // Then both fields show the scan status instead of an amount, and the status cannot be copied.
+        // Then every amount field shows the scan status instead of an amount, and the status cannot be copied.
         const purchaseAmountField = screen.getByLabelText('common.purchaseAmount, iou.receiptStatusTitle');
+        const totalField = screen.getByLabelText('common.total, iou.receiptStatusTitle');
         const perAttendeeField = screen.getByLabelText('iou.totalPerAttendee, iou.receiptStatusTitle');
         expect(within(purchaseAmountField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+        expect(within(totalField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
         expect(within(perAttendeeField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
     });
 
