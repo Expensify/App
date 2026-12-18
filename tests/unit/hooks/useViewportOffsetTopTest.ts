@@ -5,7 +5,7 @@ import type * as VisualViewportModule from '@libs/VisualViewport';
 type HookModule = {default: () => number};
 
 // Jest resolves the native files, which have no visual viewport, so the web ones are loaded directly
-jest.mock('@libs/VisualViewport', () => jest.requireActual<typeof VisualViewportModule>('@libs/VisualViewport/index.ts'));
+jest.mock('@libs/VisualViewport', () => jest.requireActual<typeof VisualViewportModule>('@libs/VisualViewport/index.web.ts'));
 
 class FakeVisualViewport extends EventTarget {
     offsetTop = 0;
@@ -14,7 +14,7 @@ class FakeVisualViewport extends EventTarget {
 const visualViewport = new FakeVisualViewport();
 Object.defineProperty(window, 'visualViewport', {configurable: true, value: visualViewport});
 
-const useViewportOffsetTop = jest.requireActual<HookModule>('@hooks/useViewportOffsetTop/index.ts').default;
+const useViewportOffsetTop = jest.requireActual<HookModule>('@hooks/useViewportOffsetTop/index.web.ts').default;
 
 function moveViewport(type: 'resize' | 'scroll', offsetTop: number) {
     act(() => {

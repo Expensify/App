@@ -135,7 +135,7 @@ import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOpti
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
+import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -372,6 +372,7 @@ type GetTransactionSectionsParams = {
     isAttendeesEnabledForMovingPolicy?: boolean;
     optimisticTransactionID?: string;
     cardList?: OnyxEntry<OnyxTypes.CardList>;
+    cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
 };
 
@@ -564,6 +565,7 @@ const taskStatusActionMapping: Record<string, TaskStatusPredicate> = {
 const nonSortableColumns = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
     CONST.SEARCH.TABLE_COLUMNS.TYPE,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.ACTION,
     CONST.SEARCH.TABLE_COLUMNS.IN,
     CONST.SEARCH.TABLE_COLUMNS.AVATAR,
@@ -2078,6 +2080,7 @@ function getTransactionsSections({
     isAttendeesEnabledForMovingPolicy,
     optimisticTransactionID,
     cardList,
+    cardFeeds,
     onyxPersonalDetailsList,
 }: GetTransactionSectionsParams): [TransactionListItemType[], number, boolean] {
     const {
@@ -2135,15 +2138,8 @@ function getTransactionsSections({
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             // Use Map.get() for faster lookups with default values
             // The holder of the card an expense was charged to is its canonical owner, so check it first.
             // Fall back to the IOU action and report owner for expenses without a loaded card.
@@ -2184,6 +2180,7 @@ function getTransactionsSections({
 
             const transactionSection: TransactionListItemType = {
                 ...transactionItem,
+                ...(transactionItem.feedLabel ? {feedLabel: getSearchFeedLabelWithLiveNickname(transactionItem.feedLabel, transactionItem.bank, cardFeeds)} : {}),
                 ...(transactionPendingAction ? {pendingAction: transactionPendingAction} : {}),
                 ...(transactionAttendees.length > 0
                     ? {
@@ -2204,6 +2201,7 @@ function getTransactionsSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -3372,15 +3370,8 @@ function getReportSections({
             const report = getSearchRowReport(data, transactionItem.reportID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             const actions = getLiveOrSnapshotReportActions(reportActions, data, transactionItem.reportID);
             const from = reportAction?.actorAccountID ? (mergedPersonalDetails?.[reportAction.actorAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
             const to = getToFieldValueForTransaction(transactionItem, report, mergedPersonalDetails, reportAction);
@@ -3423,6 +3414,7 @@ function getReportSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -3919,6 +3911,22 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
 }
 
+function getSearchFeedLabelWithLiveNickname(
+    label: SearchTransaction['feedLabel'],
+    bank: string | undefined,
+    cardFeeds: OnyxCollection<OnyxTypes.CardFeeds> | undefined,
+): SearchTransaction['feedLabel'] {
+    if (!bank || (label?.type !== 'default' && label?.type !== 'literal') || !label.ownerAccountID) {
+        return label;
+    }
+
+    const nicknames: Readonly<Record<string, string | undefined>> | undefined =
+        cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${label.ownerAccountID}`]?.settings?.companyCardNicknames;
+    const nickname = nicknames?.[bank.toLowerCase()] || nicknames?.[bank];
+    // Even when the nickname matches the default name, it should render without the "cards" suffix.
+    return typeof nickname === 'string' && nickname && (label.type === 'default' || nickname !== label.name) ? {...label, type: 'literal', name: nickname} : label;
+}
+
 /**
  * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
  */
@@ -3980,14 +3988,19 @@ function getCardSections(
                 formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
-            // Read by the group's raw bank, which can be a Plaid feed (plaid.ins_123) outside the typed nickname keys
-            const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
-                ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
-                : undefined;
-            // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
-            // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
-            // there means the card is definitively NOT personal.
-            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+            let formattedFeedName: string;
+            if (cardGroup.feedLabel !== undefined) {
+                formattedFeedName = formatSearchFeedLabel(translate, getSearchFeedLabelWithLiveNickname(cardGroup.feedLabel, cardGroup.bank, cardFeeds));
+            } else {
+                const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
+                    ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
+                    : undefined;
+                // Older snapshots need the non-personal card list because workspace cards can also lack a fundID.
+                const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+                formattedFeedName = isPersonal
+                    ? translate('cardTransactions.personalCard')
+                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup.feedCountry);
+            }
             cardSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.CARD,
                 transactions: [],
@@ -3995,9 +4008,7 @@ function getCardSections(
                 ...personalDetails,
                 ...cardGroup,
                 formattedCardName,
-                formattedFeedName: isPersonal
-                    ? translate('cardTransactions.personalCard')
-                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup?.feedCountry),
+                formattedFeedName,
                 keyForList: key,
             };
         }
@@ -4556,6 +4567,7 @@ function getSections({
         isAttendeesEnabledForMovingPolicy,
         optimisticTransactionID,
         cardList,
+        cardFeeds,
         onyxPersonalDetailsList,
     });
 }
@@ -5509,8 +5521,9 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.groupBy.violation';
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN:
             return 'search.filters.withdrawn';
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED:
-            return 'search.filters.feed';
+            return CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY;
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_CATEGORY:
             return 'common.category';
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT:
@@ -6782,6 +6795,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.VIOLATION,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.VIOLATION,
     },
+    [CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS]: {
+        labelKey: 'search.filters.excludedViolations',
+        icon: 'Flag',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXCLUDED_VIOLATIONS,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXCLUDED_VIOLATIONS,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXCLUDED_VIOLATIONS,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE]: {
         labelKey: 'search.filters.travelType.label',
         icon: 'Plane',
@@ -7132,7 +7152,7 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.REPORT_FIELD,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.REPORT_FIELD,
     },
-} satisfies Partial<Record<SyntaxFilterKey, FilterView>>;
+} satisfies Partial<Record<SyntaxFilterKey | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS, FilterView>>;
 
 function getDateDisplayValue(syntaxKey: SearchDateFilterKeys, form: Partial<SearchAdvancedFiltersForm>, translate: LocalizedTranslate, dateFnsLocale: DateFnsLocale | undefined): string {
     const key = getDateFilterKeys(syntaxKey);
@@ -7391,7 +7411,7 @@ function getDisplayValue(
         return form[key]?.map((receiptType) => translate(getReceiptTypeTranslationKey(receiptType))).join(', ');
     }
 
-    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT) {
+    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT || key === FILTER_KEYS.EXCLUDED_VIOLATIONS) {
         return form[key]?.map((violationName) => getViolationDisplayName(violationName, translate)).join(', ');
     }
 
@@ -7683,11 +7703,13 @@ function getSingleSelectFilterOptions(filterKey: SearchAdvancedFiltersKey, trans
 
 /**
  * Options for the violation filter, sorted by translated label to match the autocomplete suggestions.
+ * Selected values the filter doesn't offer are listed too, so applying the picker doesn't drop them, e.g. a violation type excluded from Insights Top violations.
  */
-function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare']) {
-    return VIOLATION_FILTER_VALUES.map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName})).sort((first, second) =>
-        localeCompare(first.text, second.text),
-    );
+function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare'], selectedValues: readonly string[] = []) {
+    const violationNames = [...new Set([...VIOLATION_FILTER_VALUES, ...selectedValues])];
+    return violationNames
+        .map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName}))
+        .sort((first, second) => localeCompare(first.text, second.text));
 }
 
 function getMultiSelectFilterOptions(
