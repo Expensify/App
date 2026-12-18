@@ -1464,6 +1464,7 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        topSubmitters: '主要提交人',
     },
     allSettingsScreen: {
         subscription: '订阅',

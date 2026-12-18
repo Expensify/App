@@ -1458,7 +1458,7 @@ const translations: TranslationDeepObject<typeof en> = {
         writingYourInsights: 'Spisywanie twoich spostrzeżeń',
         violationStage: {
             label: 'Naruszenia',
-            [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Wysyłający',
+            [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Zgłaszający',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Zatwierdzający',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
@@ -1592,6 +1592,7 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
         },
+        topSubmitters: 'Najważniejsi zgłaszający',
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',
