@@ -1,5 +1,5 @@
 import {getDomainByFundID, getLinkedPolicyIDsFromExpensifyCardSettings, getPreferredPolicyFromExpensifyCardSettings, isPolicyIDInLinkedExpensifyCardPolicyList} from '@libs/CardUtils';
-import type {ExpensifyCardFeedEntry, ExpensifyCardFeedProgram} from '@libs/ExpensifyCardFeedSelectorUtils';
+import type {ExpensifyCardFeedEntry} from '@libs/ExpensifyCardFeedSelectorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -8,9 +8,6 @@ import useDefaultFundID from './useDefaultFundID';
 import useExpensifyCardFeedsForFeedSelector from './useExpensifyCardFeedsForFeedSelector';
 import useOnyx from './useOnyx';
 import useWorkspaceAccountID from './useWorkspaceAccountID';
-
-// The feed selectors leave out the deprecated CURRENT program, but its feeds still reconcile, so they stay reachable from the reconciliation toggle.
-const RECONCILIATION_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB];
 
 /**
  * The card feeds whose Continuous Reconciliation settings this workspace's admin can configure.
@@ -23,7 +20,7 @@ const RECONCILIATION_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COU
 function useReconciliationCardFeeds(policyID: string | undefined): {candidates: ExpensifyCardFeedEntry[]; defaultFundID: number} {
     const workspaceAccountID = useWorkspaceAccountID(policyID);
     const defaultFundID = useDefaultFundID(policyID);
-    const {allFeeds} = useExpensifyCardFeedsForFeedSelector(policyID, RECONCILIATION_CARD_FEED_PROGRAMS);
+    const {allFeeds} = useExpensifyCardFeedsForFeedSelector(policyID);
     const [domains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
 
     const candidates = allFeeds.filter((entry) => {
