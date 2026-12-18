@@ -7,7 +7,7 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
 import {getDefaultCompanyWebsite} from '@libs/BankAccountUtils';
-import {isRecord} from '@libs/ObjectUtils';
+import {getStringField} from '@libs/ReimbursementAccountUtils';
 import {getFieldRequiredErrors, isValidWebsite} from '@libs/ValidationUtils';
 
 import {addBusinessWebsiteForDraft} from '@userActions/BankAccounts';
@@ -43,8 +43,7 @@ function WebsiteBusiness({onNext, onMove, isEditing}: SubPageProps) {
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext: (values) => {
-            const rawWebsite = isRecord(values) && typeof values.website === 'string' ? values.website : '';
-            const website = Str.sanitizeURL(rawWebsite, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
+            const website = Str.sanitizeURL(getStringField(values, COMPANY_WEBSITE_KEY) ?? '', CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
             addBusinessWebsiteForDraft(website);
             onNext();
         },

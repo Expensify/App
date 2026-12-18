@@ -5,7 +5,7 @@ import type {ReimbursementAccount} from '../../src/types/onyx';
 import type {ACHDataReimbursementAccount} from '../../src/types/onyx/ReimbursementAccount';
 
 import CONST from '../../src/CONST';
-import {getBankAccountIDAsNumber} from '../../src/libs/ReimbursementAccountUtils';
+import {getBankAccountIDAsNumber, getStringField} from '../../src/libs/ReimbursementAccountUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import {getBankInfoStepValues} from '../../src/pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getSubStepValues from '../../src/pages/ReimbursementAccount/utils/getSubStepValues';
@@ -115,6 +115,32 @@ describe('ReimbursementAccountUtils', () => {
 
             // Then the null is skipped like a missing value, so the user sees the name saved in corpay
             expect(values[INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME]).toBe('Corpay Inc');
+        });
+    });
+
+    describe('getStringField', () => {
+        it.each([
+            ['a non-empty string field', {website: 'https://example.com'}, 'website', 'https://example.com'],
+            ['an empty string field', {website: ''}, 'website', ''],
+            ['a missing key', {other: 'value'}, 'website', undefined],
+            ['a numeric field', {website: 123}, 'website', undefined],
+            ['a boolean field', {website: true}, 'website', undefined],
+            ['a null field', {website: null}, 'website', undefined],
+            ['an undefined field', {website: undefined}, 'website', undefined],
+            ['an array field', {website: ['https://example.com']}, 'website', undefined],
+            ['a nested object field', {website: {url: 'https://example.com'}}, 'website', undefined],
+            ['an inherited prototype property', {}, 'toString', undefined],
+            ['undefined data', undefined, 'website', undefined],
+            ['null data', null, 'website', undefined],
+            ['array data', ['https://example.com'], '0', undefined],
+            ['primitive string data', 'https://example.com', '0', undefined],
+        ] as const)('returns the expected value for %s', (_, data, key, expected) => {
+            // Given an unknown form submission or draft value and a field key
+            // When reading the string field via the shared helper
+            const result = getStringField(data, key);
+
+            // Then only own string properties are returned, and all missing, inherited, or non-string inputs yield undefined
+            expect(result).toBe(expected);
         });
     });
 });

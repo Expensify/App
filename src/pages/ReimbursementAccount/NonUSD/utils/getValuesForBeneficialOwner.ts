@@ -1,3 +1,5 @@
+import {getStringField} from '@libs/ReimbursementAccountUtils';
+
 import CONST from '@src/CONST';
 import type {ReimbursementAccountForm} from '@src/types/form';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -21,10 +23,6 @@ type BeneficialOwnerValues = {
     addressProof: FileObject[];
     codiceFiscale: FileObject[];
 };
-
-function getStringValue(value: string | FileObject[] | undefined): string {
-    return typeof value === 'string' ? value : '';
-}
 
 function getFileValues(value: string | FileObject[] | undefined): FileObject[] {
     return Array.isArray(value) ? value : [];
@@ -72,17 +70,17 @@ function getValuesForOwner(beneficialOwnerBeingModifiedID: string, reimbursement
     } as const;
 
     return {
-        firstName: getStringValue(reimbursementAccountDraft[INPUT_KEYS.firstName]),
-        lastName: getStringValue(reimbursementAccountDraft[INPUT_KEYS.lastName]),
-        nationality: getStringValue(reimbursementAccountDraft[INPUT_KEYS.nationality]),
-        ownershipPercentage: getStringValue(reimbursementAccountDraft[INPUT_KEYS.ownershipPercentage]),
-        dob: getStringValue(reimbursementAccountDraft[INPUT_KEYS.dob]),
-        ssn: getStringValue(reimbursementAccountDraft[INPUT_KEYS.ssn]),
-        street: getStringValue(reimbursementAccountDraft[INPUT_KEYS.street]),
-        city: getStringValue(reimbursementAccountDraft[INPUT_KEYS.city]),
-        state: getStringValue(reimbursementAccountDraft[INPUT_KEYS.state]),
-        zipCode: getStringValue(reimbursementAccountDraft[INPUT_KEYS.zipCode]),
-        country: getStringValue(reimbursementAccountDraft[INPUT_KEYS.country]),
+        firstName: getStringField(reimbursementAccountDraft, INPUT_KEYS.firstName) ?? '',
+        lastName: getStringField(reimbursementAccountDraft, INPUT_KEYS.lastName) ?? '',
+        nationality: getStringField(reimbursementAccountDraft, INPUT_KEYS.nationality) ?? '',
+        ownershipPercentage: getStringField(reimbursementAccountDraft, INPUT_KEYS.ownershipPercentage) ?? '',
+        dob: getStringField(reimbursementAccountDraft, INPUT_KEYS.dob) ?? '',
+        ssn: getStringField(reimbursementAccountDraft, INPUT_KEYS.ssn) ?? '',
+        street: getStringField(reimbursementAccountDraft, INPUT_KEYS.street) ?? '',
+        city: getStringField(reimbursementAccountDraft, INPUT_KEYS.city) ?? '',
+        state: getStringField(reimbursementAccountDraft, INPUT_KEYS.state) ?? '',
+        zipCode: getStringField(reimbursementAccountDraft, INPUT_KEYS.zipCode) ?? '',
+        country: getStringField(reimbursementAccountDraft, INPUT_KEYS.country) ?? '',
         proofOfOwnership: getFileValues(reimbursementAccountDraft[INPUT_KEYS.proofOfOwnership]),
         copyOfID: getFileValues(reimbursementAccountDraft[INPUT_KEYS.copyOfID]),
         addressProof: getFileValues(reimbursementAccountDraft[INPUT_KEYS.addressProof]),

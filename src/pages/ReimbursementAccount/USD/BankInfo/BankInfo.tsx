@@ -8,7 +8,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
 import {isRecord} from '@libs/ObjectUtils';
-import {getBankAccountIDAsNumber} from '@libs/ReimbursementAccountUtils';
+import {getBankAccountIDAsNumber, getStringField} from '@libs/ReimbursementAccountUtils';
 
 import getSubStepValues from '@pages/ReimbursementAccount/utils/getSubStepValues';
 
@@ -37,11 +37,6 @@ type BankInfoProps = {
 
 const BANK_INFO_STEP_KEYS = INPUT_IDS.BANK_INFO_STEP;
 const receivedRedirectURI = getPlaidOAuthReceivedRedirectURI();
-
-function getStringField(data: Record<string, unknown>, key: string): string | undefined {
-    const value = data[key];
-    return typeof value === 'string' ? value : undefined;
-}
 
 function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
     const styles = useThemeStyles();
