@@ -673,6 +673,23 @@ describe('shared host without a usable list of route segments', () => {
         });
     }
 
+    describe('with the list only in a previous build', () => {
+        const worker = useWorker('shared-production', {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE], vars: ROUTING_ENABLED});
+
+        test('uses only the current build to route pages', async () => {
+            // Given a missing list that a previous build can serve
+            const contents = JSON.stringify(['r', 'search']);
+            await worker.addPreviousBuildFiles([{path: ROUTE_FIRST_SEGMENTS_FILE, contents, contentType: 'application/json'}]);
+
+            // When a browser without a cookie opens a page
+            const response = await worker.fetch('/r/123', {headers: NAVIGATION_HEADERS});
+
+            // Then the server behind the host handles it, even though the file itself is available
+            assert.equal((await readClassicEcho(response)).url, '/r/123');
+            assert.equal(await (await worker.fetch(`/${ROUTE_FIRST_SEGMENTS_FILE}`)).text(), contents);
+        });
+    });
+
     describe('until the build has a valid list', () => {
         const worker = useWorker('shared-production', {files: {[ROUTE_FIRST_SEGMENTS_FILE]: '{}'}, vars: ROUTING_ENABLED});
 
