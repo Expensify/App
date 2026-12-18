@@ -18,9 +18,8 @@ import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
-import {createPolicyVendor, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
+import {createPolicyVendor, isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -89,29 +88,30 @@ function IOURequestStepVendor({
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    // Draft expenses created via the manual CREATE flow do not exist on the server yet, so restrict in-situ QBO vendor creation to saved expenses.
-    const canCreateVendor = action !== CONST.IOU.ACTION.CREATE && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
+    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
     const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
 
-    const fetchVendors = () => {
-        if (!isFeatureAvailable || !policy?.id) {
+    // Stale sessions may never have received the policyVendors_ collection, so fetch it if missing.
+    const fetchVendorsIfMissing = () => {
+        if (!isFeatureAvailable || !policy?.id || policyVendors !== undefined) {
             return;
         }
         openPolicyVendorsPage(policy.id);
     };
 
-    const {isOffline} = useNetwork({onReconnect: fetchVendors});
+    const {isOffline} = useNetwork({onReconnect: fetchVendorsIfMissing});
 
     useEffect(() => {
-        fetchVendors();
-        // Re-run only when the policy becomes available or changes. fetchVendors is omitted to avoid re-fetching on every render.
+        fetchVendorsIfMissing();
+        // Re-run when the policy loads or the collection is cleared, so a missing fetch retries.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isFeatureAvailable, policy?.id]);
+    }, [isFeatureAvailable, policy?.id, policyVendors]);
     const emptyState = getVendorEmptyState(policy, translate);
 
-    // Block invoice access because invoices do not use expense-level vendors.
+    // Vendor is scoped to non-reimbursable expenses on a policy expense chat; block deep-link / stale-open access if the transaction is reimbursable or is an invoice (invoices are non-reimbursable but don't route through the vendor-matching flow).
+    const isReimbursable = !!transaction?.reimbursable;
     const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isInvoice;
+    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isReimbursable || isInvoice;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
     const currentVendor = currentVendorID ? policyVendors?.[currentVendorID] : undefined;
@@ -119,7 +119,8 @@ function IOURequestStepVendor({
 
     const isLoading = !isOffline && policyVendors === undefined;
 
-    const enabledVendors = Object.values(policyVendors ?? {}).filter((vendor) => vendor.enabled);
+    // Exclude unresolved optimistic vendors from other expenses so they never submit a placeholder vendorID.
+    const enabledVendors = Object.values(policyVendors ?? {}).filter((vendor) => vendor.enabled && (!isOptimisticVendorID(vendor.externalID) || vendor.externalID === currentVendorID));
     const sortedEnabledVendors = sortVendors(enabledVendors, localeCompare);
 
     const trimmedSearchText = searchValue.trim();
@@ -208,6 +209,7 @@ function IOURequestStepVendor({
             vendorName: trimmedName,
             failureMessage: translate('workspace.vendors.createFailureMessage', trimmedName, integrationName),
             transactionID,
+            isDraft: action === CONST.IOU.ACTION.CREATE,
             transaction,
             transactionThreadReport: report,
             parentReport,
@@ -220,24 +222,19 @@ function IOURequestStepVendor({
 
     const selectVendor = (item: VendorListItem) => {
         if (item.value !== currentVendorID) {
-            // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
-            // Only forward a display name for a real vendor so a clear request never persists a bogus name.
-            const vendorName = item.value ? (item.text ?? '') : '';
-            if (action === CONST.IOU.ACTION.CREATE) {
-                setMoneyRequestVendor(transactionID, item.value, vendorName);
-            } else {
-                updateMoneyRequestVendor({
-                    transactionID,
-                    vendorID: item.value,
-                    vendorName,
-                    transaction,
-                    transactionThreadReport: report,
-                    parentReport,
-                    policy,
-                    delegateAccountID,
-                    transactionViolations,
-                });
-            }
+            updateMoneyRequestVendor({
+                transactionID,
+                vendorID: item.value,
+                // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
+                // Only forward a display name for a real vendor so a clear request never persists a bogus name.
+                vendorName: item.value ? (item.text ?? '') : '',
+                transaction,
+                transactionThreadReport: report,
+                parentReport,
+                policy,
+                delegateAccountID,
+                transactionViolations,
+            });
         }
         navigateBack();
     };
@@ -291,7 +288,7 @@ function IOURequestStepVendor({
                   {
                       icon: expensifyIcons.Plus,
                       text: translate('workspace.vendors.addVendor'),
-                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ADD_VENDOR_BUTTON,
+                      sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
                       onSelected: () => setIsAddingVendor(true),
                   },
               ]

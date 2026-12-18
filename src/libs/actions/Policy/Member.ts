@@ -700,20 +700,12 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             continue;
         }
         const {email, role} = memberRole;
-        optimisticEmployeeList[email] = {
-            role,
-            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            errorFields: {role: null},
-        };
-        successEmployeeList[email] = {role, pendingAction: null, pendingFields: {role: null}};
-        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
-        // An earlier change that is still pending restores the role the server last accepted if it fails, so this one must not restore its unconfirmed role
+        optimisticEmployeeList[email] = {role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+        successEmployeeList[email] = {role, pendingAction: null};
         failureEmployeeList[email] = {
-            ...(!previousEmployeeList[email]?.pendingFields?.role && {role: previousEmployeeList[email]?.role}),
+            ...(previousEmployeeList[email] ?? {}),
             pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
-            pendingFields: {role: null},
-            ...(canCreateExpenses && {errors: error, errorFields: {role: error}}),
+            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
         };
     }
 
@@ -816,24 +808,6 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
     };
 
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_MEMBERS_ROLE, params, {optimisticData, successData, failureData});
-}
-
-/**
- * Clears a field's error on the member profile. The members list shows the same error from the member's errors, so it is removed there too.
- */
-function clearMemberFieldError(policyID: string, memberLogin: string, member: OnyxEntry<PolicyEmployee>, field: 'role' | 'hasOfficeWorkArrangement' | 'officeID') {
-    const fieldErrorKeys = Object.keys(member?.errorFields?.[field] ?? {});
-    const hasOtherErrors = Object.keys(member?.errors ?? {}).some((key) => !fieldErrorKeys.includes(key));
-    const hasPendingFieldEdit = !!member?.pendingFields?.role || !!member?.pendingFields?.hasOfficeWorkArrangement || !!member?.pendingFields?.officeID;
-    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-        employeeList: {
-            [memberLogin]: {
-                errorFields: {[field]: null},
-                errors: hasOtherErrors ? Object.fromEntries(fieldErrorKeys.map((key) => [key, null])) : null,
-                ...(!hasOtherErrors && !hasPendingFieldEdit && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
-            },
-        },
-    });
 }
 
 function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccountID: number, currentUserAccountLogin: string) {
@@ -1593,7 +1567,6 @@ function clearUpdateMemberRoleError(policyID: string, login: string) {
             [login]: {
                 pendingAction: null,
                 errors: null,
-                errorFields: {role: null, hasOfficeWorkArrangement: null, officeID: null},
             },
         },
     });
@@ -1953,7 +1926,6 @@ export {
     removeMembers,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
-    clearMemberFieldError,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
     queueBulkTransferPolicyBillingOwner,

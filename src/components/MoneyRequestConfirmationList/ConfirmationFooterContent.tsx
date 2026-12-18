@@ -11,7 +11,6 @@ import type {IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Transaction} from '@src/types/onyx';
-import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -172,7 +171,7 @@ function ConfirmationFooterContent({
                 <ButtonWithDropdownMenu
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     pressOnEnter
-                    onPress={(event, value) => confirm({paymentType: value as PaymentMethodType})}
+                    onPress={() => confirm()}
                     options={splitOrRequestOptions}
                     size={CONST.BUTTON_SIZE.LARGE}
                     enterKeyEventListenerPriority={1}

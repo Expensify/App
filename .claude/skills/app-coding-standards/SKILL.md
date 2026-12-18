@@ -53,7 +53,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 
 ### Consistency
 - [CONSISTENCY-1](rules/consistency-1-no-platform-checks.md) — No platform-specific checks in components
-- [CONSISTENCY-2](rules/consistency-2-no-magic-values.md) — No magic numbers/strings
+- [CONSISTENCY-2](rules/consistency-2-no-magic-values.md) — Use named constants instead of magic numbers and strings
 - [CONSISTENCY-3](rules/consistency-3-no-code-duplication.md) — No code duplication
 - [CONSISTENCY-4](rules/consistency-4-no-unused-props.md) — No unused props
 - [CONSISTENCY-5](rules/consistency-5-justify-eslint-disable.md) — Justify ESLint disables

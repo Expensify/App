@@ -491,6 +491,11 @@ type WorkspaceSettingsParamList = {
         policyID: string;
         accountID: string;
     };
+    [SCREENS.WORKSPACE.MEMBER_DETAILS_TAG_VISIBILITY]: {
+        policyID: string;
+        accountID: string;
+        orderWeight: string;
+    };
     [SCREENS.WORKSPACE.MEMBERS_ROLE]: {
         policyID: string;
     };

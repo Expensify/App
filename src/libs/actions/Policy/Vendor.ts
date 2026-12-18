@@ -42,6 +42,7 @@ type CreatePolicyVendorArgs = {
     vendorName: string;
     failureMessage: string;
     transactionID?: string;
+    isDraft?: boolean;
     transaction?: OnyxEntry<Transaction>;
     transactionThreadReport?: OnyxEntry<Report>;
     parentReport?: OnyxEntry<Report>;
@@ -55,6 +56,7 @@ function createPolicyVendor({
     vendorName,
     failureMessage,
     transactionID,
+    isDraft = false,
     transaction,
     transactionThreadReport,
     parentReport,
@@ -81,6 +83,7 @@ function createPolicyVendor({
         OnyxUpdate<
             | typeof ONYXKEYS.COLLECTION.POLICY_VENDORS
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
             | typeof ONYXKEYS.COLLECTION.REPORT
@@ -97,7 +100,11 @@ function createPolicyVendor({
 
     const successData: Array<
         OnyxUpdate<
-            typeof ONYXKEYS.COLLECTION.POLICY_VENDORS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+            | typeof ONYXKEYS.COLLECTION.POLICY_VENDORS
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
+            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
         >
     > = [
         {
@@ -113,6 +120,7 @@ function createPolicyVendor({
         OnyxUpdate<
             | typeof ONYXKEYS.COLLECTION.POLICY_VENDORS
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
             | typeof ONYXKEYS.COLLECTION.REPORT
@@ -132,7 +140,29 @@ function createPolicyVendor({
 
     let optimisticReportActionID: string | undefined;
 
-    if (transactionID) {
+    if (transactionID && isDraft) {
+        const newVendorOptimisticValue = {externalID: optimisticVendorID, name: trimmedName, wasManuallySet: true};
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`,
+            value: {
+                comment: {
+                    vendor: newVendorOptimisticValue,
+                },
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`,
+            value: {
+                ...(transaction && {
+                    comment: {
+                        vendor: transaction.comment?.vendor ?? null,
+                    },
+                }),
+            },
+        });
+    } else if (transactionID) {
         const newVendorOptimisticValue = {externalID: optimisticVendorID, name: trimmedName, wasManuallySet: true};
         const optimisticModifiedExpense =
             transaction && transactionThreadReport?.reportID
@@ -197,7 +227,15 @@ function createPolicyVendor({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`,
                 value: {
+                    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- buildOptimisticModifiedExpenseReportAction returns a narrowed action type that Onyx.METHOD.MERGE widens to ReportAction.
                     [optimisticModifiedExpense.reportActionID]: optimisticModifiedExpense as ReportAction,
+                },
+            });
+            successData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`,
+                value: {
+                    [optimisticModifiedExpense.reportActionID]: {pendingAction: null},
                 },
             });
             failureData.push({
@@ -226,7 +264,7 @@ function createPolicyVendor({
     const parameters: CreatePolicyVendorParams = {
         policyID,
         vendorName: trimmedName,
-        ...(transactionID && {transactionID}),
+        ...(transactionID && !isDraft && {transactionID}),
         ...(optimisticReportActionID && {reportActionID: optimisticReportActionID}),
     };
 

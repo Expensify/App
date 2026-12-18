@@ -85,6 +85,7 @@ jest.mock('@libs/PolicyUtils', () => ({
 
 jest.mock('@libs/actions/Policy/Vendor', () => ({
     createPolicyVendor: jest.fn(),
+    isOptimisticVendorID: (vendorID: string) => vendorID.startsWith('optimistic_vendor_'),
     openPolicyVendorsPage: jest.fn(),
 }));
 
