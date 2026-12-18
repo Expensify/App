@@ -545,6 +545,11 @@ function getDisplayedExpensifyCardLimitType(limitType: CardLimitType | undefined
     return limitType ?? defaultLimitType;
 }
 
+/** Form pickers pass any value to `onValueChange`, so the card limit pages check it before storing it as a limit type */
+function isExpensifyCardLimitType(value: unknown): value is CardLimitType {
+    return Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).some((limitType) => limitType === value);
+}
+
 function getTranslationKeyForLimitType(limitType: ValueOf<typeof CONST.EXPENSIFY_CARD.LIMIT_TYPES> | undefined): TranslationPaths {
     switch (limitType) {
         case CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART:
@@ -2804,6 +2809,7 @@ export {
     getCardDescription,
     getMCardNumberString,
     getTranslationKeyForLimitType,
+    isExpensifyCardLimitType,
     getTranslationKeyForCardStatus,
     getVisibleExpensifyCardLimitTypes,
     maskPin,
