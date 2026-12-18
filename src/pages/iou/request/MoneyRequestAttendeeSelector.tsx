@@ -291,6 +291,7 @@ function MoneyRequestAttendeeSelector({
             listEmptyContent={<EmptySelectionListContent contentType={iouType} />}
             shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
             shouldSingleExecuteRowSelect
+            shouldClearInputOnSelect={availableOptions.commaSeparatedOptions.length === 0}
             shouldShowTextInput
             canSelectMultiple
         />
