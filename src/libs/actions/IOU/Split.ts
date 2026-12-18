@@ -65,6 +65,7 @@ import {getLocallyCreatedRouteOnyxData} from '@userActions/ReusableDistanceRoute
 import {sanitizeWaypointsForAPI} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
+import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant, Split} from '@src/types/onyx/IOU';
@@ -72,7 +73,7 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type RecentlyUsedTags from '@src/types/onyx/RecentlyUsedTags';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {Receipt, ReceiptSource, SplitShares, TransactionChanges, WaypointCollection} from '@src/types/onyx/Transaction';
+import type {Receipt, SplitShares, TransactionChanges, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
@@ -169,10 +170,13 @@ type CreateDistanceRequestInformation = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
 
+    /** Draft of the chat's workspace, used when a split creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
+
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: OnyxTypes.ReusableDistanceRoute[];
 
-    /** The current user, shown as the sender of the new expense in search results. Optional because createExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
+    /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
@@ -231,6 +235,9 @@ type CreateSplitsAndOnyxDataParams = {
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
 };
 
 type StartSplitBilActionParams = {
@@ -287,6 +294,8 @@ type CompleteSplitBillActionParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
     accountIDToName?: Record<string, string>;
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 type SplitBillActionsParams = {
@@ -998,6 +1007,7 @@ function completeSplitBill({
     rules,
     personalDetailsByLogins,
     accountIDToName,
+    policyDraft,
 }: CompleteSplitBillActionParams) {
     if (!reportAction) {
         return;
@@ -1157,6 +1167,7 @@ function completeSplitBill({
                       isASAPSubmitBetaEnabled,
                       getCurrencyDecimals,
                       rules,
+                      policyDraft,
                       personalDetailsByLogins,
                   })
                 : buildOptimisticIOUReport(
@@ -1384,6 +1395,43 @@ function setSplitShares(
     }, {});
 
     Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares});
+}
+
+/**
+ * Keeps the split shares of an expense being created in line with a new total. A split is divided between its
+ * participants, and any other expense that already has shares gets them worked out again.
+ */
+function updateSplitSharesForNewTotal(
+    transaction: OnyxEntry<OnyxTypes.Transaction>,
+    iouType: IOUType | undefined,
+    amount: number,
+    currency: string,
+    currentUserAccountID: number,
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+) {
+    if (!transaction) {
+        return;
+    }
+
+    if (iouType === CONST.IOU.TYPE.SPLIT) {
+        const shareAccountIDs = Object.keys(transaction.splitShares ?? {}).map(Number);
+
+        // Zero shares fail the split check, so a scan whose amount is still empty gets no shares until it has one
+        if (!amount && shareAccountIDs.length === 0) {
+            return;
+        }
+
+        const participantAccountIDs =
+            shareAccountIDs.length > 0 ? shareAccountIDs : (transaction.participants ?? []).map((participant) => participant.accountID).filter((id): id is number => id !== undefined);
+        if (participantAccountIDs.length > 0) {
+            setSplitShares(transaction, amount, currency, participantAccountIDs, currentUserAccountID, getCurrencyDecimals);
+        }
+        return;
+    }
+
+    if (transaction.splitShares) {
+        resetSplitShares(transaction, amount, currency, currentUserAccountID, getCurrencyDecimals);
+    }
 }
 
 function resetSplitShares(
@@ -1615,6 +1663,7 @@ function createSplitsAndOnyxData({
     rules,
     personalDetailsByLogins,
     existingTransactionDraft: existingTransaction,
+    policyDraft,
 }: CreateSplitsAndOnyxDataParams): SplitsAndOnyxData {
     const currentUserEmailForIOUSplit = addSMSDomainIfPhoneNumber(currentUserLogin);
     const participantAccountIDs = participants.map((participant) => Number(participant.accountID));
@@ -1631,7 +1680,7 @@ function createSplitsAndOnyxData({
     const isOwnPolicyExpenseChat = !!splitChatReport.isOwnPolicyExpenseChat;
 
     // Pass an open receipt so the distance expense will show a map with the route optimistically
-    const receipt: Receipt | undefined = iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE ? {source: ReceiptGeneric as ReceiptSource, state: CONST.IOU.RECEIPT_STATE.OPEN} : undefined;
+    const receipt: Receipt | undefined = iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE ? {source: ReceiptGeneric, state: CONST.IOU.RECEIPT_STATE.OPEN} : undefined;
 
     const isDistanceRequest = existingTransaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE;
     let splitTransaction = buildOptimisticTransaction({
@@ -1937,6 +1986,7 @@ function createSplitsAndOnyxData({
                       isASAPSubmitBetaEnabled,
                       getCurrencyDecimals,
                       rules,
+                      policyDraft,
                       personalDetailsByLogins,
                   })
                 : buildOptimisticIOUReport(currentUserAccountID, accountID, splitAmount, oneOnOneChatReport.reportID, currency, getCurrencyDecimals);
@@ -2184,6 +2234,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         isVendorMatchingBetaEnabled,
         reusableDistanceRoutes,
         currentUserPersonalDetails,
+        policyDraft,
         // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
         existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
     } = distanceRequestInformation;
@@ -2227,7 +2278,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
 
     const optimisticReceipt: Receipt | undefined = !isManualDistanceRequest
         ? {
-              source: ReceiptGeneric as ReceiptSource,
+              source: ReceiptGeneric,
               state: CONST.IOU.RECEIPT_STATE.OPEN,
           }
         : receipt;
@@ -2279,6 +2330,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             rules,
             personalDetailsByLogins,
             isVendorMatchingBetaEnabled,
+            policyDraft,
         });
         onyxData = splitOnyxData;
 
@@ -2553,6 +2605,7 @@ export {
     setIndividualShare,
     setSplitShares,
     resetSplitShares,
+    updateSplitSharesForNewTotal,
 };
 
 export type {CreateDistanceRequestInformation, StartSplitBilActionParams};
