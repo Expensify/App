@@ -59,7 +59,11 @@ function ReviewDuplicatesPrimaryAction({reportID, chatReportID, isDisabled}: Sim
     const duplicateIOUAction = getIOUActionForReportID(moneyRequestReport?.reportID, duplicateTransaction?.transactionID);
     const duplicateThreadReportID = duplicateIOUAction?.childReportID;
     const duplicateActorAccountID = duplicateIOUAction?.actorAccountID;
-    const [duplicateThreadReportExists] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(duplicateThreadReportID)}`, {selector: (report) => !!report?.reportID});
+    // A thread that was never opened can be in Onyx without its parent link, and duplicate review resolves the
+    // expense through that link, so such a thread still needs the optimistic parent fields merged in.
+    const [duplicateThreadReportExists] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(duplicateThreadReportID)}`, {
+        selector: (report) => !!report?.reportID && !!report?.parentReportID,
+    });
     const [personalDetails] = usePersonalDetailsByIDs([accountID, moneyRequestReport?.ownerAccountID, moneyRequestReport?.managerID, duplicateActorAccountID]);
 
     return (

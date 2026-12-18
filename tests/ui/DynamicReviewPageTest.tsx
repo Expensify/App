@@ -39,12 +39,19 @@ const DRAFT_TRANSACTION_ID = 'draftTransaction';
 const OTHER_TRANSACTION_ID = 'otherTransaction';
 
 const LOADING_FLAG_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS}${DRAFT_TRANSACTION_ID}` as const;
+const THREAD_LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${THREAD_REPORT_ID}` as const;
 
 const OPEN_REPORT_STATE = {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN};
 const PAID_REPORT_STATE = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+
+// The thread's OpenReport response is written to Onyx by the tests, so the request itself isn't sent
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    openReport: jest.fn(),
+}));
 
 // The page's loading state is driven from Onyx below, so the request itself isn't sent
 jest.mock('@libs/actions/Transaction', () => ({
@@ -57,11 +64,6 @@ type MockDuplicateTransactionsListProps = {
     selectedTransactionID?: string;
     onSelectTransaction: (transactionID: string) => void;
 };
-
-jest.mock('@libs/actions/Report', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
-    openReport: jest.fn(),
-}));
 
 // The tests only check which row is selected and which buttons show, so each row is a plain pressable
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
@@ -139,6 +141,15 @@ const keepSelectedLabel = () => TestHelper.translateLocal('iou.keepSelected');
 const unavailableMessage = () => TestHelper.translateLocal('iou.someDuplicatesAreUnavailable');
 const cardDuplicatesMessage = () => TestHelper.translateLocal('iou.cardDuplicatesCannotBeMerged');
 const keepCardMessage = () => TestHelper.translateLocal('iou.keepCardDuplicate');
+const notFoundMessage = () => TestHelper.translateLocal('notFound.notHere');
+
+// What the server can leave in Onyx for a thread that was never opened: the report without its parent link
+const setThreadWithoutParentLink = async () => {
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {...LHNTestUtils.getFakeReport(), reportID: THREAD_REPORT_ID});
+    });
+    await waitForBatchedUpdatesWithAct();
+};
 
 // Loads both duplicates on open reports, so the card rule is the only thing that can hide Keep selected
 const loadDuplicatePair = async ({
@@ -419,5 +430,37 @@ describe('Reviewing duplicates that load late', () => {
 
         // Then no extra fetch is sent
         expect(openReport).not.toHaveBeenCalled();
+    });
+
+    it('lists the duplicates once OpenReport fills in the parent link', async () => {
+        // Given the review opened on a thread without its parent link
+        await setThreadWithoutParentLink();
+        await renderPage();
+
+        // When OpenReport responds with the full thread
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {parentReportID: DRAFT_REPORT_ID, parentReportActionID: IOU_ACTION_ID});
+            await Onyx.set(THREAD_LOADING_STATE_KEY, {hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+        await finishLoadingOtherDuplicate(OPEN_REPORT_STATE);
+
+        // Then the duplicates are listed, since the expense is resolved through the parent link
+        expect(screen.getByTestId('duplicate-transactions-list')).toBeOnTheScreen();
+        expect(screen.queryByText(notFoundMessage())).not.toBeOnTheScreen();
+    });
+
+    it('shows not found when the thread still has no parent link after OpenReport', async () => {
+        // Given OpenReport for the thread finished and the thread still has no parent link
+        await setThreadWithoutParentLink();
+        await act(async () => {
+            await Onyx.set(THREAD_LOADING_STATE_KEY, {hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false});
+        });
+
+        // When the review opens
+        await renderPage();
+
+        // Then not found shows, because there is no expense left to review
+        expect(screen.getByText(notFoundMessage())).toBeOnTheScreen();
     });
 });
