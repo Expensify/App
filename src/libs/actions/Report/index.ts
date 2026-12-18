@@ -1309,19 +1309,7 @@ function addActions({
         },
     ];
 
-    let failureReport: Partial<Report> = {
-        lastMessageText: '',
-        lastVisibleActionCreated: '',
-    };
-    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
-    if (lastMessageText) {
-        const lastVisibleActionCreated = lastVisibleAction?.created;
-        failureReport = {
-            lastMessageText,
-            lastVisibleActionCreated,
-            lastActorAccountID,
-        };
-    }
+    const failureReport = ReportActionsUtils.getLastVisibleMessageFailureData(reportID, lastVisibleAction, currentUserAccountID);
 
     const failureReportActions: Record<string, OptimisticAddCommentReportAction | ReportAction | null> = {};
 
