@@ -192,6 +192,15 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
         });
     };
 
+    const openExportAccountPicker = () => {
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID)));
+    };
+
     const updateCard = () => {
         updateWorkspaceCompanyCard(domainOrWorkspaceAccountID, cardID, bank, card?.lastScrapeResult);
     };
@@ -350,14 +359,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                                 }}
                             >
                                 <MenuItem.Root
-                                    onPress={
-                                        canWriteCompanyCards
-                                            ? callIfAuthenticated(
-                                                  () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID))),
-                                                  session,
-                                              )
-                                            : undefined
-                                    }
+                                    onPress={canWriteCompanyCards ? callIfAuthenticated(openExportAccountPicker, session) : undefined}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
                                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >

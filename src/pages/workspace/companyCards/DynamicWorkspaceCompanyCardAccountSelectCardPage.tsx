@@ -1,4 +1,5 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import RenderHTML from '@components/RenderHTML';
 import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
@@ -50,6 +51,8 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
     const policy = usePolicy(policyID);
     const workspaceAccountID = useWorkspaceAccountID(policyID);
     const [searchText, setSearchText] = useState('');
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const [allBankCards] = useCardsList(feed);
     const card = allBankCards?.[cardID];
@@ -92,6 +95,12 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
     );
 
     const updateExportAccount = ({value}: SelectorType) => {
+        // The details page blocks opening this picker, but a deep link can still land here.
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
         if (!exportMenuItem?.exportType) {
             return;
         }

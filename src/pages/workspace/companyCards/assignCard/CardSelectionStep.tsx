@@ -8,6 +8,7 @@ import RenderHTML from '@components/RenderHTML';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import Text from '@components/Text';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useCardFeeds from '@hooks/useCardFeeds';
@@ -44,8 +45,6 @@ import type {CardFeedWithNumber, CompanyCardFeedWithNumber} from '@src/types/ony
 import {Str} from 'expensify-common';
 import {useState} from 'react';
 import {View} from 'react-native';
-
-import withAssignCardAccess from './withAssignCardAccess';
 
 type CardSelectionStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_CARD_SELECTION>;
 
@@ -265,4 +264,4 @@ function CardSelectionStep({route}: CardSelectionStepProps) {
     );
 }
 
-export default withAssignCardAccess(CardSelectionStep);
+export default withLimitedCopilotNoAccess(CardSelectionStep);

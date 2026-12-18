@@ -4,6 +4,7 @@ import SelectionList from '@components/SelectionList';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useInitialSelection from '@hooks/useInitialSelection';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -53,8 +54,6 @@ import type {AssignCardData} from '@src/types/onyx/AssignCard';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {Keyboard} from 'react-native';
-
-import withAssignCardAccess from './withAssignCardAccess';
 
 type AssigneeStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE>;
 
@@ -366,4 +365,4 @@ function AssigneeStep({route}: AssigneeStepProps) {
     );
 }
 
-export default withAssignCardAccess(AssigneeStep);
+export default withLimitedCopilotNoAccess(AssigneeStep);

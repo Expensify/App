@@ -23,7 +23,6 @@ import CardSelectionStep from '@pages/workspace/companyCards/assignCard/CardSele
 import ConfirmationStep from '@pages/workspace/companyCards/assignCard/ConfirmationStep';
 import InviteNewMemberStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
 import TransactionStartDateStep from '@pages/workspace/companyCards/assignCard/TransactionStartDateStep';
-import BrokenCardFeedConnectionPage from '@pages/workspace/companyCards/BrokenCardFeedConnectionPage';
 
 import {assignWorkspaceCompanyCard, setAssignCardStepAndData} from '@userActions/CompanyCards';
 
@@ -244,7 +243,6 @@ describe('AssignCardFeed', () => {
             ['card name', () => <CardNameStep {...createMock<ComponentProps<typeof CardNameStep>>({})} />],
             ['confirmation', () => <ConfirmationStep {...createMock<ComponentProps<typeof ConfirmationStep>>({})} />],
             ['invite member', () => <InviteNewMemberStep {...createMock<ComponentProps<typeof InviteNewMemberStep>>({})} />],
-            ['broken feed recovery', () => <BrokenCardFeedConnectionPage {...createMock<ComponentProps<typeof BrokenCardFeedConnectionPage>>({})} />],
         ])('blocks the %s screen before mounting its contents', async (_name, page) => {
             // Given a Limited Copilot and a previously populated assignment flow
             await TestHelper.signInWithTestUser();

@@ -4,6 +4,7 @@ import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import Text from '@components/Text';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -26,8 +27,6 @@ import type SCREENS from '@src/SCREENS';
 import {format} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
-
-import withAssignCardAccess from './withAssignCardAccess';
 
 type TransactionStartDateStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_TRANSACTION_START_DATE>;
 
@@ -151,4 +150,4 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
     );
 }
 
-export default withAssignCardAccess(TransactionStartDateStep);
+export default withLimitedCopilotNoAccess(TransactionStartDateStep);
