@@ -23,7 +23,7 @@ import {useEffect} from 'react';
 import doesTabBarJoinStackTransitions from './doesTabBarJoinStackTransitions';
 import getActiveTabRoute from './getActiveTabRoute';
 import {isNavigationToNativeTabItem} from './nativeTabItemUtils';
-import {isInboxTabAtChatList, isNativeTabSelectionEnabled} from './tabScreenListeners';
+import {isInboxTabAtChatList, isNativeTabItemSelectedOverCurrentTabOnPress, isNativeTabSelectionEnabled} from './tabScreenListeners';
 import useIsTabRootRevealing from './useIsTabRootRevealing';
 import useIsWorkspacesTabRestored from './useIsWorkspacesTabRestored';
 
@@ -111,7 +111,9 @@ function useNativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNaviga
 
     const isTabSelectionEnabled = (routeName: string) => isNativeTabSelectionEnabled(routeName, {isAnonymousUser, isInboxAtChatList, isWorkspacesTabRestored});
 
-    return {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, setIsTabRootRevealing};
+    const isTabItemSelectedOverCurrentTabOnPress = (routeName: string) => isNativeTabItemSelectedOverCurrentTabOnPress(routeName, {isAnonymousUser});
+
+    return {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, isTabItemSelectedOverCurrentTabOnPress, setIsTabRootRevealing};
 }
 
 export default useNativeTabNavigator;
