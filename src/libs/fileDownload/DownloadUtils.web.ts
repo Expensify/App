@@ -1,3 +1,5 @@
+import alert from '@components/Alert';
+
 import * as ApiUtils from '@libs/ApiUtils';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 import {getAuthToken} from '@libs/Network/NetworkStore';
@@ -45,17 +47,18 @@ const fetchFileDownload: FileDownload = (
         return Promise.resolve();
     }
 
+    const authorizationHeader = getAPIAuthorizationHeader(url, getAuthToken());
     const fetchOptions: RequestInit = {
         method: requestType,
         body: formData,
         credentials: 'same-origin',
-        headers: getAPIAuthorizationHeader(url, getAuthToken()),
+        headers: authorizationHeader,
     };
 
     return fetch(url, fetchOptions)
         .then((response) => {
             const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
+            if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
                 throw new Error();
             }
             return response.blob();
@@ -70,6 +73,9 @@ const fetchFileDownload: FileDownload = (
         .catch(() => {
             if (onDownloadFailed) {
                 onDownloadFailed();
+            } else if (authorizationHeader) {
+                // A new tab can't send the header, so it would fail the same way
+                alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
             } else {
                 // file could not be downloaded, open sourceURL in new tab
                 openExternalLink(url);

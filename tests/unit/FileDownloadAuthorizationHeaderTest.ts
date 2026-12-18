@@ -8,6 +8,7 @@ import CONST from '@src/CONST';
 
 import {Alert} from 'react-native';
 
+import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
 
 const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
@@ -18,9 +19,13 @@ const mockUnlink = jest.fn<Promise<void>, [string]>();
 const mockSaveLocalFileToGallery = jest.fn<Promise<string | undefined>, [string, string?, string?]>();
 const mockBlobConfig = jest.fn<void, [Record<string, unknown>]>();
 const mockHasGalleryWritePermission = jest.fn<Promise<boolean>, []>();
+const mockOpenExternalLink = jest.fn<void, [string]>();
+const mockCreateDownloadLink = jest.fn<void, [string, string]>();
 let mockAuthToken = MOCK_JWT_AUTH_TOKEN;
 
 jest.mock('@libs/Network/NetworkStore', () => ({getAuthToken: () => mockAuthToken}));
+jest.mock('@libs/openExternalLink', () => ({__esModule: true, default: (url: string) => mockOpenExternalLink(url)}));
+jest.mock('@libs/fileDownload/createDownloadLink', () => ({__esModule: true, default: (href: string, fileName: string) => mockCreateDownloadLink(href, fileName)}));
 jest.mock('@libs/fileDownload/hasGalleryWritePermission', () => ({__esModule: true, default: () => mockHasGalleryWritePermission()}));
 jest.mock('@libs/fileDownload/saveLocalFileToGallery', () => ({__esModule: true, default: (...args: [string, string?, string?]) => mockSaveLocalFileToGallery(...args)}));
 jest.mock('react-native-blob-util', () => ({
@@ -46,6 +51,8 @@ beforeEach(() => {
     mockSaveLocalFileToGallery.mockResolvedValue(undefined);
     mockHasGalleryWritePermission.mockReset();
     mockHasGalleryWritePermission.mockResolvedValue(true);
+    mockOpenExternalLink.mockReset();
+    mockCreateDownloadLink.mockReset();
     mockAuthToken = MOCK_JWT_AUTH_TOKEN;
 });
 
@@ -94,6 +101,21 @@ describe('fileDownload on web', () => {
         // Then the request has no header, because only API commands need it and it would force a CORS preflight
         expect(mockFetch).toHaveBeenCalledTimes(1);
         expect(mockFetch.mock.calls.at(0)?.[1]?.headers).toBeUndefined();
+    });
+
+    it('shows the download error instead of opening a new tab when the rules document GET is rejected', async () => {
+        // Given Cloudflare rejects the rules document with a 403, whose content type alone would not flag it as an error
+        mockFetch.mockResolvedValue(createMock<Response>({ok: false, status: 403, headers: {get: () => 'application/pdf'}}));
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+        // When the workspace rules document is downloaded with no failure callback, like the attachment modal does
+        await fetchFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
+
+        // Then the user sees the download error, and no new tab retries the URL without the header
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('fileDownload.generalError.title'), translateLocal('fileDownload.generalError.message'));
+        expect(mockOpenExternalLink).not.toHaveBeenCalled();
+        expect(mockCreateDownloadLink).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
     });
 });
 
