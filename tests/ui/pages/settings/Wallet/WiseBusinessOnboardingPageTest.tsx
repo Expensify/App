@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {DynamicFormFlowProps} from '@components/DynamicForm/types';
 import {getPages} from '@components/DynamicForm/utils/paginate';
@@ -19,7 +19,7 @@ import saveWiseOnboardingPage, {openReimbursementAccountPageForWiseIntro} from '
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {WiseBusinessOnboardingForm} from '@src/types/form';
 import type {BankAccount, DismissedProductTraining, DynamicFormPage, PrivatePersonalDetails, WiseOnboardingUnsavedPages} from '@src/types/onyx';
@@ -1150,5 +1150,71 @@ describe('WiseBusinessOnboardingPage', () => {
         // And the page is no longer marked to be asked again, since the user just answered it
         await waitForBatchedUpdatesWithAct();
         expect((await readDraft())?.shouldReviewSourceOfFunds).toBe(false);
+    });
+
+    it('replaces the pages after the business page once its save says the industry cannot be onboarded', async () => {
+        // Given the user moved on from the business page to the confirmation page before its save answered
+        await renderPage({reimbursementAccount: REIMBURSEMENT_ACCOUNT, subPage: CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY});
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        await act(() =>
+            Promise.all([
+                Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES, {[SAVE_ID]: true}),
+                Onyx.merge(ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES, {saveNotSucceeded: {[CONST.WISE.ONBOARDING_STEP.BUSINESS]: true}}),
+            ]),
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
+
+        // When the save answers that the industry cannot be onboarded
+        await act(() =>
+            Promise.all([
+                Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES, {[SAVE_ID]: null}),
+                Onyx.merge(ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES, {saveNotSucceeded: {[CONST.WISE.ONBOARDING_STEP.BUSINESS]: null}}),
+                Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {achData: {wise: {hasRestrictedIndustry: true, kycRequirements: []}}}),
+            ]),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the explanation stands in for the confirmation page, so the business cannot be submitted
+        expect(screen.queryByTestId(FLOW_TEST_ID)).not.toBeOnTheScreen();
+        expect(screen.getByText('walletPage.wiseOnboarding.industryNotSupported.heading')).toBeOnTheScreen();
+
+        // When the user asks Concierge for help
+        fireEvent.press(screen.getByText('walletPage.wiseOnboarding.inReview.chatWithConcierge'));
+
+        // Then the Concierge chat opens
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.CONCIERGE);
+
+        // When the user goes back
+        fireEvent.press(screen.getByLabelText('common.back'));
+
+        // Then the business page opens, where the industry can be changed
+        expect(navigateSpy).toHaveBeenCalledWith(expect.stringMatching(/business-onboarding\/business$/), {forceReplace: true});
+    });
+
+    it('keeps the business page open when its saved industry cannot be onboarded, so the industry can be changed', async () => {
+        // Given a business page saved with an industry that cannot be onboarded
+        const reimbursementAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, wise: {hasRestrictedIndustry: true}}};
+
+        // When the user opens the business page
+        await renderPage({reimbursementAccount, subPage: CONST.WISE.ONBOARDING_STEP.BUSINESS});
+
+        // Then the flow shows it
+        expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
+    });
+
+    it('shows the confirmation page again once the business page saves an industry that can be onboarded', async () => {
+        // Given the explanation showing in place of the confirmation page
+        const reimbursementAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, wise: {hasRestrictedIndustry: true}}};
+        await renderPage({reimbursementAccount, subPage: CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY});
+        expect(screen.queryByTestId(FLOW_TEST_ID)).not.toBeOnTheScreen();
+
+        // When a new save of the business page answers that its industry can be onboarded
+        await act(() => Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {achData: {wise: {hasRestrictedIndustry: false}}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flow is back on the confirmation page
+        expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
+        expect(mockFlowProps.mock.lastCall?.[0].isLoading).toBe(false);
     });
 });

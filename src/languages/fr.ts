@@ -3605,6 +3605,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Discuter avec Concierge',
             },
             approved: {title: 'Compte approuvé', heading: 'Approuvé pour être payé dans le monde entier', description: "Payez les membres où qu'ils soient."},
+            industryNotSupported: {
+                heading: "Ce secteur n'est pas pris en charge",
+                description: 'Notre partenaire de paiement ne prend généralement pas en charge ce secteur. Discutez avec Concierge et nous demanderons si une exception est possible.',
+            },
             rejected: {title: 'Compte bancaire rejeté', heading: 'Notre partenaire a rejeté votre compte bancaire', description: "Discutez avec Concierge pour plus d'informations."},
             kycReviewError: {title: 'Problème de vérification', description: 'Un problème est survenu du côté de notre partenaire de paiement. Veuillez réessayer.'},
             directDebitRequired: {

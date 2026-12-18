@@ -3676,6 +3676,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Czat z Concierge',
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
+            industryNotSupported: {
+                heading: 'Ta branża nie jest obsługiwana',
+                description: 'Nasz partner płatniczy zazwyczaj nie obsługuje tej branży. Napisz do Concierge, a zapytamy, czy możliwy jest wyjątek.',
+            },
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
             kycReviewError: {title: 'Problem z weryfikacją', description: 'Coś poszło nie tak po stronie naszego partnera płatniczego. Spróbuj ponownie.'},
             directDebitRequired: {
