@@ -71,6 +71,18 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** Whether the expense was ever rejected, provided on search transactions when the Rejected column is shown or sorted by */
     declined?: SearchTransaction['declined'];
+
+    /** Submit-time violation names, included when there is a has:submitted-violation filter */
+    submittedViolations?: SearchTransaction['submittedViolations'];
+
+    /** Approve-time violation names, included when there is a has:approved-violation filter */
+    approvedViolations?: SearchTransaction['approvedViolations'];
+
+    /** The feed name provided on search transactions */
+    feedName?: SearchTransaction['feedName'];
+
+    /** Feed label provided on search transactions */
+    feedLabel?: SearchTransaction['feedLabel'];
 };
 
 /**

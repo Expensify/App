@@ -76,7 +76,7 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {ReportNextStep} from '@src/types/onyx/Report';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {Receipt, TransactionChanges, TransactionCommentVendor, TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
+import type {Receipt, TransactionChanges, TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
@@ -96,6 +96,10 @@ import type {GPSPoint} from './types/TrackExpenseTransactionParams';
 import {getAllPersonalDetails, getAllReportActionsFromIOU, getAllReportNameValuePairs, getAllReports} from './index';
 import {buildNewTransactionFlagForReportTable, wasReportShowingRowsWhenActionBegan} from './PendingNewTransactions';
 import {getSearchOnyxUpdate} from './SearchUpdate';
+
+// These edits cannot affect any report formula token. Every caller passes `comment` as the description text. All other
+// keys must still recalculate, including distance inputs and merchant changes that can make a partial transaction complete.
+const NON_FORMULA_TRANSACTION_FIELDS = new Set<string>(['category', 'tag', 'comment', 'billable', 'attendees', 'taxAmount', 'taxCode', 'taxValue'] satisfies Array<keyof TransactionChanges>);
 
 type OneOnOneIOUReport = OnyxTypes.Report | undefined | null;
 
@@ -137,7 +141,6 @@ type MoneyRequestInformation = {
 
 type RequestMoneyTransactionParams = Omit<BaseTransactionParams, 'comment'> & {
     attendees?: Attendee[];
-    vendor?: TransactionCommentVendor;
     actionableWhisperReportActionID?: string;
     linkedTrackedExpenseReportAction?: OnyxTypes.ReportAction;
     linkedTrackedExpenseReportID?: string;
@@ -1387,7 +1390,6 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
 
     const {
         attendees,
-        vendor,
         amount,
         distance,
         modifiedAmount,
@@ -1618,7 +1620,6 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             reportID: transactionReportID,
             comment,
             attendees,
-            vendor,
             created,
             merchant,
             receipt,
@@ -1673,10 +1674,8 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             // Preserve merchant from transactionParams (splitExpense.merchant) before merge
             const preservedMerchant = merchant || optimisticTransaction.merchant;
             const {merchant: omittedMerchant, ...existingTransactionWithoutMerchant} = existingTransaction;
-            optimisticTransaction = fastMerge(existingTransactionWithoutMerchant, optimisticTransaction, false) as OnyxTypes.Transaction;
-
             // Explicitly set merchant from splitExpense to ensure it's not overwritten
-            optimisticTransaction.merchant = preservedMerchant;
+            optimisticTransaction = Object.assign(fastMerge(existingTransactionWithoutMerchant, optimisticTransaction, false), {merchant: preservedMerchant});
         } else {
             optimisticTransaction = fastMerge(existingTransaction, optimisticTransaction, false);
         }
@@ -2001,8 +2000,10 @@ function getUpdatedMoneyRequestReportData(
             }
             updatedMoneyRequestReport.unheldReimbursableTotal = nextUnheldReimbursableTotal;
         }
-        // Skip when total is indeterminate — formula would bake the stale total into the title.
-        if (transactionChanges && !isTotalIndeterminate) {
+
+        // Preserve the server's formatting when no formula input changed, and avoid baking an indeterminate total into the title.
+        const hasFormulaInputChanges = transactionChanges && Object.keys(transactionChanges).some((key) => !NON_FORMULA_TRANSACTION_FIELDS.has(key));
+        if (hasFormulaInputChanges && !isTotalIndeterminate) {
             const optimisticTransactions = {...additionalTransactionsForFormula};
             if (updatedTransaction?.transactionID) {
                 optimisticTransactions[updatedTransaction.transactionID] = updatedTransaction;

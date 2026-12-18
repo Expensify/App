@@ -451,6 +451,29 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.queryByLabelText('common.date')).toBeNull();
     });
 
+    it('locks the description of an expense when its report and policy are archived', async () => {
+        // Given an editable expense whose report and policy are both archived, which Auth rejects edits for
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
+        });
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport, {archivedDate: '2026-04-22 10:00:00'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the description is a locked field, not an input
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.description'))).toBeOnTheScreen();
+        });
+        expect(screen.getByLabelText(fieldLabel('common.description')).props.value).toBeUndefined();
+    });
+
     it('shows the value of a locked field in the standard text color', async () => {
         // Given a settled expense, whose merchant is a locked field
         const threadReport = {
@@ -1413,7 +1436,7 @@ describe('MoneyRequestView edit fields', () => {
     it.each([
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
         {isBetaEnabled: true, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
-        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
+        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.INVOICE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: true, shouldShowVendor: true},
     ])('preserves Campfire vendor field eligibility for %j', async ({isBetaEnabled, reimbursable, reportType, readonly, shouldShowVendor}) => {
@@ -1501,7 +1524,7 @@ describe('MoneyRequestView edit fields', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the vendor row is shown because workspace Vendors is available across accounting connections
+        // Then the matched Business Central vendor is visible without the beta
         await waitFor(() => {
             expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/Contoso Supplies/);
         });
@@ -1818,6 +1841,40 @@ describe('MoneyRequestView edit fields', () => {
             });
             expect(screen.queryByLabelText(fieldLabel(commuterDistanceDescription))).not.toBeOnTheScreen();
         });
+    });
+
+    it('shows the odometer readings under the Distance field of an odometer expense', async () => {
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+
+        // Given an odometer expense, whose readings are only in the merchant that the distance fields replace
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                merchant: '10.00 mi @ $0.67 / mi (odometer start: 148470, odometer end: 148480)',
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    odometerStart: 148470,
+                    odometerEnd: 148480,
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense is rendered
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the readings show under the Distance field, which `translate` mocks as the key
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.distance'))).toBeOnTheScreen();
+        });
+        expect(screen.getByText('distance.odometer.startAndEndReadings')).toBeOnTheScreen();
     });
 
     describe('reservation nights hint under the Category field', () => {

@@ -14,7 +14,7 @@ import * as SignInRedirect from '@libs/actions/SignInRedirect';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
-import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
+import {forgetClassicSignOut, noteSignedInSession, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
 import {clearExperienceCookie, isSharedProductHost} from '@libs/ExperienceCookie';
 import FraudProtection from '@libs/FraudProtection';
 import getPlatform from '@libs/getPlatform';
@@ -98,6 +98,7 @@ jest.mock('@libs/ExperienceCookie', () => ({
 
 jest.mock('@libs/ClassicSignIn', () => ({
     forgetClassicSignOut: jest.fn(),
+    noteSignedInSession: jest.fn(),
     openClassicSignOutAfter: jest.fn(),
     preventClassicSignInDuring: jest.fn(),
 }));
@@ -1843,6 +1844,21 @@ describe('Session', () => {
             jest.restoreAllMocks();
         });
 
+        test('signInWithShortLivedAuthToken does not open the page remembered before the Classic sign-in when the token is rejected', async () => {
+            // Given a transition link whose token the server rejects, so no session is stored
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
+            const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
+
+            // When the sign-in runs with the remembered page for the account the link names
+            await SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, '/r/123', 'user@example.com');
+            await waitForBatchedUpdates();
+
+            // Then the remembered page doesn't open
+            expect(resetRootSpy).not.toHaveBeenCalled();
+            jest.restoreAllMocks();
+        });
+
         test('signInWithShortLivedAuthToken does not navigate to exitTo when another login signs in', async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'testAuthToken', email: 'other@example.com'});
             await waitForBatchedUpdates();
@@ -2454,25 +2470,31 @@ describe('Session', () => {
             await Onyx.set(ONYXKEYS.SESSION, null);
             await waitForBatchedUpdates();
             jest.mocked(forgetClassicSignOut).mockClear();
+            jest.mocked(noteSignedInSession).mockClear();
 
             // When the session changes without the user signing in
             await Onyx.set(ONYXKEYS.SESSION, session);
             await waitForBatchedUpdates();
 
-            // Then nothing is forgotten
+            // Then nothing is forgotten, and the page doesn't count as having had a session
             expect(forgetClassicSignOut).not.toHaveBeenCalled();
+            expect(noteSignedInSession).not.toHaveBeenCalled();
         });
 
         test('is kept for the session the page loaded with', () => {
             // Given a freshly loaded page whose session subscriptions haven't received anything yet
             let connectSpy: jest.SpiedFunction<typeof Onyx.connectWithoutView> | undefined;
             let isolatedForgetClassicSignOut: jest.Mock | undefined;
+            let isolatedNoteSignedInSession: jest.Mock | undefined;
             jest.isolateModules(() => {
                 const isolatedOnyx = jest.requireActual<{default: typeof Onyx}>('react-native-onyx').default;
                 connectSpy = jest.spyOn(isolatedOnyx, 'connectWithoutView');
-                isolatedForgetClassicSignOut = jest.requireMock<{forgetClassicSignOut: jest.Mock}>('@libs/ClassicSignIn').forgetClassicSignOut;
+                const isolatedClassicSignIn = jest.requireMock<{forgetClassicSignOut: jest.Mock; noteSignedInSession: jest.Mock}>('@libs/ClassicSignIn');
+                isolatedForgetClassicSignOut = isolatedClassicSignIn.forgetClassicSignOut;
+                isolatedNoteSignedInSession = isolatedClassicSignIn.noteSignedInSession;
                 jest.requireActual('@src/libs/actions/Session');
             });
+            isolatedNoteSignedInSession?.mockClear();
             const deliverSession = (session: OnyxEntry<Session>) => {
                 for (const [options] of connectSpy?.mock.calls ?? []) {
                     if (options.key === ONYXKEYS.SESSION) {
@@ -2484,8 +2506,10 @@ describe('Session', () => {
             // When the stored session of a signed in user is the first one delivered
             deliverSession({...SIGNED_IN_SESSION});
 
-            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear
+            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear,
+            // and the page counts as having had a session, so the link it loaded with isn't opened after a later sign-in
             expect(isolatedForgetClassicSignOut).not.toHaveBeenCalled();
+            expect(isolatedNoteSignedInSession).toHaveBeenCalled();
 
             // When the user signs out and in again on this page
             deliverSession(undefined);
@@ -2721,6 +2745,29 @@ describe('Session', () => {
             await waitForBatchedUpdates();
 
             // Then the account stops loading, because there is no session to reauthenticate, so the transition page shows the expired session and not a spinner
+            const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.isLoading).toBe(false);
+        });
+    });
+
+    describe('signInWithShortLivedAuthToken', () => {
+        beforeEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test.each([
+            ['the server rejects the token', () => Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})],
+            ['the request fails to reach the server', () => Promise.reject(new Error(CONST.ERROR.FAILED_TO_FETCH))],
+        ])('stops reporting a sign-in in progress when %s', async (_case, respond) => {
+            // Given a signed-out user and a token sign-in that doesn't succeed
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(respond);
+
+            // When the transition page signs in with the token
+            await SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then nothing is left loading, so the screens that wait for the sign-in stop showing a loading indicator
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN)).toBe(false);
             const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
             expect(account?.isLoading).toBe(false);
         });
