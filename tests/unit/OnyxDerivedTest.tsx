@@ -13,15 +13,17 @@ import * as OnyxDerivedUtils from '@userActions/OnyxDerived/utils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, ReportAction} from '@src/types/onyx';
+import type {Card, PersonalDetailsList, ReportAction} from '@src/types/onyx';
+import type {CardFeedErrors} from '@src/types/onyx/DerivedValues';
 
-import type {OnyxUpdate} from 'react-native-onyx';
+import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
+import {createRandomExpensifyCard} from '../utils/collections/card';
 import {createRandomReport} from '../utils/collections/reports';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
@@ -250,48 +252,58 @@ describe('OnyxDerived', () => {
         // counts how many times that value was recomputed.
         const countRecomputes = (spy: jest.SpyInstance, derivedKey: string) => spy.mock.calls.filter(([calledKey]) => calledKey === derivedKey).length;
 
+        // An open Expensify Card with an error is listed under its feed's cardErrors, so the listed IDs show which cards the value saw.
+        const createCardWithError = (cardID: number, fundID: string): Card => ({
+            ...createRandomExpensifyCard(cardID, {fundID, state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
+            errors: {error: 'error'},
+        });
+        const getCardIDsWithErrors = (derived: OnyxEntry<CardFeedErrors>) =>
+            Object.values(derived?.cardFeedErrors ?? {})
+                .flatMap((feedErrors) => Object.keys(feedErrors.cardErrors ?? {}))
+                .sort();
+
         it('coalesces the dependency changes from a single Onyx.update batch (without dropping any)', async () => {
             // Given the derived value is populated and its connections are warm
-            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createRandomExpensifyCard(1, {fundID: '123'})});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createCardWithError(1, '123')});
             await waitForBatchedUpdates();
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
-            // When one logical update touches both of its dependencies at once
+            // When one logical update touches both of its card dependencies at once
             await Onyx.update([
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.CARD_LIST,
-                    value: {'2': createRandomExpensifyCard(2, {fundID: '456'})},
+                    value: {'2': createCardWithError(2, '456')},
                 },
                 {
                     onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
                     key: ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
-                    value: {[`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`]: {'3': createRandomCompanyCard(3, {bank: 'vcf'})}},
+                    value: {[`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}789_${CONST.EXPENSIFY_CARD.BANK}`]: {'3': createCardWithError(3, '789')}},
                 },
             ]);
             await waitForBatchedUpdates();
 
             // Then it recomputes fewer times than once per changed dependency, without dropping either change.
             // Onyx.update can span a couple of microtask turns, so the count is bounded rather than exact.
-            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST)).toBeLessThan(2);
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-            expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
+            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.CARD_FEED_ERRORS)).toBeLessThan(2);
+            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.CARD_FEED_ERRORS);
+            expect(getCardIDsWithErrors(derived)).toEqual(['1', '2', '3']);
             setDerivedValueSpy.mockRestore();
         });
 
         it('applies every change from separate merges in the same tick without dropping any', async () => {
             // Given the derived value is populated
-            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createRandomExpensifyCard(1, {fundID: '123'})});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createCardWithError(1, '123')});
             await waitForBatchedUpdates();
 
-            // When separate merges to both dependencies fire in the same tick, without awaiting in between
-            Onyx.merge(ONYXKEYS.CARD_LIST, {'2': createRandomExpensifyCard(2, {fundID: '456'})});
-            Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {'3': createRandomCompanyCard(3, {bank: 'vcf'})});
+            // When separate merges to both card dependencies fire in the same tick, without awaiting in between
+            Onyx.merge(ONYXKEYS.CARD_LIST, {'2': createCardWithError(2, '456')});
+            Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}789_${CONST.EXPENSIFY_CARD.BANK}`, {'3': createCardWithError(3, '789')});
             await waitForBatchedUpdates();
 
             // Then the final value reflects both, even if they took separate recomputes
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-            expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
+            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.CARD_FEED_ERRORS);
+            expect(getCardIDsWithErrors(derived)).toEqual(['1', '2', '3']);
         });
     });
 
