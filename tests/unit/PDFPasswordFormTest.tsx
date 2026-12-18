@@ -112,4 +112,33 @@ describe('PDF password entry lifecycle', () => {
         fireEvent.press(screen.getByText('common.confirm'));
         expect(submit).toHaveBeenCalledWith('retained-password');
     });
+
+    it('keeps one registration when the parent re-renders with a new callback', () => {
+        // Given a focused entry registered through the first callback
+        const release = jest.fn();
+        const firstRegister = jest.fn(() => release);
+        const {rerender, unmount} = render(
+            <PDFPasswordForm
+                isFocused
+                onPasswordEntry={firstRegister}
+            />,
+        );
+        fireEvent.press(screen.getByText('attachmentView.pdfPasswordForm.linkText', {exact: false}), {preventDefault: jest.fn()});
+        expect(firstRegister).toHaveBeenCalledTimes(1);
+
+        // When the carousel re-renders and passes a new function
+        const secondRegister = jest.fn(() => release);
+        rerender(
+            <PDFPasswordForm
+                isFocused
+                onPasswordEntry={secondRegister}
+            />,
+        );
+
+        // Then the entry is neither released nor registered again, so the carousel state doesn't churn
+        expect(release).not.toHaveBeenCalled();
+        expect(secondRegister).not.toHaveBeenCalled();
+        unmount();
+        expect(release).toHaveBeenCalledTimes(1);
+    });
 });

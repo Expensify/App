@@ -95,9 +95,9 @@ function AttachmentCarouselView({
                 return;
             }
 
+            // Only lift the suppression. Arrow visibility keeps its latest hover or tap value.
             passwordEntryTokenRef.current = null;
             setPasswordEntryToken(null);
-            setShouldShowArrows(true);
         };
     };
 

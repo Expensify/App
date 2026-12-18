@@ -125,14 +125,14 @@ describe('AttachmentCarouselView web', () => {
         const {UNSAFE_getByType: getByType} = renderCarousel();
         const expectedFallback = PixelRatio.roundToNearestPixel(780 - left - right);
         const firstLayout = mockFlatList.mock.calls.at(-1)?.[0].getItemLayout;
-        expect(firstLayout?.(null, 1)).toEqual({length: expectedFallback, offset: expectedFallback, index: 1});
+        expect(firstLayout?.(undefined, 1)).toEqual({length: expectedFallback, offset: expectedFallback, index: 1});
         const container = getByType(AttachmentCarouselView).find((node) => node.type === View && typeof node.props.onMouseEnter === 'function');
 
         // When layout supplies the already-padded viewport width
         fireEvent(container, 'layout', {nativeEvent: {layout: {width: 600, height: 300}}});
 
         // Then paging uses the measurement without subtracting safe areas a second time
-        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 2)).toEqual({length: 600, offset: 1200, index: 2});
+        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(undefined, 2)).toEqual({length: 600, offset: 1200, index: 2});
     });
 
     it('realigns a selected PDF after measurement changes without navigating or dismissing the keyboard', () => {
@@ -156,7 +156,7 @@ describe('AttachmentCarouselView web', () => {
         // Then only geometry changes: the selected attachment remains focused and invalid widths are ignored
         expect(mockScrollToIndex).toHaveBeenCalledTimes(1);
         expect(mockScrollToIndex).toHaveBeenCalledWith({index: 1, animated: false});
-        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 1)).toEqual({length: 684, offset: 684, index: 1});
+        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(undefined, 1)).toEqual({length: 684, offset: 684, index: 1});
         expect(dismiss).not.toHaveBeenCalled();
         expect(props.setPage).not.toHaveBeenCalled();
         expect(props.onNavigate).not.toHaveBeenCalled();
@@ -176,12 +176,12 @@ describe('AttachmentCarouselView web', () => {
         for (const update of updates) {
             update();
             rerender(<AttachmentCarouselView {...props} />);
-            expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 0)?.length).toBe(390);
+            expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(undefined, 0)?.length).toBe(390);
         }
         fireEvent(container, 'layout', {nativeEvent: {layout: {width: 797, height: 300}}});
 
         // Then the final measured width wins without an intermediate fallback or extra safe-area subtraction
-        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(null, 0)?.length).toBe(797);
+        expect(mockFlatList.mock.calls.at(-1)?.[0].getItemLayout?.(undefined, 0)?.length).toBe(797);
     });
 
     it('keeps entry arrows suppressed across normal visibility changes and ignores stale registration cleanup', () => {
@@ -216,11 +216,44 @@ describe('AttachmentCarouselView web', () => {
             />,
         );
 
-        // Then suppression survives stale cleanup and visibility updates, and only its owner can restore arrows
+        // Then suppression survives stale cleanup and visibility updates, and only its owner can lift it
         expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(false);
         act(() => releaseSecond());
         expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(true);
-        expect(props.setShouldShowArrows).toHaveBeenCalledWith(true);
+        expect(props.setShouldShowArrows).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['leaves', 'mouseLeave', false],
+        ['enters', 'mouseEnter', true],
+    ] as const)('keeps the latest hover visibility when the pointer %s during password entry', (_, event, expectedVisibility) => {
+        // Given a pointer device with an active password entry
+        jest.mocked(canUseTouchScreen).mockReturnValue(false);
+        const {props, rerender, UNSAFE_getByType: getByType} = renderCarousel({shouldShowArrows: !expectedVisibility});
+        const register = pagerActions?.registerPasswordEntry;
+        if (!register) {
+            throw new Error('Expected password entry registration');
+        }
+        let release = () => {};
+        act(() => {
+            release = register();
+        });
+        const container = getByType(AttachmentCarouselView).find((node) => node.type === View && typeof node.props.onMouseEnter === 'function');
+
+        // When the pointer moves before the entry ends, so the parent stores the new hover visibility
+        fireEvent(container, event);
+        expect(props.setShouldShowArrows).toHaveBeenLastCalledWith(expectedVisibility);
+        rerender(
+            <AttachmentCarouselView
+                {...props}
+                shouldShowArrows={expectedVisibility}
+            />,
+        );
+        act(() => release());
+
+        // Then releasing the entry shows the arrows only if the pointer is still over the carousel
+        expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(expectedVisibility);
+        expect(props.setShouldShowArrows).toHaveBeenCalledTimes(1);
     });
 
     it.each<Attachment>([{source: 'image.png', attachmentID: 'report_2'}, {source: 'image.png'}, {source: 123}])(

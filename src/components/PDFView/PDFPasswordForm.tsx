@@ -13,7 +13,7 @@ import {getBrowser} from '@libs/Browser';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import PDFInfoMessage from './PDFInfoMessage';
@@ -60,13 +60,16 @@ function PDFPasswordForm({
 
     const focusTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
+    // Read the latest callback without depending on its identity, so a parent re-render can't release and re-register the entry.
+    const startPasswordEntry = useEffectEvent(() => onPasswordEntry?.());
+
     useLayoutEffect(() => {
         if (!isFocused || !shouldShowForm) {
             return;
         }
 
-        return onPasswordEntry?.();
-    }, [isFocused, shouldShowForm, onPasswordEntry]);
+        return startPasswordEntry();
+    }, [isFocused, shouldShowForm]);
 
     let errorText;
     if (isPasswordInvalid) {
