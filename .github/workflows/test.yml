@@ -16,14 +16,14 @@ jobs:
     # 16 shards on 4 vCPU runners cost ~14% less than 8 shards on 8 vCPU runners, with a similar wait for the slowest shard.
     # Jest is CPU-bound, so halving the runner roughly doubles each shard's test time; the extra shards win that time back.
     # Measured in https://github.com/Expensify/App/pull/107681.
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ github.event_name == 'pull_request' && 'blacksmith-2vcpu-ubuntu-2404' || 'blacksmith-4vcpu-ubuntu-2404' }}
     env:
       CI: true
       NODE_OPTIONS: '--experimental-vm-modules --max-old-space-size=8192'
     strategy:
       fail-fast: false
       matrix:
-        chunk: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
+        chunk: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]') }}
     name: test (job ${{ fromJSON(matrix.chunk) }})
     steps:
       - name: Checkout
@@ -45,13 +45,14 @@ jobs:
       - name: Pick shard count
         id: shards
         env:
+          MAX_SHARDS: ${{ github.event_name == 'pull_request' && 32 || 16 }}
           SELECTIVE: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' }}
         run: |
-          total=32
+          total=$MAX_SHARDS
           if [[ "$SELECTIVE" == 'true' ]]; then
             count=$(npx jest --listTests --json --changedSince=HEAD^1 | jq length)
             total=$(( (count + 9) / 10 ))
-            total=$(( total > 32 ? 32 : total ))
+            total=$(( total > MAX_SHARDS ? MAX_SHARDS : total ))
           fi
           echo "total=$total" >> "$GITHUB_OUTPUT"
 
@@ -67,13 +68,15 @@ jobs:
           # cache when dependencies or Babel config change; restore-keys warms it in between.
           # The key includes the shard count: shard N of 16 runs different suites than shard N of 8, and an exact
           # match on another layout's cache would stop this shard from ever saving its own.
-          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
-          restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-
+          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsX-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
+          restore-keys: |
+            ${{ runner.os }}-jest-${{ strategy.job-total }}shardsX-${{ matrix.chunk }}-
+            ${{ runner.os }}-jest-16shards-
 
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
         if: ${{ matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
-        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=2 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
+        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=${{ github.event_name == 'pull_request' && 2 || 3 }} --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
 
       - name: Jest tests that read files instead of importing them
         if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 33 }}
@@ -120,7 +123,7 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@v1.7.0
 
-      - uses: ./.github/actions/composite/setupNode
+      - uses: $/.github/actions/composite/setupNode
 
       - name: Storybook run
         run: npm run storybook -- --smoke-test --ci
