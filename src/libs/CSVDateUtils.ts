@@ -161,10 +161,29 @@ function hasInvalidCSVCalendarDate(input: string, shouldAllowZeroDate = false): 
     return parseCSVDateValue(input, true) === null;
 }
 
+/** Create one check per mapped column so repeated dates share validation only within the same import and zero-date rules. */
+function createCSVCalendarDateValidator(shouldAllowZeroDate: boolean) {
+    const validDates = new Set<string>();
+
+    return function isInvalidDate(value?: string): boolean {
+        const date = value?.trim();
+        if (!date || validDates.has(date)) {
+            return false;
+        }
+
+        if (hasInvalidCSVCalendarDate(date, shouldAllowZeroDate)) {
+            return true;
+        }
+
+        validDates.add(date);
+        return false;
+    };
+}
+
 /** Parses a CSV date while preserving the existing single-argument callback contract. */
 function parseCSVDate(input: string): string | null {
     return parseCSVDateValue(input);
 }
 
-export {hasInvalidCSVCalendarDate};
+export {createCSVCalendarDateValidator, hasInvalidCSVCalendarDate};
 export default parseCSVDate;
