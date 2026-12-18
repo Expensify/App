@@ -21,17 +21,18 @@ function AutoUpdateTime({timezone}: AutoUpdateTimeProps) {
     const {translate, getLocalDateFromDatetime, dateFnsLocale} = useLocalize();
 
     const [, setTick] = useState(0);
-    const minuteRef = useRef(new Date().getMinutes());
+    const minuteRef = useRef<number | null>(null);
     const currentUserLocalTime = getLocalDateFromDatetime(undefined, timezone.selected);
     const timezoneName = timezone.selected ? DateUtils.getZoneAbbreviation(currentUserLocalTime, timezone.selected, dateFnsLocale) : '';
 
     useEffect(() => {
         const interval = setInterval(() => {
-            if (new Date().getMinutes() === minuteRef.current) {
+            const currentMinute = new Date().getMinutes();
+            if (currentMinute === minuteRef.current) {
                 return;
             }
+            minuteRef.current = currentMinute;
             setTick((t) => t + 1);
-            minuteRef.current = new Date().getMinutes();
         }, 1000);
         return () => clearInterval(interval);
     }, []);
