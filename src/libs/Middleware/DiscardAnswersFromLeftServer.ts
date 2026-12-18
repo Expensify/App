@@ -20,8 +20,12 @@ const DiscardAnswersFromLeftServer: Middleware = async (requestResponse, request
 
     Log.info('[DiscardAnswersFromLeftServer] Dropping an answer from a server the app has switched away from', false, {command: request.command, sentServer, activeServer});
 
-    // Resolving with no response would still apply the request's own failureData. A cancelled request applies nothing,
-    // and the queue drops it without retrying it on the new server.
+    // Reauthentication swallows the error below for reads, so SaveResponseInOnyx would still apply this data
+    request.successData = undefined;
+    request.failureData = undefined;
+    request.finallyData = undefined;
+
+    // Failing as cancelled makes the queue drop a write without retrying it on the new server
     const error = new Error('The answer came from a server the app has switched away from');
     error.name = CONST.ERROR.REQUEST_CANCELLED;
     throw error;

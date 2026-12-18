@@ -2,7 +2,6 @@ import {READ_COMMANDS} from '@libs/API/types';
 import type * as ApiUtils from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
 import DiscardAnswersFromLeftServer from '@libs/Middleware/DiscardAnswersFromLeftServer';
-import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 
 import CONST from '@src/CONST';
 import HttpUtils from '@src/libs/HttpUtils';
@@ -14,7 +13,6 @@ import type Response from '@src/types/onyx/Response';
 
 import Onyx from 'react-native-onyx';
 
-import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 let mockActiveServer: Server = CONST.SERVER.PRODUCTION;
@@ -33,11 +31,14 @@ const BEGIN_SIGN_IN_RESPONSE: Response<typeof ONYXKEYS.ACCOUNT> = {
     onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {validated: true, primaryLogin: 'tester@expensify.com'}}],
 };
 
+// Shaped like signInAttemptState's data, whose failureData shows an error on the sign-in form
 function buildBeginSignInRequest(): OnyxRequest<typeof ONYXKEYS.ACCOUNT> {
     return {
         command: READ_COMMANDS.BEGIN_SIGNIN,
         data: {email: 'tester@expensify.com'},
-        finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {isLoading: false}}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {isLoading: false}}],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {isLoading: false, errors: {cannotGetAccountDetails: "Couldn't retrieve account details"}}}],
+        finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {loadingForm: null}}],
     };
 }
 
@@ -66,7 +67,6 @@ describe('DiscardAnswersFromLeftServer', () => {
         await waitForBatchedUpdates();
         Request.clearMiddlewares();
         Request.addMiddleware(DiscardAnswersFromLeftServer);
-        Request.addMiddleware(SaveResponseInOnyx);
     });
 
     afterEach(() => {
@@ -75,7 +75,8 @@ describe('DiscardAnswersFromLeftServer', () => {
 
     it('drops a BeginSignIn answer from production that arrives after the switch to QA', async () => {
         // Given a BeginSignIn sent to production that hasn't been answered yet
-        const {result, answer} = sendWithDelayedAnswer(buildBeginSignInRequest());
+        const request = buildBeginSignInRequest();
+        const {result, answer} = sendWithDelayedAnswer(request);
         await waitForBatchedUpdates();
 
         // When the app switches to QA, whose database doesn't know production's accounts, and only then the answer arrives
@@ -85,38 +86,38 @@ describe('DiscardAnswersFromLeftServer', () => {
         // Then the request fails as cancelled, so the queue would drop it rather than retry it on QA
         await expect(result).rejects.toMatchObject({name: CONST.ERROR.REQUEST_CANCELLED});
 
-        // And neither production's login state nor the request's own finallyData reaches QA's storage
-        await waitForBatchedUpdates();
-        expect(await getOnyxValue(ONYXKEYS.ACCOUNT)).toBeUndefined();
+        // And the request has no Onyx data left. Reauthentication resolves the error for a read, so SaveResponseInOnyx
+        // still runs after it, and without this the QA sign-in page would show the read's failureData error
+        expect(request).toMatchObject({successData: undefined, failureData: undefined, finallyData: undefined});
     });
 
     it('keeps an answer from production that arrives after the switch to staging, which shares its database', async () => {
         // Given a BeginSignIn sent to production that hasn't been answered yet
-        const {result, answer} = sendWithDelayedAnswer(buildBeginSignInRequest());
+        const request = buildBeginSignInRequest();
+        const {result, answer} = sendWithDelayedAnswer(request);
         await waitForBatchedUpdates();
 
         // When the app switches to staging, where the same account and session still work, before the answer arrives
         mockActiveServer = CONST.SERVER.STAGING;
         answer(BEGIN_SIGN_IN_RESPONSE);
 
-        // Then the answer is applied as usual, since dropping it would lose valid data
-        await expect(result).resolves.toBeDefined();
-        await waitForBatchedUpdates();
-        expect(await getOnyxValue(ONYXKEYS.ACCOUNT)).toMatchObject({validated: true, isLoading: false});
+        // Then the answer and the request's own Onyx data pass on as usual, since dropping them would lose valid data
+        await expect(result).resolves.toEqual(BEGIN_SIGN_IN_RESPONSE);
+        expect(request).toEqual(buildBeginSignInRequest());
     });
 
     it('keeps an answer from the server that is still active', async () => {
         // Given a BeginSignIn sent to QA
         mockActiveServer = CONST.SERVER.QA;
-        const {result, answer} = sendWithDelayedAnswer(buildBeginSignInRequest());
+        const request = buildBeginSignInRequest();
+        const {result, answer} = sendWithDelayedAnswer(request);
         await waitForBatchedUpdates();
 
         // When its answer arrives with QA still active
         answer(BEGIN_SIGN_IN_RESPONSE);
 
-        // Then it is applied, because only a switch between databases makes an answer stale
-        await expect(result).resolves.toBeDefined();
-        await waitForBatchedUpdates();
-        expect(await getOnyxValue(ONYXKEYS.ACCOUNT)).toMatchObject({validated: true, isLoading: false});
+        // Then it passes on, because only a switch between databases makes an answer stale
+        await expect(result).resolves.toEqual(BEGIN_SIGN_IN_RESPONSE);
+        expect(request).toEqual(buildBeginSignInRequest());
     });
 });
