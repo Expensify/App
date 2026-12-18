@@ -1,7 +1,4 @@
-/**
- * PKCE (RFC 7636) helpers for the Cloudflare Access OAuth flow. Written once against the WebCrypto
- * surface and fed by a per-platform provider, so the two platforms share one implementation.
- */
+/** PKCE helpers shared by Cloudflare Access on web and SAML on native. */
 import Base64URL from '@src/utils/Base64URL';
 
 import type WebCryptoProvider from './getWebCrypto/types';

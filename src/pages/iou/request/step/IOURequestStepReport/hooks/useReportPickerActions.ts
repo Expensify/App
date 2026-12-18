@@ -146,7 +146,14 @@ function useReportPickerActions({
     const personalDetails = usePersonalDetails();
     const shouldUseTransactionReport =
         (!!transactionReport &&
-            isReportOutstanding(transactionReport, transactionReport?.policyID, rules, getLoginByAccountID(transactionReport?.managerID, personalDetails), reportNameValuePair)) ||
+            isReportOutstanding(
+                transactionReport,
+                transactionReport?.policyID,
+                rules,
+                getLoginByAccountID(transactionReport?.ownerAccountID, personalDetails),
+                getLoginByAccountID(transactionReport?.managerID, personalDetails),
+                reportNameValuePair,
+            )) ||
         isUnreported;
     const [chatIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(participantReport?.iouReportID)}`);
     const isASAPSubmitBetaEnabled = useIsASAPSubmitBetaEnabled();
@@ -158,6 +165,7 @@ function useReportPickerActions({
         action,
         participantReport?.policyID,
         participantReport?.ownerAccountID,
+        getLoginByAccountID(participantReport?.ownerAccountID, personalDetails),
         rules,
         personalDetails,
         reportNameValuePairs,

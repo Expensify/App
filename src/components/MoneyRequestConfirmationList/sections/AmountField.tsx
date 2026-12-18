@@ -1,4 +1,5 @@
 import AmountFormField from '@components/AmountFormField';
+import type {AmountFormFieldRef} from '@components/AmountFormField/types';
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
@@ -20,16 +21,15 @@ import {
 } from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-import {calculateAmount, isMovingTransactionFromTrackExpense, isP2PRecipient} from '@libs/IOUUtils';
+import {calculateAmount, canEnterNegativeAmount, isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
-import {shouldEnableNegative} from '@libs/ReportUtils';
 import {calculateTaxAmount, getTaxCode, getTaxValue, hasAnyManuallyEnteredScanField} from '@libs/TransactionUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
-import {resetSplitShares, setDraftSplitTransaction, setSplitShares} from '@userActions/IOU/Split';
+import {setDraftSplitTransaction, updateSplitSharesForNewTotal} from '@userActions/IOU/Split';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -44,7 +44,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
@@ -95,6 +95,7 @@ function AmountField({
         reportActionID,
         fieldViewRefs,
         onUnsavedAmountInputChange,
+        onActiveFieldChange,
     } = useConfirmationFields();
     // Filled by the forms that offer a receipt from beside the amount field rather than from a full-width empty
     // state, with their compact add-receipt button.
@@ -110,6 +111,7 @@ function AmountField({
     const {splitDraftTransaction, baseTransaction} = useSplitDraftBaseTransaction(transactionID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const amountInputRef = useRef<BaseTextInputRef | null>(null);
+    const amountFormRef = useRef<AmountFormFieldRef | null>(null);
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -152,15 +154,26 @@ function AmountField({
         (!transactionSlice?.isAmountSet && (transactionSlice?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL || canEnterScanFieldsManually)) ||
         !!transactionSlice?.isFailedScanAmountPlaceholder;
     const transactionAmount = shouldShowEmptyAmount ? '' : convertToFrontendAmountAsString(amount, decimals);
+
+    // The field keeps its own value while mounted, so an amount saved from another page, like bulk edit, has to be pushed into it.
+    // The amount the user typed comes back formatted ("43" as "43.00"), so equal numbers are left as typed.
+    const syncAmountFromDraft = useEffectEvent(() => {
+        const fieldAmount = amountFormRef.current?.getNumber() ?? '';
+        const isSameAmount = transactionAmount === '' || fieldAmount === '' ? transactionAmount === fieldAmount : Number(transactionAmount) === Number(fieldAmount);
+        if (isAmountInputFocused || isSameAmount) {
+            return;
+        }
+        amountFormRef.current?.updateNumber(transactionAmount);
+    });
+    useEffect(() => {
+        syncAmountFromDraft();
+    }, [transactionAmount]);
     // The hint says SmartScan will fill this in. It goes once the user takes the field over, by focusing it or by
     // entering any of the three fields.
     const shouldShowAutomaticHint = canEnterScanFieldsManually && !isAmountInputFocused && !hasAnyManuallyEnteredScanField(transactionSlice);
     // The hint and the buttons share the right-hand side, so the field shows one or the other.
     const shouldShowAmountButtons = !shouldShowAutomaticHint;
-    // The route report doesn't reflect a recipient picked from the confirmation page's "To" field, so a 1:1 recipient is
-    // read from the transaction participants: P2P chats don't support negative amounts.
-    const allowNegative =
-        shouldEnableNegative(report, policy, iouType, transactionSlice?.participants) && !isP2PRecipient(transactionSlice?.participants?.at(0), currentUserPersonalDetails.accountID);
+    const allowNegative = canEnterNegativeAmount(report, policy, iouType, transactionSlice?.participants, currentUserPersonalDetails.accountID);
 
     // Focus the amount on mount and after picking a participant. Other pages leave focus on the row the user edited.
     const shouldFocusOnScreenFocusRef = useRef(true);
@@ -199,6 +212,7 @@ function AmountField({
     };
 
     const showCurrencyPicker = () => {
+        onActiveFieldChange?.();
         setIsCurrencyPickerVisible(true);
     };
 
@@ -254,19 +268,7 @@ function AmountField({
             return;
         }
 
-        if (iouType === CONST.IOU.TYPE.SPLIT && transactionSlice) {
-            const shareAccountIDs = Object.keys(transactionSlice.splitShares ?? {}).map(Number);
-            const participantAccountIDs =
-                shareAccountIDs.length > 0 ? shareAccountIDs : (transactionSlice.participants ?? []).map((p) => p.accountID).filter((id): id is number => id !== undefined);
-            if (participantAccountIDs.length > 0) {
-                setSplitShares(transactionForHandlers, updatedAmount, updatedCurrency, participantAccountIDs, currentUserPersonalDetails.accountID, getCurrencyDecimals);
-            }
-            return;
-        }
-
-        if (transactionSlice?.splitShares) {
-            resetSplitShares(transactionForHandlers, updatedAmount, updatedCurrency, currentUserPersonalDetails.accountID, getCurrencyDecimals);
-        }
+        updateSplitSharesForNewTotal(transactionForHandlers, iouType, updatedAmount, updatedCurrency, currentUserPersonalDetails.accountID, getCurrencyDecimals);
     };
 
     /** Writes `amount` / `currency` to the main transaction draft unless we only touched the split-bill draft above. */
@@ -381,6 +383,7 @@ function AmountField({
                     <View style={styles.flex1}>
                         <AmountFormField
                             key={transactionID}
+                            ref={amountFormRef}
                             value={transactionAmount}
                             onInputChange={handleAmountChange}
                             decimals={decimals}
@@ -396,6 +399,7 @@ function AmountField({
                                 readOnly={isDiscardModalVisible}
                                 onFocus={() => {
                                     setIsAmountInputFocused(true);
+                                    onActiveFieldChange?.(amountInputRef);
                                 }}
                                 onBlur={() => {
                                     setIsAmountInputFocused(false);

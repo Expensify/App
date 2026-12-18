@@ -3,6 +3,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import {ChartCaptureContext} from '@components/Charts/context/ChartCaptureContext';
+import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import TabRootScrollViewMarker from '@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -26,7 +27,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
-import {getInsights} from '@libs/actions/Insights';
+import {getInsights, saveInsightsViolationStage} from '@libs/actions/Insights';
 import {rand64} from '@libs/NumberUtils';
 import {isPolicyEligibleForTopTags} from '@libs/SearchUIUtils';
 import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
@@ -48,15 +49,21 @@ import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimat
 import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsChartQuery} from './insightsQueries';
 import type {InsightsTagLevelOption} from './insightsTagLevels';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
 import getInsightsAICardRowContent from './ai/getInsightsAICardRowContent';
 import InsightsAICardRow from './ai/InsightsAICardRow';
+import useIsAIRowShown from './ai/useIsAIRowShown';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
+import shouldShowInsightsFutureExpensesNote from './charts/shouldShowInsightsFutureExpensesNote';
+import InsightsFlatNavControls from './controls/InsightsFlatNavControls';
+import InsightsHandledByStageControl from './controls/InsightsHandledByStageControl';
+import InsightsMobileControls from './controls/InsightsMobileControls';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
@@ -72,9 +79,11 @@ import INSIGHTS_DASHBOARD_SPECS, {
 import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTracker';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
+import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
+import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
 import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
@@ -84,11 +93,16 @@ import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
+import useShouldUseInsightsChipControls from './useShouldUseInsightsChipControls';
 
 const INSIGHTS_ROW_LAYOUT_TRANSITION = LinearTransition.duration(CONST.ANIMATED_TRANSITION);
 // Fades in while the charts slide down, so they don't cover the row as it appears.
 const INSIGHTS_ROW_ENTERING = FadeIn.duration(CONST.ANIMATED_TRANSITION);
 const LOADING_CONTENT_KEY = 'loading';
+const HIDDEN_CONTENT_KEY = 'hidden';
+
+/** Stages shown until Onyx reads the saved ones. With getEmptyObject() as the default here, the React Compiler check reported lost caching. */
+const NO_VIOLATION_STAGES: InsightsViolationStages = {};
 
 type InsightsDashboardContentProps = {
     dashboardID: InsightsDashboardID;
@@ -132,6 +146,15 @@ type InsightsDashboardContentProps = {
     /** Stores the stage picked on the given chart, which only charts with a violation stage control call */
     onViolationStageChange: (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => void;
 
+    /** Stage each Handled by chart counts, resolved against the stages the workspaces in scope offer */
+    handledByStages: InsightsHandledByStages;
+
+    /** Handled by stages the workspaces in scope offer */
+    handledByStageOptions: InsightsHandledByStage[];
+
+    /** Stores the Handled by stage picked on the given chart */
+    onHandledByStageChange: (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => void;
+
     /** Ref on the scrolling dashboard content so the export includes cards below the fold */
     captureRef: InsightsCaptureRef;
 
@@ -174,6 +197,9 @@ function InsightsDashboardContent({
     onGroupByChange,
     violationStages,
     onViolationStageChange,
+    handledByStages,
+    handledByStageOptions,
+    onHandledByStageChange,
     tagLevelOptions,
     isWorkspaceControlShown,
     captureRef,
@@ -187,7 +213,8 @@ function InsightsDashboardContent({
     const {isOffline} = useNetwork();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
     const aiRowContent = getInsightsAICardRowContent(aiInsights, hasFailedToLoad, isOffline);
-    const aiRowContentKey = aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY;
+    const isAIRowShown = useIsAIRowShown([headlineChart, ...supportingCharts], filters, aiRowContent);
+    const aiRowContentKey = isAIRowShown ? (aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY) : HIDDEN_CONTENT_KEY;
     const previousAIRowContentKey = usePrevious(aiRowContentKey);
     // Only animate when the row's content changes, because a resize can also change the same cards' height.
     const layoutTransition = !isReducedMotionEnabled && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
@@ -345,6 +372,7 @@ function InsightsDashboardContent({
             onGroupByChange={isHeadline ? onGroupByChange : undefined}
             violationStage={getViolationStage(chart, violationStages)}
             onViolationStageChange={(stage) => onViolationStageChange(chart.graphKey, stage)}
+            handledByStage={handledByStages[chart.graphKey]}
             asOfDate={asOfDate}
             isWorkspaceControlShown={isWorkspaceControlShown}
         >
@@ -358,7 +386,16 @@ function InsightsDashboardContent({
                     />
                 </InsightsChartWidget.Controls>
             )}
-            {isHeadline && !!asOfDate && !!futureExpenses?.count && (
+            {chart.groupBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && handledByStageOptions.length > 1 && (
+                <InsightsChartWidget.Controls>
+                    <InsightsHandledByStageControl
+                        stage={handledByStages[chart.graphKey] ?? CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT}
+                        options={handledByStageOptions}
+                        onChange={(stage) => onHandledByStageChange(chart.graphKey, stage)}
+                    />
+                </InsightsChartWidget.Controls>
+            )}
+            {isHeadline && !!asOfDate && !!futureExpenses && shouldShowInsightsFutureExpensesNote(futureExpenses, headlineSummary) && (
                 <InsightsFutureExpensesNote
                     futureExpenses={futureExpenses}
                     asOfDate={asOfDate}
@@ -405,7 +442,7 @@ function InsightsDashboardContent({
                     collapsable={false}
                     style={[styles.insightsDashboardLayout(shouldUseNarrowLayout), shouldUseNarrowLayout && pageGutter]}
                 >
-                    {aiRowContent?.length !== 0 && (
+                    {isAIRowShown && (
                         <Animated.View
                             layout={layoutTransition}
                             entering={layoutTransition ? INSIGHTS_ROW_ENTERING : undefined}
@@ -466,20 +503,34 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Until Onyx reads the policies, only the charts and stages that need no eligible workspace are shown
     const scopeEligibility = selectedScopeEligibility ?? getScopeEligibility(dashboardID, undefined, filters.policyIDs, login);
     const {headerRef, controlsRef, contentRef, isExporting, isLoading: isChartLoading, exportDashboard, captureContext} = useInsightsExport(dashboardID, filters);
-    // Kept on screen, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
-    const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
+    // Kept on screen only. The pick is resolved against the stages the workspaces in scope offer before it reaches the query.
+    const [pickedHandledByStages, setPickedHandledByStages] = useState<InsightsHandledByStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     // Covers every ranking chart of the dashboard, even one hidden for the workspaces in scope, because the backend skips AI cards about any excluded item
     const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
-    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions);
+    const violationStageGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => chart.hasViolationStageControl).map((chart) => chart.graphKey);
+    // Each chart's violation stage is saved apart from the dashboard's filters, because GetInsights doesn't save it. The dashboard's hash includes the stage, so each stage keeps its own entry.
+    const [violationStages = NO_VIOLATION_STAGES] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {
+        selector: (searchFilters) => getSavedViolationStages(searchFilters, violationStageGraphKeys),
+    });
+    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages);
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
     const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
+    const {handledByStageOptions} = scopeEligibility;
+    const resolveHandledByStages = (pickedStages: InsightsHandledByStages): InsightsHandledByStages =>
+        Object.fromEntries(
+            supportingSpecs.flatMap((chart) => {
+                const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
+                return stage ? [[chart.graphKey, stage]] : [];
+            }),
+        );
+    const handledByStages = resolveHandledByStages(pickedHandledByStages);
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions) : undefined;
+    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages) : undefined;
     const hash = query?.hash;
     const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
@@ -519,7 +570,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
         : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
-              chart: applyViolationStage(chart, violationStages[chart.graphKey]),
+              chart: applyHandledByStage(applyViolationStage(chart, violationStages[chart.graphKey]), handledByStages[chart.graphKey]),
               queryJSON: undefined,
           }));
     const snapshots = useMultipleSnapshots(
@@ -585,16 +636,16 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
 
     // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
-    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
+    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages, nextPickedHandledByStages: InsightsHandledByStages) => {
         // The shown grouping can differ from the stored one
-        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions);
-        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions);
+        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions, pickedHandledByStages);
+        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions, nextPickedHandledByStages);
         if (nextShownLoadKey === shownLoadKey) {
             return;
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
         if (!isDashboardContentVisible(state, charts, filters)) {
-            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions);
+            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, resolveHandledByStages(nextPickedHandledByStages));
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
             if (!needsRequest) {
                 return;
@@ -606,7 +657,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         if (isExporting) {
             return;
         }
-        startContentLoadSpan({...filters, ...update}, violationStages);
+        startContentLoadSpan({...filters, ...update}, violationStages, pickedHandledByStages);
         setFilters(update);
     };
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
@@ -615,35 +666,62 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         if (isExporting || isStageAlreadyShown) {
             return;
         }
-        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage});
-        setViolationStages((currentStages) => ({
-            ...currentStages,
-            [graphKey]: stage,
-        }));
+        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage}, pickedHandledByStages);
+        saveInsightsViolationStage(getViolationStageSearchKey(graphKey), stage);
+    };
+    const updateHandledByStage = (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => {
+        const isStageAlreadyShown = handledByStages[graphKey] === stage;
+        if (isExporting || isStageAlreadyShown) {
+            return;
+        }
+        startContentLoadSpan(filters, violationStages, {...pickedHandledByStages, [graphKey]: stage});
+        setPickedHandledByStages((currentStages) => ({...currentStages, [graphKey]: stage}));
     };
 
+    // The flat navigation bar lists the dashboards and Reports-style controls replace the page's own, so the page carries neither tabs nor the right-hand controls there.
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+    // On mobile the tabs stay, and the controls become chips with an icon-only Filters button.
+    const shouldUseChipControls = useShouldUseInsightsChipControls();
+
     const tabSelector =
-        accessibleDashboards.length > 1 ? (
+        !shouldUseFlatNavigationBar && accessibleDashboards.length > 1 ? (
             <InsightsTabSelector
                 activeDashboardID={dashboardID}
                 dashboardIDs={accessibleDashboards}
             />
         ) : null;
 
-    const pageControls =
-        state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING ? (
-            <InsightsPageControls
+    const shouldShowPageControls = state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING;
+    const pageControlsProps = {
+        filters,
+        defaultFilters,
+        onChange: updateFilters,
+        isPolicyAvailable,
+        captureRef: controlsRef,
+        onExport: exportDashboard,
+        isExporting,
+        isExportDisabled: isChartLoading,
+    };
+    let pageControls: React.ReactNode = null;
+    if (shouldShowPageControls && shouldUseFlatNavigationBar) {
+        pageControls = <InsightsFlatNavControls {...pageControlsProps} />;
+    } else if (shouldShowPageControls && shouldUseChipControls) {
+        pageControls = (
+            <InsightsMobileControls
                 filters={filters}
                 defaultFilters={defaultFilters}
                 onChange={updateFilters}
                 isPolicyAvailable={isPolicyAvailable}
-                shouldShowWorkspaceControl={shouldShowWorkspaceControl}
-                captureRef={controlsRef}
-                onExport={exportDashboard}
-                isExporting={isExporting}
-                isExportDisabled={isChartLoading}
             />
-        ) : null;
+        );
+    } else if (shouldShowPageControls) {
+        pageControls = (
+            <InsightsPageControls
+                {...pageControlsProps}
+                shouldShowWorkspaceControl={shouldShowWorkspaceControl}
+            />
+        );
+    }
 
     const dashboardControls = shouldUseNarrowLayout ? (
         <>
@@ -683,7 +761,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     collapsable={false}
                 >
                     <TopBar
-                        breadcrumbLabel={translate('common.insights')}
+                        breadcrumbLabel={translate(shouldUseFlatNavigationBar ? INSIGHTS_DASHBOARD_SPECS[dashboardID].labelKey : 'common.insights')}
                         shouldDisplayHelpButton
                     />
                 </View>
@@ -711,6 +789,9 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             onGroupByChange={updateFilters}
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
+                            handledByStages={handledByStages}
+                            handledByStageOptions={handledByStageOptions}
+                            onHandledByStageChange={updateHandledByStage}
                             tagLevelOptions={tagLevelOptions}
                             isWorkspaceControlShown={shouldShowWorkspaceControl}
                             captureRef={contentRef}

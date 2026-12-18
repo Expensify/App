@@ -125,6 +125,7 @@ import BankX from '@assets/images/simple-illustrations/simple-illustration__bank
 import BankCoin from '@assets/images/simple-illustrations/simple-illustration__bankcoin.svg';
 import Binoculars from '@assets/images/simple-illustrations/simple-illustration__binoculars.svg';
 import BlueShield from '@assets/images/simple-illustrations/simple-illustration__blueshield.svg';
+import Bookmark from '@assets/images/simple-illustrations/simple-illustration__bookmark.svg';
 import BriefcaseHandshake from '@assets/images/simple-illustrations/simple-illustration__briefcase-handshake.svg';
 import Briefcase from '@assets/images/simple-illustrations/simple-illustration__briefcase.svg';
 import Broom from '@assets/images/simple-illustrations/simple-illustration__broom.svg';
@@ -243,6 +244,8 @@ import WalletAlt2 from '@assets/images/simple-illustrations/simple-illustration_
 import Workflows from '@assets/images/simple-illustrations/simple-illustration__workflows.svg';
 import TravelCVV from '@assets/images/travel-cvv.svg';
 import TurtleInShell from '@assets/images/turtle-in-shell.svg';
+
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 // This file contains all the SVG imports for illustrations used in the app
 // Company Cards
@@ -435,6 +438,7 @@ const Illustrations = {
     Alert,
     Approval,
     Binoculars,
+    Bookmark,
     Buildings,
     CalculatorMoney,
     CalendarMonthly,
@@ -517,7 +521,7 @@ function getIllustration(illustrationName: IllustrationName): React.FC<SvgProps>
  * Get all available illustration names
  * @returns Array of available illustration names
  */
-const AVAILABLE_ILLUSTRATIONS = Object.keys(Illustrations);
+const AVAILABLE_ILLUSTRATIONS = ObjectUtils.typedKeys(Illustrations);
 
 /**
  * Type representing all available illustration names
