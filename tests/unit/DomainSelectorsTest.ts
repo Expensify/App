@@ -1123,6 +1123,9 @@ describe('domainSelectors', () => {
             ['undefined', undefined, {}],
             ['empty object', createFixture(domainPendingActionsFixture), {}],
         ])('Should return empty object when pendingAction is %s', (_description, pendingAction, expected) => {
+            // Given a pending-actions entry with no account-merge-request denials (absent entirely or without the accountMergeRequest key)
+            // When the selector reads it
+            // Then it returns an empty object, so the row shows no pending state and the deny guard stays open
             expect(accountMergeRequestPendingActionSelector(pendingAction)).toEqual(expected);
         });
 
@@ -1149,6 +1152,9 @@ describe('domainSelectors', () => {
             ['undefined', undefined, {}],
             ['empty collection', {}, {}],
         ])('Should return an empty map when the collection is %s', (_description, collection, expected) => {
+            // Given a pending-actions collection with nothing to narrow (absent entirely or empty)
+            // When the selector narrows it for the "For you" row
+            // Then it returns an empty map, so no domain is marked as having a pending denial
             expect(accountMergeRequestPendingActionsByDomainSelector(collection)).toEqual(expected);
         });
 
