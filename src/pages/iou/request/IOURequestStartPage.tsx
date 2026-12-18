@@ -353,7 +353,11 @@ function IOURequestStartPage({
                                     <OnyxTabNavigator
                                         id={CONST.TAB.IOU_REQUEST_TYPE}
                                         defaultSelectedTab={defaultSelectedTab}
-                                        onTabSelected={resetIOUTypeIfChanged}
+                                        onTabSelected={(newTab) => {
+                                            // The form stays mounted under its hidden tab, so Cancel on the new tab mustn't put the cursor back in it
+                                            setActiveField();
+                                            resetIOUTypeIfChanged(newTab);
+                                        }}
                                         tabBar={CollapsibleTabSelector}
                                         onTabBarFocusTrapContainerElementChanged={setTabBarContainerElement}
                                         onActiveTabFocusTrapContainerElementChanged={setActiveTabContainerElement}
