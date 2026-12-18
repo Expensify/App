@@ -109,6 +109,53 @@ describe('MoneyRequestAttendeeSelector', () => {
         expect(jest.mocked(UserAvatar).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({source: getLetterAvatarURLForName(name)}));
     });
 
+    it.each(['', '   ', 'Jordan'])('groups selected and recent guests according to the search state for "%s"', async (searchTerm) => {
+        // Given selected and recent guests alongside contacts, with another guest available only while searching
+        const defaults = mockSelector.getMockImplementation()?.({selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI});
+        if (!defaults) {
+            throw new Error('Missing selector mock');
+        }
+        const selectedMember = {...member, isSelected: true};
+        const selectedGuest = {...guest, isSelected: true};
+        const recentMember: OptionData = {text: 'Jordan Lake', login: 'recent@example.com', accountID: 456, keyForList: '456'};
+        const recentGuest = createNameOnlyAttendeeOption('Jordan Park');
+        const contact: OptionData = {text: 'Jordan Reed', login: 'contact@example.com', accountID: 789, keyForList: '789'};
+        const typedGuest = createNameOnlyAttendeeOption('Jordan');
+        const isSearching = searchTerm.trim().length > 0;
+        mockSelector.mockReturnValue({
+            ...defaults,
+            searchTerm,
+            debouncedSearchTerm: searchTerm,
+            selectedOptions: [selectedMember, selectedGuest],
+            availableOptions: {
+                ...defaults.availableOptions,
+                selectedOptions: [selectedMember, selectedGuest],
+                recentOptions: [recentMember, recentGuest],
+                personalDetails: [contact],
+                userToInvite: isSearching ? typedGuest : null,
+            },
+        });
+
+        // When the picker builds its sections for an empty, whitespace-only, or nonempty search
+        renderSelector();
+        await waitForBatchedUpdatesWithAct();
+        const sections = mockList.mock.calls.at(-1)?.[0].sections;
+
+        // Then guests retain their original groups when idle and move under External only while searching
+        expect(sections).toEqual(
+            isSearching
+                ? [
+                      {title: 'common.contacts', data: [selectedMember, recentMember, contact], sectionIndex: 2},
+                      {title: 'common.external', data: [selectedGuest, recentGuest, typedGuest], sectionIndex: 3},
+                  ]
+                : [
+                      {data: [selectedMember, selectedGuest], sectionIndex: 0},
+                      {title: 'common.recents', data: [recentMember, recentGuest], sectionIndex: 1},
+                      {title: 'common.contacts', data: [contact], sectionIndex: 2},
+                  ],
+        );
+    });
+
     it.each([undefined, '', 'jordan kim'])('restores a guest with stored email %p and saves it without an email', async (email) => {
         // Given a member and a same-name external guest
         const onAttendeesAdded = jest.fn<void, [Attendee[]]>();

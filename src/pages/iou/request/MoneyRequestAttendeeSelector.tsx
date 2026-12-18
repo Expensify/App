@@ -261,17 +261,17 @@ function MoneyRequestAttendeeSelector({
             externalOptions.push(availableOptions.userToInvite);
         }
 
-        if (!isSearching && selectedContacts.length > 0) {
+        if (!isSearching && availableOptions.selectedOptions.length > 0) {
             newSections.push({
-                data: selectedContacts,
+                data: availableOptions.selectedOptions,
                 sectionIndex: 0,
             });
         }
 
-        if (!isSearching && recentContacts.length > 0) {
+        if (!isSearching && availableOptions.recentOptions.length > 0) {
             newSections.push({
                 title: translate('common.recents'),
-                data: recentContacts,
+                data: availableOptions.recentOptions,
                 sectionIndex: 1,
             });
         }
@@ -285,7 +285,7 @@ function MoneyRequestAttendeeSelector({
             });
         }
 
-        if (externalOptions.length > 0) {
+        if (isSearching && externalOptions.length > 0) {
             newSections.push({
                 title: translate('common.external'),
                 data: externalOptions,
