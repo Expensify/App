@@ -127,8 +127,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     // Refill the workspace rules on cache clear or reconnect without remounting the page.
     useRulesPrefetch(policyID);
 
-    // A read issued while offline is discarded rather than queued, so the mount fetch can leave this page with
-    // nothing to list. Pending writes flush before the read, so this cannot overwrite a rule saved offline.
+    // useRulesPrefetch retries a skipped GetRules read on reconnect without clearing failed rule writes.
     useNetwork({
         onReconnect: () => {
             openPolicyRulesPage(policyID);

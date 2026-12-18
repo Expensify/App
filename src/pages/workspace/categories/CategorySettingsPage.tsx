@@ -31,6 +31,7 @@ import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearRuleErrors} from '@libs/actions/Policy/Rules';
 import getCategoryContextualRules from '@libs/CategoryContextualRulesUtils';
 import {getCategoryApproverRule, getDecodedCategoryName, getMembersWithoutVisibleCategories, isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
@@ -435,6 +436,13 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <OfflineWithFeedback
                                     key={rule.key}
                                     pendingAction={rule.pendingAction}
+                                    errors={rule.flagRuleID ? rules?.[`${ONYXKEYS.COLLECTION.RULE}${rule.flagRuleID}`]?.errors : undefined}
+                                    onClose={() => {
+                                        if (!rule.flagRuleID) {
+                                            return;
+                                        }
+                                        clearRuleErrors(rule.flagRuleID, rules?.[`${ONYXKEYS.COLLECTION.RULE}${rule.flagRuleID}`]);
+                                    }}
                                 >
                                     <MenuItem.Root
                                         sentryLabel={rule.sentryLabel}
