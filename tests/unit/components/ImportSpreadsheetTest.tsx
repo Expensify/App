@@ -152,4 +152,80 @@ describe('ImportSpreadsheet file parsing', () => {
         // Then preparation receives the caller's explicit choice rather than inferring it from possibly stale transaction settings.
         expect(jest.mocked(setSpreadsheetData).mock.calls.at(0)?.at(-1)).toBe(shouldExpandToFitData);
     });
+    describe('releasing the picked file', () => {
+        const CSV = 'Category,GL Code\nTravel,100';
+        let revokeObjectURLSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        });
+
+        it('releases the blob URL once the spreadsheet has been parsed', async () => {
+            // Given a CSV picked on web, whose blob URL is only needed to read the rows
+            mockPickedFile = {name: 'categories.csv', uri: 'blob:http://localhost/categories', size: CSV.length};
+            jest.spyOn(globalThis, 'fetch').mockImplementation(jest.fn().mockResolvedValue({text: () => Promise.resolve(CSV)}));
+
+            // When the user picks it
+            render(<ImportSpreadsheet goTo={ROUTES.HOME} />);
+            fireEvent.press(screen.getByLabelText('common.chooseFile'));
+            await waitFor(() => expect(Navigation.navigate).toHaveBeenCalled());
+
+            // Then the parsed rows go on to the mapping step and the blob URL is released
+            await waitFor(() => expect(revokeObjectURLSpy).toHaveBeenCalledWith(mockPickedFile.uri));
+        });
+
+        it('keeps the blob URL of a multi-level tag spreadsheet, which is uploaded later', async () => {
+            // Given a multi-level tag CSV picked on web, whose file importMultiLevelTags reads again to upload it
+            mockPickedFile = {name: 'tags.csv', uri: 'blob:http://localhost/tags', size: CSV.length};
+            jest.spyOn(globalThis, 'fetch').mockImplementation(jest.fn().mockResolvedValue({text: () => Promise.resolve(CSV)}));
+
+            // When the user picks it
+            render(
+                <ImportSpreadsheet
+                    goTo={ROUTES.HOME}
+                    isImportingMultiLevelTags
+                />,
+            );
+            fireEvent.press(screen.getByLabelText('common.chooseFile'));
+            await waitFor(() => expect(Navigation.navigate).toHaveBeenCalled());
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+
+            // Then the blob URL stays alive for the upload, and setSpreadsheetData becomes responsible for releasing it
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+        });
+
+        it('releases the blob URL when the spreadsheet cannot be read, even for multi-level tags', async () => {
+            // Given a multi-level tag file that fails to load, so it is never stored for the upload
+            mockPickedFile = {name: 'tags.csv', uri: 'blob:http://localhost/broken', size: CSV.length};
+            jest.spyOn(globalThis, 'fetch').mockImplementation(jest.fn().mockRejectedValue(new Error('read failed')));
+
+            // When the user picks it
+            render(
+                <ImportSpreadsheet
+                    goTo={ROUTES.HOME}
+                    isImportingMultiLevelTags
+                />,
+            );
+            fireEvent.press(screen.getByLabelText('common.chooseFile'));
+
+            // Then nothing will read the file again, so its blob URL is released
+            await waitFor(() => expect(revokeObjectURLSpy).toHaveBeenCalledWith(mockPickedFile.uri));
+            expect(setSpreadsheetData).not.toHaveBeenCalled();
+        });
+
+        it('releases the blob URL of a file that is rejected before reading', async () => {
+            // Given a file with an extension the importer doesn't accept
+            mockPickedFile = {name: 'notes.pdf', uri: 'blob:http://localhost/notes', size: 10};
+
+            // When the user picks it
+            render(<ImportSpreadsheet goTo={ROUTES.HOME} />);
+            fireEvent.press(screen.getByLabelText('common.chooseFile'));
+
+            // Then it is rejected without being read, and its blob URL is released
+            await waitFor(() => expect(revokeObjectURLSpy).toHaveBeenCalledWith(mockPickedFile.uri));
+            expect(setSpreadsheetData).not.toHaveBeenCalled();
+        });
+    });
 });

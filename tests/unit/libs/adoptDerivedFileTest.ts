@@ -74,6 +74,44 @@ describe('adoptDerivedFile', () => {
         expect(mockAdopt).not.toHaveBeenCalled();
     });
 
+    it('releases the picked blob URL on web once the converted or resized copy replaces it', async () => {
+        // Given a picked web file, which has a blob URL and is never moved into the receipts folder
+        mockIsInDurableFolder.mockReturnValue(false);
+        const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const webPickedFile: FileObject = {uri: 'blob:http://localhost/original', name: 'photo.jpg', type: 'image/jpeg'};
+        const webResizedFile: FileObject = {uri: 'blob:http://localhost/resized', name: 'photo.jpg', type: 'image/jpeg'};
+
+        try {
+            // When its resized copy is adopted
+            const result = await adoptDerivedFile(webPickedFile, webResizedFile, 'resize');
+
+            // Then the copy is used, and the original's blob URL is released because nothing reads the full-size file again
+            expect(result).toBe(webResizedFile);
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith(webPickedFile.uri);
+            expect(revokeObjectURLSpy).not.toHaveBeenCalledWith(webResizedFile.uri);
+        } finally {
+            revokeObjectURLSpy.mockRestore();
+        }
+    });
+
+    it('keeps the blob URL when the step returned its input', async () => {
+        // Given a picked web file that didn't need resizing, so the step returned the same file
+        mockIsInDurableFolder.mockReturnValue(false);
+        const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const webPickedFile: FileObject = {uri: 'blob:http://localhost/original', name: 'photo.jpg', type: 'image/jpeg'};
+
+        try {
+            // When that result is adopted
+            const result = await adoptDerivedFile(webPickedFile, webPickedFile, 'resize');
+
+            // Then its blob URL is kept, since it is the file that will be uploaded
+            expect(result).toBe(webPickedFile);
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+        } finally {
+            revokeObjectURLSpy.mockRestore();
+        }
+    });
+
     it('keeps the cache file and the original when the move fails', async () => {
         // Given a receipts folder that refuses the move
         const error = new Error('disk full');
