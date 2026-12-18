@@ -44,7 +44,7 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
-import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
+import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -68,6 +68,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -432,18 +433,20 @@ function IOURequestStepDistanceOdometer({
 
             if (hasChanges) {
                 // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
-                const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, parentReportNameValuePairs, reportsTransactions] = await Onyx.multiGet([
-                    ONYXKEYS.COLLECTION.RULE,
-                    ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-                    `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
-                    ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
-                ]);
+                const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
+                    await Onyx.multiGet([
+                        ONYXKEYS.COLLECTION.RULE,
+                        ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                        ONYXKEYS.NVP_INTRO_SELECTED,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+                    ]);
                 // Update distance (which will also update amount and merchant)
-                const iouReportTransactions = getReportTransactionsFromDerivedValue(reportsTransactions, parentReport?.reportID);
+                const iouReportTransactions = getReportTransactionsFromIndex(getReportTransactionsAndViolationsIndex(allTransactions, allSavedTransactionViolations), parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,

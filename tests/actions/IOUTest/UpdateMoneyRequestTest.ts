@@ -2821,7 +2821,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             };
             const editedTransaction: Transaction = {...createRandomTransaction(3), transactionID: editedTransactionID, reportID: parentReportID, merchant: 'Old Merchant'};
             const otherTransaction: Transaction = {...createRandomTransaction(4), transactionID: otherTransactionID, reportID: parentReportID};
-            const fakePolicy: Policy = createRandomPolicy(Number(policyID));
+            // Violations are only recomputed for group policies, so the policy type is pinned instead of random
+            const fakePolicy: Policy = createRandomPolicy(Number(policyID), CONST.POLICY.TYPE.TEAM);
             const smartscanFailedViolation: TransactionViolation = {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true};
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);

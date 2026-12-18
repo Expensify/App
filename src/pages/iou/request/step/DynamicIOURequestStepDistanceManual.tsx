@@ -35,7 +35,7 @@ import {updateMoneyRequestDistance} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
+import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -59,6 +59,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useFocusEffect} from '@react-navigation/native';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -261,17 +262,19 @@ function DynamicIOURequestStepDistanceManual({
 
             if (shouldUpdateTransaction) {
                 // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
-                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs, reportsTransactions] = await Onyx.multiGet([
-                    ONYXKEYS.COLLECTION.RULE,
-                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                    `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
-                    ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
-                ]);
-                const iouReportTransactions = getReportTransactionsFromDerivedValue(reportsTransactions, parentReport?.reportID);
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
+                    await Onyx.multiGet([
+                        ONYXKEYS.COLLECTION.RULE,
+                        `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                        ONYXKEYS.NVP_INTRO_SELECTED,
+                        ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+                    ]);
+                const iouReportTransactions = getReportTransactionsFromIndex(getReportTransactionsAndViolationsIndex(allTransactions, allSavedTransactionViolations), parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
