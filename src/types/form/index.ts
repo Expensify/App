@@ -52,6 +52,7 @@ export type {PolicyTagNameForm} from './PolicyTagNameForm';
 export type {WorkspaceTagForm} from './WorkspaceTagForm';
 export type {WorkspaceNewTaxForm} from './WorkspaceNewTaxForm';
 export type {WorkspaceSubmissionFrequencyForm} from './WorkspaceSubmissionFrequencyForm';
+export type {WorkspaceTestWorkflowForm} from './WorkspaceTestWorkflowForm';
 export type {WorkspaceTaxNameForm} from './WorkspaceTaxNameForm';
 export type {WorkspaceTaxCustomName} from './WorkspaceTaxCustomName';
 export type {WorkspaceTaxCodeForm} from './WorkspaceTaxCodeForm';

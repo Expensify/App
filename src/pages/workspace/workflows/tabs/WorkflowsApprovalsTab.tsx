@@ -1,4 +1,5 @@
 import ApprovalWorkflowSection from '@components/ApprovalWorkflowSection';
+import Button from '@components/Button';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -174,7 +175,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Plus']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Plus', 'Play']);
     const policy = usePolicy(policyID);
     const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const {showConfirmModal} = useConfirmModal();
@@ -365,6 +366,9 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
     // The info banner below still explains why the section is empty, but nothing else about the workflows is rendered.
     const shouldHideApprovalWorkflows = shouldHideDynamicExternalWorkflowPeople(policy);
     const isWorkflowEditingDisabled = shouldBlockApprovalWorkflowEditing || !canWriteApprovals;
+    const shouldShowWorkflowSearch = filteredApprovalWorkflows.length > CONST.SEARCH_BAR_THRESHOLD;
+    // On Collect every report follows the single default workflow, and with DEW an external system routes reports, so there's nothing to test
+    const shouldShowTestWorkflow = canWriteApprovals && isControlPolicy(policy) && !isDEWEnabled;
     const approvalSubtitle = !isWorkflowFromIntegration ? (
         translate('workflowsPage.addApprovalsDescription')
     ) : (
@@ -464,16 +468,36 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
                     )}
                     {!shouldHideApprovalWorkflows && (
                         <>
-                            {filteredApprovalWorkflows.length > CONST.SEARCH_BAR_THRESHOLD && (
+                            {(shouldShowWorkflowSearch || shouldShowTestWorkflow) && (
                                 // The custom workflow notice has a negative bottom margin, so the search input needs a larger top margin to keep the same gap above it.
-                                <View style={[styles.flexRow, isDEWEnabled ? styles.mt9 : styles.mt6, styles.mbn3]}>
-                                    <FilterSearchInput
-                                        label={translate('workflowsPage.findWorkflow')}
-                                        value={workflowSearchInput}
-                                        onChangeText={setWorkflowSearchInput}
-                                        shouldUseNarrowSize={shouldUseNarrowLayout}
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.SEARCH_INPUT}
-                                    />
+                                <View
+                                    style={[
+                                        shouldUseNarrowLayout ? [styles.flexColumn, styles.alignItemsStart] : [styles.flexRow, styles.alignItemsCenter, styles.justifyContentEnd],
+                                        styles.gap3,
+                                        isDEWEnabled ? styles.mt9 : styles.mt6,
+                                        styles.mbn3,
+                                    ]}
+                                >
+                                    {shouldShowWorkflowSearch && (
+                                        <View style={[styles.flexRow, shouldUseNarrowLayout ? styles.alignSelfStretch : styles.flex1]}>
+                                            <FilterSearchInput
+                                                label={translate('workflowsPage.findWorkflow')}
+                                                value={workflowSearchInput}
+                                                onChangeText={setWorkflowSearchInput}
+                                                shouldUseNarrowSize={shouldUseNarrowLayout}
+                                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.SEARCH_INPUT}
+                                            />
+                                        </View>
+                                    )}
+                                    {shouldShowTestWorkflow && (
+                                        <Button
+                                            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_TEST.getRoute(policyID))}
+                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TEST_WORKFLOW}
+                                        >
+                                            <Button.Icon src={expensifyIcons.Play} />
+                                            <Button.Text>{translate('workflowsPage.testWorkflow.title')}</Button.Text>
+                                        </Button>
+                                    )}
                                 </View>
                             )}
                             <WorkflowNoResultsView

@@ -610,6 +610,15 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsApprovalLimitPage').default,
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: () => require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsForkPage').default,
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST]: () => require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/test/WorkspaceWorkflowsApprovalsTestPage').default,
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_SUBMITTER]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/test/WorkspaceWorkflowsApprovalsTestSubmitterPage').default,
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_AMOUNT]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/test/WorkspaceWorkflowsApprovalsTestAmountPage').default,
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_CATEGORY]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/test/WorkspaceWorkflowsApprovalsTestCategoryPage').default,
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_TAG]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/workflows/approvals/test/WorkspaceWorkflowsApprovalsTestTagPage').default,
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE]: () => require<ReactComponentModule>('../../../../pages/workspace/DynamicWorkspaceInviteMessagePage').default,
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE]: () => require<ReactComponentModule>('../../../../pages/workspace/DynamicWorkspaceInviteMessageRolePage').default,
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY]: () =>
