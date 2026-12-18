@@ -568,7 +568,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                         });
                     }}
                     onLoadError={(reason) => {
-                        // Without the PDF.js worker (offline before it was downloaded) the PDF can't be checked, so upload it unchecked.
+                        // Offline before the PDF.js worker was cached, the PDF can't be checked, so it's uploaded. A corrupted or protected file fails at upload.
                         if (reason === 'worker') {
                             uploadPendingRulesDocument();
                             return;

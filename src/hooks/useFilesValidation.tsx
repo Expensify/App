@@ -517,8 +517,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 checkIfAllValidatedAndProceed();
             }}
             onLoadError={(reason) => {
-                // Without the PDF.js worker (offline before it was downloaded) the PDF can't be checked, so accept it
-                // rather than report it as corrupted, as main does offline.
+                // Offline before the PDF.js worker was cached, the PDF can't be checked, so it's accepted. A corrupted or protected file fails at upload.
                 if (reason === 'worker') {
                     acceptPDF(pdfFileToValidate);
                     return;
