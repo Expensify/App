@@ -348,6 +348,7 @@ type SetWorkspaceReimbursementActionParams = {
     addressName?: string;
     bankName?: string;
     state?: string;
+    bankCurrency?: string;
     lastPaymentMethod?: LastPaymentMethodType | string;
     shouldUpdateLastPaymentMethod?: boolean;
     currentReimbursementChoice: Policy['reimbursementChoice'];
@@ -1609,6 +1610,7 @@ function setWorkspaceReimbursement({
     addressName,
     bankName,
     state,
+    bankCurrency,
     lastPaymentMethod,
     shouldUpdateLastPaymentMethod,
     currentReimbursementChoice,
@@ -1621,8 +1623,17 @@ function setWorkspaceReimbursement({
     const isForABA = bankAccountID !== undefined && !!bankAccountList?.[bankAccountID]?.accountData?.additionalData?.isForABA;
     const shouldClearBankAccountID = reimbursementChoice === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
 
+    // The caller omits bankCurrency on the Payments toggle and upgrade flows, so reuse the stored currency only when the
+    // same account is being saved again. For a different account, merge null to clear the old currency instead of keeping it.
+    let optimisticBankCurrency: string | null | undefined = bankCurrency;
+    if (optimisticBankCurrency === undefined && currentAchAccount?.bankCurrency) {
+        optimisticBankCurrency = currentAchAccount.bankAccountID === bankAccountID ? currentAchAccount.bankCurrency : null;
+    }
+
     // Expensify can't pay from an ABA account, so the server saves it under reimbursement.countries instead of as the achAccount
-    const optimisticAchAccount = isForABA ? undefined : {reimburser: reimburserEmail, bankAccountID, accountNumber, addressName, bankName, state};
+    const optimisticAchAccount = isForABA
+        ? undefined
+        : {reimburser: reimburserEmail, bankAccountID, accountNumber, addressName, bankName, state, ...(optimisticBankCurrency !== undefined && {bankCurrency: optimisticBankCurrency})};
 
     const oldBankAccountID = Object.keys(bankAccountList ?? {}).find((accountID) => {
         const account = bankAccountList?.[accountID];
@@ -1725,6 +1736,7 @@ function setWorkspaceReimbursement({
                           addressName: currentAchAccount?.addressName ?? null,
                           bankName: currentAchAccount?.bankName ?? null,
                           state: currentAchAccount?.state ?? null,
+                          ...(optimisticBankCurrency !== undefined && {bankCurrency: currentAchAccount?.bankCurrency ?? null}),
                       },
                 errorFields: {reimbursementChoice: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
                 pendingFields: {reimbursementChoice: null},
@@ -4697,10 +4709,7 @@ function requestExpensifyCardLimitIncrease(settlementBankAccountID?: number, fun
     API.write(WRITE_COMMANDS.REQUEST_EXPENSIFY_CARD_LIMIT_INCREASE, params);
 }
 
-/**
- * When an earlier edit of the field is still pending, its failure restores the value the server last accepted, so this edit must not restore the earlier unconfirmed value.
- */
-function updateMemberCustomField(policyID: string, login: string, customFieldType: CustomFieldType, value: string, currentValue: string | undefined, hasPendingEdit = false) {
+function updateMemberCustomField(policyID: string, login: string, customFieldType: CustomFieldType, value: string, currentValue: string | undefined) {
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
 
     if (!login || value === (currentValue ?? '')) {
@@ -4712,7 +4721,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {[customFieldKey]: null}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
             },
         },
     ];
@@ -4721,7 +4730,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: null}, errorFields: {[customFieldKey]: null}}},
+                employeeList: {[login]: {pendingFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4730,13 +4739,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {
-                    [login]: {
-                        ...(!hasPendingEdit && {[customFieldKey]: currentValue}),
-                        pendingFields: {[customFieldKey]: null},
-                        errorFields: {[customFieldKey]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
-                    },
-                },
+                employeeList: {[login]: {[customFieldKey]: currentValue, pendingFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4744,12 +4747,6 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
     const params: UpdatePolicyMembersCustomFieldsParams = {policyID, employees: JSON.stringify([{email: login, [customFieldType]: value}])};
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, params, {optimisticData, successData, failureData});
-}
-
-function clearMemberCustomFieldError(policyID: string, login: string, customFieldType: CustomFieldType) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-        employeeList: {[login]: {errorFields: {[CONST.CUSTOM_FIELD_KEYS[customFieldType]]: null}}},
-    });
 }
 
 function setWorkspaceInviteMessageDraft(policyID: string, message: string | null) {
@@ -8903,7 +8900,6 @@ export {
     bulkUpgradeToCorporate,
     openPolicyExpensifyCardsPage,
     updateMemberCustomField,
-    clearMemberCustomFieldError,
     openPolicyEditCardLimitTypePage,
     requestExpensifyCardLimitIncrease,
     hasInvoicingDetails,
