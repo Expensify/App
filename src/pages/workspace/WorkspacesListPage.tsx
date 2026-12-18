@@ -236,11 +236,10 @@ function WorkspacesListPage() {
     // The scroll effects below only apply while the list screen is focused. useFocusEffect runs them on focus and when
     // their inputs change while focused, without the re-render on every focus change that a focus read would cause.
     const duplicateWorkspacePolicyID = duplicateWorkspace?.policyID;
-    const workspaceRowsCount = workspaceRows.length;
     useFocusEffect(() => {
         // Reading the row count makes React Compiler re-create this effect when rows land, so a duplicate that reaches
         // the list after its ID is set still gets scrolled to
-        if (!duplicateWorkspacePolicyID || !workspaceRowsCount) {
+        if (!duplicateWorkspacePolicyID || !workspaceRows.length) {
             return;
         }
 
@@ -268,15 +267,15 @@ function WorkspacesListPage() {
     // flow restores the scroll position the empty list had (it was scrolled down to reach the "New workspace" button),
     // which would otherwise hide the new row — so reset after the navigation transition, once that restore has run.
     // The list can become empty while another screen is focused, so that is tracked outside the focus effect.
-    const wasWorkspaceListEmptyRef = useRef(workspaceRowsCount === 0);
+    const wasWorkspaceListEmptyRef = useRef(workspaceRows.length === 0);
     useEffect(() => {
-        if (workspaceRowsCount !== 0) {
+        if (workspaceRows.length !== 0) {
             return;
         }
         wasWorkspaceListEmptyRef.current = true;
-    }, [workspaceRowsCount]);
+    }, [workspaceRows.length]);
     useFocusEffect(() => {
-        if (workspaceRowsCount === 0 || !wasWorkspaceListEmptyRef.current) {
+        if (workspaceRows.length === 0 || !wasWorkspaceListEmptyRef.current) {
             return;
         }
         wasWorkspaceListEmptyRef.current = false;
