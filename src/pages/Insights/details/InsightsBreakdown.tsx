@@ -31,7 +31,7 @@ type InsightsBreakdownProps = {
 function InsightsBreakdown({breakdown, groupBy, state, asOfDate, violationStage}: InsightsBreakdownProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const rows = breakdown?.items.slice(0, CONST.INSIGHTS.BREAKDOWN_LIMIT) ?? [];
+    const rows = breakdown?.items.slice(0, CONST.INSIGHTS.DETAILS_ROW_LIMIT) ?? [];
 
     if (state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0) {
         return null;
@@ -42,12 +42,7 @@ function InsightsBreakdown({breakdown, groupBy, state, asOfDate, violationStage}
             <InsightsDetailsSectionHeader title={translate(groupBy === CONST.SEARCH.GROUP_BY.FROM ? 'insightsPage.topSubmitters' : 'insightsPage.topViolations')} />
             <View style={styles.borderTop}>
                 {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
-                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && (
-                    <InsightsDetailsRowsSkeleton
-                        rowCount={CONST.INSIGHTS.BREAKDOWN_LIMIT}
-                        hasChange={false}
-                    />
-                )}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsDetailsRowsSkeleton />}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
                     rows.map((item, index) => (
                         <View

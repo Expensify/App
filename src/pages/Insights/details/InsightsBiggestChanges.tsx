@@ -49,7 +49,7 @@ type InsightsBiggestChangesProps = {
 function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGroupByChange, state, onRetry, asOfDate, period, periodGroupBy}: InsightsBiggestChangesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
+    const rows = changes?.slice(0, CONST.INSIGHTS.DETAILS_ROW_LIMIT) ?? [];
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     const isEmptyWithoutSpend = state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && summary?.count === 0 && summary.average === 0;
@@ -78,7 +78,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                         />
                     </View>
                 )}
-                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsDetailsRowsSkeleton rowCount={CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT} />}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsDetailsRowsSkeleton />}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && (
                     <Text
                         variant="label"

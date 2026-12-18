@@ -9,6 +9,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {lineHeightScale} from '@styles/typography';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -17,22 +19,15 @@ const AMOUNT_WIDTH = 80;
 const CHANGE_WIDTH = 72;
 const PERCENTAGE_WIDTH = 40;
 
-type InsightsDetailsRowsSkeletonProps = {
-    rowCount: number;
-
-    /** Whether the rows end with a change and its percentage, rather than a share alone */
-    hasChange?: boolean;
-};
-
-function InsightsDetailsRowsSkeleton({rowCount, hasChange = true}: InsightsDetailsRowsSkeletonProps) {
+function InsightsDetailsRowsSkeleton() {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
 
-    return Array.from({length: rowCount}, (_, index) => (
+    return Array.from({length: CONST.INSIGHTS.DETAILS_ROW_LIMIT}, (_, index) => (
         <View
             key={index}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < rowCount - 1 && styles.borderBottom]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < CONST.INSIGHTS.DETAILS_ROW_LIMIT - 1 && styles.borderBottom]}
         >
             <View
                 style={[
@@ -62,20 +57,18 @@ function InsightsDetailsRowsSkeleton({rowCount, hasChange = true}: InsightsDetai
                 />
             </View>
             <View style={[styles.alignItemsEnd, styles.gap1]}>
-                <View style={StyleUtils.getWidthStyle(hasChange ? CHANGE_WIDTH : PERCENTAGE_WIDTH)}>
+                <View style={StyleUtils.getWidthStyle(CHANGE_WIDTH)}>
                     <SkeletonTextLine
                         lineHeight={lineHeightScale.text}
-                        barWidth={hasChange ? CHANGE_WIDTH : PERCENTAGE_WIDTH}
+                        barWidth={CHANGE_WIDTH}
                     />
                 </View>
-                {hasChange && (
-                    <View style={StyleUtils.getWidthStyle(PERCENTAGE_WIDTH)}>
-                        <SkeletonTextLine
-                            lineHeight={lineHeightScale.label}
-                            barWidth={PERCENTAGE_WIDTH}
-                        />
-                    </View>
-                )}
+                <View style={StyleUtils.getWidthStyle(PERCENTAGE_WIDTH)}>
+                    <SkeletonTextLine
+                        lineHeight={lineHeightScale.label}
+                        barWidth={PERCENTAGE_WIDTH}
+                    />
+                </View>
             </View>
         </View>
     ));
