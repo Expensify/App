@@ -343,6 +343,7 @@ function InsightsDashboardContent({
             shouldWaitForSummary,
             isAwaitingData,
             isFullyAutomated,
+            shouldShowSortOrderControl,
         }: InsightsDashboardChart,
         isHeadline = false,
     ) => (
@@ -396,8 +397,7 @@ function InsightsDashboardContent({
                     />
                 </InsightsChartWidget.Controls>
             )}
-            {/* With no more items than the chart shows, both orders list the same ones */}
-            {!!chart.hasSortOrderControl && !!chart.sortOrder && (getRankedRowCount(snapshot, queryJSON) ?? 0) > (chart.limit ?? 0) && (
+            {shouldShowSortOrderControl && !!chart.sortOrder && (
                 <InsightsChartWidget.Controls>
                     <InsightsSortOrderControl
                         sortOrder={chart.sortOrder}
@@ -613,9 +613,12 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         // A different dashboard query or Search can refresh shared rows without updating this dashboard record.
         const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
         const {chart, queryJSON, previousPeriodQueryJSON} = chartQuery;
+        const rankedRowCount = getRankedRowCount(snapshot, queryJSON);
         // With no more items than the chart shows, the fastest-first snapshot holds every item, so they are listed slowest first like the default
-        const shouldListSlowestFirst =
-            !!chart.hasSortOrderControl && chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC && (getRankedRowCount(snapshot, queryJSON) ?? Infinity) <= (chart.limit ?? 0);
+        const shouldListSlowestFirst = !!chart.hasSortOrderControl && chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC && (rankedRowCount ?? Infinity) <= (chart.limit ?? 0);
+        // With no more items than the chart shows, both orders list the same ones. Until the picked order's data loads, the selector stays so the pick can be undone.
+        const shouldShowSortOrderControl =
+            !!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCount === undefined ? !!sortOrders?.[chart.graphKey] : rankedRowCount > (chart.limit ?? 0));
         return {
             ...chartQuery,
             ...(shouldListSlowestFirst && {
@@ -638,6 +641,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
             // Read from the current response only, since the entry reused for averages can cover other dates
             isFullyAutomated: isCurrentDashboardLoaded && currentGraph?.isFullyAutomated,
+            shouldShowSortOrderControl,
         };
     });
     const [headlineChart, ...supportingCharts] = charts;
