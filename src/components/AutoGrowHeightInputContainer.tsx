@@ -61,6 +61,13 @@ function getMinimumAutoGrowHeight(availableHeight: number, shouldKeepMinimumHeig
     return shouldKeepMinimumHeight ? variables.textInputAutoGrowMaxHeight : Math.min(variables.textInputAutoGrowMaxHeight, availableHeight);
 }
 
+// The probe renders the input at its one-row height to measure the content around it. Markdown inputs never get shorter than variables.inputHeight,
+// which grows above componentSizeLarge with a large font. Probing below it measured too much content around the input, so the cap settled short of
+// the slot and the next layout clamped and probed again, forever.
+function getProbeAutoGrowHeight() {
+    return Math.max(variables.componentSizeLarge, variables.inputHeight);
+}
+
 // On iOS a screen opened with its input focused can lay the slot out at its keyboard-open size just before the keyboard state updates (about 30ms on an iPhone SE).
 // A settled layout change that matches the keyboard this soon before it is that keyboard, not an unrelated resize.
 const KEYBOARD_LAYOUT_LEAD_TIME = 500;
@@ -265,7 +272,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
             }
 
             const availableHeight = availableHeightRef.current;
-            let reservedContentHeight = Math.max(0, contentHeight - variables.componentSizeLarge);
+            let reservedContentHeight = Math.max(0, contentHeight - getProbeAutoGrowHeight());
             if (measurementPhase === 'clamp' && contentHeight > availableHeight && maxAutoGrowHeight > variables.componentSizeLarge) {
                 // On Android the probe below renders the input at one row, and that frame is shown. While the keyboard opens, the slot shrinks in
                 // several steps and each step probed again, so the input flickered. When the cap holds the input, the rest of the content is what
@@ -277,7 +284,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                         ? maxAutoGrowHeight < settledContent.maxAutoGrowHeight && contentHeight < settledContent.contentHeight - 1
                         : areHeightsEqual(contentHeight - maxAutoGrowHeight, settledContent.reservedContentHeight));
                 if (!isAndroid || !isInputHeldAtCap) {
-                    startMeasurement('probe', variables.componentSizeLarge);
+                    startMeasurement('probe', getProbeAutoGrowHeight());
                     return;
                 }
                 reservedContentHeight = contentHeight - maxAutoGrowHeight;
@@ -469,7 +476,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                             updateMinimumSlotHeight(contentHeight);
                             return;
                         }
-                        startMeasurement('probe', variables.componentSizeLarge);
+                        startMeasurement('probe', getProbeAutoGrowHeight());
                     } else if (isAtMinimumCap && minimumSlotHeightRef.current > 0 && availableHeight <= minimumSlotHeightRef.current + 1) {
                         // The slot is held at its minimum, so it only follows the content as it shrinks, as when an error goes away or lines are deleted.
                         updateMinimumSlotHeight(contentHeight);

@@ -24,6 +24,7 @@ const mockUseSafeAreaInsets = jest.mocked(useSafeAreaInsets);
 const mockUseWindowDimensions = jest.mocked(useWindowDimensions);
 
 let platformReplaceProperty: jest.ReplaceProperty<string>;
+let inputHeightReplaceProperty: jest.ReplaceProperty<number>;
 
 jest.mock('@hooks/useKeyboardState', () =>
     jest.fn(() => ({
@@ -50,6 +51,8 @@ jest.mock('@libs/getKeyboardHeight', () => ({
 describe('AutoGrowHeightInputContainer', () => {
     beforeEach(() => {
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'web');
+        // The React Native Jest mock reports a font scale above 1, which raises the input height to its large font maximum. Model the default text size.
+        inputHeightReplaceProperty = jest.replaceProperty(variables, 'inputHeight', variables.componentSizeLarge);
         mockUseKeyboardState.mockReset();
         mockUseKeyboardState.mockReturnValue({
             isKeyboardShown: false,
@@ -70,6 +73,7 @@ describe('AutoGrowHeightInputContainer', () => {
 
     afterEach(() => {
         platformReplaceProperty.restore();
+        inputHeightReplaceProperty.restore();
     });
 
     it('keeps a fixed popup allocation when the web viewport changes but still responds to exact layout', () => {
@@ -1179,6 +1183,48 @@ describe('AutoGrowHeightInputContainer', () => {
 
         // Then the cap holds, because probing here would repeat forever and flicker.
         expect(screen.getByTestId('rounded-height').props.accessibilityLabel).toBe('315.84');
+        expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+    });
+
+    it('settles a markdown input that is taller than one row at the largest font sizes', async () => {
+        // Given the largest iOS text size, where a markdown input is never shorter than a 70px input height, more than the 52px one-row height,
+        // and a long value with 24px of content below it
+        platformReplaceProperty.replaceValue('ios');
+        inputHeightReplaceProperty.replaceValue(70);
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(Math.max(renderedMaxAutoGrowHeight, 70) + 24);
+        });
+        render(
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="large-font-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+        const content = screen.getByTestId('large-font-height').parent;
+        if (!content) {
+            throw new Error('Expected the large font input to have a content container');
+        }
+
+        // When the slot is laid out at 400px
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {height: 400, width: 300}}});
+
+        // Then the input leaves exactly the 24px below it, because the probe measured it at its real one-row height
+        await waitFor(() => expect(screen.getByTestId('large-font-height').props.accessibilityLabel).toBe('376'));
+        const measurementCount = mockMeasureContent.mock.calls.length;
+
+        // When the content lays out at that cap and fills the slot
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: 400, width: 300}}});
+
+        // Then nothing is measured again. A cap that settled short of the slot clamped and probed again on every layout, using a full CPU core while idle.
+        expect(screen.getByTestId('large-font-height').props.accessibilityLabel).toBe('376');
         expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
     });
 
