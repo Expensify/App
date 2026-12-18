@@ -1008,6 +1008,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Generate OSBotify token for release creation
+        id: releaseToken
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859 # v3.0.0
+        with:
+          app-id: ${{ secrets.OS_BOTIFY_APP_ID }}
+          private-key: ${{ secrets.OS_BOTIFY_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: 🚀 Create release 🚀
         run: |
           # Check if the release already exists
@@ -1057,7 +1065,7 @@ jobs:
             done
           fi
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ steps.releaseToken.outputs.token }}
 
       - name: Rename web sourcemaps artifacts before assets upload in order to have unique ReleaseAsset.name
         continue-on-error: true
