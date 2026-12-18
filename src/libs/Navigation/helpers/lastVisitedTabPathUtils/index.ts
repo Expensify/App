@@ -1,7 +1,6 @@
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 
 import CONST from '@src/CONST';
-import type {Route} from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
@@ -40,7 +39,7 @@ function saveTabPathToSessionStorage(key: LastVisitedTabPathKey, url: string) {
  * Converts stored path to navigation state
  */
 function getTabStateFromSessionStorage(key: LastVisitedTabPathKey) {
-    const path = sessionStorage.getItem(key) as Route | undefined;
+    const path = sessionStorage.getItem(key);
     if (!path) {
         return undefined;
     }
