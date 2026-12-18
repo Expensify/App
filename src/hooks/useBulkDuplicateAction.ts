@@ -31,7 +31,7 @@ import useOnyx from './useOnyx';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
-import {usePersonalDetailsByIDs} from './usePersonalDetails';
+import {useAllPersonalDetails} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
 
 type UseBulkDuplicateActionParams = {
@@ -112,7 +112,7 @@ function useBulkDuplicateAction({
 
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});
     const participants = getMoneyRequestParticipantsFromReport(duplicateTargetReport, accountID);
-    const [personalDetails] = usePersonalDetailsByIDs([participants.at(0)?.accountID]);
+    const [personalDetails] = useAllPersonalDetails();
 
     const duplicateSelectedExpenses = async () => {
         const [

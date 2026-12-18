@@ -5297,7 +5297,10 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags: {},
                 targetReport: sourceExpenseReport,
                 policyTagList: {},
-                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                personalDetails: {
+                    [RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                    [firstApproverAccountID]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+                },
                 isASAPSubmitBetaEnabled: false,
                 introSelected: undefined,
                 quickAction: undefined,

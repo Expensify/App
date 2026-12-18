@@ -216,7 +216,7 @@ describe('ReportField', () => {
         await addNonReimbursableExpense(otherOutstandingReport);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {isFromGlobalCreate});
         await waitForBatchedUpdates();
-        expect(canAddTransaction(outstandingReport, undefined)).toBe(false);
+        expect(canAddTransaction(outstandingReport, undefined, undefined)).toBe(false);
 
         // When creating an expense from either the global button or the workspace chat
         renderReportRow();
@@ -234,7 +234,7 @@ describe('ReportField', () => {
         await addNonReimbursableExpense(outstandingReport);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {isFromGlobalCreate});
         await waitForBatchedUpdates();
-        expect(canAddTransaction(otherOutstandingReport, undefined)).toBe(true);
+        expect(canAddTransaction(otherOutstandingReport, undefined, undefined)).toBe(true);
 
         // When the confirmation field is rendered
         renderReportRow();

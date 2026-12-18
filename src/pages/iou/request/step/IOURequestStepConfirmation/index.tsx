@@ -45,6 +45,7 @@ import {
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getParticipantsOption, getReportOption} from '@libs/OptionsListUtils';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getReportOrDraftReport, isMoneyRequestReport, isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
 import {cancelTracking, getPendingSubmitFollowUpAction, isTracking} from '@libs/telemetry/submitFollowUpAction';
 import {
@@ -219,6 +220,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const report = resolveReportForMoneyRequest({
         transaction,
         transactionReport,
+        transactionReportManagerLogin: getLoginByAccountID(transactionReport?.managerID, personalDetails),
         routeReport: reportWithDraftFallback,
         reportNameValuePair,
         rules,
