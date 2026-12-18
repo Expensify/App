@@ -559,7 +559,7 @@ function BasePopoverMenu({
 
     const selectItem = (index: number, event?: GestureResponderEvent | KeyboardEvent) => {
         const selectedItem = currentMenuItems.at(index);
-        if (!selectedItem || selectedItem.disabled) {
+        if (!selectedItem) {
             return;
         }
         if (selectedItem?.subMenuItems) {
