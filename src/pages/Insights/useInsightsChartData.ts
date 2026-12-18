@@ -73,7 +73,7 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
 
-    const groupedData = useGroupedItems(snapshot, queryJSON);
+    const groupedData = useGroupedItems(snapshot, queryJSON && {...queryJSON, limit: undefined});
     const compare = filters.compare;
     const isPreviousPeriod = compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     const isTagAverage = compare === CONST.SEARCH.COMPARE.AVERAGE && dashboardChart.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS;
@@ -94,7 +94,7 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     const keepTrackedBuckets = (items: GroupedItem[]) => (trackedFrom ? items.filter((item) => isBucketTracked(getDateRange?.(item), trackedFrom)) : items);
 
     const resolvedCurrent = resolveInsightsChartData({snapshot, queryJSON, sortedData, metric: rowMetric, isOffline});
-    const trackedData = keepTrackedBuckets(resolvedCurrent.data);
+    const trackedData = keepTrackedBuckets(resolvedCurrent.data).slice(0, queryJSON?.limit);
     const current: InsightsChartData =
         resolvedCurrent.state === INSIGHTS_CHART_STATE.READY && trackedData.length === 0 ? {data: [], state: INSIGHTS_CHART_STATE.EMPTY} : {...resolvedCurrent, data: trackedData};
 

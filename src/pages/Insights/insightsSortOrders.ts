@@ -31,7 +31,7 @@ function getSelectedSortOrders(searchFilters: OnyxEntry<SearchFilters>, charts: 
     return sortOrders;
 }
 
-/** Counts the items with data a ranking chart's snapshot holds, before the chart cuts them to its limit. Returns nothing until the snapshot loads. */
+/** Counts the items a duration ranking's snapshot holds with a time to rank them by, before the chart cuts them to its limit. Returns nothing until the snapshot loads. */
 function getRankedRowCount(snapshot: OnyxEntry<SearchResults>, queryJSON: Readonly<SearchQueryJSON> | undefined): number | undefined {
     if (!isSearchDataLoaded(snapshot, queryJSON)) {
         return undefined;
@@ -42,7 +42,10 @@ function getRankedRowCount(snapshot: OnyxEntry<SearchResults>, queryJSON: Readon
     }
     return Object.keys(data)
         .filter(isGroupEntry)
-        .filter((key) => data[key].count > 0).length;
+        .filter((key) => {
+            const group = data[key];
+            return group.count > 0 && 'averageDuration' in group && typeof group.averageDuration === 'number';
+        }).length;
 }
 
 export {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder};
