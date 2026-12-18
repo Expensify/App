@@ -53,7 +53,7 @@ const RULES_DOCUMENT_URL = getRulesDocumentSourceURL('https://s3.amazonaws.com/p
 
 // Jest resolves the iOS implementation by default, so each platform is loaded by its explicit file name
 const PLATFORM_MODULES = [
-    ['web', '@libs/fileDownload/DownloadUtils.ts'],
+    ['web', '@libs/fileDownload/DownloadUtils.web.ts'],
     ['Android', '@libs/fileDownload/index.android.ts'],
     ['iOS', '@libs/fileDownload/index.ios.ts'],
 ] as const;
@@ -74,7 +74,7 @@ describe.each(PLATFORM_MODULES)('fileDownload on %s', (_platform, modulePath) =>
 });
 
 describe('fileDownload on web', () => {
-    const fetchFileDownload = jest.requireActual<{default: FileDownload}>('@libs/fileDownload/DownloadUtils.ts').default;
+    const fetchFileDownload = jest.requireActual<{default: FileDownload}>('@libs/fileDownload/DownloadUtils.web.ts').default;
 
     it('sends a JWT authToken in the Authorization header on the rules document GET', async () => {
         // Given a session whose authToken is a JWT

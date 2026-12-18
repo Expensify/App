@@ -46,7 +46,7 @@ beforeEach(async () => {
 
 describe('PDFThumbnail authorization', () => {
     // Jest resolves the native implementation by default, so the web one is loaded by its explicit file name
-    const WebPDFThumbnail = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.tsx').default;
+    const WebPDFThumbnail = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.web.tsx').default;
     const NativePDFThumbnail = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.native.tsx').default;
 
     it.each([
@@ -67,7 +67,7 @@ describe('PDFThumbnail authorization', () => {
 });
 
 describe('PDFView authorization on web', () => {
-    const PDFView = jest.requireActual<{default: ComponentType<PDFViewProps>}>('@components/PDFView/index.tsx').default;
+    const PDFView = jest.requireActual<{default: ComponentType<PDFViewProps>}>('@components/PDFView/index.web.tsx').default;
 
     it.each([
         ['the rules document', RULES_DOCUMENT_URL, AUTHORIZATION_HEADER],
