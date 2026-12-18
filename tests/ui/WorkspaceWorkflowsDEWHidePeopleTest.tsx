@@ -41,6 +41,9 @@ jest.mock('@native-html/render', () => {
     return {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
         RenderHTMLSource: () => <MockView testID="DEWInfoBanner" />,
+        // The banner's Account Manager link goes through RenderHTML's config provider, which reads these
+        useSharedProps: () => ({defaultTextProps: {}}),
+        useRendererProps: () => undefined,
     };
 });
 
