@@ -224,9 +224,11 @@ async function serveApp(request: Request, env: Env | DevelopmentEnv, currentBuil
     // The SPA fallback answers every miss with index.html. A browser asking for a missing chunk needs the file from
     // an earlier build, or a real 404.
     // On a shared host, a hashed file must also reach the previous build lookup when opened directly.
+    // Any other missing file there is Classic's, so it skips the lookup and goes to Classic without delay.
     const isSharedBuildFile = isSharedHost(env) && isHashedAssetPath(url.pathname);
+    const skipsPreviousBuilds = isAASAPath || isDevelopment || currentBuildOnly || (isSharedHost(env) && !isSharedBuildFile);
     if (isHTMLResponse(served.response) && (isAASAPath || isSharedBuildFile || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
-        const previousBuildFile = isAASAPath || isDevelopment || currentBuildOnly ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
+        const previousBuildFile = skipsPreviousBuilds ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
         if (!previousBuildFile) {
             await served.response.body?.cancel();
             return createNotFoundResponse(env.ENVIRONMENT, nonce, developmentOrigins);
