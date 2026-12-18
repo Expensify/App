@@ -3,14 +3,14 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 
-import {isReplayingDiscardedNavigation, runWhileReplayingDiscardedNavigation} from '@libs/Navigation/helpers/discardPromptState';
+import {isReplayingDiscardedNavigation, markDiscardPromptOpen, runWhileReplayingDiscardedNavigation, settleDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {useRegisterTabSwitchGuard} from '@libs/Navigation/TabSwitchGuardContext';
 
 import type {NavigationAction} from '@react-navigation/native';
 
 import {useFocusEffect, usePreventRemove} from '@react-navigation/native';
-import {useRef} from 'react';
+import {useEffect, useRef} from 'react';
 import {BackHandler} from 'react-native';
 
 import type {DiscardChangesConfirmation} from './types';
@@ -45,15 +45,28 @@ function useDiscardChangesConfirmation({
 
     useRegisterTabSwitchGuard(routeName, hasUnsavedChanges, onTabSwitchDiscard, onCancel);
 
+    // Signing out closes the prompt without an answer, so code that waits for one has to be released here
+    useEffect(
+        () => () => {
+            if (!isDiscardModalOpen.current) {
+                return;
+            }
+            settleDiscardPrompt(false);
+        },
+        [],
+    );
+
     const showDiscardModal = (blockedAction?: NavigationAction) => {
         blockedNavigationAction.current = blockedAction;
         isDiscardModalOpen.current = true;
+        markDiscardPromptOpen();
         onVisibilityChange?.(true);
         showConfirmModal(getDiscardChangesModalConfig(translate)).then((result) => {
             isDiscardModalOpen.current = false;
             onVisibilityChange?.(false);
             if (result.action !== ModalActions.CONFIRM) {
                 blockedNavigationAction.current = undefined;
+                settleDiscardPrompt(false);
                 onCancel?.();
                 return;
             }
@@ -66,9 +79,11 @@ function useDiscardChangesConfirmation({
                         navigationRef.current?.goBack();
                     }
                 });
+                settleDiscardPrompt(true);
             };
             runDiscardConfirmation(onConfirm, confirmNavigation, () => {
                 blockedNavigationAction.current = undefined;
+                settleDiscardPrompt(false);
             });
         });
     };

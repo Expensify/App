@@ -6,6 +6,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {suppressFlowDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
+import runAfterClosingTopmostModal from '@libs/Navigation/helpers/runAfterClosingTopmostModal';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 
@@ -67,7 +68,7 @@ describe.each([
     }
 
     function renderFlow(stepComponents: Parameters<typeof renderMoneyRequestNavigation>[0]['stepComponents'] = {}) {
-        renderMoneyRequestNavigation({
+        return renderMoneyRequestNavigation({
             openSteps: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT],
             stepComponents: {[SCREENS.MONEY_REQUEST.CREATE]: DirtyFlowRoot, ...stepComponents},
             stepParams: STEP_PARAMS,
@@ -139,6 +140,108 @@ describe.each([
 
         // Then the whole RHP closes
         await waitFor(() => expect(getRootRouteNames()).toEqual([NAVIGATORS.TAB_NAVIGATOR]));
+    });
+
+    it('opens another flow only after the user discards the changes and the RHP has closed', async () => {
+        // Given a flow whose first screen has unsaved changes, and a Siri request that opens another flow in its place
+        renderFlow();
+        let rootRouteNamesWhenRun: string[] | undefined;
+        const openNextFlow = jest.fn(() => {
+            rootRouteNamesWhenRun = getRootRouteNames();
+        });
+        const result = runAfterClosingTopmostModal(openNextFlow);
+        await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+
+        // When the user takes longer to answer than a transition can last
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.MAX_TRANSITION_START_WAIT_MS + CONST.MAX_TRANSITION_DURATION_MS);
+            });
+        });
+
+        // Then the request still waits, because running it now would replace the draft behind the prompt
+        expect(openNextFlow).not.toHaveBeenCalled();
+
+        // When the user picks Discard
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CONFIRM});
+            await result;
+        });
+
+        // Then the request runs once, with the RHP gone, so the new flow isn't stacked on it or closed by the discard
+        expect(openNextFlow).toHaveBeenCalledTimes(1);
+        expect(rootRouteNamesWhenRun).toEqual([NAVIGATORS.TAB_NAVIGATOR]);
+    });
+
+    it('drops the other flow when the user keeps the changes', async () => {
+        // Given a flow whose first screen has unsaved changes, and a Siri request that opens another flow in its place
+        renderFlow();
+        const openNextFlow = jest.fn();
+        const result = runAfterClosingTopmostModal(openNextFlow);
+        await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+
+        // When the user cancels the prompt
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+            await result;
+        });
+
+        // Then the form stays as it was. The request still resolves, so the next Siri request isn't stuck behind it.
+        expect(openNextFlow).not.toHaveBeenCalled();
+        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT]);
+    });
+
+    it('closes the rest of the flow when the prompt was already open for going back one step', async () => {
+        // Given a later step with unsaved changes, and a prompt that the user opened by going back from it
+        renderMoneyRequestNavigation({
+            openSteps: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT],
+            stepComponents: {[SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT]: DirtyStep},
+            stepParams: STEP_PARAMS,
+        });
+        act(() => {
+            navigationRef.current?.goBack();
+        });
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        // When a Siri request arrives behind that prompt
+        let rootRouteNamesWhenRun: string[] | undefined;
+        const openNextFlow = jest.fn(() => {
+            rootRouteNamesWhenRun = getRootRouteNames();
+        });
+        let result: Promise<void> | undefined;
+        act(() => {
+            result = runAfterClosingTopmostModal(openNextFlow);
+        });
+
+        // When the user picks Discard
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CONFIRM});
+            await result;
+        });
+
+        // Then the request still runs, because the user agreed to lose the changes, even though going back closes only one step
+        expect(openNextFlow).toHaveBeenCalledTimes(1);
+        expect(rootRouteNamesWhenRun).toEqual([NAVIGATORS.TAB_NAVIGATOR]);
+    });
+
+    it('stops waiting for an answer when the form is gone, such as after signing out', async () => {
+        // Given a request that waits for the answer to a form's prompt
+        const {unmount} = renderFlow();
+        const openNextFlow = jest.fn();
+        const result = runAfterClosingTopmostModal(openNextFlow);
+        await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.MAX_TRANSITION_START_WAIT_MS + CONST.MAX_TRANSITION_DURATION_MS);
+            });
+        });
+
+        // When signing out unmounts the form, which closes the prompt without an answer
+        unmount();
+
+        // Then the request is dropped instead of opening a form on the sign-in page or holding up the next requests
+        await result;
+        expect(openNextFlow).not.toHaveBeenCalled();
     });
 
     it('closes the flow without asking while code that closes it on purpose has muted the prompt', () => {

@@ -681,15 +681,19 @@ describe('Create Search Router navigation source', () => {
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
 
-    it('dismisses an existing RHP before running the Create action', () => {
+    it('dismisses an existing RHP before running the Create action', async () => {
+        // Given an open RHP
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(true);
 
-        runAfterClosingTopmostModal(createAction);
+        // When a Create action is picked
+        const result = runAfterClosingTopmostModal(createAction);
 
+        // Then it waits for the RHP to close, so the new flow isn't stacked on the RHP's navigator
         expect(createAction).not.toHaveBeenCalled();
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
         const afterTransition = jest.mocked(Navigation.dismissModal).mock.calls.at(0)?.at(0)?.afterTransition;
         afterTransition?.();
+        await result;
         expect(createAction).toHaveBeenCalledTimes(1);
     });
 });
