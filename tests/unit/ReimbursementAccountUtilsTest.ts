@@ -119,6 +119,9 @@ describe('ReimbursementAccountUtils', () => {
     });
 
     describe('getStringField', () => {
+        const inheritedWebsiteRecord: Record<string, unknown> = {};
+        Reflect.setPrototypeOf(inheritedWebsiteRecord, {website: 'https://inherited.example.com'});
+
         it.each([
             ['a non-empty string field', {website: 'https://example.com'}, 'website', 'https://example.com'],
             ['an empty string field', {website: ''}, 'website', ''],
@@ -129,17 +132,17 @@ describe('ReimbursementAccountUtils', () => {
             ['an undefined field', {website: undefined}, 'website', undefined],
             ['an array field', {website: ['https://example.com']}, 'website', undefined],
             ['a nested object field', {website: {url: 'https://example.com'}}, 'website', undefined],
-            ['an inherited prototype property', {}, 'toString', undefined],
+            ['an inherited string property', inheritedWebsiteRecord, 'website', undefined],
             ['undefined data', undefined, 'website', undefined],
             ['null data', null, 'website', undefined],
             ['array data', ['https://example.com'], '0', undefined],
             ['primitive string data', 'https://example.com', '0', undefined],
         ] as const)('returns the expected value for %s', (_, data, key, expected) => {
-            // Given an unknown form submission or draft value and a field key
-            // When reading the string field via the shared helper
+            // Given an unknown reimbursement account form submission or draft object, which callers narrow before sanitizing URLs, saving drafts, or calling bank APIs
+            // When reading a text field with getStringField
             const result = getStringField(data, key);
 
-            // Then only own string properties are returned, and all missing, inherited, or non-string inputs yield undefined
+            // Then own string values (including '') are returned as-is while missing, non-string, non-record, and inherited prototype properties return undefined so callers fall back safely
             expect(result).toBe(expected);
         });
     });
