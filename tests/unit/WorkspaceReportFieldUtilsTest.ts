@@ -1,4 +1,10 @@
-import {getExistingReportFieldByName, getUnsupportedReportFieldFormulaParts, hasFormulaPartsInInitialValue, isReportFieldImportedFromIntegration} from '@libs/WorkspaceReportFieldUtils';
+import {
+    getExistingReportFieldByName,
+    getUnsupportedReportFieldFormulaParts,
+    hasFormulaPartsInInitialValue,
+    hasUnsavedReportFieldDraft,
+    isReportFieldImportedFromIntegration,
+} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
@@ -148,5 +154,27 @@ describe('WorkspaceReportFieldUtils.isReportFieldImportedFromIntegration', () =>
         expect(isReportFieldImportedFromIntegration(reportFieldWithOrigin('automatedAction'), connectedPolicy)).toBe(false);
         expect(isReportFieldImportedFromIntegration(undefined, connectedPolicy)).toBe(false);
         expect(isReportFieldImportedFromIntegration(null, connectedPolicy)).toBe(false);
+    });
+});
+
+describe('WorkspaceReportFieldUtils.hasUnsavedReportFieldDraft', () => {
+    it('returns false for a missing or freshly reset draft', () => {
+        // Given no draft yet, the empty draft that setInitialCreateReportFieldsForm writes when Add field opens,
+        // and that same draft after a list value was added and then removed again
+        // When checking whether leaving the create flow would lose anything
+        // Then there is nothing to lose, so closing the RHP must not ask to discard changes
+        expect(hasUnsavedReportFieldDraft(undefined)).toBe(false);
+        expect(hasUnsavedReportFieldDraft({name: '', type: '', initialValue: ''})).toBe(false);
+        expect(hasUnsavedReportFieldDraft({name: '', type: '', initialValue: '', listValues: [], disabledListValues: []})).toBe(false);
+    });
+
+    it('returns true once the user has entered anything for the new field', () => {
+        // Given a draft where the user filled in only one input: name, type, initial value or a list value
+        // When checking whether leaving the create flow would lose anything
+        // Then any single entered input counts, so closing the RHP asks before throwing it away
+        expect(hasUnsavedReportFieldDraft({name: 'Project'})).toBe(true);
+        expect(hasUnsavedReportFieldDraft({type: CONST.REPORT_FIELD_TYPES.LIST})).toBe(true);
+        expect(hasUnsavedReportFieldDraft({initialValue: 'Default'})).toBe(true);
+        expect(hasUnsavedReportFieldDraft({listValues: ['Sales'], disabledListValues: [false]})).toBe(true);
     });
 });

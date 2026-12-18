@@ -4,6 +4,8 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type ONYXKEYS from '@src/ONYXKEYS';
+import type {WorkspaceReportFieldForm} from '@src/types/form';
+import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
 import type {InputID} from '@src/types/form/WorkspaceReportFieldForm';
 import type {Policy} from '@src/types/onyx';
 import type {PolicyReportField, PolicyReportFieldType} from '@src/types/onyx/Policy';
@@ -259,6 +261,13 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
     return unsupported;
 }
 
+/**
+ * Whether the draft of a report or invoice field being created holds anything the user would lose by leaving the create flow.
+ */
+function hasUnsavedReportFieldDraft(formDraft: OnyxEntry<Partial<WorkspaceReportFieldForm>>): boolean {
+    return !!formDraft?.[INPUT_IDS.NAME] || !!formDraft?.[INPUT_IDS.TYPE] || !!formDraft?.[INPUT_IDS.INITIAL_VALUE] || !!formDraft?.[INPUT_IDS.LIST_VALUES]?.length;
+}
+
 export {
     getReportFieldTypeTranslationKey,
     getReportFieldAlternativeTextTranslationKey,
@@ -271,4 +280,5 @@ export {
     isReportFieldTargetValid,
     getReportFieldsForTarget,
     isReportFieldImportedFromIntegration,
+    hasUnsavedReportFieldDraft,
 };
