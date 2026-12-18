@@ -37,4 +37,25 @@ describe('CreateFlowTabSwitchGuard', () => {
         expect(guard?.tabName).toBe(CONST.TAB_REQUEST.SCAN);
         expect(guard?.getHasUnsavedChanges()).toBe(true);
     });
+
+    it('hands Cancel on the prompt to the page', () => {
+        // Given the guard rendered inside the Manual tab, on a page that puts the cursor back in the field the user was typing in on Cancel
+        const registerTabSwitchGuard = jest.fn<() => void, [TabSwitchGuard]>(() => () => {});
+        const refocusActiveField = jest.fn();
+        mockUseRoute.mockReturnValue({key: 'manual-tab', name: CONST.TAB_REQUEST.MANUAL});
+        render(
+            <TabSwitchGuardContext.Provider value={registerTabSwitchGuard}>
+                <CreateFlowTabSwitchGuard
+                    hasUnsavedChanges
+                    onCancel={refocusActiveField}
+                />
+            </TabSwitchGuardContext.Provider>,
+        );
+
+        // When the user presses another tab and picks Cancel on the prompt
+        registerTabSwitchGuard.mock.calls.at(0)?.[0].onCancel?.();
+
+        // Then the page gets to put the cursor back, since the tab navigator took focus away from the field to show the prompt
+        expect(refocusActiveField).toHaveBeenCalledTimes(1);
+    });
 });
