@@ -49,4 +49,3 @@ function getRuleDeletionPendingAction(policy: Policy | undefined, taxID: string 
 }
 
 export {getRuleDeletionPendingAction, getTaxRateDisplayName, hasUsableTaxRates, isSelectableTaxRate};
-// demo
