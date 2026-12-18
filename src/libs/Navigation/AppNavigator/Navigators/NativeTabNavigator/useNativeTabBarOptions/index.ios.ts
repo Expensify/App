@@ -19,7 +19,7 @@ import {isLiquidGlassAvailable} from 'expo-glass-effect';
 import {Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTabBarTop} from './types';
 
 const isTabletDevice = isTablet();
 
@@ -30,7 +30,7 @@ const LIQUID_GLASS_IOS_VERSION = 26;
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
 
 /** Distance from the bottom of the window to the top edge of the bar, which the floating buttons rest on. */
-const getTabBarTop = getFloatingButtonsBottom;
+const getTabBarTop: GetTabBarTop = getFloatingButtonsBottom;
 
 /**
  * The liquid glass bar of a phone in landscape is only as wide as its items and sits in the middle of the window. UIKit

@@ -6,7 +6,7 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTabBarTop} from './types';
 
 type UseNativeTabBarOptions = (params: NativeTabBarOptionsParams) => {
     screenOptions: NativeBottomTabNavigationOptions;
@@ -19,7 +19,9 @@ const useNativeTabBarOptions: UseNativeTabBarOptions = () => ({screenOptions: {}
 
 const getFloatingButtonsBottom = (bottomInset: number) => bottomInset;
 
-const getTabBarTop = (bottomInset: number) => bottomInset;
+/** Distance from the bottom of the window to the top edge of the floating JS bar that narrow layouts draw here. */
+const getTabBarTop: GetTabBarTop = (bottomInset, isInLandscapeMode) =>
+    bottomInset + variables.floatingTabBarBottomInset + (isInLandscapeMode ? variables.floatingTabBarLandscapeHeight : variables.floatingTabBarHeight);
 
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => variables.floatingTabBarHorizontalInset;
 
