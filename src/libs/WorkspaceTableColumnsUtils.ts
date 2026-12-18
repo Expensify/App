@@ -1,3 +1,5 @@
+import arraysEqual from '@src/utils/arraysEqual';
+
 type VisibleTableColumnsParams<TColumn extends string> = {
     /** Columns the workspace supports in their default order */
     availableColumns: TColumn[];
@@ -50,7 +52,7 @@ function getTableColumnsToSave(
     savedColumns: readonly string[] | undefined,
     availableColumns: readonly string[],
 ): string[] | undefined {
-    if (selectedColumns.length === currentColumns.length && selectedColumns.every((column, index) => column === currentColumns.at(index))) {
+    if (arraysEqual(selectedColumns, currentColumns)) {
         return undefined;
     }
 

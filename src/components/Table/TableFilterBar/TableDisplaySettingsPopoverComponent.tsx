@@ -26,9 +26,6 @@ const DIVIDER_HEIGHT = 25;
 
 type TableDisplaySettingsPopoverComponentProps = {
     closeOverlay: () => void;
-
-    /** Opens the table's columns settings page. Without it, or outside the wide layout, the popup offers only sorting. */
-    onEditColumns?: () => void;
 };
 
 type TableDisplaySettingsSortByPopupProps = {
@@ -93,7 +90,7 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
     );
 }
 
-export default function TableDisplaySettingsPopoverComponent({closeOverlay, onEditColumns}: TableDisplaySettingsPopoverComponentProps) {
+export default function TableDisplaySettingsPopoverComponent({closeOverlay}: TableDisplaySettingsPopoverComponentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Columns']);
@@ -103,6 +100,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay, onEd
         activeSorting,
         initialSortColumn,
         initialSortOrder,
+        onEditColumns,
         tableMethods: {updateSorting},
     } = useTableContext();
     const [selectedSetting, setSelectedSetting] = useState<'sortBy' | 'sortOrder' | null>(null);

@@ -63,13 +63,19 @@ export default function WorkspaceMembersTableRow({item, rowIndex, visibleColumns
     const roleLabel = translate('workspace.common.roleName', item.role);
     const ownerLabel = item.isOwner ? translate('common.owner') : '';
     const bankAccountLabel = !shouldUseNarrowTableLayout && visibleColumns.includes('bankAccount') ? getBankAccountLabel(item, translate) : '';
-    const bankAccountAccessibilityLabel = bankAccountLabel ? `${translate('common.bankAccount')}: ${bankAccountLabel}` : '';
-    const travelLabel =
-        visibleColumns.includes('travel') && item.canUseTravel !== undefined
-            ? `${translate('workspace.moreFeatures.travel.members.travelAccess')}: ${getTravelMemberAccessName(translate, item.canUseTravel)}`
-            : '';
-    const approverLabel = visibleColumns.includes('approver') && item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}` : '';
-    const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountAccessibilityLabel, roleLabel, travelLabel].filter(Boolean).join(', ');
+    const cellAccessibilityLabels: Record<Exclude<WorkspaceMembersColumn, 'member'>, string> = {
+        approver: item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}` : '',
+        officeLocation: item.officeLocationName ? `${translate('workspace.people.officeLocation')}: ${item.officeLocationName}` : '',
+        customField1: item.employeeUserID ? `${translate('workspace.common.customField1')}: ${item.employeeUserID}` : '',
+        customField2: item.employeePayrollID ? `${translate('workspace.common.customField2')}: ${item.employeePayrollID}` : '',
+        bankAccount: bankAccountLabel ? `${translate('common.bankAccount')}: ${bankAccountLabel}` : '',
+        role: roleLabel,
+        travel: item.canUseTravel !== undefined ? `${translate('workspace.moreFeatures.travel.members.travelAccess')}: ${getTravelMemberAccessName(translate, item.canUseTravel)}` : '',
+    };
+    const visibleCellAccessibilityLabels = shouldUseNarrowTableLayout
+        ? [roleLabel]
+        : visibleColumns.flatMap((column) => (column === CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.MEMBER ? [] : [cellAccessibilityLabels[column]]));
+    const accessibilityLabel = [item.name, ownerLabel, item.email, ...visibleCellAccessibilityLabels].filter(Boolean).join(', ');
     const memberSubtitle = !shouldUseNarrowTableLayout ? item.email : `${roleLabel} • ${item.email}`;
 
     const cells: Record<WorkspaceMembersColumn, React.ReactNode> = {

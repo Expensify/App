@@ -11,6 +11,8 @@ import WorkspaceMembersTable from '@components/Tables/WorkspaceMembersTable';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
+import type {WorkspaceMembersColumn} from '@libs/WorkspaceMembersColumnsUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -45,6 +47,7 @@ function renderTable(
     members: WorkspaceMemberRowData[],
     tableRef: React.RefObject<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string> | null>,
     shouldShowTravelColumn = false,
+    visibleColumns: WorkspaceMembersColumn[] = shouldShowTravelColumn ? ['member', 'approver', 'bankAccount', 'role', 'travel'] : ['member', 'approver', 'bankAccount', 'role'],
 ) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, ModalProvider]}>
@@ -57,7 +60,7 @@ function renderTable(
                             policy={undefined}
                             canSelectMembers={false}
                             selectedKeys={[]}
-                            visibleColumns={shouldShowTravelColumn ? ['member', 'approver', 'bankAccount', 'role', 'travel'] : ['member', 'approver', 'bankAccount', 'role']}
+                            visibleColumns={visibleColumns}
                             shouldUseOrdinalApproverLabel={false}
                             onEditColumns={jest.fn()}
                             onRowSelectionChange={jest.fn()}
@@ -246,6 +249,39 @@ describe('WorkspaceMembersTable', () => {
             // Then workspace admins (owner included) group together, then members, then auditors
             expect(tableRef.current?.getActiveSorting()).toEqual({columnKey: 'role', order: 'desc'});
             expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Zara', 'Adam', 'Mia', 'Ben']);
+        });
+    });
+
+    describe('row accessibility label', () => {
+        it("reads the visible columns in the row's accessible name", async () => {
+            // Given visible columns that leave out Custom field 1 and put Role second
+            const members = [
+                buildMember({
+                    keyForList: 'adam',
+                    login: 'adam@example.com',
+                    email: 'adam@example.com',
+                    name: 'Adam',
+                    accountID: 1,
+                    officeLocationName: 'Auckland',
+                    employeeUserID: 'U-1',
+                    employeePayrollID: 'P-1',
+                }),
+            ];
+
+            // When the table renders
+            const tableRef = React.createRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>();
+            renderTable(members, tableRef, false, ['member', 'role', 'customField2', 'officeLocation']);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row's accessible name reads those columns in that order, without Custom field 1
+            const row = screen.getByRole(CONST.ROLE.BUTTON, {name: /^Adam, /});
+            expect(String(row.props.accessibilityLabel).split(', ')).toEqual([
+                'Adam',
+                'adam@example.com',
+                TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.USER),
+                `${TestHelper.translateLocal('workspace.common.customField2')}: P-1`,
+                `${TestHelper.translateLocal('workspace.people.officeLocation')}: Auckland`,
+            ]);
         });
     });
 

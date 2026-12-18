@@ -110,6 +110,9 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
 
+    /** Called when the user presses Edit columns in the Display popup. The popup offers Edit columns only when this is set. */
+    onEditColumns?: () => void;
+
     activeSearchString: string;
 
     /** Methods exposed by the Table component for programmatic control. */

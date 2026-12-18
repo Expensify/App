@@ -79,8 +79,9 @@ type WorkspaceMembersTableProps = {
 
     shouldUseOrdinalApproverLabel: boolean;
 
-    /** Opens the columns settings page */
+    /** Called when the user presses Edit columns in the Display popup */
     onEditColumns: () => void;
+
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
 
@@ -414,13 +415,7 @@ export default function WorkspaceMembersTable({
             />
         );
     };
-    const tableHeaderComponent = composeTableListHeader(
-        headerComponent,
-        <Table.FilterBar
-            label={translate('workspace.people.findMember')}
-            onEditColumns={onEditColumns}
-        />,
-    );
+    const tableHeaderComponent = composeTableListHeader(headerComponent, <Table.FilterBar label={translate('workspace.people.findMember')} />);
 
     return (
         <Table
@@ -433,6 +428,7 @@ export default function WorkspaceMembersTable({
             selectionEnabled={canSelectMembers}
             columns={workspaceMembersColumns}
             initialSortColumn="member"
+            onEditColumns={onEditColumns}
             title={translate('common.members')}
             renderItem={renderTableItem}
             compareItems={compareTableItems}

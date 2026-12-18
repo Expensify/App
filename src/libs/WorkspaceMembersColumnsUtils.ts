@@ -83,6 +83,7 @@ function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabl
     const isControlWorkspace = isControlPolicy(policy);
     const isAvailable: Record<WorkspaceMembersColumn, boolean> = {
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.MEMBER]: true,
+        // When the workspace's Dynamic External Workflow has Hide People Table Columns set, the approval workflow is hidden, including this column
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER]: areApprovalsEnabled(policy) && !shouldHideDynamicExternalWorkflowPeople(policy),
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.OFFICE_LOCATION]: isOfficeLocationsBetaEnabled && hasOfficeLocations(policy),
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.CUSTOM_FIELD_1]: isControlWorkspace,
