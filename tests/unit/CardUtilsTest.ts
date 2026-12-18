@@ -5120,6 +5120,20 @@ describe('getIssueNewCardDataFromCard', () => {
         });
         expect(data.spendRuleValue).not.toHaveProperty('cardIDs');
     });
+
+    it('copies the expiration dates in UTC when the cardholder has no timezone', () => {
+        // Given a virtual card issued to a cardholder with no timezone, so the issue card flow saved its dates in UTC
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 00:00:00', validThru: '2027-01-31 23:59:59'},
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card keeps the same dates, so it isn't issued without them
+        expect(data).toMatchObject({validFrom: '2026-12-01', validThru: '2027-01-31'});
+    });
 });
 
 const issueNewCard: IssueNewCard = {
