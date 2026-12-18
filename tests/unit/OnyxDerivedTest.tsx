@@ -611,17 +611,37 @@ describe('OnyxDerived', () => {
         });
 
         it('should rewrite the value after Onyx.clear', async () => {
-            // Given the outstanding reports are stored and their writes are observed
-            const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
-
-            // When Onyx is cleared, as on sign-out, and the same report comes back, as on signing in again
+            // Given an outstanding expense report is stored, and Onyx is then cleared, as on sign-out
+            const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}200` as const;
+            const expenseReport = {...createRandomReport(200), type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1', stateNum: CONST.REPORT.STATE_NUM.OPEN, pendingFields: undefined};
+            await Onyx.set(expenseReportKey, expenseReport);
+            await waitForBatchedUpdates();
             await Onyx.clear();
             await waitForBatchedUpdates();
-            await Onyx.set(CHAT_REPORT_KEY, CHAT_REPORT);
+            const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
+
+            // When the same report comes back, as on signing in again
+            await Onyx.set(expenseReportKey, expenseReport);
             await waitForBatchedUpdates();
 
             // Then the engine writes the value again instead of treating the pre-clear value as current
             expect(getOutstandingReportsWrites(setDerivedValueSpy).length).toBeGreaterThan(0);
+            expect(await getOnyxValue(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID)).toEqual({
+                policy1: {[expenseReportKey]: expect.objectContaining({reportID: expenseReport.reportID})},
+            });
+        });
+
+        it('should restore the derived key after a clear that keeps all of its dependencies', async () => {
+            // Given the outstanding reports are stored, and Onyx is cleared keeping every report.
+            // A preserved dependency is never notified, so the engine keeps its pre-clear value while Onyx drops the derived key.
+            await Onyx.clear([ONYXKEYS.COLLECTION.REPORT]);
+            await waitForBatchedUpdates();
+
+            // When a report write recomputes the same value
+            await Onyx.merge(CHAT_REPORT_KEY, {lastMessageText: 'new message'});
+            await waitForBatchedUpdates();
+
+            // Then the derived key is written again rather than staying empty until the value changes
             expect(await getOnyxValue(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID)).toEqual({});
         });
     });
