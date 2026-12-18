@@ -86,5 +86,4 @@ function SingleChoiceSavePage<T extends string>({testID, title, options, current
     );
 }
 
-export type {SingleChoiceOption};
 export default SingleChoiceSavePage;
