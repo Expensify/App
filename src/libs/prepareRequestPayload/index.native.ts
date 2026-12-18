@@ -32,10 +32,9 @@ function getFileParameter(value: unknown): FileParameter {
     };
 }
 
-/** React Native's FormData sends {uri, name, type} objects as files and turns other values into strings, but the app is type-checked with the DOM FormData. */
+/** React Native's FormData sends {uri, name, type} objects as files and turns other values into strings. */
 function appendToFormData(formData: FormData, key: string, value: unknown) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM FormData type only allows strings and Blobs, and does not know React Native file objects
-    formData.append(key, value as string | Blob);
+    formData.append(key, value);
 }
 
 async function getReceiptsFolderState(): Promise<{exists: boolean; entryCount?: number}> {

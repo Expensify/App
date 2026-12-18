@@ -1,8 +1,8 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Badge from '@components/Badge';
-import PDFThumbnail from '@components/PDFThumbnail';
 import PressableWithoutFocus from '@components/Pressable/PressableWithoutFocus';
 import ReceiptImage from '@components/ReceiptImage';
+import LocalPDFReceiptPreview from '@components/ReportActionItem/LocalPDFReceiptPreview';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -187,13 +187,12 @@ function ConfirmationReceiptThumbnail({
                         disabledStyle={styles.cursorDefault}
                         style={styles.h100}
                     >
-                        <PDFThumbnail
+                        <LocalPDFReceiptPreview
                             // Remount per source so a renderer still loading the replaced file can't report through the new file's callbacks.
                             key={resolvedReceiptImage}
                             // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style -- resolvedReceiptImage is guaranteed string when isLocalFile + PDF
-                            previewSourceURL={resolvedReceiptImage as string}
-                            style={styles.h100}
-                            onLoadError={() => {
+                            sourceURL={resolvedReceiptImage as string}
+                            onLoadFailure={() => {
                                 resetDetectedPDF();
                                 onPDFLoadError?.();
                             }}
@@ -236,7 +235,11 @@ function ConfirmationReceiptThumbnail({
                 ))}
             {shouldShowReceiptPageCount && (
                 <Badge
-                    text={translate('receipt.pageCount', {page: CONST.RECEIPT.FIRST_PDF_PAGE, pageCount: effectiveReceiptPageCount})}
+                    text={
+                        isPhotoPageReceipt
+                            ? translate('common.currentOfTotal', {current: CONST.RECEIPT.FIRST_PDF_PAGE, total: effectiveReceiptPageCount})
+                            : translate('receipt.pageCount', {page: CONST.RECEIPT.FIRST_PDF_PAGE, pageCount: effectiveReceiptPageCount})
+                    }
                     badgeStyles={[styles.receiptPageCountBadge, styles.pointerEventsNone]}
                 />
             )}

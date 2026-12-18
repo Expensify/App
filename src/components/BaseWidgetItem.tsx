@@ -31,7 +31,7 @@ type BaseWidgetItemProps = WithRequiredSentryLabel & {
     /** Text for the CTA button */
     ctaText: string;
 
-    onCtaPress: () => void;
+    onCtaPress: () => void | Promise<void>;
 
     /** The visual variant of the CTA button */
     buttonVariant?: ButtonVariant;
