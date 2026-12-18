@@ -4,7 +4,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
-import {hasOwnKey} from '@libs/ObjectUtils';
+import isIncorporationType from '@pages/ReimbursementAccount/USD/utils/isIncorporationType';
 
 import {callIfAuthenticated} from '@userActions/Session';
 
@@ -63,7 +63,7 @@ function BusinessTypePicker({errorText = '', value = '', wrapperStyle, onInputCh
         hidePickerModal(false);
     };
 
-    const title = value && hasOwnKey(CONST.INCORPORATION_TYPES, value) ? translate(`businessInfoStep.incorporationType.${value}`) : '';
+    const title = isIncorporationType(value) ? translate(`businessInfoStep.incorporationType.${value}`) : '';
 
     return (
         <View style={wrapperStyle}>

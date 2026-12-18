@@ -22,7 +22,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {assignReportToMe} from '@libs/actions/IOU/ReportWorkflow';
 import {openBulkChangeApproverPage} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
-import {hasOwnKey} from '@libs/ObjectUtils';
 import {hasDynamicExternalWorkflow, isControlPolicy, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {
     canReassignAsApprover,
@@ -47,14 +46,12 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getLoadedReport from './getLoadedReport';
+
 type SelectedReportRef = {reportID: string | undefined; policyID?: string};
 
 function areAllSelectedPoliciesLoaded(selectedReports: SelectedReportRef[], allPolicies: OnyxCollection<Policy>): boolean {
     return selectedReports.every((selectedReport) => !!selectedReport.policyID && !!allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`]);
-}
-
-function getLoadedReport(onyxReports: Record<string, Report> | undefined, reportID: string | undefined): Report | undefined {
-    return onyxReports && reportID && hasOwnKey(onyxReports, reportID) ? onyxReports[reportID] : undefined;
 }
 
 function areAllSelectedReportsLoaded(selectedReports: SelectedReportRef[], onyxReports: Record<string, Report> | undefined): boolean {
