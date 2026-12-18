@@ -5,6 +5,8 @@ import type {ViewStyle} from 'react-native';
 
 import {useLayoutEffect} from 'react';
 
+import type {FABMenuContextType} from './FABMenuContext';
+
 import {useFABMenuContext} from './FABMenuContext';
 
 type FABMenuItemResult = {
@@ -13,7 +15,7 @@ type FABMenuItemResult = {
     wrapperStyle: ViewStyle;
     shouldShowIconTiles: boolean;
     setFocusedIndex: (index: number) => void;
-    onItemPress: (onSelected: () => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean}) => void;
+    onItemPress: FABMenuContextType['onItemPress'];
 };
 
 /**

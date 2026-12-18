@@ -1,6 +1,6 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import {clearCloudflareSession} from '@libs/actions/CloudflareSession';
+import clearCloudflareSession from '@libs/actions/clearCloudflareSession';
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
 import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
@@ -27,7 +27,7 @@ import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs
 import type {Server} from '@libs/ApiUtils';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
-import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
+import {forgetClassicSignOut, noteSignedInSession, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
 import {hasAuthToken} from '@libs/CurrentUserStore';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
@@ -113,8 +113,8 @@ let hasSwitchedAccountInHybridMode = false;
 let hasLoadedSession = false;
 let wasSignedIn = false;
 
-// Use connectWithoutView since this only reacts to session changes outside React: it stamps a missing creationDate, resolves waitForUserSignIn, hands the new auth token to OldDot in HybridApp
-// and forgets an unfinished Expensify Classic sign out once the user signs in again
+// Use connectWithoutView since this only reacts to session changes outside React: it stamps a missing creationDate, resolves waitForUserSignIn, hands the new auth token to OldDot in HybridApp,
+// forgets an unfinished Expensify Classic sign out once the user signs in again and tells ClassicSignIn that the page has had a session
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
@@ -131,8 +131,12 @@ Onyx.connectWithoutView({
             HybridAppModule.sendAuthToken({authToken});
         }
 
-        // The session the page loaded with says nothing about a new sign-in, so only a later change from signed out to signed in counts
         const isSignedIn = !!authToken && !isAnonymousUser(value);
+        if (isSignedIn) {
+            noteSignedInSession();
+        }
+
+        // The session the page loaded with says nothing about a new sign-in, so only a later change from signed out to signed in counts
         if (hasLoadedSession && isSignedIn && !wasSignedIn) {
             forgetClassicSignOut();
         }
@@ -1111,11 +1115,11 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
     });
 }
 
-/**
- * Will create a temporary login for the user in the passed authenticate response which is used when
- * re-authenticating after an authToken expires.
- */
-function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Standard PKCE parameter name
+type TemporaryLoginProof = {authToken: string} | {samlCode: string; code_verifier: string};
+
+/** Exchanges temporary sign-in credentials without storing them for offline replay. */
+function signInWithTemporaryLogin(proof: TemporaryLoginProof, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
     const {optimisticData, failureData, finallyData} = getShortLivedLoginParams(false, isSAML);
     const authMethod = isSAML ? CONST.AUTH_METHOD.SAML : CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN;
     // Set the in-flight guard synchronously, before awaiting device info. optimisticData below (which also sets this key)
@@ -1124,16 +1128,17 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
     // re-fires and loops. This key is RAM-only (resets on reload), so setting it early carries no stuck-state risk; the
     // optimisticData re-sets it and finallyData reverts it exactly as before.
     Onyx.set(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN, true);
-    NetworkStore.setLastShortAuthToken(authToken);
+    if ('authToken' in proof) {
+        NetworkStore.setLastShortAuthToken(proof.authToken);
+    }
 
+    const {command, signInParams} =
+        'samlCode' in proof
+            ? {command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE, signInParams: proof}
+            : {command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, signInParams: {...proof, authMethod}};
     const signInPromise = Device.getDeviceInfoWithID().then((deviceInfo) =>
-        // We use makeRequestWithSideEffects here because the caller needs to inspect the response to detect an ACCOUNT_MISMATCH error
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method
-        API.makeRequestWithSideEffects(
-            SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN,
-            {authToken, skipReauthentication: true, authMethod, deviceInfo, currentAuthToken},
-            {optimisticData, failureData, finallyData},
-        ),
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Sign-in credentials must not be persisted for offline replay.
+        API.makeRequestWithSideEffects(command, {...signInParams, skipReauthentication: true, deviceInfo, currentAuthToken}, {optimisticData, failureData, finallyData}),
     );
 
     if (!exitTo) {
@@ -1152,11 +1157,22 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
             navigationRef.resetRoot({...getAdaptedStateFromPath(exitTo as Route), stale: true});
         } catch (error) {
             // A path saved by an older build may no longer exist, and the sign-in already landed on Home.
-            Log.warn('Unable to return to the last visited path after SAML sign in', {error});
+            Log.warn('Unable to open the requested path after a short-lived token sign in', {error});
         }
     });
 
     return signInPromise;
+}
+
+/** Redeems the token from a sign-in link, including when the existing session has expired. */
+function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+    return signInWithTemporaryLogin({authToken}, currentAuthToken, isSAML, exitTo, login);
+}
+
+/** Redeems the native SAML callback code using the PKCE verifier kept by the app that started sign-in. */
+function signInWithSAMLCode(samlCode: string, codeVerifier: string, currentAuthToken: string | undefined, exitTo: string | undefined, login: string | undefined) {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- Standard PKCE parameter name
+    return signInWithTemporaryLogin({samlCode, code_verifier: codeVerifier}, currentAuthToken, true, exitTo, login);
 }
 
 /**
@@ -2213,6 +2229,7 @@ export {
     handleExitToNavigation,
     signInWithValidateCodeAndNavigate,
     initAutoAuthState,
+    signInWithSAMLCode,
     signInWithShortLivedAuthToken,
     setIsAuthenticatingWithShortLivedToken,
     cleanupSession,

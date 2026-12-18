@@ -658,6 +658,23 @@ describe('useAutocompleteSuggestions', () => {
         expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL);
     });
 
+    it('suggests date presets after exportFailed:', () => {
+        // Given the user has typed the exportFailed filter key with no value yet
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [],
+        });
+
+        // When the autocomplete suggestions are computed for that query
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'exportFailed:'}));
+
+        // Then the date presets are suggested for the exportFailed key, because it is a date filter like the other date keys
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+        expect(result.current.map((item) => item.text)).toEqual(['today', 'yesterday', 'lastWeek', 'lastMonth'].sort());
+        expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
     it('returns boolean suggestions for reimbursable key', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE, value: ''},
@@ -788,6 +805,34 @@ describe('useAutocompleteSuggestions', () => {
         // Then no chat suggestions are shown, because the query that runs is an expense search
         expect(result.current).toEqual([]);
         expect(mockedGetSearchOptions).not.toHaveBeenCalled();
+    });
+
+    it('hides category suggestions when the query type does not support categories', () => {
+        // Given a chat search query where the user starts typing a category filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.CHAT, start: 0, length: 9}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:chat category:'}));
+
+        // Then no category suggestions are returned
+        expect(result.current).toEqual([]);
+    });
+
+    it('hides expense-type suggestions when the query type is expense-report', () => {
+        // Given an expense-report search query where the user starts typing an expense-type filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 0, length: 19}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense-report expense-type:'}));
+
+        // Then no expense-type suggestions are returned
+        expect(result.current).toEqual([]);
     });
 
     it('returns empty array for unknown autocomplete key', () => {

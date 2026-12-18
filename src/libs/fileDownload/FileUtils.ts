@@ -792,7 +792,7 @@ const getFileValidationErrorText = (
             reason: '',
         };
     }
-    const maxSize = options.isValidatingReceipt ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+    const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
 
     if (validationError.isValidatingMultipleFiles) {
         switch (validationError.error) {
