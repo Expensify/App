@@ -94,6 +94,12 @@ const ROW_KEYS = {
 } as Record<string, string>;
 
 const onClose = jest.fn();
+// Opens the picked entry as the opener of the menu does once it has started closing the menu, and keeps what each entry
+// handed back
+const pickedItemOpenings: Array<Promise<void> | void> = [];
+const onItemPicked = jest.fn((openItem: () => Promise<void> | void) => {
+    pickedItemOpenings.push(openItem());
+});
 
 const visibility = createMoreMenuCardVisibility();
 
@@ -102,6 +108,7 @@ function getMenu(isVisible: boolean, focusedTabRouteName: string) {
         <MoreMenuPopover
             isVisible={isVisible}
             onClose={onClose}
+            onItemPicked={onItemPicked}
             visibility={visibility}
             focusedTabRouteName={focusedTabRouteName}
             tabBarItemIconWidths={[]}
@@ -137,6 +144,7 @@ function getMenuItem(key: string) {
 describe('MoreMenuPopover', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        pickedItemOpenings.length = 0;
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
         mockShortcutHandlers.clear();
         mockFocusedIndex = -1;
@@ -242,6 +250,9 @@ describe('MoreMenuPopover', () => {
         // Given the menu open over Home
         renderMenu(true, SCREENS.HOME);
 
+        const workspacesNavigation = Promise.resolve();
+        mockNavigateToWorkspaces.mockReturnValue(workspacesNavigation);
+
         // When each row is pressed
         getMenuItem(MORE_MENU.ITEM.SAVED).onPress?.(createMock<GestureResponderEvent>({}));
         getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPress?.(createMock<GestureResponderEvent>({}));
@@ -253,8 +264,11 @@ describe('MoreMenuPopover', () => {
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
-        // And each press closes the menu, so it does not cover the screen the row opens
-        expect(onClose).toHaveBeenCalledTimes(3);
+        // And each press reports the pick, which closes the menu so it does not cover the screen the row opens
+        expect(onItemPicked).toHaveBeenCalledTimes(3);
+        expect(onClose).not.toHaveBeenCalled();
+        // And the Workspaces pick hands over the lookup it navigates after, so the opener can wait for it
+        expect(pickedItemOpenings).toEqual([undefined, undefined, workspacesNavigation]);
     });
 
     it('closes on a tap outside the card, and takes no touches or screen reader focus while closing', () => {
@@ -327,11 +341,12 @@ describe('MoreMenuPopover', () => {
         rerender(getMenu(true, SCREENS.HOME));
         mockShortcutHandlers.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.();
 
-        // Then Insights opens the way a press on it does, and the menu closes
+        // Then Insights opens the way a press on it does, and the menu closes as after a pick
         expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).focused).toBe(true);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).not.toHaveBeenCalled();
-        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(onItemPicked).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('reports itself as an open popover only while open', () => {

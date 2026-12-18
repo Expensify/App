@@ -481,9 +481,8 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo and COUNT Advanced pages and the COUNT Export page are added in later releases, so their rows stay hidden until then.
+        // The Odoo and COUNT Advanced pages are added in later releases, so their rows stay hidden until then.
         const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
-        const shouldShowExportOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
             canWriteAccounting && hasAccountingConnection && isConnectionVerified
                 ? [
@@ -497,25 +496,21 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                               : undefined,
                           pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
                       },
-                      ...(shouldShowExportOptions
-                          ? [
-                                {
-                                    icon: icons.Send,
-                                    title: translate('workspace.accounting.export'),
-                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                                    onPress: integrationData?.onExportPagePress,
-                                    brickRoadIndicator:
-                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
-                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
-                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                            : undefined,
-                                    pendingAction:
-                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                                        integrationData?.externalSubscribedExportSettingsPendingAction,
-                                },
-                            ]
-                          : []),
+                      {
+                          icon: icons.Send,
+                          title: translate('workspace.accounting.export'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                          onPress: integrationData?.onExportPagePress,
+                          brickRoadIndicator:
+                              areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                              shouldShowReimbursableExportDestinationAccountError(policy) ||
+                              integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                  ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                  : undefined,
+                          pendingAction:
+                              settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                              integrationData?.externalSubscribedExportSettingsPendingAction,
+                      },
                       ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
                           ? [
                                 {

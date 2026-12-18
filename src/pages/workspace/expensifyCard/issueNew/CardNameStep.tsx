@@ -98,6 +98,7 @@ function CardNameStep({policyID, stepNames, startStepIndex}: CardNameStepProps) 
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >

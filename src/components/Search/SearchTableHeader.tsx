@@ -114,6 +114,11 @@ const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): S
         isColumnSortable: true,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.FEED,
+        translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
+        isColumnSortable: false,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
         translationKey: 'common.category',
         isColumnSortable: true,
@@ -318,20 +323,17 @@ const taskHeaders: SearchColumnConfig[] = [
     },
 ];
 
-// The dates render in DateCell's editable cell frame, so their headers take the same inset to line up
 const tripHeaders: SearchColumnConfig[] = [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.START_DATE,
         translationKey: 'iou.startDate',
         isColumnSortable: true,
         sortColumnName: CONST.SEARCH.TABLE_COLUMNS.DATE,
-        canEdit: true,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.END_DATE,
         translationKey: 'iou.endDate',
         isColumnSortable: false,
-        canEdit: true,
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.STATUS,
@@ -559,7 +561,7 @@ const getTransactionGroupHeaders = (groupBy: SearchGroupBy, icons: SearchHeaderI
                 },
                 {
                     columnName: CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED,
-                    translationKey: 'search.filters.feed',
+                    translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
                     isColumnSortable: true,
                 },
                 ...commonGroupHeaders,

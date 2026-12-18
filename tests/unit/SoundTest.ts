@@ -5,7 +5,7 @@ import type * as SoundModule from '@libs/Sound';
 
 import {Howl} from 'howler';
 
-const {default: playSound, clearSoundAssetsCache, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.ts');
+const {default: playSound, clearSoundAssetsCache, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.web.ts');
 
 const mockGetIsMuted = jest.fn(() => false);
 jest.mock('@libs/Sound/BaseSound', () => ({
