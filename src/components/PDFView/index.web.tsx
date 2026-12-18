@@ -37,6 +37,7 @@ import type {PDFViewProps} from './types';
 
 import focusPDFScrollerWhenReady from './focusPDFScrollerWhenReady';
 import PDFPasswordForm from './PDFPasswordForm';
+import {useSharedReceiptPDFSource} from './sharedReceiptPDF';
 
 const LOADING_THUMBNAIL_HEIGHT = 250;
 const LOADING_THUMBNAIL_WIDTH = 250;
@@ -154,6 +155,7 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
 }
 
 function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, style, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
+    const file = useSharedReceiptPDFSource(sourceURL, !!isUsedInAttachmentModal && !isUsedAsChatAttachment);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -240,6 +242,11 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         const outerContainerStyle = [styles.w100, styles.h100, styles.justifyContentCenter, styles.alignItemsCenter];
 
         const renderPDFPreviewer = (shouldDisablePDFScroll = false) => {
+            // The receipt preview's bytes are being copied, which takes a few milliseconds.
+            if (!file) {
+                return <LoadingIndicator />;
+            }
+
             const contentContainerStyle = {
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-fast-pdf takes a DOM CSSProperties object; the React Native style passed here has no typed conversion to it
                 ...(style as CSSProperties),
@@ -253,7 +260,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
             return (
                 <PDFPreviewer
                     contentContainerStyle={contentContainerStyle}
-                    file={sourceURL}
+                    file={file}
                     pageMaxWidth={variables.pdfPageMaxWidth}
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}
