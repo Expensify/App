@@ -106,7 +106,7 @@ When a pending transaction imports:
 - It updates automatically when the transaction posts.
 - It's removed if the bank cancels the transaction or it doesn't post.
 
-A report can't be submitted while every transaction on it is pending. Only posted expenses can be approved.
+A report can’t be submitted while every transaction on it is pending. Pending card expenses can’t be approved until they post.
 
 If you delete a pending expense, the transaction may import again after it posts.
 
