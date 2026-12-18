@@ -1,5 +1,7 @@
 import {search} from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -35,13 +37,36 @@ describe('Search request that skips the write queue joining a waiting one', () =
         expect(mockedRequest).not.toHaveBeenCalled();
 
         // When Search asks for the same query and must not wait for writes, e.g. right after a submit
-        search({queryJSON, searchKey: undefined, offset: 0, isLoading: false, skipWaitForWrites: true});
+        search({queryJSON, searchKey: undefined, offset: 0, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS});
         await waitForBatchedUpdates();
 
         // Then the request goes out now, and only once, even after the write finishes
         expect(mockedRequest).toHaveBeenCalledTimes(1);
         writes.resolve();
         await waiting;
+        expect(mockedRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('joins a waiting request when the caller only skips some writes', async () => {
+        // Given a background search for a query that waits behind a slow write
+        const writes = Promise.withResolvers<void>();
+        mockedWait.mockReset().mockReturnValue(writes.promise);
+        const queryJSON = getQueryJSON();
+        const waiting = search({queryJSON, searchKey: undefined, offset: 0, isLoading: false, shouldShowLoading: false});
+        await waitForBatchedUpdates();
+
+        // When another caller asks for the same query and only skips chat writes
+        search({queryJSON, searchKey: undefined, offset: 0, isLoading: false, skipWaitForWriteCommands: [WRITE_COMMANDS.ADD_COMMENT]});
+        await waitForBatchedUpdates();
+
+        // Then it joins the waiting request instead of sending it early, since that request may wait for a write the caller depends on
+        expect(mockedRequest).not.toHaveBeenCalled();
+
+        // When the write finishes
+        writes.resolve();
+        await waiting;
+
+        // Then the request goes out once for both callers
         expect(mockedRequest).toHaveBeenCalledTimes(1);
     });
 });

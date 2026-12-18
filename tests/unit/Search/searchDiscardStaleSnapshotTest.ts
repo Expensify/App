@@ -1,5 +1,6 @@
 import {markInFlightSearchRequestsStale, search} from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
 import discardStaleSearchSnapshot from '@libs/Middleware/DiscardStaleSearchSnapshot';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
@@ -43,7 +44,7 @@ describe('explicit Search snapshot invalidation', () => {
         mockedOffline.mockReturnValue(false);
     });
 
-    it.each([false, true])('drops a sent snapshot after repeated edits and fetches again once without loading (skip wait: %s)', async (skipWaitForWrites) => {
+    it.each([false, true])('drops a sent snapshot after repeated edits and fetches again once without loading (skips every write: %s)', async (shouldSkipEveryWrite) => {
         // Given a sent search whose old response is still in flight
         const queryJSON = getQueryJSON();
         const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const;
@@ -54,7 +55,7 @@ describe('explicit Search snapshot invalidation', () => {
             snapshotsKept.push(result?.onyxData?.some((update) => update.key === snapshotKey) ?? false);
             return result;
         });
-        const pending = search({queryJSON, searchKey: undefined, offset: 50, isLoading: false, skipWaitForWrites});
+        const pending = search({queryJSON, searchKey: undefined, offset: 50, isLoading: false, skipWaitForWriteCommands: shouldSkipEveryWrite ? ALL_WRITE_COMMANDS : undefined});
         await waitForBatchedUpdates();
 
         // When two inline edits invalidate it before its old snapshot arrives
@@ -123,7 +124,7 @@ describe('explicit Search snapshot invalidation', () => {
                 snapshotsKept.push(result?.onyxData?.some((update) => update.key === snapshotKey) ?? false);
                 return result;
             });
-            return Promise.resolve(search({queryJSON: query, searchKey: undefined, offset, isLoading: false, skipWaitForWrites: true}));
+            return Promise.resolve(search({queryJSON: query, searchKey: undefined, offset, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS}));
         });
 
         // When a Search inline edit supplies its hash, or an Expense Report edit supplies no hash
@@ -143,8 +144,8 @@ describe('explicit Search snapshot invalidation', () => {
         const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const;
         const response = defer<Response<OnyxKey>>();
         mockedRequest.mockImplementationOnce((command, data) => discardStaleSearchSnapshot(response.promise, {command, data: data ?? undefined}, false));
-        const pending = search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWrites: true});
-        search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWrites: true, shouldCalculateTotals: true});
+        const pending = search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS});
+        search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS, shouldCalculateTotals: true});
 
         // When an edit invalidates the first response
         markInFlightSearchRequestsStale(queryJSON.hash);
@@ -171,7 +172,7 @@ describe('explicit Search snapshot invalidation', () => {
             }),
         );
         const queryJSON = getQueryJSON();
-        const pending = search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWrites: true});
+        const pending = search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS});
         markInFlightSearchRequestsStale(queryJSON.hash);
 
         // When it fails and the same query is retried
@@ -193,7 +194,7 @@ describe('explicit Search snapshot invalidation', () => {
         const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const;
         const response = defer<Response<OnyxKey>>();
         mockedRequest.mockImplementationOnce((command, data) => discardStaleSearchSnapshot(response.promise, {command, data: data ?? undefined}, false));
-        const pending = search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWrites: true});
+        const pending = search({queryJSON, searchKey: undefined, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS});
         markInFlightSearchRequestsStale(queryJSON.hash);
 
         // When the app goes offline before the stale response finishes

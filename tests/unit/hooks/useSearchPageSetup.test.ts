@@ -2,6 +2,8 @@ import {renderHook, waitFor} from '@testing-library/react-native';
 
 import useSearchPageSetup from '@hooks/useSearchPageSetup';
 
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
+import type * as PendingSearchWrite from '@libs/pendingSearchWrite';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -16,6 +18,7 @@ const mockMarkPageRequestedSearch = jest.fn<void, unknown[]>();
 let mockIsSearchTopmostFullScreenRoute = true;
 let mockFocusEffects: Array<() => void | (() => void)> = [];
 const mockIsFirstPageSearchInFlight = jest.fn<boolean, unknown[]>(() => false);
+let mockHasPendingSearchWrite = false;
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchKey: 'expenses'}),
@@ -38,6 +41,11 @@ jest.mock('@libs/actions/Search', () => ({
     markPageRequestedSearch: (...args: unknown[]) => mockMarkPageRequestedSearch(...args),
     clearPageRequestedSearch: jest.fn(),
     isFirstPageSearchInFlight: (...args: unknown[]) => mockIsFirstPageSearchInFlight(...args),
+}));
+
+jest.mock('@libs/pendingSearchWrite', () => ({
+    ...jest.requireActual<typeof PendingSearchWrite>('@libs/pendingSearchWrite'),
+    hasPendingSearchWrite: () => mockHasPendingSearchWrite,
 }));
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => mockIsSearchTopmostFullScreenRoute);
@@ -116,6 +124,7 @@ describe('useSearchPageSetup', () => {
         mockFocusEffects = [];
         mockShouldUseLiveData = false;
         mockIsFirstPageSearchInFlight.mockReturnValue(false);
+        mockHasPendingSearchWrite = false;
     });
 
     it('retries an unresolved search when temporary search prevention clears', async () => {
@@ -348,5 +357,35 @@ describe('useSearchPageSetup', () => {
 
         await Promise.resolve();
         expect(mockSearch).not.toHaveBeenCalled();
+    });
+
+    it('sends the search ahead of every write while a submitted expense write is deferred', async () => {
+        // Given a submitted expense whose write is deferred until Search shows results
+        mockHasPendingSearchWrite = true;
+        const queryJSON = getQueryJSON();
+        mockCurrentSearchResults = makeUnresolvedSearchResults(queryJSON.hash, false);
+
+        // When the Search page requests its results
+        renderHook(() => useSearchPageSetup(queryJSON));
+
+        // Then the search skips every write. Waiting for the deferred write would stall until its safety timeout,
+        // because that write is only released once Search shows results.
+        await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1));
+        expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({skipWaitForWriteCommands: ALL_WRITE_COMMANDS}));
+    });
+
+    it('leaves the writes to wait for to search() when no write is deferred', async () => {
+        // Given no deferred expense write
+        const queryJSON = getQueryJSON();
+        mockCurrentSearchResults = makeUnresolvedSearchResults(queryJSON.hash, false);
+
+        // When the Search page requests its results
+        renderHook(() => useSearchPageSetup(queryJSON));
+
+        // Then it passes no list, so search() picks the writes this query type can skip
+        await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1));
+        const searchParams = mockSearch.mock.calls.at(0)?.at(0);
+        const skippedWrites = typeof searchParams === 'object' && searchParams !== null && 'skipWaitForWriteCommands' in searchParams ? searchParams.skipWaitForWriteCommands : undefined;
+        expect(skippedWrites).toBeUndefined();
     });
 });

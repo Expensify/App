@@ -1,6 +1,7 @@
 import {search} from '@libs/actions/Search';
 import {showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import * as API from '@libs/API';
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
 import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
@@ -224,7 +225,7 @@ describe('trackSearchSnapshotAccess', () => {
                     rejectRequest = reject;
                 }),
         );
-        search({queryJSON, searchKey: undefined, offset: 0, isLoading: false, skipWaitForWrites: true});
+        search({queryJSON, searchKey: undefined, offset: 0, isLoading: false, skipWaitForWriteCommands: ALL_WRITE_COMMANDS});
         await waitForBatchedUpdates();
 
         // When Newer searches evict its snapshot, then the request fails at the network level and writes its error state

@@ -1,5 +1,6 @@
 import {search} from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
 import {READ_COMMANDS} from '@libs/API/types';
 import {isRecord} from '@libs/ObjectUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
@@ -101,7 +102,7 @@ describe('search loading totals handling', () => {
             total: null,
             currency: null,
         });
-        expect(waitForWrites).toHaveBeenCalledWith(READ_COMMANDS.SEARCH);
+        expect(waitForWrites).toHaveBeenCalledWith(READ_COMMANDS.SEARCH, expect.any(Array));
     });
 
     it('does not clear totals for initial load when totals are requested', async () => {
@@ -277,7 +278,7 @@ describe('search loading totals handling', () => {
             offset: 0,
             shouldCalculateTotals: true,
             isLoading: false,
-            skipWaitForWrites: true,
+            skipWaitForWriteCommands: ALL_WRITE_COMMANDS,
         });
         const secondSearch = search({
             queryJSON,
@@ -285,7 +286,7 @@ describe('search loading totals handling', () => {
             offset: 0,
             shouldCalculateTotals: true,
             isLoading: false,
-            skipWaitForWrites: true,
+            skipWaitForWriteCommands: ALL_WRITE_COMMANDS,
         });
 
         expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);

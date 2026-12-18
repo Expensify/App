@@ -6,6 +6,7 @@ import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
 import {getExpenseCreationIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {buildQueryStringFromFilterFormValues, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getAmount, getCreated, getCurrency, getMerchantName, getTransactionPendingAction} from '@libs/TransactionUtils';
@@ -220,7 +221,7 @@ function useRecentlyAddedData(): RecentlyAddedData {
             shouldCalculateTotals: false,
             shouldUpdateLastSearchParams: false,
             // The query only filters on the current accountID, which is available before OpenApp responds. Don't sit behind it.
-            skipWaitForWrites: true,
+            skipWaitForWriteCommands: ALL_WRITE_COMMANDS,
         });
     };
 
