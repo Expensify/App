@@ -1,4 +1,4 @@
-import createDownloadLink from '@libs/fileDownload/createDownloadLink';
+import createDownloadLink from '@libs/fileDownload/createDownloadLink.web';
 
 import exportInsightsDashboardNative from '@pages/Insights/exportInsightsDashboard/index.native';
 import type ExportInsightsDashboard from '@pages/Insights/exportInsightsDashboard/types';
@@ -24,7 +24,7 @@ const mockSurfaceDispose = jest.fn();
 const mockPaintDispose = jest.fn();
 const mockEncode = jest.fn(() => 'png-base64');
 
-jest.mock('@libs/fileDownload/createDownloadLink', () => jest.fn());
+jest.mock('@libs/fileDownload/createDownloadLink.web', () => jest.fn());
 jest.mock('modern-screenshot', () => ({domToCanvas: jest.fn()}));
 jest.mock('react-native-view-shot', () => ({captureRef: jest.fn(), releaseCapture: jest.fn()}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
@@ -49,7 +49,7 @@ jest.mock('react-native-skia', () => ({
 const fileName = 'Insights - Spend - This year - 2026-10-16.png';
 const backgroundColor = '#101010';
 const captureNode = jest.mocked<(node: Node, options?: Options) => Promise<HTMLCanvasElement>>(domToCanvas);
-const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.ts').default;
+const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.web.ts').default;
 
 describe('exportInsightsDashboard on web', () => {
     const fillRect = jest.fn();

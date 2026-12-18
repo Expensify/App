@@ -2138,15 +2138,8 @@ function getTransactionsSections({
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             // Use Map.get() for faster lookups with default values
             // The holder of the card an expense was charged to is its canonical owner, so check it first.
             // Fall back to the IOU action and report owner for expenses without a loaded card.
@@ -2208,6 +2201,7 @@ function getTransactionsSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -3376,15 +3370,8 @@ function getReportSections({
             const report = getSearchRowReport(data, transactionItem.reportID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             const actions = getLiveOrSnapshotReportActions(reportActions, data, transactionItem.reportID);
             const from = reportAction?.actorAccountID ? (mergedPersonalDetails?.[reportAction.actorAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
             const to = getToFieldValueForTransaction(transactionItem, report, mergedPersonalDetails, reportAction);
@@ -3427,6 +3414,7 @@ function getReportSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -6807,6 +6795,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.VIOLATION,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.VIOLATION,
     },
+    [CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS]: {
+        labelKey: 'search.filters.excludedViolations',
+        icon: 'Flag',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXCLUDED_VIOLATIONS,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXCLUDED_VIOLATIONS,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXCLUDED_VIOLATIONS,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE]: {
         labelKey: 'search.filters.travelType.label',
         icon: 'Plane',
@@ -7157,7 +7152,7 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.REPORT_FIELD,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.REPORT_FIELD,
     },
-} satisfies Partial<Record<SyntaxFilterKey, FilterView>>;
+} satisfies Partial<Record<SyntaxFilterKey | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS, FilterView>>;
 
 function getDateDisplayValue(syntaxKey: SearchDateFilterKeys, form: Partial<SearchAdvancedFiltersForm>, translate: LocalizedTranslate, dateFnsLocale: DateFnsLocale | undefined): string {
     const key = getDateFilterKeys(syntaxKey);
@@ -7416,7 +7411,7 @@ function getDisplayValue(
         return form[key]?.map((receiptType) => translate(getReceiptTypeTranslationKey(receiptType))).join(', ');
     }
 
-    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT) {
+    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT || key === FILTER_KEYS.EXCLUDED_VIOLATIONS) {
         return form[key]?.map((violationName) => getViolationDisplayName(violationName, translate)).join(', ');
     }
 
@@ -7708,11 +7703,13 @@ function getSingleSelectFilterOptions(filterKey: SearchAdvancedFiltersKey, trans
 
 /**
  * Options for the violation filter, sorted by translated label to match the autocomplete suggestions.
+ * Selected values the filter doesn't offer are listed too, so applying the picker doesn't drop them, e.g. a violation type excluded from Insights Top violations.
  */
-function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare']) {
-    return VIOLATION_FILTER_VALUES.map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName})).sort((first, second) =>
-        localeCompare(first.text, second.text),
-    );
+function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare'], selectedValues: readonly string[] = []) {
+    const violationNames = [...new Set([...VIOLATION_FILTER_VALUES, ...selectedValues])];
+    return violationNames
+        .map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName}))
+        .sort((first, second) => localeCompare(first.text, second.text));
 }
 
 function getMultiSelectFilterOptions(
