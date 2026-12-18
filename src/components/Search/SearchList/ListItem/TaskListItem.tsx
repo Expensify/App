@@ -85,6 +85,7 @@ function TaskListItem<TItem extends ListItem>({
             onFocus={onFocus}
             onLongPressRow={onLongPressRow}
             shouldSyncFocus={shouldSyncFocus}
+            shouldHandBackFocusOnRecycle
             hoverStyle={isSelected && styles.activeComponentBG}
             pressableWrapperStyle={[
                 pageGutterMargin,

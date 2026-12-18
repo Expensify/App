@@ -4,14 +4,17 @@ import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import {ListItemOptionRoleContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useHover from '@hooks/useHover';
+import useSyncFocus from '@hooks/useSyncFocus';
 
 import CONST from '@src/CONST';
 
 import {View} from 'react-native';
 
 jest.mock('@hooks/useHover', () => jest.fn());
+jest.mock('@hooks/useSyncFocus', () => jest.fn());
 
 const mockedUseHover = jest.mocked(useHover);
+const mockedUseSyncFocus = jest.mocked(useSyncFocus);
 
 function HoverProbe() {
     const isHovered = useListItemHovered();
@@ -21,6 +24,37 @@ function HoverProbe() {
 describe('ListItemPressable', () => {
     beforeEach(() => {
         mockedUseHover.mockReturnValue({hovered: false, deviceHasHoverSupport: true, bind: {onMouseEnter: jest.fn(), onMouseLeave: jest.fn()}});
+    });
+
+    it('should pass shouldHandBackFocusOnRecycle as false to useSyncFocus by default', () => {
+        // Given a row that doesn't pass shouldHandBackFocusOnRecycle
+        render(
+            <ListItemComposed
+                item={{keyForList: '1'}}
+                onSelectRow={() => {}}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // Then useSyncFocus gets it as false
+        expect(mockedUseSyncFocus).toHaveBeenLastCalledWith(expect.anything(), true, {shouldSyncFocus: true, shouldHandBackFocusOnRecycle: false});
+    });
+
+    it('should pass shouldHandBackFocusOnRecycle to useSyncFocus', () => {
+        // Given a Search row, whose cell FlashList reuses
+        render(
+            <ListItemComposed
+                item={{keyForList: '1'}}
+                onSelectRow={() => {}}
+                shouldShowTooltip={false}
+                isFocused
+                shouldHandBackFocusOnRecycle
+            />,
+        );
+
+        // Then useSyncFocus gets the option
+        expect(mockedUseSyncFocus).toHaveBeenLastCalledWith(expect.anything(), true, {shouldSyncFocus: true, shouldHandBackFocusOnRecycle: true});
     });
 
     it('hover should work correctly', () => {

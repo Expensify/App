@@ -75,6 +75,7 @@ function ChatListItem<TItem extends ListItem>({
             onDismissError={onDismissError}
             onFocus={onFocus}
             shouldSyncFocus={shouldSyncFocus}
+            shouldHandBackFocusOnRecycle
             pressableWrapperStyle={[pageGutterMargin, StyleUtils.getSearchRowBackgroundStyle(isSelected), styles.br2]}
             hoverStyle={isSelected && styles.activeComponentBG}
         >

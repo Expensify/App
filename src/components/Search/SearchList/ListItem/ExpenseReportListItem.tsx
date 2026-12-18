@@ -436,6 +436,7 @@ function ExpenseReportListItemInner({
             onFocus={onFocus}
             onLongPressRow={onLongPressRow}
             shouldSyncFocus={shouldSyncFocus}
+            shouldHandBackFocusOnRecycle
             hoverStyle={isSelected && styles.activeComponentBG}
             pressableWrapperStyle={[
                 pageGutterMargin,

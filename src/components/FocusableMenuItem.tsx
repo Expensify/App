@@ -18,7 +18,7 @@ function FocusableMenuItem({shouldSyncFocus = true, ...props}: FocusableMenuItem
     const ref = useRef<ComponentRef<typeof View>>(null);
 
     // Sync focus on an item
-    useSyncFocus(ref, !!props.focused, shouldSyncFocus);
+    useSyncFocus(ref, !!props.focused, {shouldSyncFocus});
 
     return (
         <MenuItem
