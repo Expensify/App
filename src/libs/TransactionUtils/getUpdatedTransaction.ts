@@ -7,10 +7,12 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
+import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import type {CommuterExclusionData} from '@libs/DistanceRequestUtils';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
+import {isTaxTrackingEnabled} from '@libs/PolicyUtils/tax';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -36,7 +38,7 @@ import {
     isScanRequest,
 } from './fields';
 import getDistanceInMeters from './getDistanceInMeters';
-import {getCategoryTaxDetails} from './tax';
+import {calculateTaxAmount, getCategoryTaxDetails, getTaxValue} from './tax';
 
 function getClearedPendingFields(transactionChanges: TransactionChanges) {
     return {
@@ -233,6 +235,14 @@ function getUpdatedTransaction({
             translate,
             DistanceRequestUtils.getCommuterExclusionDisplayData(updatedTransaction.comment?.customUnit, commuterExclusionRate.unit),
         );
+
+        // A distance expense only reclaims tax on the distance it reimburses, so its tax follows the new amount at the
+        // expense's own tax rate, the way the backend reprices it
+        if (transaction.taxCode && isTaxTrackingEnabled(isFromExpenseReport, policy, isDistanceRequest(transaction))) {
+            const taxableAmount = amount * (commuterExclusionRate.attributes?.taxClaimablePercentage ?? 0);
+            const taxAmount = calculateTaxAmount(getTaxValue(policy, transaction, transaction.taxCode), taxableAmount, getCurrencyDecimals(commuterExclusionRate.currency));
+            updatedTransaction.taxAmount = -convertToBackendAmount(taxAmount);
+        }
     }
 
     if (Object.hasOwn(transactionChanges, 'waypoints')) {

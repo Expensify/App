@@ -1795,12 +1795,12 @@ describe('TransactionUtils', () => {
                     },
                 });
 
-            const moveTrip = (transaction: Transaction, created: string, isEditedByOwner = true) =>
+            const moveTrip = (transaction: Transaction, created: string, isEditedByOwner = true, policy = weekdaysOnlyPolicy) =>
                 TransactionUtils.getUpdatedTransaction({
                     translate: translateLocal,
                     transaction,
                     isFromExpenseReport: true,
-                    policy: weekdaysOnlyPolicy,
+                    policy,
                     transactionChanges: {created},
                     personalPolicyOutputCurrency: undefined,
                     getCurrencySymbol: getCurrencySymbolLocal,
@@ -1820,6 +1820,30 @@ describe('TransactionUtils', () => {
                 expect(updatedTransaction.comment?.customUnit?.reimbursableDistance).toBeNull();
                 expect(updatedTransaction.comment?.customUnit?.commuterExclusionMethod).toBeNull();
                 expect(updatedTransaction.modifiedAmount).toBe(-100);
+            });
+
+            it('reclaims tax on the whole trip right away when its owner moves a partial commute onto a weekend', () => {
+                // Given a trip with 3 of its 10 miles excluded, on a workspace that reclaims 25% tax on all of its mileage
+                const taxPolicy: Policy = {
+                    ...weekdaysOnlyPolicy,
+                    tax: {trackingEnabled: true},
+                    taxRates: {name: 'Tax', defaultExternalID: 'vat', defaultValue: '25%', foreignTaxDefault: 'vat', taxes: {vat: {name: 'VAT', value: '25%'}}},
+                    customUnits: {
+                        distance: {
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            customUnitID: 'distance',
+                            rates: {rate: {customUnitRateID: 'rate', currency: CONST.CURRENCY.USD, rate: 10, attributes: {taxClaimablePercentage: 1}}},
+                            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, taxEnabled: true},
+                        },
+                    },
+                };
+                const transaction = {...buildFridayTrip(3), taxCode: 'vat'};
+
+                // When its owner moves it to Saturday
+                const updatedTransaction = moveTrip(transaction, '2026-12-12', true, taxPolicy);
+
+                // Then tax is reclaimed on all 10 miles before the backend responds, since none of the trip is a commute any more
+                expect(updatedTransaction.taxAmount).toBe(-20);
             });
 
             // A 10 mile trip on Saturday 2026-12-12 reimbursed in full, with the backend's preview of a 3 mile commute when given
