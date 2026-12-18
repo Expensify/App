@@ -65,8 +65,12 @@ function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>
  * row to dismiss it, so it must not keep the domain's red indicator lit.
  */
 function hasDomainAccountMergeRequestErrors(domainErrors?: DomainErrors, reviewableMergeRequestIDs?: string[]): boolean {
+    if (!reviewableMergeRequestIDs?.length) {
+        return false;
+    }
+    const reviewableMergeRequestIDSet = new Set(reviewableMergeRequestIDs);
     return Object.entries(domainErrors?.accountMergeRequestErrors ?? {}).some(
-        ([requestID, mergeRequest]) => !!reviewableMergeRequestIDs?.includes(requestID) && !isEmptyObject(mergeRequest?.errors),
+        ([requestID, mergeRequest]) => reviewableMergeRequestIDSet.has(requestID) && !isEmptyObject(mergeRequest?.errors),
     );
 }
 
