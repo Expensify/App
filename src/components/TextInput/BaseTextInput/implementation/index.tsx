@@ -114,12 +114,7 @@ function BaseTextInput({
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
     // Explicit autofill hints identify fields that should still offer saved user details, even with an email keyboard.
     const isAutofillRequested =
-        inputProps.autoComplete === 'email' ||
-        inputProps.autoComplete === 'username' ||
-        inputProps.autoCompleteType === 'email' ||
-        inputProps.autoCompleteType === 'username' ||
-        inputProps.textContentType === 'emailAddress' ||
-        inputProps.textContentType === 'username';
+        inputProps.autoComplete === 'email' || inputProps.autoComplete === 'username' || inputProps.textContentType === 'emailAddress' || inputProps.textContentType === 'username';
     const shouldSuppressPasswordManager =
         shouldIgnorePasswordManager ?? (!isAutofillRequested && (inputProps.inputMode === CONST.INPUT_MODE.EMAIL || inputProps.keyboardType === 'email-address'));
     const isMarkdownEnabled = type === 'markdown';
