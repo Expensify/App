@@ -6396,9 +6396,11 @@ function getRoomChangeLogMessage(translate: LocalizedTranslate, reportAction: Re
     return `${actionText} ${targetAccountIDs.length} ${userText}`;
 }
 
-type ActionableCardTransactionApprovalAction = ReportAction<
-    typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL | typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL
->;
+type ActionableCardTransactionApprovalActionName =
+    | typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL
+    | typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL;
+
+type ActionableCardTransactionApprovalAction = ReportAction<ActionableCardTransactionApprovalActionName>;
 
 /** Concierge messages asking the cardholder to review a card transaction, for 3DS or fraud */
 function isActionableCardTransactionApprovalAction(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ActionableCardTransactionApprovalAction {
@@ -6411,7 +6413,7 @@ function isActionableCardTransactionApprovalAction(reportAction: OnyxInputOrEntr
 // Renders content of ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL and ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL reportActions
 function getActionableCardTransactionApprovalMessage(
     translate: LocalizedTranslate,
-    reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL | typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL>,
+    reportAction: ReportAction<ActionableCardTransactionApprovalActionName>,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'],
 ) {
