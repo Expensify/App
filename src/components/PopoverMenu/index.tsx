@@ -652,9 +652,13 @@ function BasePopoverMenu({
         // Only an interactive item handles presses, and its type requires a label. Its own onPress wins over selecting it.
         const pressProps =
             interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: GestureResponderEvent | KeyboardEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
-        let icon = typeof item.icon === 'string' ? undefined : item.icon;
-        if (typeof item.icon === 'string' && hasOwnKey(expensifyIcons, item.icon)) {
+        let icon: Exclude<PopoverMenuItem['icon'], string>;
+        if (typeof item.icon !== 'string') {
+            icon = item.icon;
+        } else if (hasOwnKey(expensifyIcons, item.icon)) {
             icon = expensifyIcons[item.icon];
+        } else {
+            icon = undefined;
         }
 
         const reactKey = shouldIgnoreKeyForRendering ? `${item.text}_${menuIndex}` : (key ?? `${item.text}_${menuIndex}`);
