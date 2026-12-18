@@ -8,7 +8,7 @@
 import {createAppOnlyNavigationPaths, ROUTE_FIRST_SEGMENTS_FILE, SHARED_NAVIGATION_PATHS} from '../../../src/libs/NavigationPaths';
 import {isHashedAssetPath} from './getCacheControl';
 import getLoggedPath from './getLoggedPath';
-import SERVICE_WORKER_KILL_SCRIPT from './serviceWorkerKill';
+import buildServiceWorkerKillScript from './serviceWorkerKill';
 import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
 
 /** Serves the request from the build, or another path of the same build when one is given. */
@@ -215,12 +215,25 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
     return {rule: 'default', response: await fetchClassic(request, true)};
 }
 
+/**
+ * The paths of the pages that are New Expensify's in a browser with its service worker, which only a New Expensify user keeps.
+ * Undefined when the build's list can't be used.
+ */
+async function getServiceWorkerPagePaths(serveApp: ServeApp): Promise<RegExp[] | undefined> {
+    try {
+        return [...(await getAppOnlyNavigationPaths(serveApp)), ...SHARED_NAVIGATION_PATHS];
+    } catch {
+        // The worker must be removed even without the list
+        return undefined;
+    }
+}
+
 async function routeInEmergency(request: Request, url: URL, env: object, serveApp: ServeApp): Promise<Response> {
     const {pathname} = url;
 
     // A redirected service worker script is rejected by the browser, so the installed worker gets a script that removes it
     if (isReadMethod(request) && pathname === SERVICE_WORKER_PATH) {
-        return buildServiceWorkerResponse(SERVICE_WORKER_KILL_SCRIPT);
+        return buildServiceWorkerResponse(buildServiceWorkerKillScript(await getServiceWorkerPagePaths(serveApp)));
     }
     if (!isReadMethod(request) || isClassicFile(pathname)) {
         return fetchClassic(request);
