@@ -4,7 +4,7 @@ import {getCSP, NONCE_PLACEHOLDER} from './csp';
 import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
-import getCacheControl, {isErrorStatus} from './getCacheControl';
+import getCacheControl, {isErrorStatus, isHashedAssetPath} from './getCacheControl';
 import handleSharedHostRequest, {isSharedHost} from './sharedHost';
 
 /** Paths that can only be files. A miss on one of these is a 404 rather than the SPA shell. */
@@ -221,7 +221,9 @@ async function serveApp(request: Request, env: Env | DevelopmentEnv): Promise<Re
 
     // The SPA fallback answers every miss with index.html. A browser asking for a missing chunk needs the file from
     // an earlier build, or a real 404.
-    if (isHTMLResponse(served.response) && (isAASAPath || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
+    // On a shared host, a hashed file must also reach the previous build lookup when opened directly.
+    const isSharedBuildFile = isSharedHost(env) && isHashedAssetPath(url.pathname);
+    if (isHTMLResponse(served.response) && (isAASAPath || isSharedBuildFile || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
         const previousBuildFile = isAASAPath || isDevelopment ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
         if (!previousBuildFile) {
             await served.response.body?.cancel();

@@ -253,6 +253,18 @@ describe('shared host in production', () => {
         }
     });
 
+    test('keeps a missing bundle out of the app shell during navigation', async () => {
+        // Given a bundle that no build has
+        const path = '/main-fedcba9876543210.bundle.js';
+
+        // When a browser opens the bundle directly
+        const response = await worker.fetch(path, {headers: {'MF-Sec-Fetch-Mode': 'navigate'}});
+
+        // Then the missing file stays a 404 even when the browser accepts HTML
+        assert.equal(response.status, 404);
+        assert.equal(response.headers.get('X-Classic'), null);
+    });
+
     test('serves files without varying on the cookie', async () => {
         // Given a bundle with a content hash
         // When the Worker serves the bundle
