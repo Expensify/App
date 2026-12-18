@@ -305,6 +305,7 @@ describe('shared host in production', () => {
             const response = await worker.fetch('/r/123?x=1', {method});
 
             // Then it redirects to New Expensify without allowing the redirect to be stored
+            assert.ok(variesOnCookie(response), method);
             assert.equal(response.status, 302, method);
             assert.equal(response.headers.get('Location'), 'https://new.expensify.com/r/123?x=1', method);
             assert.equal(response.headers.get('Cache-Control'), 'no-store', method);
@@ -396,6 +397,8 @@ describe('shared host in production', () => {
             assert.equal(echo.url, '/?exitTo=x', pathAndQuery);
         }
         const head = await worker.fetch('/signin?exitTo=x', {method: 'HEAD'});
+        assert.ok(variesOnCookie(head));
+        assert.equal(head.headers.get('Cache-Control'), 'no-cache');
         assert.equal(head.headers.get('X-Classic'), '1');
     });
 
@@ -435,6 +438,7 @@ describe('shared host in production', () => {
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Content-Type'), 'text/javascript');
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.ok(variesOnCookie(response));
         assert.deepEqual(await activateServiceWorker(await response.text()), ['skipWaiting', 'open user-media-blocked', 'delete user-media', 'unregister']);
     });
 
@@ -460,6 +464,7 @@ describe('shared host in production', () => {
 
             // Then New Expensify's worker is served for each browser state
             assertFromApp(response, cookie);
+            assert.ok(variesOnCookie(response), cookie);
             assert.equal(await response.text(), 'self.fixtureServiceWorker = true;', cookie);
         }
     });

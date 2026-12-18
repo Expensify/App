@@ -178,26 +178,27 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
 
     // The browser fetches this script again after each page the worker controls, so a Classic user's worker gets a script that removes it
     if (pathname === SERVICE_WORKER_PATH && experience === 'classic') {
-        return {rule: 'classic-cookie', response: buildServiceWorkerResponse(SERVICE_WORKER_REMOVAL_SCRIPT)};
+        return {rule: 'classic-cookie', response: setAppHeaders(buildServiceWorkerResponse(SERVICE_WORKER_REMOVAL_SCRIPT))};
     }
     if (isClassicFile(pathname)) {
         return {rule: 'classic-file', response: await fetchClassic(request)};
     }
     const file = await serveAppFile(request, url, serveApp);
     if (file) {
-        return {rule: 'app-file', response: setAppHeaders(file, false)};
+        return {rule: 'app-file', response: setAppHeaders(file, pathname === SERVICE_WORKER_PATH)};
     }
 
     if (matchesAny(await getAppOnlyNavigationPaths(serveApp), pathname)) {
         // Browsers outside the beta keep using New Expensify on its own host. Remove this rule to serve them here.
         if (experience === null && !APP_ENTRY_PATHS.test(pathname)) {
-            return {rule: 'outside-beta', response: redirectToNewExpensify(env, url)};
+            return {rule: 'outside-beta', response: setAppHeaders(redirectToNewExpensify(env, url))};
         }
         return {rule: 'app-path', response: setAppHeaders(await serveApp())};
     }
     if (!matchesAny(SHARED_NAVIGATION_PATHS, pathname)) {
-        const classicRequest = experience === 'new' && SIGN_IN_PATH.test(pathname) ? new Request(`${url.origin}/${url.search}`, request) : request;
-        return {rule: 'not-app-route', response: await fetchClassic(classicRequest)};
+        const isSignIn = SIGN_IN_PATH.test(pathname);
+        const classicRequest = experience === 'new' && isSignIn ? new Request(`${url.origin}/${url.search}`, request) : request;
+        return {rule: 'not-app-route', response: await fetchClassic(classicRequest, isSignIn)};
     }
 
     // A short-lived token signs the browser into Classic
