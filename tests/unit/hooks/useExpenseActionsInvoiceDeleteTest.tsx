@@ -129,6 +129,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             transactionThreadReportID,
             transactionThreadReport,
             reportActions: [iouAction],
+            moneyRequestReportActions: undefined,
         });
 
         const invoiceRoom: Report = createRandomReport(Number(invoiceRoomID), CONST.REPORT.CHAT_TYPE.INVOICE);
@@ -201,6 +202,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             transactionThreadReportID: undefined,
             transactionThreadReport: undefined,
             reportActions: [iouAction],
+            moneyRequestReportActions: undefined,
         });
         mockShouldOpenSplitExpenseEditFlowOnDelete.mockReturnValue(true);
 
@@ -240,6 +242,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             transactionThreadReport: undefined,
             isSingleExpenseTableView,
             reportActions: [],
+            moneyRequestReportActions: undefined,
         });
         const report: Report = {
             ...createRandomReport(Number(expenseReportID), undefined),
@@ -311,6 +314,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             transactionThreadReport: undefined,
             isSingleExpenseTableView: true,
             reportActions: [],
+            moneyRequestReportActions: undefined,
         });
         const report: Report = {
             ...createRandomReport(Number(expenseReportID), undefined),

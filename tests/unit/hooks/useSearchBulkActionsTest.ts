@@ -1027,6 +1027,8 @@ describe('useSearchBulkActions - CSV export flow', () => {
             staleSnapshotTransaction.merchant = 'Stale snapshot merchant';
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, liveTransaction);
+            const transactionReportActions = {iouAction1: createMock<ReportAction>({reportActionID: 'iouAction1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU})};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${liveTransaction.reportID}`, transactionReportActions);
 
             mockSelectedTransactions = {
                 [transactionID]: makeSelectedTransaction({
@@ -1051,6 +1053,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
                 expect.objectContaining({
                     transactionID,
                     transaction: expect.objectContaining({transactionID, merchant: 'Live Onyx merchant'}),
+                    transactionReportActions,
                     reportID: 'childReport1',
                 }),
             );
