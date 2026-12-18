@@ -19,6 +19,8 @@ type OptionData = {
     keyForList: string;
     searchText?: string;
     isOptimisticPersonalDetail?: boolean;
+    /** Uses a synthetic login for selection only; persist the attendee without an email. */
+    isNameOnlyAttendee?: boolean;
     selected?: boolean;
     isSelected?: boolean;
     isDisabled?: boolean | null;
