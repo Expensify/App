@@ -145,11 +145,11 @@ function isLoginHiddenFromSuggestions(login: string, includeDomainEmail = false)
 
 /**
  * Turns a comma-separated search like "Ann, Bob, Cy" into one option per name.
- * A name that is exactly a contact's login or name becomes that contact. Any other name becomes a new option.
+ * A name that is exactly a contact's login, or the name of a single contact, becomes that contact. Any other name becomes a new option.
  */
 function getCommaSeparatedOptions(options: OptionData[], config: GetUserToInviteConfig): OptionData[] {
     const contactsByLogin = new Map<string, OptionData>();
-    const contactsByName = new Map<string, OptionData>();
+    const contactsByName = new Map<string, OptionData | undefined>();
     for (const contact of options) {
         // The contacts that a search never suggests can't be picked from a list of names either
         if (!contact.login || config.loginsToExclude?.[contact.login] || isLoginHiddenFromSuggestions(contact.login)) {
@@ -163,6 +163,9 @@ function getCommaSeparatedOptions(options: OptionData[], config: GetUserToInvite
         const contactName = contact.text.toLowerCase();
         if (!contactsByName.has(contactName)) {
             contactsByName.set(contactName, contact);
+        } else {
+            // A name shared by several contacts points to nobody, because the list can't tell which of them is meant
+            contactsByName.set(contactName, undefined);
         }
     }
 
