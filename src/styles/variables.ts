@@ -260,6 +260,7 @@ export default {
     insightsRankingTableAverageMarkerOverhang: 6,
     insightsBiggestChangeIconFrameWidth: 36,
     insightsBiggestChangeIconFrameHeight: 40,
+    insightsDetailsErrorMinHeight: 320,
     minScanTooltipWidth: 320,
     chartTooltipMinWidth: 200,
     uploadViewMargin: 20,
