@@ -196,11 +196,7 @@ describe('AttendeeUtils', () => {
             ];
 
             // When building their pill data from live personal details
-            const result = enrichAndSortAttendees(
-                attendees,
-                [{accountID: memberAccountID, displayName: 'Jordan Kim', avatar: 'updated-member.png'}, undefined],
-                localeCompare,
-            );
+            const result = enrichAndSortAttendees(attendees, [{accountID: memberAccountID, displayName: 'Jordan Kim', avatar: 'updated-member.png'}, undefined], localeCompare);
 
             // Then the contact retains its account while the external guest gets initials without an email
             expect(result).toHaveLength(2);
