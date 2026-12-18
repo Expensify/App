@@ -18,11 +18,14 @@ import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
+import type {OnyxEntry} from 'react-native-onyx';
+
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -254,6 +257,21 @@ describe('DomainMembersPage', () => {
         expect(Growl.error).toHaveBeenCalledTimes(1);
         expect(Growl.error).toHaveBeenCalledWith({bodyText: 'Account merge denied.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
         expect(getTableProps().mergeRequests).toEqual([]);
+    });
+
+    it('clears a confirmation marker that landed while away without replaying its growl', async () => {
+        // Given a denial that the backend confirmed while the page was unmounted: the marker is persisted but the review entry is already gone
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequestDenySuccess: {[MERGE_REQUEST.requestID]: true}});
+
+        // When the admin opens Members days later
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no stale growl fires, and the orphaned marker is cleared so it can never replay
+        expect(Growl.error).not.toHaveBeenCalled();
+        const pendingActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`);
+        expect(pendingActions?.accountMergeRequestDenySuccess?.[MERGE_REQUEST.requestID]).toBeFalsy();
     });
 
     it('keeps the row with a retryable error and shows no growl when the denial fails', async () => {
