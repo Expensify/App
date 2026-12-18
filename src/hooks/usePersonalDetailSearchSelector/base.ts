@@ -299,7 +299,7 @@ function usePersonalDetailSearchSelectorBase({
         const newOptions = options.filter((option) => !selectedAccountIDs.has(option.accountID.toString())).map((option) => ({...option, isSelected: true}));
         const newSet = new Set([...selectedAccountIDs, ...newOptions.map((option) => option.accountID.toString())]);
         setSelectedAccountIDs(newSet);
-        setExtraOptions((prev) => [...prev, ...newOptions.filter((option) => !existingAccountIDs.has(option.accountID.toString()))]);
+        setExtraOptions([...extraOptions, ...newOptions.filter((option) => !existingAccountIDs.has(option.accountID.toString()))]);
         onSelectionChange?.(Array.from(newSet), [...selectedOptions, ...newOptions]);
     };
 
