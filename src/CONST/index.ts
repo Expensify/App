@@ -5167,12 +5167,13 @@ const CONST = {
 
     // The COUNT account classifications that the Advanced account pickers filter on
     COUNT_ACCOUNT_SUB_TYPE: {
+        // COUNT's docs name the bank subtype `Bank` in one place and `Cash and Bank` in another, and the subtype list depends
+        // on the workspace's country, so the bank pickers accept all three names
         CASH_AND_BANK: 'Cash & Bank',
-        ACCOUNTS_PAYABLE: 'Accounts Payable',
-    },
-
-    COUNT_ACCOUNT_TYPE: {
-        LIABILITIES: 'Liabilities',
+        CASH_AND_BANK_IN_WORDS: 'Cash and Bank',
+        BANK: 'Bank',
+        CREDIT_CARDS: 'Credit Cards',
+        CURRENT_LIABILITIES: 'Current Liabilities',
     },
 
     COUNT_EXPORT_DATE: {

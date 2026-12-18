@@ -13,13 +13,18 @@ function getCountAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
     return policy?.connections?.count?.data?.accounts ?? [];
 }
 
+const BANK_SUB_TYPES = new Set<string>([CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK, CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK_IN_WORDS, CONST.COUNT_ACCOUNT_SUB_TYPE.BANK]);
+
+// The same subtypes Campfire, Zoho Books and Digits list for the Travel Billing payable account
+const TRAVEL_BILLING_PAYABLE_SUB_TYPES = new Set<string>([CONST.COUNT_ACCOUNT_SUB_TYPE.CREDIT_CARDS, CONST.COUNT_ACCOUNT_SUB_TYPE.CURRENT_LIABILITIES]);
+
 function isSelectableCountAccount(account: CountAccount): boolean {
     return !!account.isActive && !account.isHidden && !!account.isPostable;
 }
 
 /** The accounts the bill payment account picker lists */
 function getCountBankAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
-    return getCountAccounts(policy).filter((account) => isSelectableCountAccount(account) && account.subType === CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK);
+    return getCountAccounts(policy).filter((account) => isSelectableCountAccount(account) && !!account.subType && BANK_SUB_TYPES.has(account.subType));
 }
 
 /**
@@ -33,15 +38,9 @@ function getCountSettlementBankAccounts(policy: OnyxEntry<Policy>): CountAccount
     return getCountBankAccounts(policy);
 }
 
-/**
- * The accounts the Consolidated Travel Billing payable account picker lists. Like Campfire's, it's meant for credit card and
- * other current liability accounts. COUNT's names for those subtypes aren't known yet, so it lists every liability except
- * Accounts Payable, which Campfire leaves out too.
- */
+/** The accounts the Consolidated Travel Billing payable account picker lists: credit card and other current liability accounts */
 function getCountTravelBillingPayableAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
-    return getCountAccounts(policy).filter(
-        (account) => isSelectableCountAccount(account) && account.type === CONST.COUNT_ACCOUNT_TYPE.LIABILITIES && account.subType !== CONST.COUNT_ACCOUNT_SUB_TYPE.ACCOUNTS_PAYABLE,
-    );
+    return getCountAccounts(policy).filter((account) => isSelectableCountAccount(account) && !!account.subType && TRAVEL_BILLING_PAYABLE_SUB_TYPES.has(account.subType));
 }
 
 /** The saved account, or undefined while none is saved or the saved one is no longer in COUNT */
