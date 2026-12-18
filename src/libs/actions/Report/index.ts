@@ -91,6 +91,7 @@ import {getDBTimeWithSkew, getIsOffline as isOfflineNetwork, getServerAnchoredDB
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import LocalNotification from '@libs/Notification/LocalNotification';
 import {rand64} from '@libs/NumberUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import capturePageHTML from '@libs/PageHTMLCapture';
 import {prunePagesToNewestWindow} from '@libs/PaginationUtils';
@@ -269,7 +270,6 @@ import type {
     Report,
     ReportAction,
     ReportLoadingState,
-    ReportPaginationState,
     ReportUserIsTyping,
     Rule,
     Session,
@@ -292,12 +292,11 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
 
-import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {Connection, NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isConciergeDescendantSelector} from '@selectors/Report';
 /* eslint-disable max-lines */
-import {millisecondsInWeek} from 'date-fns/constants';
 import {Str} from 'expensify-common';
 import cloneDeep from 'lodash/cloneDeep';
 import isEmpty from 'lodash/isEmpty';
@@ -367,9 +366,6 @@ type OpenReportActionBaseParams = {
 
     /** The ID used to fetch a specific range of report actions related to the current reportActionID when opening a chat */
     reportActionID?: string;
-
-    /** Identifies the caller waiting for the newest page. */
-    liveTailRequestID?: string;
 
     participants?: ParticipantInfo[];
 
@@ -474,15 +470,13 @@ type AddCommentParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddActionsParams = {
@@ -497,15 +491,13 @@ type AddActionsParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -524,7 +516,7 @@ type AddAttachmentWithCommentParams = {
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type MergeReportsProps = {
@@ -673,9 +665,18 @@ Onyx.connectWithoutView({
     callback: (value) => (allReportLoadingStates = value),
 });
 
+// Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
+const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The result ID the leader will record for this OpenReport, read from its flush data */
+function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
+    const value: unknown = request.queueFlushedData?.find((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT))?.value;
+    return isRecord(value) && typeof value.id === 'string' ? value.id : undefined;
+}
+
 // In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
 // RAM-only loading state never clears here. Settle it once the leader is done.
-onOngoingRequestFinishedByOtherTab((request) => {
+onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
     if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
         return;
     }
@@ -699,26 +700,67 @@ onOngoingRequestFinishedByOtherTab((request) => {
 
     const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
     if (!linkedReportActionID) {
-        markLocalReportActionsAsLoaded(reportID);
+        // The leader retries a request it put back in the queue, so wait for it to finish
+        if (!wasQueuedAgain) {
+            markLocalReportActionsAsLoaded(reportID);
+        }
         return;
     }
 
     // The response lands a moment after the request clears. Wait for the linked message, so the list doesn't treat it as
     // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
     // We use connectWithoutView because this is a one-time wait in action code.
-    const reportActionsConnection = Onyx.connectWithoutView({
-        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-        callback: (reportActions) => {
-            if (!reportActions?.[linkedReportActionID]) {
-                return;
-            }
-            reportActionsConnection.unsubscribe();
-            if (!canSettleReportLoading()) {
-                return;
-            }
-            markLocalReportActionsAsLoaded(reportID);
-        },
-    });
+    // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
+    // A request put back in the queue starts waiting too, since running out of retries won't clear the ongoing request again.
+    const expectedResultID = getExpectedOpenReportResultID(request);
+    const connections: Connection[] = [];
+    let isSettled = false;
+    const settle = (hasFailed = false) => {
+        if (isSettled) {
+            return;
+        }
+        isSettled = true;
+        for (const connection of connections) {
+            connection.unsubscribe();
+        }
+        // Only this tab reads the result, so drop it once settled. One written after this expires at a later startup.
+        if (expectedResultID) {
+            Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`, null);
+        }
+        if (!canSettleReportLoading()) {
+            return;
+        }
+        // Match the leader's failure data, which stops loading without marking the actions as loaded
+        if (hasFailed) {
+            Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
+            return;
+        }
+        markLocalReportActionsAsLoaded(reportID);
+    };
+    connections.push(
+        Onyx.connectWithoutView({
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+            callback: (reportActions) => {
+                if (!reportActions?.[linkedReportActionID]) {
+                    return;
+                }
+                settle();
+            },
+        }),
+    );
+    if (expectedResultID) {
+        connections.push(
+            Onyx.connectWithoutView({
+                key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`,
+                callback: (result) => {
+                    if (result?.id !== expectedResultID) {
+                        return;
+                    }
+                    settle(result.hasFailed);
+                },
+            }),
+        );
+    }
 });
 
 // We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
@@ -1017,7 +1059,6 @@ function addActions({
     isInSidePanel = false,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1094,28 +1135,6 @@ function addActions({
         // And the API command needs to go to the new API which supports combining both text and attachments in a single report action
         commandName = WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT;
     }
-
-    const replyReportID = conciergeThreadReportID ?? reportID;
-    const preloadedConciergeAction =
-        preloadedResponse && isConciergeChat && !file
-            ? buildOptimisticAddCommentReportAction({
-                  text: preloadedResponse,
-                  isHTML: true,
-                  actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                  reportID: replyReportID,
-                  currentUserAccountID,
-                  delegateAccountIDParam: delegateAccountID,
-                  anchorCreatedToServer: true,
-                  lastActionCreated: reportCommentAction?.created,
-              })
-            : undefined;
-    const resolvedPregeneratedResponseParams = preloadedConciergeAction
-        ? {
-              optimisticConciergeReportActionID: preloadedConciergeAction.reportAction.reportActionID,
-              optimisticConciergeCreated: preloadedConciergeAction.reportAction.created,
-              pregeneratedResponse: preloadedConciergeAction.commentText,
-          }
-        : pregeneratedResponseParams;
 
     // Store all markdown text attachments i.e `![](https://images.unsplash.com/...)`
     const resolvedReportActionID = file ? attachmentAction?.reportActionID : reportCommentAction?.reportActionID;
@@ -1235,7 +1254,7 @@ function addActions({
         isConciergeChat ||
         (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || isConciergeDescendantSelector(reportForAction.parentReportID, conciergeReportID)(allReports)));
     const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
-    if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
+    if (isConciergeConversation && !pregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
         trackConciergeResponse({
             accountID: currentUserAccountID,
@@ -1246,10 +1265,10 @@ function addActions({
     }
 
     // Add pregenerated params
-    if (resolvedPregeneratedResponseParams) {
-        parameters.optimisticConciergeReportActionID = resolvedPregeneratedResponseParams.optimisticConciergeReportActionID;
-        parameters.optimisticConciergeCreated = resolvedPregeneratedResponseParams.optimisticConciergeCreated;
-        parameters.pregeneratedResponse = resolvedPregeneratedResponseParams.pregeneratedResponse;
+    if (pregeneratedResponseParams) {
+        parameters.optimisticConciergeReportActionID = pregeneratedResponseParams.optimisticConciergeReportActionID;
+        parameters.optimisticConciergeCreated = pregeneratedResponseParams.optimisticConciergeCreated;
+        parameters.pregeneratedResponse = pregeneratedResponseParams.pregeneratedResponse;
     }
 
     const optimisticData: Array<
@@ -1318,8 +1337,8 @@ function addActions({
     }
 
     // In case of error, remove the optimistic Concierge response
-    if (resolvedPregeneratedResponseParams && !preloadedConciergeAction) {
-        failureReportActions[resolvedPregeneratedResponseParams.optimisticConciergeReportActionID] = null;
+    if (pregeneratedResponseParams) {
+        failureReportActions[pregeneratedResponseParams.optimisticConciergeReportActionID] = null;
     }
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
@@ -1380,10 +1399,7 @@ function addActions({
             {
                 onyxMethod: Onyx.METHOD.SET,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThreadReportID}`,
-                value: {
-                    [optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction,
-                    ...(preloadedConciergeAction && {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction}),
-                },
+                value: {[optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction},
             },
             {
                 onyxMethod: Onyx.METHOD.SET,
@@ -1447,33 +1463,13 @@ function addActions({
         );
     }
 
-    if (preloadedConciergeAction) {
-        // Keep the answer in the same optimistic write as its question and thread, so failures roll them back together.
-        if (!conciergeThreadReportID) {
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-                value: {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction},
-            });
-        }
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-            value: {[preloadedConciergeAction.reportAction.reportActionID]: null},
-        });
-        snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`] = {
-            ...snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`],
-            [preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction,
-        };
-    }
-
     const optimisticSnapshotUpdate = buildOptimisticSnapshotData(CONST.SEARCH.DATA_TYPES.CHAT, snapshotDataToStore);
     if (optimisticSnapshotUpdate) {
         optimisticData.push(optimisticSnapshotUpdate);
     }
 
-    // Pregenerated and preloaded replies already show their own answer, so only questions waiting on Concierge track a turn here.
-    const conciergeProcessingReportID = isConciergeDMOrThread && !resolvedPregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
+    // Pregenerated replies already show their own answer, so only questions waiting on Concierge track a turn here.
+    const conciergeProcessingReportID = isConciergeDMOrThread && !pregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
     if (conciergeProcessingReportID && resolvedReportActionID && parameters.optimisticConciergeReportActionID) {
         AgentZeroOptimisticStore.addTurn(conciergeProcessingReportID, CONST.ACCOUNT_ID.CONCIERGE, conciergeThreadReportID ? null : (lastVisibleAction?.reportActionID ?? null), {
             questionReportActionID: resolvedReportActionID,
@@ -1491,16 +1487,14 @@ function addActions({
 
     if (conciergeThreadReportID && resolvedReportActionID) {
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
             if (openInSidePanel) {
-                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
+                openInSidePanel(conciergeThreadReportID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
-    return preloadedConciergeAction?.reportAction.reportActionID;
 }
 
 /** Add an attachment with an optional comment to a report */
@@ -1600,7 +1594,6 @@ function addComment({
     isInSidePanel,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1610,7 +1603,7 @@ function addComment({
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
     }
-    return addActions({
+    addActions({
         report,
         notifyReportID,
         ancestors,
@@ -1619,7 +1612,6 @@ function addComment({
         text,
         isInSidePanel,
         pregeneratedResponseParams,
-        preloadedResponse,
         reportActionID,
         delegateAccountID,
         sidePanelContext,
@@ -2007,7 +1999,6 @@ function openReport(params: OpenReportActionParams) {
         reportID,
         introSelected,
         reportActionID,
-        liveTailRequestID,
         participants = [],
         newReportObject,
         parentReportActionID,
@@ -2143,9 +2134,9 @@ function openReport(params: OpenReportActionParams) {
               | typeof ONYXKEYS.NVP_ONBOARDING
               | typeof ONYXKEYS.COLLECTION.POLICY
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-              | typeof ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
               | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+              | typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [
@@ -2158,6 +2149,17 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
+    let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
+    if (reportActionID) {
+        // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
+        const openReportResultID = rand64();
+        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+        const created = Date.now();
+        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];
+        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+    }
+
     if (isNewThread) {
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2166,18 +2168,7 @@ function openReport(params: OpenReportActionParams) {
         });
     }
 
-    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM | typeof ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE>> = [];
-    if (liveTailRequestID) {
-        // The queue can run in another tab. A settled request can still have had its page discarded as stale.
-        const settlement: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE> = {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`,
-            value: {liveTailRequestResults: {[liveTailRequestID]: {settled: true}}},
-        };
-        // Transport retry exhaustion only applies failureData, while a discarded HTTP response still applies finallyData.
-        failureData.push(settlement);
-        finallyData.push(settlement);
-    }
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM>> = [];
 
     const parameters: OpenReportParams = {
         reportID,
@@ -2187,8 +2178,7 @@ function openReport(params: OpenReportActionParams) {
         parentReportActionID,
         transactionID: transaction?.transactionID,
         includePartiallySetupBankAccounts: true,
-        // A live-tail request needs the newest page, not the page around the last unread action.
-        useLastUnreadReportAction: shouldMarkAsRead && !liveTailRequestID ? true : undefined,
+        useLastUnreadReportAction: shouldMarkAsRead ? true : undefined,
         includeLockedBankAccounts: true,
         fullPolicySnapshotPolicyID: fullPolicySnapshot?.policyID,
         fullPolicySnapshotLastModified: fullPolicySnapshot?.lastModified,
@@ -2514,39 +2504,14 @@ function openReport(params: OpenReportActionParams) {
             key: ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM,
             value: false,
         });
-    }
 
-    API.paginate(
-        CONST.API_REQUEST_TYPE.WRITE,
-        WRITE_COMMANDS.OPEN_REPORT,
-        parameters,
-        {optimisticData, successData, failureData, finallyData, liveTailRequestID},
-        paginationConfig,
-        // A dropped deep-link request would never end the public room check, and a dropped live-tail request would lose the result its caller waits for.
-        isFromDeepLink || liveTailRequestID ? undefined : {checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters)},
-    );
-}
-
-/** Removes expired results and starts the one-week retention for results that just settled. Retention starts when a result settles, not when it was requested, because an offline request can stay queued for longer than a week. */
-function pruneExpiredLiveTailResults(reportID: string, results: ReportPaginationState['liveTailRequestResults'], now: number) {
-    if (!results) {
-        return;
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig);
+    } else {
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig, {
+            checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
+        });
     }
-    const updates: Record<string, {expiresAt: number} | null> = {};
-    for (const [id, result] of Object.entries(results)) {
-        if (result.expiresAt !== undefined && result.expiresAt <= now) {
-            updates[id] = null;
-        } else if (result.settled && result.expiresAt === undefined) {
-            updates[id] = {expiresAt: now + millisecondsInWeek};
-        }
-    }
-    if (Object.keys(updates).length > 0) {
-        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {liveTailRequestResults: updates});
-    }
-}
-
-function clearLiveTailRequestResult(reportID: string, requestID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {liveTailRequestResults: {[requestID]: null}});
 }
 
 /**
@@ -4158,13 +4123,13 @@ function deleteReportComment({
         ...optimisticLastReportData,
     };
 
-    const didCommentMentionCurrentUser = ReportActionsUtils.didMessageMentionCurrentUser(reportAction, currentEmail);
+    const didCommentMentionCurrentUser = ReportActionsUtils.didMessageMentionCurrentUser(reportAction, currentEmail, currentUserAccountID);
     if (didCommentMentionCurrentUser && reportAction.created === report?.lastMentionedTime) {
         const latestMentionedReportAction = Object.values(originalReportActions ?? {}).find(
             (action) =>
                 action.reportActionID !== reportAction.reportActionID &&
-                ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail) &&
-                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData),
+                ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail, currentUserAccountID) &&
+                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData, currentUserAccountID),
         );
         optimisticReport.lastMentionedTime = latestMentionedReportAction?.created ?? null;
     }
@@ -6147,7 +6112,7 @@ function shouldShowReportActionNotification(
     }
 
     // If this is a whisper targeted to someone else, don't show it
-    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action)) {
+    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         Log.info(`${tag} No notification because the action is whispered to someone else`, false);
         return false;
     }
@@ -7354,6 +7319,27 @@ function markLocalReportActionsAsLoaded(reportID: string | undefined) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
 }
 
+/**
+ * Removes OpenReport results nobody picked up, such as the ones a single tab writes with no other tab waiting.
+ * Only old ones go: a fresh result may still be on its way to a waiting tab through shared storage.
+ */
+function clearExpiredOpenReportResults() {
+    // We use connectWithoutView for a one-time read at startup, since Onyx.get is only allowed in components, pages and hooks, and nothing renders this.
+    const connection = Onyx.connectWithoutView({
+        key: ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT,
+        callback: (results) => {
+            connection.unsubscribe();
+            const now = Date.now();
+            for (const result of Object.values(results)) {
+                if (!result || now - result.created < OPEN_REPORT_RESULT_MAX_AGE_MS) {
+                    continue;
+                }
+                Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${result.id}`, null);
+            }
+        },
+    });
+}
+
 function setNewRoomFormLoading(isLoading = true) {
     Onyx.merge(`${ONYXKEYS.FORMS.NEW_ROOM_FORM}`, {isLoading});
 }
@@ -7747,6 +7733,24 @@ type FailedExportReport = {
     reportActions?: OnyxEntry<ReportActions>;
     isExportPending?: boolean;
 };
+
+async function fetchReportNames(reportIDs: string[]): Promise<Record<string, string>> {
+    if (!reportIDs.length) {
+        return {};
+    }
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Get returns report names outside onyxData.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {
+            returnValueList: 'reportNames',
+            reportIDList: reportIDs.join(','),
+        });
+        return response?.reportNames ?? {};
+    } catch {
+        // The picker still works with report IDs when names cannot be loaded.
+        return {};
+    }
+}
 
 /**
  * Retry failed reports listed in the workspace alert, including those the client has yet to load.
@@ -10516,6 +10520,7 @@ export {
     clearIOUError,
     clearReportErrors,
     clearNewRoomFormError,
+    clearExpiredOpenReportResults,
     setNewRoomFormLoading,
     clearPolicyRoomNameErrors,
     clearPrivateNotesError,
@@ -10541,9 +10546,11 @@ export {
     exportReportToPDF,
     shareReport,
     exportToIntegration,
+    fetchReportNames,
     reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
+    getExpectedOpenReportResultID,
     getMostRecentReportID,
     getNewerActions,
     getOlderActions,
@@ -10632,8 +10639,6 @@ export {
     optimisticReportLastData,
     setOptimisticTransactionThread,
     prepareOnyxDataForCleanUpOptimisticParticipants,
-    clearLiveTailRequestResult,
-    pruneExpiredLiveTailResults,
     pruneReportActionPagesToNewestWindow,
     getGuidedSetupDataForOpenReport,
     getReportChannelName,
