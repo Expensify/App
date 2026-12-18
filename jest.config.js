@@ -44,7 +44,7 @@ module.exports = {
     // tests/tooling/ covers .github/ and scripts/ and runs under `bun test` instead (see the `test:bun` npm
     // script), so those files import `bun:test` rather than Jest's globals. They aren't in testMatch above, and
     // this keeps them out even if a future testMatch entry broadens to all of tests/.
-    testPathIgnorePatterns: ['<rootDir>/node_modules', '<rootDir>/tests/tooling/', '<rootDir>/tests/ui/ReportActionItemTest.tsx'],
+    testPathIgnorePatterns: ['<rootDir>/node_modules', '<rootDir>/tests/tooling/'],
     // .worktrees/ and .claude/worktrees/ hold parallel git worktrees a developer may check out locally.
     // Each one carries its own modules/hybrid-app/package.json, which trips
     // jest-haste-map's "duplicate package name" assertion. Skip them entirely.
