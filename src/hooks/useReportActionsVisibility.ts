@@ -7,9 +7,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
+import {areTransactionsLoadedSelector} from '@selectors/ReportTransactionsAndViolations';
+
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
 import useVisibleReportActions from './useVisibleReportActions';
 
@@ -50,9 +53,7 @@ function useReportActionsVisibility({
     const visibleReportActionsData = useVisibleReportActions(reportID);
 
     const reportTransactions = useReportTransactionsCollection(reportID);
-    const [areTransactionsLoaded] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-        selector: (data) => data !== undefined,
-    });
+    const areTransactionsLoaded = useOnyxState(areTransactionsLoadedSelector, {shouldUseLiveData: true});
     // When transactions haven't loaded yet, pass undefined to skip IOU filtering entirely
     // (undefined = "don't filter" in isIOUActionMatchingTransactionList).
     // Once loaded, filter normally — even if transactions is empty (genuinely no transactions).
