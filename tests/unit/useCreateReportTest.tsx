@@ -772,19 +772,29 @@ describe('useCreateReport', () => {
             expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), true, storedRules, false);
         });
 
-        it('passes the stored onboarding choice and rules when the user confirms the empty report warning', async () => {
-            // Given the empty report warning is open, and the onboarding choice and rules are stored
-            await storeCreateReportData();
+        it('passes the onboarding choice and rules stored at Confirm, not the ones stored at the first press', async () => {
+            // Given a manage-team user with no rules, whose workspace already has an empty report
+            await storeEmptyReport();
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM});
             const onCreateReport = jest.fn();
             setEligiblePolicies([makePaidPolicy()]);
-            renderHook(() => useCreateReport({onCreateReport}));
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
 
-            // When the user taps Create report in the warning and asks not to see it again
+            // When they press "Create report", so the empty report warning opens
+            await act(async () => {
+                await result.current();
+            });
+            expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
+
+            // And the onboarding choice and rules change while the warning is open
+            await storeCreateReportData();
+
+            // And they tap Create report in the warning and ask not to see it again
             await act(async () => {
                 await jest.mocked(useCreateEmptyReportConfirmation).mock.lastCall?.[0].onConfirm(true);
             });
 
-            // Then the Confirm tap reads both itself, since it can come long after the first press
+            // Then the report is created with the values stored at Confirm, since Confirm can come long after the first press
             expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), true, storedRules, true);
         });
     });
