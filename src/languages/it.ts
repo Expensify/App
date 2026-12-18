@@ -3584,7 +3584,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: {title: 'Account approvato', heading: 'Approvato per pagare in tutto il mondo', description: 'Paga i membri ovunque si trovino.'},
             unsupportedIndustry: {
                 heading: 'Questo settore non è supportato',
-                description: "Il nostro partner di pagamento di solito non supporta questo settore. Chatta con Concierge e chiederemo se è possibile un'eccezione.",
+                description: "Il nostro partner per i pagamenti di solito non supporta questo settore. Chatta con Concierge e chiederemo se è possibile fare un'eccezione.",
             },
             rejected: {title: 'Conto bancario rifiutato', heading: 'Il nostro partner ha rifiutato il tuo conto bancario', description: 'Chatta con Concierge per maggiori informazioni.'},
             kycReviewError: {title: 'Problema di verifica', description: 'Qualcosa è andato storto da parte del nostro partner di pagamento. Riprova.'},

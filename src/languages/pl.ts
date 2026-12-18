@@ -3678,7 +3678,7 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
             unsupportedIndustry: {
                 heading: 'Ta branża nie jest obsługiwana',
-                description: 'Nasz partner płatniczy zazwyczaj nie obsługuje tej branży. Napisz do Concierge, a zapytamy, czy możliwy jest wyjątek.',
+                description: 'Nasz partner płatniczy zwykle nie obsługuje tej branży. Napisz na czacie do Concierge, a zapytamy, czy wyjątek jest możliwy.',
             },
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
             kycReviewError: {title: 'Problem z weryfikacją', description: 'Coś poszło nie tak po stronie naszego partnera płatniczego. Spróbuj ponownie.'},

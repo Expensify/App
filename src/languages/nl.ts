@@ -3589,8 +3589,8 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             unsupportedIndustry: {
-                heading: 'Deze branche wordt niet ondersteund',
-                description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge, dan vragen wij of een uitzondering mogelijk is.',
+                heading: 'Deze bedrijfstak wordt niet ondersteund',
+                description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge en dan vragen wij of een uitzondering mogelijk is.',
             },
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
             kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},

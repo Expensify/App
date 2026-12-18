@@ -3557,8 +3557,8 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
             unsupportedIndustry: {
-                heading: 'この業種はサポートされていません',
-                description: '当社の決済パートナーは通常、この業種をサポートしていません。Conciergeにチャットでご連絡いただければ、例外が可能かどうかを確認します。',
+                heading: 'この業種には対応していません',
+                description: '当社の決済パートナーは通常、この業種には対応していません。Concierge にチャットでお問い合わせいただければ、例外対応が可能かどうか確認いたします。',
             },
             rejected: {title: '銀行口座が拒否されました', heading: 'パートナーがあなたの銀行口座を拒否しました', description: '詳しくは Concierge にチャットでお問い合わせください。'},
             kycReviewError: {title: '認証の問題', description: '支払いパートナー側で問題が発生しました。もう一度お試しください。'},
