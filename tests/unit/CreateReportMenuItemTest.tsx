@@ -40,11 +40,6 @@ jest.mock('@hooks/usePermissions', () => ({
     default: () => ({isBetaEnabled: jest.fn(() => false), isBetaEnabledOrUnknown: jest.fn(() => false)}),
 }));
 
-jest.mock('@hooks/useResponsiveLayout', () => ({
-    __esModule: true,
-    default: () => ({shouldUseNarrowLayout: false}),
-}));
-
 const mockCreateNewReport = jest.fn<{reportID: string}, unknown[]>(() => ({reportID: 'report-1'}));
 jest.mock('@libs/actions/Report', () => ({
     createNewReport: (...args: unknown[]) => mockCreateNewReport(...args),

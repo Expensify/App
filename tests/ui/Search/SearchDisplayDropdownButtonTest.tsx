@@ -1,4 +1,4 @@
-import {cleanup, render, screen} from '@testing-library/react-native';
+import {cleanup, render, renderHook, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -7,6 +7,7 @@ import type {ButtonComponentProps} from '@components/Search/FilterDropdowns/Filt
 import SearchDisplayDropdownButton from '@components/Search/SearchPageHeader/SearchDisplayDropdownButton';
 
 import type * as ResponsiveLayout from '@hooks/useResponsiveLayout';
+import useTheme from '@hooks/useTheme';
 
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
@@ -21,6 +22,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const DISPLAY_CHANGED_INDICATOR_TEST_ID = 'SearchDisplayChangedIndicator';
+const DISPLAY_CHANGED_INDICATOR_DOT_TEST_ID = 'SearchDisplayChangedIndicatorDot';
 
 let mockLayout: Pick<ReturnType<typeof ResponsiveLayout.default>, 'shouldUseNarrowLayout' | 'isMediumScreenWidth' | 'isSmallScreenWidth' | 'isLargeScreenWidth'>;
 
@@ -79,11 +81,28 @@ describe('SearchDisplayDropdownButton', () => {
 
     it('shows a dot on the Display icon on mobile when display options differ from the default', async () => {
         // Given a mobile Expenses search sorted by merchant instead of the default date
+        const {result: theme} = renderHook(useTheme);
+
         // When the Display icon is drawn
         await renderDisplayButton('type:expense sortBy:merchant sortOrder:desc');
 
         // Then a dot marks that display options are active, since the icon has no room for the count
-        expect(screen.getByTestId(DISPLAY_CHANGED_INDICATOR_TEST_ID)).toBeOnTheScreen();
+        expect(screen.getByTestId(DISPLAY_CHANGED_INDICATOR_TEST_ID)).toHaveStyle({
+            width: 12,
+            height: 12,
+            right: -5,
+            top: -5,
+            borderWidth: 0,
+            backgroundColor: theme.current.sidebar,
+            alignItems: 'center',
+            justifyContent: 'center',
+        });
+        expect(screen.getByTestId(DISPLAY_CHANGED_INDICATOR_DOT_TEST_ID)).toHaveStyle({
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: theme.current.success,
+        });
     });
 
     it('hides the dot on mobile when display options match the default', async () => {
@@ -98,12 +117,28 @@ describe('SearchDisplayDropdownButton', () => {
     it('shows a dot on the Display icon on medium screens when display options differ from the default', async () => {
         // Given a medium screen, which also shows the Display icon instead of the labeled button, with a changed sort
         mockLayout = {shouldUseNarrowLayout: false, isSmallScreenWidth: false, isMediumScreenWidth: true, isLargeScreenWidth: false};
+        const {result: theme} = renderHook(useTheme);
 
         // When the Display icon is drawn
         await renderDisplayButton('type:expense sortBy:merchant sortOrder:desc');
 
         // Then the dot shows there too
-        expect(screen.getByTestId(DISPLAY_CHANGED_INDICATOR_TEST_ID)).toBeOnTheScreen();
+        expect(screen.getByTestId(DISPLAY_CHANGED_INDICATOR_TEST_ID)).toHaveStyle({
+            width: 10,
+            height: 10,
+            right: -4,
+            top: -4,
+            borderWidth: 0,
+            backgroundColor: theme.current.buttonDefaultBG,
+            alignItems: 'center',
+            justifyContent: 'center',
+        });
+        expect(screen.getByTestId(DISPLAY_CHANGED_INDICATOR_DOT_TEST_ID)).toHaveStyle({
+            width: 6,
+            height: 6,
+            borderRadius: 3,
+            backgroundColor: theme.current.success,
+        });
     });
 
     it('keeps the count on the labeled Display button on wide screens', async () => {

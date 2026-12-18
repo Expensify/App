@@ -32,8 +32,19 @@ function setIsCreateMenuActive(isActive: boolean) {
     }
 }
 
+/** Calls the listener each time the create menu opens, and returns the function that stops it. */
+function addCreateMenuOpenListener(listener: () => void) {
+    return subscribe(() => {
+        if (!isCreateMenuActive) {
+            return;
+        }
+        listener();
+    });
+}
+
 function useNativeTabBarCreateMenuState(): CreateMenuActiveState {
     return [useSyncExternalStore(subscribe, getIsCreateMenuActive), setIsCreateMenuActive];
 }
 
 export default useNativeTabBarCreateMenuState;
+export {addCreateMenuOpenListener};
