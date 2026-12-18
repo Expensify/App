@@ -479,7 +479,15 @@ describe('shared host in production', () => {
 
     test('fetches the files Classic also serves from the server behind the host, even though the build has them', async () => {
         // Given files that both the build and Classic can provide
-        for (const pathAndQuery of ['/robots.txt', '/.well-known/apple-app-site-association', '/.well-known/assetlinks.json', '/apple-app-site-association', '/docs/index.html']) {
+        for (const pathAndQuery of [
+            '/robots.txt',
+            '/robots.txt'.replace('r', '%72'),
+            '/.well-known/assetlinks.json'.replace('.', '%2E'),
+            '/.well-known/apple-app-site-association',
+            '/.well-known/assetlinks.json',
+            '/apple-app-site-association',
+            '/docs/index.html',
+        ]) {
             for (const cookie of ['', 'experience=new']) {
                 // When the Worker receives requests for those files
                 const echo = await readClassicEcho(await worker.fetch(pathAndQuery, {headers: cookie ? {Cookie: cookie} : {}}));
@@ -579,6 +587,7 @@ describe('shared host in emergency mode', () => {
                     ['GET', '/inbox'],
                     ['GET', '/signin?exitTo=x'],
                     ['GET', '/robots.txt'],
+                    ['GET', '/robots.txt'.replace('r', '%72')],
                     ['GET', '/.well-known/apple-app-site-association'],
                     ['POST', '/r/123'],
                 ]) {
