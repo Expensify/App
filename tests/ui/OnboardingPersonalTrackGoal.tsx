@@ -225,6 +225,29 @@ describe('OnboardingPersonalTrackGoal Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('should not select or save a goal when an anonymous user presses it', async () => {
+        // Given an anonymous session, which is what the press handler has to read when the user presses a goal
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+        });
+        const {unmount} = renderOnboardingPersonalTrackGoalPage(SCREENS.ONBOARDING.PERSONAL_TRACK_GOAL, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they press a goal
+        const user = userEvent.setup();
+        await user.press(screen.getByLabelText(translateGoal(CONST.ONBOARDING_PERSONAL_TRACK_GOALS.INVESTMENT_TRACKING)));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the goal is not saved and onboarding does not continue, since anonymous users are sent to sign in instead
+        expect(navigate).not.toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(''));
+        expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL)).toBeUndefined();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it.each([false, true])('should restore a custom goal and keep its selected background (hovered: %s)', async (isHovered) => {
         // Given a persisted custom goal, which selects Something else on return
         await TestHelper.signInWithTestUser();

@@ -35,7 +35,6 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -66,7 +65,6 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
     const inputRef = useRef<AnimatedTextInputRef>(null);
     const illustrations = useMemoizedLazyIllustrations(['RealEstate', 'HouseMoney', 'TargetWithArrow', 'Binoculars']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [personalTrackGoal] = useOnyx(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL);
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();
 
@@ -173,14 +171,17 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                                 key={translationKey}
                                 style={styles.purposeMenuItem}
                                 isFocused={isSelected}
-                                onPress={callIfAuthenticated(() => {
-                                    setSelectedGoalOverride(goal);
-                                    setInputError('');
-                                    setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
-                                    if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
-                                        completeTrackGoalSelection(goal);
-                                    }
-                                }, session)}
+                                onPress={async () => {
+                                    const session = await Onyx.get(ONYXKEYS.SESSION);
+                                    callIfAuthenticated(() => {
+                                        setSelectedGoalOverride(goal);
+                                        setInputError('');
+                                        setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
+                                        if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
+                                            completeTrackGoalSelection(goal);
+                                        }
+                                    }, session)();
+                                }}
                             >
                                 <MenuItem.Row>
                                     <MenuItem.Leading>
