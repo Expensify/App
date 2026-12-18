@@ -112,6 +112,7 @@ jest.mock('@libs/actions/Search', () => {
         getReportActionsFromSearchSnapshot: actualSearch.getReportActionsFromSearchSnapshot,
         getPolicyFromSearchSnapshot: actualSearch.getPolicyFromSearchSnapshot,
         resolveSearchPayPaymentMethod: actualSearch.resolveSearchPayPaymentMethod,
+        isStandardIOUPaymentType: actualSearch.isStandardIOUPaymentType,
     };
 });
 

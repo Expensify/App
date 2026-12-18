@@ -82,6 +82,9 @@ type GetConfirmationFieldErrorsParams = {
     /** Whether the tax amount input was emptied. The draft stores an emptied input as 0, so only the input can tell. */
     isTaxAmountEmpty: boolean;
 
+    /** Whether the date input holds digits that don't read as a date. They never reach the transaction, so only the input can tell. */
+    hasDateValidationError: boolean;
+
     /** Whether the attendees field is rendered. A form without it can't take attendees, so `validate` reports missing ones in the footer instead. */
     shouldShowAttendees: boolean;
 
@@ -94,7 +97,7 @@ type GetConfirmationFieldErrorsParams = {
     getCurrencyDecimals: (currencyCode: string | undefined) => number;
 };
 
-type GetSiblingFieldErrorsParams = Omit<GetConfirmationFieldErrorsParams, 'iouAmount' | 'iouMerchant' | 'isTaxAmountEmpty'> & {
+type GetSiblingFieldErrorsParams = Omit<GetConfirmationFieldErrorsParams, 'iouAmount' | 'iouMerchant' | 'isTaxAmountEmpty' | 'hasDateValidationError'> & {
     /** The recipient on screen. Every receipt goes to it, even when another receipt's own draft wasn't updated. */
     participants: OnyxTypes.Transaction['participants'];
 };
@@ -174,6 +177,18 @@ function getMerchantFieldError(transaction: OnyxEntry<OnyxTypes.Transaction>, pa
     return isTypedValueInvalid ? 'iou.error.invalidMerchant' : undefined;
 }
 
+function getDateFieldError(transaction: OnyxEntry<OnyxTypes.Transaction>, params: GetConfirmationFieldErrorsParams): TranslationPaths | undefined {
+    const {shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat, hasDateValidationError} = params;
+
+    if (isConfirmationDateMissing(transaction, shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat)) {
+        return 'common.error.fieldRequired';
+    }
+
+    // An entry the input couldn't read is never handed over, so the transaction still holds the date from before it.
+    // Confirming would save that one and silently discard what the user typed.
+    return shouldShowDate && !isReadOnly && hasDateValidationError ? 'common.error.dateInvalid' : undefined;
+}
+
 function getTaxAmountFieldError(transaction: OnyxEntry<OnyxTypes.Transaction>, params: GetConfirmationFieldErrorsParams): TranslationPaths | undefined {
     const {shouldShowTax, isDistanceRequest, isTaxAmountEmpty, policy, getCurrencyDecimals} = params;
 
@@ -236,14 +251,13 @@ function getConfirmationFieldErrors(transaction: OnyxEntry<OnyxTypes.Transaction
     if (!transaction) {
         return NO_FIELD_ERRORS;
     }
-    const {shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat} = params;
     const amount = getAmountFieldError(transaction, params);
     const merchant = getMerchantFieldError(transaction, params);
     const rawDescription = getDescription(transaction);
     // Split drafts can retain saved HTML, which completeSplitBill converts back to Markdown before parsing.
     const submittedDescription = params.isEditingSplitBill ? Parser.htmlToMarkdown(rawDescription) : rawDescription;
-    const description = !isReadOnly && !isValidMoneyRequestDescription(submittedDescription.trim()) ? 'iou.error.descriptionTooLong' : undefined;
-    const date = isConfirmationDateMissing(transaction, shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat) ? 'common.error.fieldRequired' : undefined;
+    const description = !params.isReadOnly && !isValidMoneyRequestDescription(submittedDescription.trim()) ? 'iou.error.descriptionTooLong' : undefined;
+    const date = getDateFieldError(transaction, params);
     const taxAmount = getTaxAmountFieldError(transaction, params);
     const attendees = getAttendeesFieldError(transaction, params);
 
@@ -269,10 +283,10 @@ function hasFieldErrors(fieldErrors: ConfirmationFieldErrors): boolean {
 /** Returns the first other receipt of a multi-scan with a field error, since Create submits every receipt at once. */
 function getSiblingFieldErrors(siblingTransactions: OnyxTypes.Transaction[] | undefined, {participants, ...params}: GetSiblingFieldErrorsParams): SiblingFieldErrors | undefined {
     for (const sibling of siblingTransactions ?? []) {
-        // Only the receipt on screen renders a tax amount input, so another receipt's emptied tax amount is just its stored 0.
+        // Only the receipt on screen renders a tax amount or a date input, so another receipt's emptied tax amount is just its stored 0 and its date always reads back.
         const fieldErrors = getConfirmationFieldErrors(
             {...sibling, participants},
-            {...params, iouAmount: getConfirmationAmount(sibling), iouMerchant: getMerchant(sibling), isTaxAmountEmpty: false},
+            {...params, iouAmount: getConfirmationAmount(sibling), iouMerchant: getMerchant(sibling), isTaxAmountEmpty: false, hasDateValidationError: false},
         );
         if (hasFieldErrors(fieldErrors)) {
             return {transactionID: sibling.transactionID, fieldErrors};
