@@ -19,6 +19,11 @@ declare global {
     // environment (e.g. `expensify.com`), or an empty string. See `getDefineValues` in `config/rsbuild/rsbuild.common.ts`.
     // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
     const __SHARED_PRODUCT_HOST__: string;
+
+    // Injected by Rspack's DefinePlugin at build time in web builds: the first path segments of New Expensify's routes that Expensify Classic
+    // also serves on the shared product host. See `config/rsbuild/getSharedRoutes.ts`.
+    // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+    const __SHARED_ROUTES__: string[];
 }
 
 export {};

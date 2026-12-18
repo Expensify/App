@@ -769,7 +769,22 @@ jobs:
           APP_VERSION=$(jq -r .version < package.json)
           ./.github/scripts/verifyDeploy.sh "$HOST" "$APP_VERSION"
         env:
-          HOST: ${{ env.DEPLOY_ENV == 'production' && vars.WEB_PRODUCTION_HOST || vars.WEB_STAGING_HOST }}
+          HOST: ${{ vars[env.DEPLOY_ENV == 'production' && 'WEB_PRODUCTION_HOST' || 'WEB_STAGING_HOST'] }}
+
+      # New Expensify's own host is already deployed and verified, so a failure here leaves the shared host on its previous build.
+      - name: Deploy to the shared host Cloudflare Worker
+        continue-on-error: true
+        working-directory: web/cloudflare-worker
+        run: |
+          # The router finds New Expensify's pages with these files, so a build without them must not be deployed
+          test -s ../../dist/routeFirstSegments.json
+          test -s ../../dist/sharedRoutes.json
+          # SHARED_HOST_ROUTING is set on the Worker in Cloudflare, and a deploy without --keep-vars would remove it
+          npx wrangler deploy --env "shared-$DEPLOY_ENV" --keep-vars
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: false
 
   buildStorybook:
     name: Build storybook docs

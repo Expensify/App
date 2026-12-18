@@ -1,11 +1,12 @@
 /** Keeps the service worker's path classes in sync with New Expensify's routes and away from Expensify Classic's pages. */
+import getRouteFirstSegments from '@libs/getRouteFirstSegments';
 import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
 import createNormalizedConfigs from '@libs/Navigation/helpers/createNormalizedConfigs';
 import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {config} from '@libs/Navigation/linkingConfig/config';
 import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
-import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, createSharedNavigationPaths, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -99,6 +100,10 @@ const CLASSIC_PAGES = [
     'xero',
 ];
 // cspell:enable
+
+// jest.config.js sets the shared routes to the development copy
+const APP_ONLY_NAVIGATION_PATHS = createAppOnlyNavigationPaths(getRouteFirstSegments(), __SHARED_ROUTES__);
+const SHARED_NAVIGATION_PATHS = createSharedNavigationPaths(__SHARED_ROUTES__);
 
 function classify(pathAndSearch: string): PathClass {
     const isAppOnly = APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch));
@@ -253,6 +258,38 @@ describe('NavigationPaths', () => {
         expect(pathClass).toBe('none');
     });
 
+    it('gives a shared route without patterns of its own the default shape', () => {
+        // Given a New Expensify route that Expensify Classic also serves, and that no pattern describes
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'feature'], ['feature']);
+        const sharedPaths = createSharedNavigationPaths(['feature']);
+
+        // When its paths are classified
+        const pathClasses = ['/feature', '/feature/', '/feature?x=1', '/feature/x', '/r/1'].map((path) => ({
+            isAppOnly: appOnlyPaths.some((pattern) => pattern.test(path)),
+            isShared: sharedPaths.some((pattern) => pattern.test(path)),
+        }));
+
+        // Then both products serve its exact path, and New Expensify serves the deeper paths under it
+        expect(pathClasses).toEqual([
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: false, isShared: true},
+            {isAppOnly: true, isShared: false},
+            {isAppOnly: true, isShared: false},
+        ]);
+    });
+
+    it.each(['/reports', '/policy', '/concierge/', '/statements/202501', '/u/1/abc', '/v/1/abc'])("keeps '%s' away from New Expensify when the shared routes lack its route", (path) => {
+        // Given a list of shared routes without the routes that have patterns of their own
+        const appOnlyPaths = createAppOnlyNavigationPaths(['r', 'concierge', 'policy', 'reports', 'statements', 'u', 'v'], ['inbox']);
+
+        // When a path that Expensify Classic serves under one of those routes is classified
+        const isAppOnly = appOnlyPaths.some((pattern) => pattern.test(path));
+
+        // Then it is not app-only, because those routes are shared whatever the list holds
+        expect(isAppOnly).toBe(false);
+    });
+
     it.each(CLASSIC_PAGES)("never opens New Expensify for the Expensify Classic page '/%s'", (page) => {
         // Given an Expensify Classic page, with and without a query and a trailing slash
         // When the service worker classifies it
@@ -327,10 +364,10 @@ describe('NavigationPaths', () => {
             .filter((url) => classify(url) === 'none')
             .map(
                 (url) =>
-                    `${url} has no path class. Add it to APP_ONLY_NAVIGATION_PATHS in src/libs/NavigationPaths.ts, or add its route to UNCLASSIFIED_ROUTES in this test if the worker must leave it to the network.`,
+                    `${url} has no path class. Its first segment is an Expensify Classic page or not a plain name, so add an app-only pattern for it to src/libs/NavigationPaths.ts, or add its route to UNCLASSIFIED_ROUTES in this test if the worker must leave it to the network.`,
             );
 
-        // Then each one opens New Expensify offline. A new route needs an app-only pattern, or it only works online.
+        // Then each one opens New Expensify offline. A route whose first segment is also a Classic page needs its own app-only pattern, or it only works online.
         expect(unclassified).toEqual([]);
     });
 
