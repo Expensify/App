@@ -3399,7 +3399,6 @@ function canSubmitAndIsAwaitingForCurrentUser(
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     currentUserEmailParam: string,
     currentUserAccountIDParam: number,
-    iouReportOwnerLogin: string | undefined,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const hasAutoRejectedTransactionsForManager =
@@ -3415,21 +3414,13 @@ function canSubmitAndIsAwaitingForCurrentUser(
             return transactionViolationList.some((violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE);
         });
     const shouldWaitForSubmission = shouldCurrentUserSubmitReport(iouReport, chatReport, policy, reportActions);
+    // Reports waiting on the current user to submit are their own, so their login is the owner login without a personal details lookup.
+    const iouReportOwnerLogin = iouReport?.ownerAccountID === currentUserAccountIDParam ? currentUserEmailParam : undefined;
     // canSubmitReport checks every transaction and its violations, so skip it when the report is not waiting on the current user
     return !!(
         !hasAutoRejectedTransactionsForManager &&
         shouldWaitForSubmission &&
-        canSubmitReport(
-            iouReport,
-            // TODO: Callers are threaded in Parts 8 and 14. Remove this fallback in Part 14 once none of them pass undefined. See https://github.com/Expensify/App/issues/66413.
-            iouReportOwnerLogin ?? getLoginByAccountID(iouReport?.ownerAccountID, getAllPersonalDetails()),
-            policy,
-            transactions,
-            undefined,
-            false,
-            currentUserEmailParam,
-            currentUserAccountIDParam,
-        )
+        canSubmitReport(iouReport, iouReportOwnerLogin, policy, transactions, undefined, false, currentUserEmailParam, currentUserAccountIDParam)
     );
 }
 
@@ -3768,8 +3759,6 @@ function getBadgeFromIOUReport({
         allViolations,
         currentUserLogin,
         currentUserAccountID,
-        // TODO: Pass iouReportOwnerLogin in Part 14. canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-        undefined,
         iouReportActions,
     );
     if (isWaitingSubmitFromCurrentUser) {
@@ -4010,10 +3999,6 @@ function hasOutstandingChildRequest(
                 allTransactionViolations,
                 currentUserEmailParam,
                 currentUserAccountIDParam,
-                // TODO: Resolve the owner login per iouReport in Part 8. This loop visits a different iouReport on every iteration, so a single login param on
-                // hasOutstandingChildRequest cannot serve it and a precomputed map of accountID to login is needed instead.
-                // canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                undefined,
                 getAllReportActions(iouReportID),
             )
         );
