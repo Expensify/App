@@ -21,7 +21,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportAction from '@hooks/useReportAction';
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportAttributes, {useDerivedIsEmptyReport, useReportName} from '@hooks/useReportAttributes';
 import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
@@ -297,7 +297,7 @@ function BaseReportActionContextMenu({
     const isHarvestReport = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
     const memberChangeLogReportActionMessage = isMemberChangeAction(reportAction) ? getOriginalMessage(reportAction) : undefined;
     const [memberChangeLogRoomReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(`${memberChangeLogReportActionMessage?.reportID}`)}`);
-    const derivedMemberChangeLogRoomReportName = useDerivedReportNameByReportID(memberChangeLogRoomReport?.reportID);
+    const derivedMemberChangeLogRoomReportName = useReportName(memberChangeLogRoomReport?.reportID);
     const memberChangeLogRoomReportName = getReportName(memberChangeLogRoomReport, derivedMemberChangeLogRoomReportName) || memberChangeLogReportActionMessage?.roomName;
 
     let filteredContextMenuActions = ContextMenuActions.filter(
@@ -368,7 +368,7 @@ function BaseReportActionContextMenu({
      * Checks if user is anonymous. If true and the action doesn't accept for anonymous user, hides the context menu and
      * shows the sign in modal. Else, executes the callback.
      */
-    const interceptAnonymousUser = (callback: () => void, isAnonymousAction = false) => {
+    const interceptAnonymousUser = (callback: () => void | Promise<void>, isAnonymousAction = false) => {
         if (isAnonymousUser(session) && !isAnonymousAction) {
             hideContextMenu(false, () => {
                 signOutAndRedirectToSignIn(session);
@@ -438,6 +438,7 @@ function BaseReportActionContextMenu({
                                 reportID,
                                 originalReportID,
                                 report,
+                                oneTransactionThreadReport: lhnOneTransactionThreadReport,
                                 reportParentAction,
                                 selection,
                                 close: () => setShouldKeepOpen(false),

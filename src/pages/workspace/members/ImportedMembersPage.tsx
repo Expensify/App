@@ -41,6 +41,7 @@ import {
 } from '@libs/PolicyUtils';
 import {isControlPolicyOnlyRole} from '@libs/PolicyUtils/permissions';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
+import {hasApprovalWorkflowRules, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
@@ -85,8 +86,12 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     // instead of the member's own submitsTo, forwardsTo and limit
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
 
+    // An integration that sets the approvers overwrites them on its next sync, so while it locks the workflows the importer
+    // leaves the approver columns out and only imports the rest of each member
+    const canImportApproverColumns = !isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules(rules, policyID));
+
     // Approval workflows don't route any report while approvals are off, so their approvers are only imported while approvals are on
-    const canImportApprovers = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+    const canImportApprovers = shouldUseApprovalWorkflowRules && canImportApproverColumns && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
     const columnRoles: ColumnRole[] = [
         {text: translate('common.ignore'), value: CONST.CSV_IMPORT_COLUMNS.IGNORE},
@@ -116,14 +121,22 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             }
         }
     } else {
+        if (canImportApproverColumns) {
+            columnRoles.push(
+                {text: translate('common.submitTo'), value: CONST.CSV_IMPORT_COLUMNS.SUBMIT_TO},
+                {text: translate('common.forwardTo'), value: CONST.CSV_IMPORT_COLUMNS.APPROVE_TO},
+            );
+        }
         columnRoles.push(
-            {text: translate('common.submitTo'), value: CONST.CSV_IMPORT_COLUMNS.SUBMIT_TO},
-            {text: translate('common.forwardTo'), value: CONST.CSV_IMPORT_COLUMNS.APPROVE_TO},
             {text: translate('workspace.common.customField1'), value: CONST.CSV_IMPORT_COLUMNS.CUSTOM_FIELD_1},
             {text: translate('workspace.common.customField2'), value: CONST.CSV_IMPORT_COLUMNS.CUSTOM_FIELD_2},
-            {text: translate('common.approvalLimit'), value: CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD},
-            {text: translate('common.overLimitForwardTo'), value: CONST.CSV_IMPORT_COLUMNS.APPROVE_TO_ALTERNATE},
         );
+        if (canImportApproverColumns) {
+            columnRoles.push(
+                {text: translate('common.approvalLimit'), value: CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD},
+                {text: translate('common.overLimitForwardTo'), value: CONST.CSV_IMPORT_COLUMNS.APPROVE_TO_ALTERNATE},
+            );
+        }
     }
 
     const requiredColumns = columnRoles.filter((role) => role.isRequired).map((role) => role);
