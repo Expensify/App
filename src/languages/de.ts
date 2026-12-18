@@ -6072,6 +6072,9 @@ ${amount} für ${merchant} – ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Aktive Verbindungen',

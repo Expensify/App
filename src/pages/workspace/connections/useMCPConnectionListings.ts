@@ -21,7 +21,7 @@ function useMCPConnectionListings(policy: OnyxEntry<Policy>): ConnectionListing[
     const policyID = policy?.id;
     const {translate} = useLocalize();
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
-    const icons = useMemoizedLazyExpensifyIcons(['ChatGPTSquare', 'ClaudeSquare', 'CursorSquare', 'GrokSquare', 'MCPSquare']);
+    const icons = useMemoizedLazyExpensifyIcons(['ChatGPTSquare', 'ClaudeSquare', 'CursorSquare', 'GrokSquare', 'MCPSquare', 'MicrosoftCopilotSquare']);
 
     if (!policyID) {
         return [];
@@ -58,7 +58,16 @@ function useMCPConnectionListings(policy: OnyxEntry<Policy>): ConnectionListing[
         onConnect: () => openExternalLink(CONST.MCP_HELP_URL),
     };
 
-    return [...assistantListings, mcpGuideListing];
+    // Copilot is set up from Microsoft's side, so its card only opens our setup guide and leaves MCP off
+    const microsoftCopilotListing: ConnectionListing = {
+        key: MCP_CONNECTOR.MICROSOFT_COPILOT,
+        category: CONST.TAB.CONNECTIONS.AI,
+        title: translate('workspace.mcp.microsoftCopilot.title'),
+        icon: icons.MicrosoftCopilotSquare,
+        onConnect: () => openExternalLink(CONST.MICROSOFT_COPILOT_HELP_URL),
+    };
+
+    return [...assistantListings, microsoftCopilotListing, mcpGuideListing];
 }
 
 export default useMCPConnectionListings;

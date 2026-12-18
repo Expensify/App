@@ -66,6 +66,36 @@ describe('useMCPConnectionListings', () => {
         expect(enablePolicyFeatureForConnection).not.toHaveBeenCalled();
     });
 
+    it('should open the Copilot setup guide without turning MCP on', () => {
+        // Given the AI tab, where Copilot is set up by following our guide rather than connecting from Expensify
+        const {result} = renderHook(() => useMCPConnectionListings(policy));
+        const copilot = result.current.find((listing) => listing.key === 'microsoftCopilot');
+
+        // When the admin presses "+" on the Copilot card
+        copilot?.onConnect?.();
+
+        // Then only the guide opens, so the workspace's MCP setting and connection state stay untouched
+        expect(copilot?.category).toBe(CONST.TAB.CONNECTIONS.AI);
+        expect(copilot?.title).toBe('workspace.mcp.microsoftCopilot.title');
+        expect(openExternalLink).toHaveBeenCalledWith(CONST.MICROSOFT_COPILOT_HELP_URL);
+        expect(enablePolicyFeatureForConnection).not.toHaveBeenCalled();
+    });
+
+    it('should open the Copilot setup guide for a member who cannot edit the workspace', () => {
+        // Given a member without write access, who can still read how to set Copilot up
+        mockCanWrite = false;
+        const {result} = renderHook(() => useMCPConnectionListings(policy));
+        const copilot = result.current.find((listing) => listing.key === 'microsoftCopilot');
+
+        // When they press "+" on the Copilot card
+        copilot?.onConnect?.();
+
+        // Then the guide opens without the read-only modal, since reading it changes nothing on the workspace
+        expect(openExternalLink).toHaveBeenCalledWith(CONST.MICROSOFT_COPILOT_HELP_URL);
+        expect(mockShowReadOnlyModal).not.toHaveBeenCalled();
+        expect(enablePolicyFeatureForConnection).not.toHaveBeenCalled();
+    });
+
     it('should only show the read-only modal to a member who cannot edit the workspace', () => {
         // Given a member without write access to the workspace features
         mockCanWrite = false;

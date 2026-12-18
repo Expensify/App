@@ -6140,6 +6140,9 @@ ${amount} για ${merchant} - ${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: 'Ενεργές συνδέσεις',
