@@ -47,6 +47,7 @@ const DATE_FILTER_KEYS: SearchDateFilterKeys[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN,
 ];
@@ -134,6 +135,12 @@ const FILTER_KEYS = {
     EXPORTED_AFTER: 'exportedAfter',
     EXPORTED_BEFORE: 'exportedBefore',
     EXPORTED_RANGE: 'exportedRange',
+
+    EXPORT_FAILED_NOT: 'exportFailedNot',
+    EXPORT_FAILED_ON: 'exportFailedOn',
+    EXPORT_FAILED_AFTER: 'exportFailedAfter',
+    EXPORT_FAILED_BEFORE: 'exportFailedBefore',
+    EXPORT_FAILED_RANGE: 'exportFailedRange',
 
     POSTED_NOT: 'postedNot',
     POSTED_ON: 'postedOn',
@@ -292,6 +299,8 @@ const FILTER_KEYS = {
 
     DECLINED_NOT: 'declinedNot',
     DECLINED: 'declined',
+    DECLINED_UNRESOLVED: 'declinedUnresolved',
+    DECLINED_UNRESOLVED_NOT: 'declinedUnresolvedNot',
     HELD_NOT: 'heldNot',
     HELD: 'held',
 
@@ -431,6 +440,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.BILLABLE_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.HELD,
         FILTER_KEYS.HELD_NOT,
         FILTER_KEYS.REPORT_ID,
@@ -467,6 +478,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_AFTER,
         FILTER_KEYS.EXPORTED_BEFORE,
         FILTER_KEYS.EXPORTED_RANGE,
+        FILTER_KEYS.EXPORT_FAILED_ON,
+        FILTER_KEYS.EXPORT_FAILED_NOT,
+        FILTER_KEYS.EXPORT_FAILED_AFTER,
+        FILTER_KEYS.EXPORT_FAILED_BEFORE,
+        FILTER_KEYS.EXPORT_FAILED_RANGE,
         FILTER_KEYS.EXPORTER,
         FILTER_KEYS.EXPORTER_NOT,
         FILTER_KEYS.EXPORTED_TO,
@@ -548,7 +564,6 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.AMOUNT_REIMBURSED_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.CURRENCY,
         FILTER_KEYS.CURRENCY_NOT,
-        FILTER_KEYS.GROUP_CURRENCY,
         FILTER_KEYS.PAYER,
         FILTER_KEYS.PAYER_NOT,
         FILTER_KEYS.PAID_BY,
@@ -561,6 +576,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.PAID_STATUS_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.WITHDRAWN_AFTER,
         FILTER_KEYS.WITHDRAWN_BEFORE,
         FILTER_KEYS.WITHDRAWN_ON,
@@ -588,6 +605,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_ON,
         FILTER_KEYS.EXPORTED_NOT,
         FILTER_KEYS.EXPORTED_RANGE,
+        FILTER_KEYS.EXPORT_FAILED_AFTER,
+        FILTER_KEYS.EXPORT_FAILED_BEFORE,
+        FILTER_KEYS.EXPORT_FAILED_ON,
+        FILTER_KEYS.EXPORT_FAILED_NOT,
+        FILTER_KEYS.EXPORT_FAILED_RANGE,
         FILTER_KEYS.EXPORTER,
         FILTER_KEYS.EXPORTED_TO,
         FILTER_KEYS.EXPORTED_TO_NOT,
@@ -946,6 +968,12 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.EXPORTED_BEFORE]: string;
         [FILTER_KEYS.EXPORTED_RANGE]: string;
 
+        [FILTER_KEYS.EXPORT_FAILED_ON]: string;
+        [FILTER_KEYS.EXPORT_FAILED_NOT]: string;
+        [FILTER_KEYS.EXPORT_FAILED_AFTER]: string;
+        [FILTER_KEYS.EXPORT_FAILED_BEFORE]: string;
+        [FILTER_KEYS.EXPORT_FAILED_RANGE]: string;
+
         [FILTER_KEYS.POSTED_ON]: string;
         [FILTER_KEYS.POSTED_NOT]: string;
         [FILTER_KEYS.POSTED_AFTER]: string;
@@ -1104,6 +1132,8 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.DECLINED]: BooleanValue;
         [FILTER_KEYS.DECLINED_NOT]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED_NOT]: BooleanValue;
         [FILTER_KEYS.HELD]: BooleanValue;
         [FILTER_KEYS.HELD_NOT]: BooleanValue;
 
@@ -1159,15 +1189,12 @@ export type {
     HasFilterValue,
     HasFilterValues,
     IsFilterValue,
-    IsFilterValues,
     ExpenseTypeValue,
-    ExpenseTypeValues,
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
     TravelTypeValue,
     TravelPlatformValue,
-    SearchNegatableFilterKeys,
 };
 export default FILTER_KEYS;
 export {TEXT_FILTER_KEYS, DATE_FILTER_KEYS, ALLOWED_TYPE_FILTERS, AMOUNT_FILTER_KEYS, NEGATABLE_FILTERS};

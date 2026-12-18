@@ -55,6 +55,7 @@ import {
     setMembersSelectedForRoleChange,
     setWorkspaceMembersSelectedForBulkEdit,
 } from '@libs/actions/Policy/Member';
+import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
 import {saveApprovalWorkflowsOnApproversRemoval} from '@libs/actions/Workflow';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
@@ -80,6 +81,8 @@ import {
     getMemberAccountIDsForWorkspace,
     getPolicyApproverLogins,
     getReimburserEmail,
+    canChangeMemberTravelAccess,
+    canMemberUseTravel,
     getSelectableRoles,
     goBackFromInvalidPolicy,
     hasActiveExpensifyCard,
@@ -266,7 +269,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const hiddenText = translate('common.hidden');
     // Every member can be selected at once, so both lookups are built once instead of scanning the employee list
     // and the outstanding reports for each selected member.
-    const policyApproverLogins = getPolicyApproverLogins(policy);
+    const policyApproverLogins = getPolicyApproverLogins(policy, rulesCollection);
     const outstandingReportApproverAccountIDs = getApproverAccountIDsOfOutstandingPolicyReports(outstandingReportsForPolicy, privateIsArchivedMap);
     const approverEmail = selectedEmployees.find(
         (selectedEmployee) => policyApproverLogins.has(selectedEmployee) || outstandingReportApproverAccountIDs.has(policyMemberEmailsToAccountIDs[selectedEmployee]),
@@ -448,6 +451,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const isOfficeLocationsBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const shouldShowOfficeLocations = isOfficeLocationsBetaEnabled && hasOfficeLocations(policy);
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
+    const isTravelMemberAccessBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
     const firstApproverByMemberEmail = getFirstApproverByMemberEmail(enforcedApprovalWorkflows);
     const shouldUseOrdinalApproverLabel = hasMultiLevelApprovalWorkflow(enforcedApprovalWorkflows);
     const {visibleColumns} = getWorkspaceMembersColumns({
@@ -455,12 +459,14 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         members: filteredMembers,
         firstApproverByMemberEmail,
         isOfficeLocationsBetaEnabled,
+        isTravelMemberAccessBetaEnabled,
         savedColumns,
         shouldUseNarrowLayout,
         isMediumScreenWidth,
     });
     const isApproverColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER);
     const isOfficeLocationColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.OFFICE_LOCATION);
+    const isTravelColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.TRAVEL);
 
     // Submit workspaces have a flat role model where every member, including the owner, is an Editor.
     const isSubmitWorkspace = isSubmitPolicy(policy);
@@ -471,7 +477,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
     const selectablePayerRoles = getSelectableRoles(policy, currentUserLogin ?? '', [...PAYER_ROLES]);
     const policyRoles = Object.values(CONST.POLICY.ROLE);
-    const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details}) => {
+    const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details, hasKnownAccountID}) => {
         const isPendingDeleteOrError = canEditWorkspaceSettings && (policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isEmptyObject(policyEmployee.errors));
         const employeeRole = policyRoles.find((policyRole) => policyRole === policyEmployee.role);
         const login = details.login ?? '';
@@ -521,10 +527,15 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 accountID === session?.accountID ||
                 !canMemberManageMemberWithRole(policy, currentUserLogin ?? '', policyEmployee.role),
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
-            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility,
+            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility ?? policyEmployee.pendingFields?.canUseTravel,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
+            canUseTravel: isTravelColumnVisible ? canMemberUseTravel(policy, login) : undefined,
+            // A member without a loaded accountID would be sent to the server under an accountID it doesn't know
+            canEditTravelAccess:
+                canChangeMemberTravelAccess(policy, policyEmployee, isTravelMemberAccessBetaEnabled) && !isSelectionModeActive && !isPendingDeleteOrError && hasKnownAccountID,
+            onChangeTravelAccess: (canUseTravel) => setPolicyTravelMemberAccess(policy, [{email: login, accountID}], canUseTravel),
             // Note which secondary login was used to invite this primary login
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
             action: () => openMemberDetails(accountID, login),
@@ -865,6 +876,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         ref={tableRef}
                         members={data}
                         policy={policy}
+                        rulesCollection={rulesCollection}
                         canSelectMembers={canWriteMembers}
                         selectedKeys={selectedEmployees}
                         visibleColumns={visibleColumns}

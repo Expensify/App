@@ -387,6 +387,7 @@ jest.mock('@hooks/useTheme', () =>
     jest.fn(() => ({
         textSupporting: '#666666',
         icon: '#333333',
+        colorScheme: 'light',
     })),
 );
 
@@ -4060,6 +4061,20 @@ describe('Table', () => {
 
             // Then the range runs from Apple to Eggplant as they now sit, so Date stays unchecked, Carrot is given back and Banana stays checked
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,2,5$/);
+        });
+
+        it('should anchor a plain click on the row it hit after the table is re-sorted', () => {
+            render(<ControlledSelectableTable />);
+
+            // Given the table sorted by value, so the rows sit as Banana, Date, Apple, Eggplant, Carrot
+            fireEvent.press(screen.getByLabelText('Value'));
+
+            // When Date is clicked and Eggplant shift+clicked
+            pressRow(1);
+            pressRow(3, true);
+
+            // Then the range is Date, Apple and Eggplant, so the index Table hands the range code follows the rows as they are now sorted
+            expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,4,5$/);
         });
 
         it('should exclude disabled rows from the range', () => {

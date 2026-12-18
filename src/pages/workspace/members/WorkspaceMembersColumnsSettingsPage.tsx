@@ -38,6 +38,7 @@ function WorkspaceMembersColumnsSettingsPage({route}: WorkspaceMembersColumnsSet
         members,
         firstApproverByMemberEmail: getFirstApproverByMemberEmail(enforcedApprovalWorkflows),
         isOfficeLocationsBetaEnabled: isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS),
+        isTravelMemberAccessBetaEnabled: isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS),
         savedColumns,
         shouldUseNarrowLayout: false,
         isMediumScreenWidth: false,

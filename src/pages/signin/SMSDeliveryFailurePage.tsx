@@ -10,6 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import {formatList} from '@libs/Localize';
 import {normalizeLogin} from '@libs/LoginUtils';
+import {isRecord} from '@libs/ObjectUtils';
 
 import {beginSignIn, clearSignInData, resetSMSDeliveryFailureStatus} from '@userActions/Session';
 
@@ -42,10 +43,15 @@ function SMSDeliveryFailurePage() {
 
     let timeData: TimeData | null = null;
     if (SMSDeliveryFailureMessage) {
-        const parsedData = JSON.parse(SMSDeliveryFailureMessage) as TimeData | [];
+        const parsedData: unknown = JSON.parse(SMSDeliveryFailureMessage);
 
-        if (!Array.isArray(parsedData) || parsedData.length > 0) {
-            timeData = parsedData as TimeData;
+        // The server sends an empty array when there is no wait time, so only an object carries one
+        if (isRecord(parsedData)) {
+            timeData = {
+                days: typeof parsedData.days === 'number' ? parsedData.days : undefined,
+                hours: typeof parsedData.hours === 'number' ? parsedData.hours : undefined,
+                minutes: typeof parsedData.minutes === 'number' ? parsedData.minutes : undefined,
+            };
         }
     }
 

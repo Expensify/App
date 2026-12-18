@@ -16,6 +16,7 @@ function buildParams(overrides: Partial<WorkspaceMembersColumnsParams> = {}): Wo
         members: [{policyEmployee: {role: CONST.POLICY.ROLE.USER}}],
         firstApproverByMemberEmail: {memberEmail: {}},
         isOfficeLocationsBetaEnabled: false,
+        isTravelMemberAccessBetaEnabled: false,
         shouldUseNarrowLayout: false,
         isMediumScreenWidth: false,
         savedColumns: undefined,

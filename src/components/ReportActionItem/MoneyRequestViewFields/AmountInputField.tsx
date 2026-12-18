@@ -28,6 +28,7 @@ import type {ValueOf} from 'type-fest';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import useCenterFocusedField from './useCenterFocusedField';
 import useSavedAmountInput from './useSavedAmountInput';
 
 type AmountInputFieldProps = {
@@ -98,6 +99,7 @@ function AmountInputField({
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
+    const {fieldRef, centerField} = useCenterFocusedField();
 
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     // A currency is saved along with the amount, and a placeholder has none to save it with, so a currency picked for
@@ -144,7 +146,10 @@ function AmountInputField({
                 onInputChange={updateCurrency}
                 launcherRef={currencyButtonRef}
             />
-            <View style={[styles.mh4, styles.mv2]}>
+            <View
+                ref={fieldRef}
+                style={[styles.mh4, styles.mv2]}
+            >
                 <AmountFormField
                     key={inputKey}
                     value={inputValue}
@@ -157,7 +162,10 @@ function AmountInputField({
                         ref={inputRef}
                         label={label}
                         prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, shownCurrency) ?? ''}
-                        onFocus={startEditing}
+                        onFocus={() => {
+                            startEditing();
+                            centerField();
+                        }}
                         onBlur={saveTypedAmount}
                         onSubmitEditing={blurInput}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}

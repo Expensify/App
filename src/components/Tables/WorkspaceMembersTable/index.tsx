@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPolicyApproverLogins, isControlPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
+import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import type {WorkspaceMembersColumn} from '@libs/WorkspaceMembersColumnsUtils';
 import {getWorkspaceMembersColumnLabel} from '@libs/WorkspaceMembersColumnsUtils';
 
@@ -20,9 +21,10 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
+import type Rule from '@src/types/onyx/Rule';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
@@ -56,12 +58,19 @@ type WorkspaceMemberRowData = TableData & {
     dismissError: () => void;
     canEditRole?: boolean;
     onChangeRole?: (role: ValueOf<typeof CONST.POLICY.ROLE>) => void;
+
+    /** Whether the member can book travel, set on workspaces provisioned for travel */
+    canUseTravel?: boolean;
+
+    canEditTravelAccess?: boolean;
+    onChangeTravelAccess?: (canUseTravel: boolean) => void;
 };
 
 type WorkspaceMembersTableProps = {
     ref?: React.Ref<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>> | undefined;
     members: WorkspaceMemberRowData[];
     policy: OnyxEntry<Policy>;
+    rulesCollection?: OnyxCollection<Rule>;
     canSelectMembers: boolean;
     selectedKeys: string[];
 
@@ -87,6 +96,7 @@ const WORKSPACE_MEMBER_FILTER_VALUES = {
     CARD_ADMINS: 'cardAdmins',
     EDITORS: 'editors',
     GUESTS: 'guests',
+    INTEGRATION_ADMINS: 'integrationAdmins',
     MEMBERS: 'members',
     PAYMENTS_ADMINS: 'paymentsAdmins',
     PEOPLE_ADMINS: 'peopleAdmins',
@@ -96,6 +106,7 @@ export default function WorkspaceMembersTable({
     ref,
     canSelectMembers,
     policy,
+    rulesCollection,
     selectedKeys,
     visibleColumns,
     shouldUseOrdinalApproverLabel,
@@ -187,6 +198,19 @@ export default function WorkspaceMembersTable({
                 extraWidth: variables.editableCellChromeWidth,
             },
         },
+        travel: {
+            key: 'travel',
+            label: getColumnLabel('travel'),
+            sortable: true,
+            styling: {
+                containerStyles: [styles.editableCellHeader],
+            },
+            dynamicSizing: {
+                getContentToMeasure: (item) => (item.canUseTravel !== undefined ? [{text: getTravelMemberAccessName(translate, item.canUseTravel), fontSize: fontScale.text}] : []),
+                shouldFitContent: true,
+                extraWidth: variables.editableCellChromeWidth,
+            },
+        },
     };
 
     const workspaceMembersColumns: Array<TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = [
@@ -214,6 +238,11 @@ export default function WorkspaceMembersTable({
 
         if (activeSorting.columnKey === 'approver') {
             return compareOptionalValues(item1.approverDisplayName, item2.approverDisplayName, localeCompare, orderMultiplier, memberNameComparison);
+        }
+
+        if (activeSorting.columnKey === 'travel') {
+            const getTravelName = (item: WorkspaceMemberRowData) => (item.canUseTravel !== undefined ? getTravelMemberAccessName(translate, item.canUseTravel) : undefined);
+            return compareOptionalValues(getTravelName(item1), getTravelName(item2), localeCompare, orderMultiplier, memberNameComparison);
         }
 
         if (activeSorting.columnKey === 'officeLocation') {
@@ -244,7 +273,7 @@ export default function WorkspaceMembersTable({
         return results.length > 0;
     };
 
-    const approverLogins = getPolicyApproverLogins(policy);
+    const approverLogins = getPolicyApproverLogins(policy, rulesCollection);
 
     const isItemInFilter: IsItemInFilterCallback<WorkspaceMemberRowData> = (item, filterValues) => {
         if (!filterValues || filterValues.length === 0) {
@@ -267,6 +296,11 @@ export default function WorkspaceMembersTable({
 
         const isCardAdmin = item.role === CONST.POLICY.ROLE.CARD_ADMIN;
         if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.CARD_ADMINS) && isCardAdmin) {
+            return true;
+        }
+
+        const isIntegrationAdmin = item.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN;
+        if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.INTEGRATION_ADMINS) && isIntegrationAdmin) {
             return true;
         }
 
@@ -324,6 +358,11 @@ export default function WorkspaceMembersTable({
         filterConfig.role.options.push({
             label: translate('workspace.people.cardAdmins'),
             value: WORKSPACE_MEMBER_FILTER_VALUES.CARD_ADMINS,
+        });
+
+        filterConfig.role.options.push({
+            label: translate('workspace.people.integrationAdmins'),
+            value: WORKSPACE_MEMBER_FILTER_VALUES.INTEGRATION_ADMINS,
         });
 
         filterConfig.role.options.push({

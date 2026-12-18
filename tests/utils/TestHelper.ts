@@ -306,8 +306,8 @@ async function signOutTestUser() {
         // Return a Promise that resolves with the mocked response
         return Promise.resolve(mockedResponse);
     });
-    const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
-    await Session.signOutAndRedirectToSignIn(session, credentials);
+    const [session, credentials, stashedSession, stashedCredentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS, ONYXKEYS.STASHED_SESSION, ONYXKEYS.STASHED_CREDENTIALS]);
+    await Session.signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials);
     await waitForBatchedUpdates();
     HttpUtils.xhr = originalXhr;
 }

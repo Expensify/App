@@ -162,18 +162,19 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(
-            currentReport,
-            [transaction],
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
-            effectivePolicy,
+            reportOwnerLogin: getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
+            reportManagerLogin: getLoginByAccountID(currentReport?.managerID, personalDetails),
+            policy: effectivePolicy,
             parentReport,
-            allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReport?.reportID}`],
-        );
+            reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReport?.reportID}`],
+        });
 
     const transactionDetails: Partial<TransactionDetails> = getTransactionDetails(transaction, effectivePolicy, true) ?? {};
     let transactionDetailsAmount;

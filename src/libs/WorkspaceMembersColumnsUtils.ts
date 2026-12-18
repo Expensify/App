@@ -9,7 +9,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {hasOfficeLocations} from './OfficeLocationUtils';
-import {areApprovalsEnabled, arePaymentsEnabled, isControlPolicy, isPolicyAdmin, shouldHideDynamicExternalWorkflowPeople} from './PolicyUtils';
+import {areApprovalsEnabled, arePaymentsEnabled, isControlPolicy, isPolicyAdmin, isWorkspaceProvisionedForTravel, shouldHideDynamicExternalWorkflowPeople} from './PolicyUtils';
 import {getFirstApproverLabel} from './WorkflowUtils';
 import {getVisibleTableColumns} from './WorkspaceTableColumnsUtils';
 
@@ -25,6 +25,8 @@ type WorkspaceMembersColumnsParams = {
     firstApproverByMemberEmail: Record<string, unknown>;
 
     isOfficeLocationsBetaEnabled: boolean;
+
+    isTravelMemberAccessBetaEnabled: boolean;
 
     shouldUseNarrowLayout: boolean;
 
@@ -55,6 +57,7 @@ const WORKSPACE_MEMBERS_COLUMN_TRANSLATION_KEYS: Record<Exclude<WorkspaceMembers
     [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.CUSTOM_FIELD_2]: 'workspace.common.customField2',
     [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.BANK_ACCOUNT]: 'common.bankAccount',
     [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.ROLE]: 'common.role',
+    [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.TRAVEL]: 'workspace.moreFeatures.travel.members.travelAccess',
 };
 
 /**
@@ -76,7 +79,7 @@ function getWorkspaceMembersColumnLabel(
 }
 
 /** Returns the columns this workspace supports in their default order */
-function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabled}: WorkspaceMembersColumnsParams): WorkspaceMembersColumn[] {
+function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabled, isTravelMemberAccessBetaEnabled}: WorkspaceMembersColumnsParams): WorkspaceMembersColumn[] {
     const isControlWorkspace = isControlPolicy(policy);
     const isAvailable: Record<WorkspaceMembersColumn, boolean> = {
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.MEMBER]: true,
@@ -86,6 +89,7 @@ function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabl
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.CUSTOM_FIELD_2]: isControlWorkspace,
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.BANK_ACCOUNT]: isPolicyAdmin(policy) && arePaymentsEnabled(policy),
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.ROLE]: true,
+        [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.TRAVEL]: isTravelMemberAccessBetaEnabled && isWorkspaceProvisionedForTravel(policy?.travelSettings),
     };
     return Object.values(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS).filter((column) => isAvailable[column]);
 }
@@ -101,6 +105,7 @@ function getDefaultWorkspaceMembersColumns(params: WorkspaceMembersColumnsParams
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.CUSTOM_FIELD_2]: !shouldUseNarrowLayout && members.some(({policyEmployee}) => !!policyEmployee.employeePayrollID),
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.BANK_ACCOUNT]: isWideTableLayout,
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.ROLE]: true,
+        [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.TRAVEL]: !shouldUseNarrowLayout,
     };
     return getAvailableWorkspaceMembersColumns(params).filter((column) => isShownByDefault[column]);
 }

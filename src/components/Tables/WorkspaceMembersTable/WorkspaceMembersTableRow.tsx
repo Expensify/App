@@ -6,6 +6,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Table from '@components/Table';
 import {getCellAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
 import TextWithTooltip from '@components/TextWithTooltip';
+import TravelMemberPickerCell from '@components/TravelMemberPickerCell';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -13,6 +14,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import type {WorkspaceMembersColumn} from '@libs/WorkspaceMembersColumnsUtils';
 
 import variables from '@styles/variables';
@@ -62,8 +64,12 @@ export default function WorkspaceMembersTableRow({item, rowIndex, visibleColumns
     const ownerLabel = item.isOwner ? translate('common.owner') : '';
     const bankAccountLabel = !shouldUseNarrowTableLayout && visibleColumns.includes('bankAccount') ? getBankAccountLabel(item, translate) : '';
     const bankAccountAccessibilityLabel = bankAccountLabel ? `${translate('common.bankAccount')}: ${bankAccountLabel}` : '';
+    const travelLabel =
+        visibleColumns.includes('travel') && item.canUseTravel !== undefined
+            ? `${translate('workspace.moreFeatures.travel.members.travelAccess')}: ${getTravelMemberAccessName(translate, item.canUseTravel)}`
+            : '';
     const approverLabel = visibleColumns.includes('approver') && item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}` : '';
-    const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountAccessibilityLabel, roleLabel].filter(Boolean).join(', ');
+    const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountAccessibilityLabel, roleLabel, travelLabel].filter(Boolean).join(', ');
     const memberSubtitle = !shouldUseNarrowTableLayout ? item.email : `${roleLabel} • ${item.email}`;
 
     const cells: Record<WorkspaceMembersColumn, React.ReactNode> = {
@@ -210,6 +216,20 @@ export default function WorkspaceMembersTableRow({item, rowIndex, visibleColumns
                     canEdit={item.canEditRole}
                     onSave={item.onChangeRole}
                 />
+            </View>
+        ),
+        travel: (
+            <View
+                style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.editableCellColumn]}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled)}
+            >
+                {item.canUseTravel !== undefined && (
+                    <TravelMemberPickerCell
+                        value={item.canUseTravel}
+                        canEdit={!!item.canEditTravelAccess}
+                        onSave={(value) => item.onChangeTravelAccess?.(value)}
+                    />
+                )}
             </View>
         ),
     };
