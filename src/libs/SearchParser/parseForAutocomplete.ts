@@ -89,7 +89,6 @@ function parseForAutocomplete(text: string) {
     }
 }
 
-/** Proves a range has both valid autocomplete shape and a SearchFilterKey key. */
 function isSearchAutocompleteQueryRange(range: unknown): range is SearchAutocompleteQueryRange {
     return isAutocompleteParserRange(range) && isSearchFilterKey(range.key);
 }
