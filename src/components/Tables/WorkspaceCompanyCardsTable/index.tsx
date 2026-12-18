@@ -138,9 +138,10 @@ function WorkspaceCompanyCardsTable({
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    const hasOtherFeeds = useHasOtherCompanyCardFeeds(policyID, companyCards.companyCardFeeds);
-    // Account-less workspaces can still link domain feeds. Keep genuine failures and the retry path when there is nothing to link.
     const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
+    // A nonzero-account empty state still needs availability to choose between linking and adding new cards.
+    const hasOtherFeeds = useHasOtherCompanyCardFeeds(policyID, companyCards.companyCardFeeds, hasNoWorkspaceAccount || !!isNoFeed);
+    // Account-less workspaces can still link domain feeds. Keep genuine failures and the retry path when there is nothing to link.
     const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || (hasNoWorkspaceAccount && !hasOtherFeeds));
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
@@ -614,6 +615,7 @@ function WorkspaceCompanyCardsTable({
                     <View style={styles.flex1}>
                         <WorkspaceCompanyCardPageEmptyState
                             policyID={policyID}
+                            hasOtherFeeds={hasOtherFeeds}
                             shouldShowGBDisclaimer={shouldShowGBDisclaimer}
                             canWriteCompanyCards={canWriteCompanyCards}
                         />

@@ -9,6 +9,8 @@ import * as CompanyCardNumberSearch from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
 import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
 
+import WorkspaceCompanyCardPageEmptyState from '@pages/workspace/companyCards/WorkspaceCompanyCardPageEmptyState';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardFeedsStatusByDomainID, CombinedCardFeed, CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
@@ -60,7 +62,7 @@ jest.mock('@components/ActivityIndicator', () => {
 jest.mock('@pages/workspace/companyCards/WorkspaceCompanyCardPageEmptyState', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View} = require('react-native');
-    return () => <View testID="WorkspaceCompanyCardPageEmptyState" />;
+    return jest.fn(() => <View testID="WorkspaceCompanyCardPageEmptyState" />);
 });
 
 jest.mock('@components/Table', () => {
@@ -300,6 +302,22 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
         await waitForBatchedUpdates();
     });
 
+    it.each([
+        {domainOrWorkspaceAccountID: DOMAIN_OR_WORKSPACE_ACCOUNT_ID, isNoFeed: false, enabled: false},
+        {domainOrWorkspaceAccountID: DOMAIN_OR_WORKSPACE_ACCOUNT_ID, isNoFeed: true, enabled: true},
+        {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID, isNoFeed: false, enabled: true},
+    ])('only derives availability when needed: account=$domainOrWorkspaceAccountID empty=$isNoFeed enabled=$enabled', async ({domainOrWorkspaceAccountID, isNoFeed, enabled}) => {
+        // Given a populated workspace, an empty workspace, or an account-less workspace
+        const companyCards = buildCompanyCards({workspaceCardFeedsStatus: {}, isNoFeed});
+
+        // When the table renders
+        renderTable(companyCards, false, {domainOrWorkspaceAccountID});
+        await waitForBatchedUpdates();
+
+        // Then populated workspaces with real accounts do not subscribe to feed availability
+        expect(useHasOtherCompanyCardFeeds).toHaveBeenLastCalledWith(POLICY_ID, companyCards.companyCardFeeds, enabled);
+    });
+
     it('allows linking at account ID 0 without hiding real page errors or the no-feeds retry path', async () => {
         // Given an account-less workspace with a settled request and a domain feed to link
         const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
@@ -314,6 +332,7 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
 
         // Then the empty state is accessible, but real failures and loss of all linkable feeds remain actionable
         expect(screen.getByTestId('WorkspaceCompanyCardPageEmptyState')).toBeTruthy();
+        expect(jest.mocked(WorkspaceCompanyCardPageEmptyState).mock.lastCall?.[0]).toEqual(expect.objectContaining({hasOtherFeeds: true}));
         const errorTitle = TestHelper.translateLocal('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedTitle');
         expect(screen.queryByText(errorTitle)).toBeNull();
         await act(async () => Onyx.merge(pageKey, {hasLoadingError: true}));

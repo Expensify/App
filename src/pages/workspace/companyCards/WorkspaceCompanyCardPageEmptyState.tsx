@@ -5,7 +5,6 @@ import Text from '@components/Text';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -31,11 +30,12 @@ import WorkspaceCompanyCardExpensifyCardPromotionBanner from './WorkspaceCompany
 
 type WorkspaceCompanyCardPageEmptyStateProps = {
     policyID: string;
+    hasOtherFeeds: boolean;
     shouldShowGBDisclaimer?: boolean;
     canWriteCompanyCards?: boolean;
 };
 
-function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, canWriteCompanyCards = true}: WorkspaceCompanyCardPageEmptyStateProps) {
+function WorkspaceCompanyCardPageEmptyState({policyID, hasOtherFeeds, shouldShowGBDisclaimer, canWriteCompanyCards = true}: WorkspaceCompanyCardPageEmptyStateProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -47,7 +47,6 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
     const {showReadOnlyModal, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS);
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const shouldShowExpensifyCardPromotionBanner = !hasIssuedExpensifyCard(workspaceAccountID, allWorkspaceCards);
-    const otherFeeds = useOtherFeedsForFeedSelector(policyID);
 
     const illustrations = useMemoizedLazyIllustrations([
         'CreditCardsNew',
@@ -76,7 +75,7 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
         if (!policy?.id) {
             return;
         }
-        if (otherFeeds.length > 0) {
+        if (hasOtherFeeds) {
             Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(policy.id));
             return;
         }
@@ -124,7 +123,7 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 illustrationStyle={styles.getEmptyStateCompanyCardsIllustration(shouldUseNarrowLayout)}
                 illustrationContainerStyle={styles.getEmptyStateCompanyCardsIllustrationContainer(shouldUseNarrowLayout)}
                 titleStyles={styles.textHeadlineH1}
-                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID && otherFeeds.length === 0}
+                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID && !hasOtherFeeds}
             >
                 {illustrations.CreditCardsNew !== null && (
                     <FeatureList.Item icon={illustrations.CreditCardsNew}>{translate('workspace.moreFeatures.companyCards.feed.features.support')}</FeatureList.Item>

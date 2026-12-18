@@ -2,8 +2,6 @@ import {renderHook} from '@testing-library/react-native';
 
 import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
 
-import {getVisibleCompanyCardFeedsForSelector} from '@libs/CardFeedUtils';
-import type * as CardFeedUtils from '@libs/CardFeedUtils';
 import type {CardFeedForDisplay} from '@libs/CardFeedUtils';
 
 import CONST from '@src/CONST';
@@ -15,10 +13,6 @@ import React from 'react';
 const currentPolicyID = 'policy_current';
 const otherPolicyID = 'policy_other';
 
-const mockDomainCollection = {
-    [`${ONYXKEYS.COLLECTION.DOMAIN}999`]: {email: 'admin@acme.corp'},
-};
-
 const mockPolicyCollection = {
     // POLICY collection entries are keyed by uppercase policy IDs, matching how the hook indexes them.
     [`${ONYXKEYS.COLLECTION.POLICY}${otherPolicyID.toUpperCase()}`]: {name: 'Other workspace'},
@@ -29,15 +23,11 @@ type MockUseLocalizeReturn = {translate: (phrase: string) => string};
 type MockUseThemeStylesReturn = {mr3: {marginRight: number}; cardIcon: Record<string, never>};
 type MockUseCardFeedErrorsReturn = {shouldShowRbrForFeedNameWithDomainID: Record<string, boolean>};
 type MockUseCompanyCardsReturn = {feedName?: string; companyCardFeeds: Record<string, {feed: string}>};
-type MockUseCurrentUserPersonalDetailsReturn = {accountID: number};
-type MockUseFeedKeysWithAssignedCardsReturn = Record<string, true> | undefined;
 
 const mockUseOnyx = jest.fn<MockUseOnyxReturn, [key: string]>();
 const mockUseCardFeedErrors = jest.fn<MockUseCardFeedErrorsReturn, []>();
 const mockUseCompanyCardFeedIcons = jest.fn<Record<string, never>, []>();
 const mockUseCompanyCards = jest.fn<MockUseCompanyCardsReturn, [{policyID: string}]>();
-const mockUseCurrentUserPersonalDetails = jest.fn<MockUseCurrentUserPersonalDetailsReturn, []>();
-const mockUseFeedKeysWithAssignedCards = jest.fn<MockUseFeedKeysWithAssignedCardsReturn, []>();
 const mockUseLocalize = jest.fn<MockUseLocalizeReturn, []>();
 const mockUseThemeIllustrations = jest.fn<Record<string, never>, []>();
 const mockUseThemeStyles = jest.fn<MockUseThemeStylesReturn, []>();
@@ -51,10 +41,10 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string): MockUseOnyxReturn => mockUseOnyx(key),
 }));
 
-jest.mock('@libs/CardFeedUtils', () => ({
-    ...jest.requireActual<typeof CardFeedUtils>('@libs/CardFeedUtils'),
+let mockVisibleCompanyFeeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> = [];
+jest.mock('@hooks/useVisibleCompanyCardFeeds', () => ({
     __esModule: true,
-    getVisibleCompanyCardFeedsForSelector: jest.fn(),
+    default: (select: (feeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>) => unknown) => select(mockVisibleCompanyFeeds),
 }));
 
 jest.mock('@libs/CardUtils', () => ({
@@ -79,16 +69,6 @@ jest.mock('@components/PlaidCardFeedIcon', () => ({
 jest.mock('@hooks/useCompanyCards', () => ({
     __esModule: true,
     default: ({policyID}: {policyID: string}): MockUseCompanyCardsReturn => mockUseCompanyCards({policyID}),
-}));
-
-jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
-    __esModule: true,
-    default: (): MockUseCurrentUserPersonalDetailsReturn => mockUseCurrentUserPersonalDetails(),
-}));
-
-jest.mock('@hooks/useFeedKeysWithAssignedCards', () => ({
-    __esModule: true,
-    default: (): MockUseFeedKeysWithAssignedCardsReturn => mockUseFeedKeysWithAssignedCards(),
 }));
 
 jest.mock('@hooks/useCardFeedErrors', () => ({
@@ -116,10 +96,8 @@ jest.mock('@hooks/useCompanyCardIcons', () => ({
     useCompanyCardFeedIcons: (): Record<string, never> => mockUseCompanyCardFeedIcons(),
 }));
 
-const mockGetVisibleCompanyCardFeedsForSelector = jest.mocked(getVisibleCompanyCardFeedsForSelector);
-
 const mockVisibleFeeds = (feeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>): void => {
-    mockGetVisibleCompanyCardFeedsForSelector.mockReturnValue(feeds);
+    mockVisibleCompanyFeeds = feeds;
 };
 
 describe('useOtherFeedsForFeedSelector', () => {
@@ -127,9 +105,6 @@ describe('useOtherFeedsForFeedSelector', () => {
         jest.clearAllMocks();
 
         mockUseOnyx.mockImplementation((key: string) => {
-            if (key === ONYXKEYS.COLLECTION.DOMAIN) {
-                return [mockDomainCollection, {status: 'loaded'}];
-            }
             if (key === ONYXKEYS.COLLECTION.POLICY) {
                 return [mockPolicyCollection, {status: 'loaded'}];
             }
@@ -142,8 +117,6 @@ describe('useOtherFeedsForFeedSelector', () => {
         mockUseCompanyCardFeedIcons.mockReturnValue({});
         mockUseCardFeedErrors.mockReturnValue({shouldShowRbrForFeedNameWithDomainID: {}});
         mockUseCompanyCards.mockReturnValue({feedName: undefined, companyCardFeeds: {}});
-        mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: 999});
-        mockUseFeedKeysWithAssignedCards.mockReturnValue(undefined);
         mockGetCardFeedIcon.mockReturnValue('mock-icon');
         mockGetCardFeedWithDomainID.mockImplementation((feed: string, fundID: number) => `${feed}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${fundID}`);
         mockGetCustomOrFormattedFeedName.mockImplementation((translate: MockUseLocalizeReturn['translate'], feedName: string, customName?: string) => customName ?? translate(feedName));

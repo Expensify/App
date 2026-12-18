@@ -15,7 +15,6 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 777}));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
-jest.mock('@hooks/useFeedKeysWithAssignedCards', () => () => ({}));
 jest.mock('@hooks/useCompanyCards', () => () => {
     throw new Error('Availability must not rebuild company cards');
 });

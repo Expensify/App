@@ -30,7 +30,10 @@ import React from 'react';
 import createMock from '../../utils/createMock';
 
 let mockLoginList: Record<string, {validatedDate?: string}> = {};
-type MockOnyxState = Pick<OnyxStateView, typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.DOMAIN>;
+type MockOnyxState = Pick<
+    OnyxStateView,
+    typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.DOMAIN | typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST
+>;
 let mockOnyxState = createMock<MockOnyxState>({});
 const mockIsFocusedRef = {current: true};
 
@@ -47,7 +50,6 @@ jest.mock('@hooks/useLocalize', () => () => ({
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useOnyxState', () => (selector: (state: MockOnyxState) => unknown) => selector(mockOnyxState));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 777}));
-jest.mock('@hooks/useFeedKeysWithAssignedCards', () => () => ({}));
 jest.mock('@hooks/useIsFocusedRef', () => () => mockIsFocusedRef);
 jest.mock('@hooks/usePrimaryContactMethod', () => () => 'work@company.com');
 jest.mock('@libs/ErrorUtils', () => ({

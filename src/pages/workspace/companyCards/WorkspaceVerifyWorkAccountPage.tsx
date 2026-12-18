@@ -1,14 +1,11 @@
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useIsFocusedRef from '@hooks/useIsFocusedRef';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useOnyxState from '@hooks/useOnyxState';
 import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
+import useVisibleCompanyCardFeeds from '@hooks/useVisibleCompanyCardFeeds';
 
-import {getVisibleCompanyCardFeedsForSelector} from '@libs/CardFeedUtils';
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -45,18 +42,7 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
     const isFocusedRef = useIsFocusedRef();
 
     const [getAccessiblePoliciesAction] = useOnyx(ONYXKEYS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES);
-    const {accountID} = useCurrentUserPersonalDetails();
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
-    const feedInfo = useOnyxState((state) =>
-        getVisibleCompanyCardFeedsForSelector(
-            state[ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER],
-            translate,
-            feedKeysWithCards,
-            state[ONYXKEYS.COLLECTION.POLICY],
-            state[ONYXKEYS.COLLECTION.DOMAIN],
-            accountID,
-        ).find((item) => item.id === feed),
-    );
+    const feedInfo = useVisibleCompanyCardFeeds((feeds) => feeds.find((item) => item.id === feed));
     const normalizedWorkEmail = workEmail?.toLowerCase();
     const isWorkEmailValidated = !!Object.entries(loginList ?? {}).find(([login]) => login.toLowerCase() === normalizedWorkEmail)?.[1]?.validatedDate;
     const {fundID, feed: feedName, country} = feedInfo ?? {};

@@ -2,7 +2,7 @@ import Icon from '@components/Icon';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import type {ListItem} from '@components/SelectionList/types';
 
-import {getVisibleCompanyCardFeedsForSelector, isOtherCompanyCardFeed} from '@libs/CardFeedUtils';
+import {isOtherCompanyCardFeed} from '@libs/CardFeedUtils';
 import {getCardFeedIcon, getCardFeedWithDomainID, getCustomOrFormattedFeedName, getPlaidInstitutionIconUrl} from '@libs/CardUtils';
 
 import variables from '@styles/variables';
@@ -16,12 +16,11 @@ import React from 'react';
 import useCardFeedErrors from './useCardFeedErrors';
 import {useCompanyCardFeedIcons} from './useCompanyCardIcons';
 import useCompanyCards from './useCompanyCards';
-import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
-import useFeedKeysWithAssignedCards from './useFeedKeysWithAssignedCards';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import useThemeIllustrations from './useThemeIllustrations';
 import useThemeStyles from './useThemeStyles';
+import useVisibleCompanyCardFeeds from './useVisibleCompanyCardFeeds';
 
 type CardFeedListItem<TValue extends string = CompanyCardFeedWithDomainID> = ListItem & {
     /** Combined feed key; the feed id for a feed from another workspace */
@@ -46,15 +45,11 @@ function useOtherFeedsForFeedSelector(policyID: string): OtherWorkspaceCardFeedL
     const styles = useThemeStyles();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const {feedName: selectedFeedName, companyCardFeeds} = useCompanyCards({policyID});
     const {shouldShowRbrForFeedNameWithDomainID} = useCardFeedErrors();
 
-    const visibleFeeds = getVisibleCompanyCardFeedsForSelector(allFeeds, translate, feedKeysWithCards, allPolicies, allDomains, currentUserAccountID);
+    const visibleFeeds = useVisibleCompanyCardFeeds((feeds) => feeds);
 
     const getOtherFeeds = () => {
         const otherPolicyFeeds: OtherWorkspaceCardFeedListItem[] = [];
