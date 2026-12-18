@@ -20,6 +20,7 @@ import {useFocusEffect, useRoute} from '@react-navigation/native';
 import React from 'react';
 
 const mockStackScreen = jest.fn<null, [{name: string; getComponent: () => React.ComponentType}]>(() => null);
+const mockInputCallbackRef = jest.fn();
 
 jest.mock('@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator', () => () => ({
     Navigator: ({children}: React.PropsWithChildren) => children,
@@ -29,6 +30,7 @@ jest.mock('@libs/Navigation/AppNavigator/withAgentAccessDenied', () => (componen
 jest.mock('@libs/Navigation/AppNavigator/ModalStackNavigators/useModalStackScreenOptions', () => () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isSmallScreenWidth: false}));
 jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/useAutoFocusInput', () => () => ({inputCallbackRef: mockInputCallbackRef}));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({modalStackNavigatorContainerWidth: () => undefined})));
 jest.mock('@react-navigation/native', () => ({useRoute: jest.fn(), useFocusEffect: jest.fn()}));
@@ -94,7 +96,8 @@ describe('PrivatePersonalDetailsPage state validation', () => {
         expect(setDraftValues).toHaveBeenLastCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {country: 'US', state: 'CA', addressLine1: '123 Main St'});
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS_CONFIRM_VALIDATE_CODE);
         expect(form?.enabledWhenOffline).not.toBe(true);
-        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).toEqual(expect.objectContaining({autoFocus: true}));
+        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).toEqual(expect.objectContaining({ref: mockInputCallbackRef}));
+        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).not.toEqual(expect.objectContaining({autoFocus: true}));
     });
 
     it.each([INPUT_IDS.ADDRESS_LINE_1, INPUT_IDS.LEGAL_FIRST_NAME])('preserves %s focus when opened from Profile', (fieldToFocus) => {
@@ -109,9 +112,14 @@ describe('PrivatePersonalDetailsPage state validation', () => {
         render(<PrivatePersonalDetailsPage />);
 
         // Then only the requested input receives focus
-        expect(getInputProps(fieldToFocus)).toEqual(expect.objectContaining({autoFocus: true}));
+        if (fieldToFocus === INPUT_IDS.ADDRESS_LINE_1) {
+            expect(getInputProps(fieldToFocus)).toEqual(expect.objectContaining({ref: mockInputCallbackRef}));
+        } else {
+            expect(getInputProps(fieldToFocus)).toEqual(expect.objectContaining({autoFocus: true}));
+        }
         const otherField = fieldToFocus === INPUT_IDS.ADDRESS_LINE_1 ? INPUT_IDS.LEGAL_FIRST_NAME : INPUT_IDS.ADDRESS_LINE_1;
-        expect(getInputProps(otherField)).toEqual(expect.objectContaining({autoFocus: false}));
+        expect(getInputProps(otherField)).not.toEqual(expect.objectContaining({autoFocus: true}));
+        expect(getInputProps(otherField)).not.toEqual(expect.objectContaining({ref: mockInputCallbackRef}));
     });
 
     it('does not default to address focus when Profile has no requested field', () => {
@@ -122,6 +130,7 @@ describe('PrivatePersonalDetailsPage state validation', () => {
         // Then the Preferences default does not change Profile focus behavior
         for (const [props] of jest.mocked(InputWrapper).mock.calls) {
             expect(props).not.toEqual(expect.objectContaining({autoFocus: true}));
+            expect(props).not.toEqual(expect.objectContaining({ref: mockInputCallbackRef}));
         }
     });
 

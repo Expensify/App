@@ -16,6 +16,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import StateSelector from '@components/StateSelector';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -49,6 +50,7 @@ function PrivatePersonalDetailsPage() {
         | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS>
     >();
     const fieldToFocus = route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS ? route.params?.fieldToFocus : INPUT_IDS.ADDRESS_LINE_1;
+    const {inputCallbackRef} = useAutoFocusInput();
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -324,12 +326,12 @@ function PrivatePersonalDetailsPage() {
                             <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                                 <InputWrapper
                                     InputComponent={AddressSearch}
+                                    ref={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1 ? inputCallbackRef : undefined}
                                     inputID={INPUT_IDS.ADDRESS_LINE_1}
                                     label={translate('common.addressLine', 1)}
                                     defaultValue={initialStreet1}
                                     shouldSaveDraft
                                     autoComplete="address-line1"
-                                    autoFocus={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1}
                                     renamedInputKeys={{
                                         street: INPUT_IDS.ADDRESS_LINE_1,
                                         street2: INPUT_IDS.ADDRESS_LINE_2,
