@@ -7,6 +7,7 @@ import {
     appendTimeToFileName,
     canvasFallback,
     createFile,
+    getContentTypeHeader,
     getConvertedJpegFileName,
     getDownloadFileName,
     getExportFileName,
@@ -18,6 +19,7 @@ import {
     getMimeType,
     isErrorResponseForFileDownload,
     isHighResolutionImage,
+    isInvalidDownloadResponse,
     isLabelledDng,
     isLabelledTiff,
     resizeImageIfNeeded,
@@ -253,6 +255,79 @@ describe('FileUtils', () => {
 
         it('accepts the response when there is no file name to check', () => {
             expect(isErrorResponseForFileDownload('application/json')).toBe(false);
+        });
+    });
+
+    describe('isInvalidDownloadResponse', () => {
+        const validResponse = {status: 200, contentType: 'image/png', size: 4096, fileName: 'receipt.png'};
+
+        it('accepts a non-empty file with a success status', () => {
+            // Given a 200 response with the image that was asked for
+            // When it is checked
+            // Then it is the file and can be saved
+            expect(isInvalidDownloadResponse(validResponse)).toBe(false);
+        });
+
+        it.each([404, 500, 302])('rejects a response with status %d', (status) => {
+            // Given a response whose status is not a success, so its body is an error and not the file
+            // When it is checked
+            // Then it is rejected, so the error body is not saved as the file
+            expect(isInvalidDownloadResponse({...validResponse, status})).toBe(true);
+        });
+
+        it('rejects an empty response', () => {
+            // Given a 200 response without a body
+            // When it is checked
+            // Then it is rejected, so no empty file is saved
+            expect(isInvalidDownloadResponse({...validResponse, size: 0})).toBe(true);
+        });
+
+        it('rejects an HTML page sent for a file that is not HTML', () => {
+            // Given a proxy answered a PNG download with an HTML error page and a 200
+            // When it is checked
+            // Then it is rejected, also when the content type has parameters
+            expect(isInvalidDownloadResponse({...validResponse, contentType: 'text/html; charset=utf-8'})).toBe(true);
+        });
+
+        it('accepts an HTML response for an HTML file', () => {
+            // Given an HTML receipt, which is an allowed receipt type
+            // When its HTML response is checked
+            // Then it is the file itself and can be saved
+            expect(isInvalidDownloadResponse({...validResponse, contentType: 'text/html', fileName: 'receipt.HTM'})).toBe(false);
+        });
+
+        it('normalizes the content type before it is checked', () => {
+            // Given content types with parameters or in uppercase, and an uppercase file extension
+            // When they are checked
+            // Then they are matched the same as plain lowercase values
+            expect(isInvalidDownloadResponse({...validResponse, contentType: 'application/json; charset=utf-8', fileName: 'statement.pdf'})).toBe(true);
+            expect(isInvalidDownloadResponse({...validResponse, contentType: 'TEXT/HTML'})).toBe(true);
+            expect(isInvalidDownloadResponse({...validResponse, contentType: 'application/json', fileName: 'REPORT.CSV'})).toBe(true);
+        });
+
+        it('rejects a JSON error sent for a PDF', () => {
+            // Given the API answered a PDF download with JSON, which it only does when it fails
+            // When it is checked
+            // Then it is rejected
+            expect(isInvalidDownloadResponse({...validResponse, contentType: 'application/json', fileName: 'statement.pdf'})).toBe(true);
+        });
+    });
+
+    describe('getContentTypeHeader', () => {
+        it('finds the content type whatever the casing of the header name', () => {
+            // Given native response headers, whose name casing depends on the server
+            // When the content type is read
+            // Then it is found for any casing
+            expect(getContentTypeHeader(Object.fromEntries([['Content-Type', 'text/html']]))).toBe('text/html');
+            expect(getContentTypeHeader(Object.fromEntries([['content-type', 'image/png']]))).toBe('image/png');
+        });
+
+        it('returns undefined when there is no content type', () => {
+            // Given a response without a content type header
+            // When the content type is read
+            // Then there is none
+            expect(getContentTypeHeader(Object.fromEntries([['Content-Length', '0']]))).toBeUndefined();
+            expect(getContentTypeHeader(undefined)).toBeUndefined();
         });
     });
 
