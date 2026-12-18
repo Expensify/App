@@ -116,7 +116,6 @@ function ConfirmationFieldList({
         policyTagLists,
         shouldShowTax: visibilityFlags.shouldShowTax,
         shouldShowAttendees: visibilityFlags.shouldShowAttendees,
-        shouldShowVendor: flags.shouldShowVendor,
         shouldShowReimbursable: flags.shouldShowReimbursable,
         shouldShowBillable: flags.shouldShowBillable,
         isPolicyExpenseChat,
