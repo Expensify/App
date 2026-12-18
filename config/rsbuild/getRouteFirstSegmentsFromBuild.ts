@@ -43,8 +43,8 @@ async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<st
             throw new Error(READ_FAILURE_MESSAGE, {cause: error});
         }
         const segments: unknown = JSON.parse(output);
-        if (!Array.isArray(segments) || !segments.every((segment): segment is string => typeof segment === 'string')) {
-            throw new Error(`Expected the route segments as a JSON array of strings, got: ${output}`);
+        if (!Array.isArray(segments) || segments.length === 0 || !segments.every((segment): segment is string => typeof segment === 'string')) {
+            throw new Error(`Expected the route segments as a non-empty JSON array of strings, got: ${output}`);
         }
         return segments;
     } finally {
