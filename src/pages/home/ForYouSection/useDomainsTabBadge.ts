@@ -1,4 +1,4 @@
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import usePermissions from '@hooks/usePermissions';
 
 import {getDomainsWithErrors} from '@libs/DomainUtils';
@@ -23,12 +23,16 @@ function useDomainsTabBadge(): DomainsTabBadge {
     const {domainAccountIDs: pendingDomainAdminRequestAccountIDs} = useReviewDomainAdminRequests();
     const {isBetaEnabled} = usePermissions();
     const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
-    const [allDomainErrors] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ERRORS);
-    const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
-    const [reviewableMergeRequestIDsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, {selector: reviewableMergeRequestIDsByDomainSelector});
-    const errorDomainAccountIDs = getDomainsWithErrors(allDomainErrors, allDomains, canUseMergeDomainAccounts ? reviewableMergeRequestIDsByDomain : undefined).map(([key]) =>
-        Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '')),
-    );
+
+    // One selector over all three collections so the badge only re-renders when the set of errored domains changes.
+    const errorDomainAccountIDs = useOnyxState((state) => {
+        const reviewableMergeRequestIDsByDomain = canUseMergeDomainAccounts
+            ? reviewableMergeRequestIDsByDomainSelector(state[ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW])
+            : undefined;
+        return getDomainsWithErrors(state[ONYXKEYS.COLLECTION.DOMAIN_ERRORS], state[ONYXKEYS.COLLECTION.DOMAIN], reviewableMergeRequestIDsByDomain).map(([key]) =>
+            Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '')),
+        );
+    });
 
     const markedDomainAccountIDs = new Set([...pendingDomainAdminRequestAccountIDs, ...errorDomainAccountIDs]);
     const count = markedDomainAccountIDs.size;
