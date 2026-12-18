@@ -1412,6 +1412,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '选择要排除的报销提交人。其他图表上的总计不会改变。',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '选择要排除的审批人。其他图表中的总计不会改变。',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '选择要排除的付款人。其他图表上的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: '选择要排除的违规类型。其他图表中的总计不会改变。',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '已排除 1 位消费人', other: `已排除 ${count} 位消费人`}),
@@ -1421,6 +1422,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '已排除 1 位提交人', other: `已排除 ${count} 位提交人`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '已排除 1 位审批人', other: `已排除 ${count} 位审批人`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '已排除 1 位付款人', other: `已排除 ${count} 位付款人`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '已排除 1 种违规类型', other: `已排除 ${count} 种违规类型`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: '已排除所有消费人',
@@ -1430,6 +1432,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '已排除所有提交人',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '已排除所有审批人',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '已排除所有付款人',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: '已排除所有违规类型',
             },
             removeAnExclusion: '移除排除项以在此处查看。',
             editExclusions: '编辑排除项',
@@ -11527,6 +11530,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: '使用违规筛选条件时为必选项',
             notAvailableWithViolationFilter: '使用违规筛选条件时不可用',
+            excludedViolations: '排除违规',
             date: {
                 before: (date?: string) => `在 ${date ?? ''} 之前`,
                 after: (date?: string) => `在 ${date ?? ''} 之后`,
