@@ -1461,6 +1461,8 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        noViolationData: '本期内无违规数据。',
+        violationTypes: '违规类型',
     },
     allSettingsScreen: {
         subscription: '订阅',
