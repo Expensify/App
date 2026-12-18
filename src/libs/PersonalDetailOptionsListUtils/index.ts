@@ -170,7 +170,13 @@ function getCommaSeparatedOptions(options: OptionData[], config: GetUserToInvite
     const optionsByAccountID = new Map<number, OptionData>();
     for (const name of config.searchValue.split(',')) {
         const searchValue = name.trim();
-        const option = contactsByLogin.get(searchValue.toLowerCase()) ?? contactsByName.get(searchValue.toLowerCase()) ?? getUserToInviteOption({...config, searchValue});
+
+        // A phone number can be typed in many ways, while the login of a contact is always the full number on the SMS domain
+        const option =
+            contactsByLogin.get(searchValue.toLowerCase()) ??
+            contactsByLogin.get(addSMSDomainIfPhoneNumber(appendCountryCode(searchValue, config.countryCode))) ??
+            contactsByName.get(searchValue.toLowerCase()) ??
+            getUserToInviteOption({...config, searchValue});
         if (option) {
             optionsByAccountID.set(option.accountID, option);
         }
