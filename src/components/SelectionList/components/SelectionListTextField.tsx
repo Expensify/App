@@ -13,7 +13,7 @@ import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 
-import type {TextInputKeyPressEvent} from 'react-native';
+import type {TextInputKeyPressEvent, TextInputSubmitEditingEvent} from 'react-native';
 
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useCallback, useRef} from 'react';
@@ -33,7 +33,7 @@ type SelectionListTextFieldProps = {
     dataLength?: number;
 
     /** Callback function called when the text input is submitted */
-    onSubmit?: () => void;
+    onSubmit?: (event: TextInputSubmitEditingEvent) => void;
 
     /** Lets a list clear its focused row on press, so plain Enter in the search input reaches the confirm button instead of toggling a row */
     onPress?: () => void;

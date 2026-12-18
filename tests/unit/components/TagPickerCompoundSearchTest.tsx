@@ -1,12 +1,16 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type SelectionList from '@components/SelectionList/SelectionListWithSections';
+import type {useSelectionListInteractionRefs} from '@components/SelectionList/SelectionListWithSections/SelectionListRoot';
 import type {SelectionListViewportProps} from '@components/SelectionList/SelectionListWithSections/SelectionListViewport';
 import type {ListItem} from '@components/SelectionList/SelectionListWithSections/types';
 import TagPicker from '@components/TagPicker';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
+import type {EventHandler} from '@libs/KeyboardShortcut';
+import bindNativeKeyboardShortcut from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.native';
+import bindWebKeyboardShortcut from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web';
 import type Navigation from '@libs/Navigation/Navigation';
 import * as TagsOptionsListUtils from '@libs/TagsOptionsListUtils';
 
@@ -26,10 +30,14 @@ const mockInputCommit = jest.fn<void, [string, number, number, (query: string) =
 const mockRenderFlashList = jest.fn(() => null);
 let mockPendingFinanceResults: Promise<void> | undefined;
 let mockOnViewportCommit: ((props: SelectionListViewportProps<ListItem>) => void) | undefined;
+let mockSearchInputNode: HTMLFormElement | undefined;
 jest.mock('@components/SelectionList/SelectionListWithSections', () => {
     const ActualSelectionList = jest.requireActual<{default: typeof SelectionList}>('@components/SelectionList/SelectionListWithSections').default;
     const {Viewport: ActualViewport, SearchInput: ActualSearchInput} = ActualSelectionList;
-    const {createElement, use, useLayoutEffect} = jest.requireActual<typeof React>('react');
+    const {createElement, use, useLayoutEffect, Fragment} = jest.requireActual<typeof React>('react');
+    const {useSelectionListInteractionRefs: useInteractionRefs} = jest.requireActual<{useSelectionListInteractionRefs: typeof useSelectionListInteractionRefs}>(
+        '@components/SelectionList/SelectionListWithSections/SelectionListRoot',
+    );
     const {getTagListSections} = jest.requireMock<typeof TagsOptionsListUtils>('@libs/TagsOptionsListUtils');
     return {
         __esModule: true,
@@ -55,7 +63,19 @@ jest.mock('@components/SelectionList/SelectionListWithSections', () => {
         useLayoutEffect(() => {
             mockInputCommit(value, jest.mocked(getTagListSections).mock.calls.length, mockRenderFlashList.mock.calls.length, onChangeText);
         }, [value, onChangeText]);
-        return createElement(ActualSearchInput, props);
+        return createElement(Fragment, null, createElement(ActualSearchInput, props), createElement(AttachSearchInputNode));
+    }
+
+    function AttachSearchInputNode() {
+        const {inputRef} = useInteractionRefs();
+        // The native test renderer does not expose a DOM node for the input ref.
+        useLayoutEffect(() => {
+            if (!mockSearchInputNode) {
+                return;
+            }
+            inputRef.current = mockSearchInputNode;
+        });
+        return null;
     }
 });
 
@@ -76,7 +96,8 @@ jest.mock('@react-navigation/native', () => ({
 const SEARCH_INPUT_ID = 'selection-list-text-input';
 const POLICY_ID = 'tag-picker-test';
 
-function renderSearchablePicker(onSubmit: jest.Mock, tags = ['Engineering', 'Finance']) {
+function renderSearchablePicker(onSubmit: jest.Mock, tags = ['Engineering', 'Finance'], inputNode?: HTMLFormElement) {
+    mockSearchInputNode = inputNode;
     return render(
         <Suspense fallback={null}>
             <TagPicker
@@ -104,7 +125,9 @@ function pressEnterShortcut() {
 }
 
 function submitSearchInput() {
-    fireEvent(screen.getByTestId(SEARCH_INPUT_ID), 'submitEditing');
+    const input = screen.getByTestId(SEARCH_INPUT_ID);
+    const value: unknown = input.props.value;
+    fireEvent(input, 'submitEditing', {nativeEvent: {text: typeof value === 'string' ? value : ''}});
 }
 
 describe('TagPicker', () => {
@@ -115,6 +138,7 @@ describe('TagPicker', () => {
     beforeEach(async () => {
         mockPendingFinanceResults = undefined;
         mockOnViewportCommit = undefined;
+        mockSearchInputNode = undefined;
         jest.clearAllMocks();
         await Onyx.clear();
     });
@@ -141,7 +165,7 @@ describe('TagPicker', () => {
     it.each([
         ['the desktop Enter shortcut', pressEnterShortcut],
         ['the native search submit action', submitSearchInput],
-    ])('keeps the visible result selectable with %s until the new results render', async (_name, submitSearch) => {
+    ])('ignores %s until the new results render', async (_name, submitSearch) => {
         // Given Engineering is visible and the Finance results cannot finish rendering yet.
         const onSubmit = jest.fn();
         renderSearchablePicker(onSubmit);
@@ -160,14 +184,91 @@ describe('TagPicker', () => {
         expect(mockInputCommit).toHaveBeenCalledWith('Fin', filterCalls, listRenders, expect.any(Function));
         submitSearch();
 
-        // Then Enter selects Engineering from the visible list, and Finance only becomes selectable after it renders.
-        expect(onSubmit).toHaveBeenNthCalledWith(1, expect.objectContaining({keyForList: 'Engineering'}));
+        // Then the pending query cannot submit the previous result, and Finance becomes selectable after it renders.
+        expect(onSubmit).not.toHaveBeenCalled();
         await act(async () => {
             resolve();
         });
         submitSearch();
-        expect(onSubmit).toHaveBeenNthCalledWith(2, expect.objectContaining({keyForList: 'Finance'}));
-        expect(onSubmit).toHaveBeenCalledTimes(2);
+        expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'Finance'}));
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['web', bindWebKeyboardShortcut],
+        ['native', bindNativeKeyboardShortcut],
+    ])('consumes %s hardware Enter before the form shortcut even when no row has focus', async (platform, bindShortcut) => {
+        // Given a focused search input, but no focused row in the viewport.
+        const onSubmit = jest.fn();
+        const onSubmitForm = jest.fn();
+        const inputNode = document.createElement('form');
+        const blur = jest.spyOn(inputNode, 'blur');
+        renderSearchablePicker(onSubmit, undefined, inputNode);
+        await waitForBatchedUpdatesWithAct();
+        if (platform === 'native') {
+            fireEvent(screen.getByTestId(SEARCH_INPUT_ID), 'focus');
+        }
+        const {promise, resolve} = Promise.withResolvers<void>();
+        mockPendingFinanceResults = promise;
+
+        // When the user types and presses Enter before the deferred results commit.
+        await act(async () => mockInputCommit.mock.lastCall?.[3]('Fin'));
+        const shortcut = jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+        const options = shortcut?.[2];
+        expect(options?.isActive).toBe(true);
+        const handlers: EventHandler[] = [];
+        const addHandler = (handler: EventHandler, priority = 0) => handlers.splice(priority, 0, handler);
+        const formHandler = {id: 'form', callback: onSubmitForm, captureOnInputs: true, shouldBubble: false, shouldPreventDefault: false, shouldStopPropagation: false, excludedNodes: []};
+        addHandler(formHandler, 1);
+        addHandler({
+            ...formHandler,
+            id: 'picker',
+            callback: shortcut?.[1] ?? jest.fn(),
+            shouldBubble: options?.shouldBubble ?? false,
+            shouldPreventDefault: options?.shouldPreventDefault ?? true,
+            shouldStopPropagation: options?.shouldStopPropagation ?? false,
+            shouldHandleEvent: options?.shouldHandleEvent,
+        });
+        const keyDown = (event?: KeyboardEvent) => bindShortcut(() => 'Enter', {Enter: handlers}, {input: 'Enter'}, event);
+        inputNode.addEventListener('keydown', keyDown);
+        const event = new KeyboardEvent('keydown', {key: 'Enter', cancelable: true, bubbles: true});
+        if (platform === 'web') {
+            act(() => {
+                inputNode.dispatchEvent(event);
+            });
+            expect(event.defaultPrevented).toBe(true);
+        } else {
+            act(() => keyDown());
+        }
+
+        // Then Enter is consumed without submitting the form, selecting a row, or blurring the input.
+        expect(onSubmitForm).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(blur).not.toHaveBeenCalled();
+        await act(async () => resolve());
+    });
+
+    it('keeps the native search input focused until Return selects a row for the submitted text', async () => {
+        // Given the visible results match Engineering and the input has focus.
+        const onSubmit = jest.fn();
+        const inputNode = document.createElement('form');
+        const blur = jest.spyOn(inputNode, 'blur');
+        renderSearchablePicker(onSubmit, undefined, inputNode);
+        await waitForBatchedUpdatesWithAct();
+        const input = screen.getByTestId(SEARCH_INPUT_ID);
+        fireEvent(input, 'focus');
+        fireEvent.changeText(input, 'Eng');
+
+        // When Return includes new text before React commits it.
+        fireEvent(input, 'submitEditing', {nativeEvent: {text: 'Fin'}});
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(blur).not.toHaveBeenCalled();
+
+        // Then Return selects and blurs only once the result for that text is ready.
+        fireEvent.changeText(input, 'Fin');
+        submitSearchInput();
+        expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'Finance'}));
+        expect(blur).toHaveBeenCalledTimes(1);
     });
 
     it('does not select a stale result when the query has no matches', async () => {

@@ -28,7 +28,7 @@ import type {ValueOf} from 'type-fest';
 import {useIsFocused} from '@react-navigation/native';
 import {FlashList} from '@shopify/flash-list';
 import React, {useContext, useImperativeHandle, useRef} from 'react';
-import {View} from 'react-native';
+import {TextInput as RNTextInput, View} from 'react-native';
 
 import type {FlattenedItem, ListItem, SelectionListWithSectionsProps} from './types';
 
@@ -229,15 +229,27 @@ function BaseSelectionListWithSectionsImpl({
 
     const selectFocusedItem = () => {
         const focusedItem = getFocusedItem();
-        if (!focusedItem || focusedItem.isInteractive === false) {
-            return;
+        if (!isScreenFocused || !focusedItem || focusedItem.isInteractive === false) {
+            return false;
         }
         selectRow(focusedItem);
+        return true;
+    };
+
+    const submitSearchResult = (submittedQuery?: string) => {
+        const inputQuery = submittedQuery ?? interactionRefs?.inputQueryRef.current;
+        // The input commits ahead of the viewport; don't select a row from the earlier query.
+        if (inputQuery !== undefined && inputQuery !== (syncedSearchValue ?? '')) {
+            return;
+        }
+        const input = interactionRefs?.inputRef.current;
+        if (selectFocusedItem() && input && 'blur' in input && typeof input.blur === 'function') {
+            input.blur();
+        }
     };
 
     useImperativeHandle(interactionRefs?.viewportRef, () => ({
-        hasItems: () => itemsCount > 0,
-        submitFocusedRow: selectFocusedItem,
+        submitFocusedRow: submitSearchResult,
         handleSearchKeyPress: textInputKeyPress,
     }));
 
@@ -290,6 +302,17 @@ function BaseSelectionListWithSectionsImpl({
     const viewportRef = interactionRefs?.viewportRef;
     // A desktop shortcut subscribed before a transition can still run after the new rows commit.
     const submitCommittedFocusedRow = () => viewportRef?.current?.submitFocusedRow();
+    const isSearchInputTarget = (event: KeyboardEvent | undefined) => {
+        const input = interactionRefs?.inputRef.current;
+        if (event && 'target' in event) {
+            return !!input && event.target === input;
+        }
+        // Native hardware shortcuts do not carry a DOM event. Ask the input whether it owns focus.
+        if (input && RNTextInput.State.currentlyFocusedInput() === input) {
+            return true;
+        }
+        return interactionRefs?.isTextInputFocusedRef.current ?? false;
+    };
 
     useSelectionListShortcuts({
         selectFocusedItem: viewportRef ? submitCommittedFocusedRow : selectFocusedItem,
@@ -297,6 +320,7 @@ function BaseSelectionListWithSectionsImpl({
         confirmButtonOptions,
         isActive: isScreenFocused,
         focusedIndex: shouldSelectOnEnter ? focusedIndex : -1,
+        isSearchInputTarget: interactionRefs ? isSearchInputTarget : undefined,
         disableKeyboardShortcuts,
         shouldStopPropagation,
         shouldBubble: itemsCount > 0 && !getFocusedItem(),

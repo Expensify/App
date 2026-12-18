@@ -12,8 +12,7 @@ import React, {createContext, useContext, useRef} from 'react';
 import {View} from 'react-native';
 
 type SelectionListViewportHandle = {
-    hasItems: () => boolean;
-    submitFocusedRow: () => void;
+    submitFocusedRow: (inputQuery?: string) => void;
     handleSearchKeyPress: (event: TextInputKeyPressEvent) => void;
 };
 
@@ -21,6 +20,7 @@ type SelectionListInteractionRefs = {
     rootRef: RefObject<ComponentRef<typeof View> | null>;
     inputRef: RefObject<BaseTextInputRef | null>;
     isTextInputFocusedRef: RefObject<boolean>;
+    inputQueryRef: RefObject<string | undefined>;
     viewportRef: RefObject<SelectionListViewportHandle | null>;
 };
 
@@ -34,10 +34,11 @@ function SelectionListRoot({children}: ChildrenProps) {
     const rootRef = useRef<ComponentRef<typeof View>>(null);
     const inputRef = useRef<BaseTextInputRef>(null);
     const isTextInputFocusedRef = useRef(false);
+    const inputQueryRef = useRef<string>(undefined);
     const viewportRef = useRef<SelectionListViewportHandle>(null);
 
     return (
-        <SelectionListContext.Provider value={{rootRef, inputRef, isTextInputFocusedRef, viewportRef}}>
+        <SelectionListContext.Provider value={{rootRef, inputRef, isTextInputFocusedRef, inputQueryRef, viewportRef}}>
             <View
                 ref={rootRef}
                 style={styles.flex1}

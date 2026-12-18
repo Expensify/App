@@ -3,9 +3,9 @@ import SelectionListTextField from '@components/SelectionList/components/Selecti
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {Ref} from 'react';
-import type {TextInputKeyPressEvent} from 'react-native';
+import type {TextInputKeyPressEvent, TextInputSubmitEditingEvent} from 'react-native';
 
-import React, {useEffect} from 'react';
+import React, {useLayoutEffect} from 'react';
 
 import {useSelectionListInteractionRefs} from './SelectionListRoot';
 
@@ -19,7 +19,11 @@ type SelectionListSearchInputProps = {
 };
 
 function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus = false, isLoading, ref}: SelectionListSearchInputProps) {
-    const {inputRef, isTextInputFocusedRef, viewportRef} = useSelectionListInteractionRefs();
+    const {inputRef, isTextInputFocusedRef, inputQueryRef, viewportRef} = useSelectionListInteractionRefs();
+
+    useLayoutEffect(() => {
+        inputQueryRef.current = value;
+    }, [inputQueryRef, value]);
 
     const focusInput = () => {
         const input = inputRef.current;
@@ -32,27 +36,25 @@ function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus =
         isTextInputFocusedRef.current = isFocused;
     };
 
-    useEffect(
+    useLayoutEffect(
         () => () => {
             isTextInputFocusedRef.current = false;
+            inputQueryRef.current = undefined;
         },
-        [isTextInputFocusedRef],
+        [inputQueryRef, isTextInputFocusedRef],
     );
 
-    const submitFocusedRow = () => {
-        const viewport = viewportRef.current;
-        // Keep the keyboard up on an empty list, just as the built-in list input does.
-        const input = inputRef.current;
-        if (viewport?.hasItems() && input && 'blur' in input && typeof input.blur === 'function') {
-            input.blur();
-        }
-        viewport?.submitFocusedRow();
+    const updateQuery = (query: string) => {
+        inputQueryRef.current = query;
+        onChangeText(query);
     };
+
+    const submitFocusedRow = (event: TextInputSubmitEditingEvent) => viewportRef.current?.submitFocusedRow(event.nativeEvent.text);
 
     return (
         <SelectionListTextField
             ref={inputRef}
-            options={{label, value, onChangeText, disableAutoFocus: !shouldAutoFocus, ref}}
+            options={{label, value, onChangeText: updateQuery, disableAutoFocus: !shouldAutoFocus, ref}}
             focusTextInput={focusInput}
             onFocusChange={updateInputFocus}
             onKeyPress={handleKeyPress}
