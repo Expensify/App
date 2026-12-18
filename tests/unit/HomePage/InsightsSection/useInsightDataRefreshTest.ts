@@ -96,6 +96,9 @@ jest.mock('@hooks/useCurrencyList', () => ({
 
 const onyxData: Record<string, unknown> = {};
 
+let mockSpendDataSignature = {expenses: 0, cardExpenses: 0};
+jest.mock('@hooks/useSpendDataSignature', () => jest.fn(() => mockSpendDataSignature));
+
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: jest.fn((key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(onyxData[key]) : onyxData[key]]),
@@ -155,6 +158,7 @@ beforeEach(() => {
     for (const key of Object.keys(onyxData)) {
         delete onyxData[key];
     }
+    mockSpendDataSignature = {expenses: 0, cardExpenses: 0};
     mockedGetInsights.mockClear();
     mockedUseIsFocused.mockReturnValue(true);
     mockedUseIsTabFocused.mockReset().mockReturnValue(true);
@@ -203,7 +207,7 @@ describe('useInsightData refresh gating', () => {
 
         // When an optional expense update arrives, then cancellation restores Home before closing the RHP
         if (hasExpenseUpdate) {
-            onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 0};
+            mockSpendDataSignature = {expenses: 1, cardExpenses: 0};
             rerender(undefined);
         }
         mockedGetPreInsertedOriginalTabRoute.mockReturnValue(undefined);
@@ -242,9 +246,9 @@ describe('useInsightData refresh gating', () => {
         // Given the chart has already fetched
         const {rerender} = renderHook(() => useInsightData(headlineChart, filters));
 
-        // When successive expense updates move the derived counter without changing the query
+        // When successive expense updates move the spend signature without changing the query
         for (const expenses of [1, 2, 3]) {
-            onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses, cardExpenses: 0};
+            mockSpendDataSignature = {expenses, cardExpenses: 0};
             rerender(undefined);
         }
 
@@ -260,7 +264,7 @@ describe('useInsightData refresh gating', () => {
 
         // When expenses change behind the RHP and it is then closed
         for (const expenses of [1, 2, 3]) {
-            onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses, cardExpenses: 0};
+            mockSpendDataSignature = {expenses, cardExpenses: 0};
             rerender(undefined);
         }
         expect(mockedGetInsights).toHaveBeenCalledTimes(1);
