@@ -1,4 +1,4 @@
-/** Returns what Biggest changes groups by, the groupByOptions the user can pick, and a function to pick one, from the saved choice and the workspaces in scope. */
+/** Returns what Biggest changes groups by, the options the user can pick, and a function to pick one, from the saved choice and the workspaces in scope. */
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useInitialOnyxValue from '@hooks/useInitialOnyxValue';
 import useOnyx from '@hooks/useOnyx';
