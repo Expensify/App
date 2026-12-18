@@ -108,6 +108,7 @@ const lightTheme = {
     badgeOfferBG: colors.pink200,
     badgeOfferText: colors.pink600,
     bordersBold: colors.productLight400,
+    checkboxBorder: colors.productLight500,
     buttonIcon: colors.productLight700,
     mentionText: colors.blue600,
     mentionBG: colors.blue100,
