@@ -1485,6 +1485,9 @@ function getIssueNewCardDataFromCard(
     assigneeTimeZone: SelectedTimezone | undefined,
 ): Partial<IssueNewCardData> {
     const isVirtual = !!card.nameValuePairs?.isVirtual;
+    // The issue card flow saves the dates in UTC when the cardholder has no timezone
+    const formatValidityDate = (utcDateTime: string) =>
+        assigneeTimeZone ? DateUtils.formatUTCDateTimeToDateInTimezone(utcDateTime, assigneeTimeZone) : DateUtils.formatMachineDateWithUTCTimeZone(utcDateTime);
 
     return {
         assigneeEmail,
@@ -1493,8 +1496,8 @@ function getIssueNewCardDataFromCard(
         limitType: card.nameValuePairs?.limitType,
         limit: card.nameValuePairs?.unapprovedExpenseLimit,
         cardTitle: card.nameValuePairs?.cardTitle,
-        validFrom: isVirtual && card.nameValuePairs?.validFrom ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validFrom, assigneeTimeZone) : undefined,
-        validThru: isVirtual && card.nameValuePairs?.validThru ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validThru, assigneeTimeZone) : undefined,
+        validFrom: isVirtual && card.nameValuePairs?.validFrom ? formatValidityDate(card.nameValuePairs.validFrom) : undefined,
+        validThru: isVirtual && card.nameValuePairs?.validThru ? formatValidityDate(card.nameValuePairs.validThru) : undefined,
         spendRuleEnabled: !!spendRule,
         // A rule drops out of Copy existing once its last card is deactivated, so it's copied as a new rule
         spendRuleOption: spendRule ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW : undefined,
