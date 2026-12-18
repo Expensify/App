@@ -13,7 +13,7 @@ import * as OnyxDerivedUtils from '@userActions/OnyxDerived/utils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, Transaction, TransactionViolation, ReportAction} from '@src/types/onyx';
+import type {PersonalDetailsList, ReportAction} from '@src/types/onyx';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
@@ -23,7 +23,6 @@ import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
 import {createRandomReport} from '../utils/collections/reports';
-import createRandomTransaction from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -253,79 +252,46 @@ describe('OnyxDerived', () => {
 
         it('coalesces the dependency changes from a single Onyx.update batch (without dropping any)', async () => {
             // Given the derived value is populated and its connections are warm
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {...createRandomTransaction(1), transactionID: '1', reportID: 'r1'});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createRandomExpensifyCard(1, {fundID: '123'})});
             await waitForBatchedUpdates();
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
             // When one logical update touches both of its dependencies at once
             await Onyx.update([
                 {
-                    onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
-                    key: ONYXKEYS.COLLECTION.TRANSACTION,
-                    value: {[`${ONYXKEYS.COLLECTION.TRANSACTION}2`]: {...createRandomTransaction(2), transactionID: '2', reportID: 'r1'}},
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.CARD_LIST,
+                    value: {'2': createRandomExpensifyCard(2, {fundID: '456'})},
                 },
                 {
                     onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
-                    key: ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
-                    value: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}]},
+                    key: ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
+                    value: {[`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`]: {'3': createRandomCompanyCard(3, {bank: 'vcf'})}},
                 },
             ]);
             await waitForBatchedUpdates();
 
             // Then it recomputes fewer times than once per changed dependency, without dropping either change.
             // Onyx.update can span a couple of microtask turns, so the count is bounded rather than exact.
-            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS)).toBeLessThan(2);
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-            expect(Object.keys(derived?.r1?.transactions ?? {})).toHaveLength(2);
-            expect(derived?.r1?.violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]).toHaveLength(1);
+            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST)).toBeLessThan(2);
+            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
+            expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
             setDerivedValueSpy.mockRestore();
         });
 
         it('applies every change from separate merges in the same tick without dropping any', async () => {
             // Given the derived value is populated
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {...createRandomTransaction(1), transactionID: '1', reportID: 'r1'});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createRandomExpensifyCard(1, {fundID: '123'})});
             await waitForBatchedUpdates();
 
             // When separate merges to both dependencies fire in the same tick, without awaiting in between
-            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}2`, {...createRandomTransaction(2), transactionID: '2', reportID: 'r1'});
-            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`, [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}]);
+            Onyx.merge(ONYXKEYS.CARD_LIST, {'2': createRandomExpensifyCard(2, {fundID: '456'})});
+            Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {'3': createRandomCompanyCard(3, {bank: 'vcf'})});
             await waitForBatchedUpdates();
 
             // Then the final value reflects both, even if they took separate recomputes
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-            expect(Object.keys(derived?.r1?.transactions ?? {})).toHaveLength(2);
-            expect(derived?.r1?.violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]).toHaveLength(1);
-        });
-    });
-
-    describe('reportTransactionsAndViolations', () => {
-        it('keeps a violations-only change for one transaction when coalesced with a transaction change for another', async () => {
-            const transactionA: Transaction = {...createRandomTransaction(1), transactionID: 'A', reportID: 'rA', amount: 100};
-            const transactionB: Transaction = {...createRandomTransaction(2), transactionID: 'B', reportID: 'rB', amount: 200};
-
-            // Prime so both transactions are tracked and the connections are warm.
-            await Onyx.multiSet({
-                [`${ONYXKEYS.COLLECTION.TRANSACTION}A` as const]: transactionA,
-                [`${ONYXKEYS.COLLECTION.TRANSACTION}B` as const]: transactionB,
-            });
-            await waitForBatchedUpdates();
-
-            const violation: TransactionViolation = {type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.MISSING_CATEGORY};
-
-            // One logical update: transaction A changes AND violations change for transaction B.
-            const updates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>> = [
-                {onyxMethod: Onyx.METHOD.MERGE_COLLECTION, key: ONYXKEYS.COLLECTION.TRANSACTION, value: {[`${ONYXKEYS.COLLECTION.TRANSACTION}A`]: {amount: 999}}},
-                {onyxMethod: Onyx.METHOD.MERGE_COLLECTION, key: ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, value: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}B`]: [violation]}},
-            ];
-            await Onyx.update(updates);
-            await waitForBatchedUpdates();
-
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-
-            // The batched violations change for B must not be dropped...
-            expect(derived?.rB?.violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}B`]).toEqual([violation]);
-            // ...and the transaction change for A must also land.
-            expect(derived?.rA?.transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}A`]?.amount).toBe(999);
+            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
+            expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
         });
     });
 
