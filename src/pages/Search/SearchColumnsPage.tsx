@@ -5,6 +5,7 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import type {SearchCustomColumnIds} from '@components/Search/types';
 
 import useIsVendorColumnAvailable from '@hooks/useIsVendorColumnAvailable';
+import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
@@ -12,7 +13,7 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildQueryStringFromFilterFormValues, getCurrentSearchQueryJSON, hasValuesIncludeViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {getCustomColumnDefault, insertColumnBeforeTotalAmount, isSearchDataLoaded, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
+import {getCustomColumnDefault, getSearchColumnTranslationKey, insertColumnBeforeTotalAmount, isSearchDataLoaded, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -26,6 +27,7 @@ function SearchColumnsPage() {
     const {currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
     const {isOffline} = useNetwork();
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
+    const {translate} = useLocalize();
 
     const groupBy = searchAdvancedFiltersForm?.groupBy;
     const queryType = searchAdvancedFiltersForm?.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
@@ -125,13 +127,13 @@ function SearchColumnsPage() {
             defaultSelectedColumns={defaultTypeCustomColumns}
             currentColumns={currentColumns}
             requiredColumns={requiredColumns}
+            getColumnLabel={(column) => translate(getSearchColumnTranslationKey(column, queryType))}
             groupBy={groupBy}
             groupColumns={allGroupCustomColumns}
             defaultGroupColumns={defaultGroupCustomColumns}
             onSave={applyChanges}
             onReset={resetColumns}
             shouldShowResetColumns={hasCustomizedColumns}
-            type={queryType}
         />
     );
 }

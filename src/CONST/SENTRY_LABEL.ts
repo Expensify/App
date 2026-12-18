@@ -1072,6 +1072,7 @@ const SENTRY_LABEL = {
         SEARCH_INPUT: 'Table-SearchInput',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
         COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
+        EDIT_COLUMNS: 'Table-EditColumns',
     },
     RESIZE_HANDLE: {
         PANE: 'ResizeHandle-Pane',
