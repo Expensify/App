@@ -12,9 +12,9 @@ import {hasMissingSmartscanFields} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
-import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@src/libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON} from '@src/libs/SearchQueryUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -339,6 +339,7 @@ describe('actions/IOU', () => {
             const iouReport: Report = {
                 ...createRandomReport(2, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: RORY_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
@@ -949,6 +950,7 @@ describe('actions/IOU', () => {
             const iouReport: Report = {
                 ...createRandomReport(2, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: RORY_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
@@ -1358,6 +1360,7 @@ describe('actions/IOU', () => {
             const iouReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: RORY_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 policyID: undefined,
@@ -1485,6 +1488,110 @@ describe('actions/IOU', () => {
             if (!expected) {
                 expect(result?.successData.some((update) => update.key === snapshotKey) ?? false).toBe(false);
             }
+        });
+
+        describe.each([
+            {identity: 'cardholder', cardID: 999, actorAccountID: 400, ownerAccountID: 500},
+            {identity: 'IOU actor', cardID: undefined, actorAccountID: 200, ownerAccountID: 500},
+            {identity: 'report owner', cardID: undefined, actorAccountID: undefined, ownerAccountID: 200},
+        ])('expense From identity uses the $identity', ({cardID, actorAccountID, ownerAccountID}) => {
+            const card = {cardID: 999, accountID: 200, bank: CONST.EXPENSIFY_CARD.BANK};
+            it.each([
+                ['from!=200', false],
+                ['from:200', true],
+                ['from!=3', true],
+                ['from:3', false],
+                ['from:200 from!=3', true],
+                ['from:200 from!=200', false],
+            ] as const)('updates cached expense snapshots for %s', async (filters, expected) => {
+                // Given an admin moving another person's expense, cached searches describe the displayed From user.
+                jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+                const queryText = `type:expense ${filters}`;
+                const query = buildSearchQueryJSON(queryText);
+                if (!query) {
+                    throw new Error('Expected a valid expense query');
+                }
+                const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+                await Onyx.set(ONYXKEYS.CARD_LIST, {[card.cardID]: card});
+                await Onyx.merge(snapshotKey, {search: {hash: query.hash, type: query.type, inputQuery: queryText}});
+                await waitForBatchedUpdates();
+                const report = {...createRandomReport(2), type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN};
+
+                // When the update is built from the admin's session rather than the expense owner's session
+                const result = getSearchOnyxUpdate({
+                    transaction: {...createRandomTransaction(1), reportID: report.reportID, cardID},
+                    participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                    iouReport: report,
+                    iouAction: actorAccountID === undefined ? undefined : createMock<ReportAction>({actorAccountID}),
+                    transactionThreadReportID: undefined,
+                });
+
+                // Then both inclusions and exclusions match the expense's From identity.
+                expect(result?.optimisticData.some((update) => update.key === snapshotKey) ?? false).toBe(expected);
+            });
+
+            it.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT])(
+                'keeps grouped totals and member snapshots under the displayed From user for %s',
+                async (type) => {
+                    // Given a cached From group, the next moved expense must extend that person's existing total.
+                    jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+                    const expectedFromAccountID = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? ownerAccountID : 200;
+                    const queryText = `type:${type} groupBy:from from!=3`;
+                    const query = buildSearchQueryJSON(queryText);
+                    if (!query) {
+                        throw new Error('Expected valid group and member queries');
+                    }
+                    const memberQuery = buildSearchQueryJSON(
+                        buildSearchQueryString({
+                            ...query,
+                            groupBy: undefined,
+                            limit: undefined,
+                            flatFilters: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: expectedFromAccountID}]}],
+                        }),
+                    );
+                    if (!memberQuery) {
+                        throw new Error('Expected a valid member query');
+                    }
+                    const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+                    const memberKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${memberQuery.hash}` as const;
+                    const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${expectedFromAccountID}` as const;
+                    const data: SearchResultDataType = {};
+                    data[groupKey] = {accountID: expectedFromAccountID, count: 1, total: 500, currency: 'USD'};
+                    await Onyx.set(ONYXKEYS.CARD_LIST, {[card.cardID]: card});
+                    await Onyx.merge(snapshotKey, {
+                        search: {hash: query.hash, type: query.type, inputQuery: queryText},
+                        data,
+                    });
+                    await waitForBatchedUpdates();
+                    const report = {
+                        ...createRandomReport(2),
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    };
+                    const transaction = {...createRandomTransaction(1), reportID: report.reportID, cardID, amount: -1200, currency: 'USD'};
+
+                    // When the admin moves the expense while the grouped search is cached
+                    const result = getSearchOnyxUpdate({
+                        transaction,
+                        participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                        iouReport: report,
+                        iouAction: actorAccountID === undefined ? undefined : createMock<ReportAction>({actorAccountID}),
+                        transactionThreadReportID: undefined,
+                    });
+
+                    // Then the displayed From group receives the amount and its drill-down, without a second admin group.
+                    const groupedUpdate = result?.optimisticData.find((update) => update.key === snapshotKey);
+                    expect(groupedUpdate?.value).toHaveProperty(['data', groupKey, 'count'], 2);
+                    expect(groupedUpdate?.value).toHaveProperty(['data', groupKey, 'total'], 1700);
+                    expect(groupedUpdate?.value).not.toHaveProperty(['data', 'group_3']);
+                    expect(result?.optimisticData.find((update) => update.key === memberKey)?.value).toHaveProperty([
+                        'data',
+                        `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+                    ]);
+                },
+            );
         });
 
         it('patches a loaded snapshot that is not the active search using the query recorded on it', async () => {

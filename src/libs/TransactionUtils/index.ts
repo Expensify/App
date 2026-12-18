@@ -28,7 +28,7 @@ import type {IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, ReportAction, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {Comment, Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
@@ -690,6 +690,17 @@ function getTransactionAccessibilityName(transaction: TransactionWithOptionalSea
 /** Names a transaction for its selection control, so a row without a merchant or description still has a name. */
 function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
     return getTransactionAccessibilityName(transaction, translate) || translate('common.select');
+}
+
+/** A cardholder owns the expense even when someone else created its IOU action or moved it between reports. */
+function getTransactionFromAccountID(
+    transaction: OnyxEntry<Transaction>,
+    reportAction: OnyxEntry<ReportAction>,
+    report: OnyxEntry<Report>,
+    cardList: OnyxEntry<CardList>,
+): number | undefined {
+    const cardHolderAccountID = transaction?.cardID ? cardList?.[transaction.cardID]?.accountID : undefined;
+    return cardHolderAccountID ?? reportAction?.actorAccountID ?? report?.ownerAccountID;
 }
 
 function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): Attendee | undefined {
@@ -1646,6 +1657,7 @@ export {
     getMerchantOrDescription,
     getTransactionAccessibilityName,
     getTransactionSelectionAccessibilityLabel,
+    getTransactionFromAccountID,
     getMCCGroup,
     getCreated,
     getFormattedCreated,

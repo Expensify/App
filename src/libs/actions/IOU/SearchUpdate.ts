@@ -4,7 +4,7 @@ import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail
 import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
-import {getCurrency, getMerchant} from '@libs/TransactionUtils';
+import {getCurrency, getMerchant, getTransactionFromAccountID} from '@libs/TransactionUtils';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -21,6 +21,13 @@ import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import {getAllSnapshots, getCurrentUserPersonalDetails} from './index';
+
+let allCards: OnyxEntry<OnyxTypes.CardList>;
+// Expense actions run outside React and need the same cardholder identity as the Search rows they update.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST,
+    callback: (cards) => (allCards = cards),
+});
 
 type ExpenseReportStatusPredicate = (expenseReport: OnyxEntry<OnyxTypes.Report>, transactionReportID?: string) => boolean;
 
@@ -59,6 +66,7 @@ function shouldOptimisticallyUpdateSearch(
     isInvoice: boolean | undefined,
     currentUserAccountID: number,
     transaction?: OnyxEntry<OnyxTypes.Transaction>,
+    transactionFromAccountID = currentUserAccountID,
 ) {
     if (
         currentSearchQueryJSON.type !== CONST.SEARCH.DATA_TYPES.INVOICE &&
@@ -126,8 +134,9 @@ function shouldOptimisticallyUpdateSearch(
     );
     const hasNoFlatFilters = flatFilters.length === 0;
 
-    // Admins can update another employee's report, so Reports filters must use its owner rather than the acting user.
-    const fromAccountID = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : currentUserAccountID;
+    // Admins can update another employee's expenses, so From filters must not use the acting user's identity.
+    const itemFromAccountID = isInvoice ? currentUserAccountID : transactionFromAccountID;
+    const fromAccountID = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : itemFromAccountID;
     const fromAccountIDString = String(fromAccountID);
     const matchesFromQuery: boolean =
         fromAccountID !== undefined &&
@@ -200,6 +209,8 @@ function getSearchOnyxUpdate({
         return;
     }
 
+    const transactionFromAccountID = isInvoice ? fromAccountID : (getTransactionFromAccountID(transaction, iouAction, iouReport, allCards) ?? fromAccountID);
+
     // Common transaction payload merged into every matching snapshot.
     const baseSnapshotData: NullishDeep<SearchResultDataType> = {};
     baseSnapshotData[ONYXKEYS.PERSONAL_DETAILS_LIST] = {
@@ -260,7 +271,12 @@ function getSearchOnyxUpdate({
         if (writtenHashes.has(queryJSON.hash)) {
             return;
         }
-        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction)) {
+        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction, transactionFromAccountID)) {
+            return;
+        }
+
+        const groupFromAccountID = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : transactionFromAccountID;
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID === undefined) {
             return;
         }
 
@@ -268,15 +284,15 @@ function getSearchOnyxUpdate({
 
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
         const alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && !alreadyInSnapshot) {
-            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${fromAccountID}` as const;
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined && !alreadyInSnapshot) {
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${groupFromAccountID}` as const;
             const existingGroup = existingSnapshot?.data?.[groupKey];
 
             // The group total is in the group's currency, so we can't add an amount in a different currency to it
             const transactionCurrency = getCurrency(transaction);
             const isSameCurrencyAsGroup = !existingGroup?.currency || transactionCurrency === existingGroup.currency;
             snapshotData[groupKey] = {
-                accountID: fromAccountID,
+                accountID: groupFromAccountID,
                 count: (existingGroup?.count ?? 0) + 1,
                 total: (existingGroup?.total ?? 0) + (isSameCurrencyAsGroup ? getTransactionDisplayAmount(transaction, iouReport, policy) : 0),
                 currency: existingGroup?.currency ?? transactionCurrency,
@@ -327,14 +343,14 @@ function getSearchOnyxUpdate({
 
         // For a group-by:from view, also pre-populate the per-member transactions snapshot
         // so that opening the group row immediately shows the new transaction.
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM) {
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined) {
             const newFlatFilters = queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
             newFlatFilters.push({
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
                 filters: [
                     {
                         operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
-                        value: fromAccountID,
+                        value: groupFromAccountID,
                     },
                 ],
             });
