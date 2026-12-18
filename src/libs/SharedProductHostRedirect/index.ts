@@ -6,6 +6,7 @@ import {getCachedEnvironmentURL} from '@libs/Environment/Environment';
 import {getSharedProductOrigin, readExperienceCookie} from '@libs/ExperienceCookie';
 import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
 import Log from '@libs/Log';
+import {LOGIN_LINK_NAVIGATION_PATH} from '@libs/NavigationPaths';
 import {getAccountID, getAuthToken, getAuthTokenType, getCredentials, hasReadRequiredDataFromStorage} from '@libs/Network/NetworkStore';
 import {waitForIdle} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
@@ -24,9 +25,6 @@ import type {RedirectToSharedProductHost, ShouldRedirectToSharedProductHost} fro
 
 // When the server cannot close a connection popup, it sends it to one of these pages, which only tell the user to close the window
 const CONNECTION_COMPLETE_PATHS = new Set<string>([`/${ROUTES.CONNECTION_COMPLETE}`, `/${ROUTES.BANK_CONNECTION_COMPLETE}`]);
-
-// A link that validates or unlinks a login. Expensify Classic serves the deeper paths, like the link that makes a login the primary one
-const LOGIN_LINK_PATH = /^\/[uv]\/[^/]+\/[^/]+\/?$/;
 
 function isNewExpensifyOwnHost(): boolean {
     return window.location.origin === new URL(getCachedEnvironmentURL()).origin;
@@ -166,7 +164,7 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
     const {pathname} = window.location;
 
     // The shared host would open the link in Expensify Classic, which can't complete a link made for New Expensify
-    if (experience === CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC && LOGIN_LINK_PATH.test(pathname)) {
+    if (experience === CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC && LOGIN_LINK_NAVIGATION_PATH.test(pathname)) {
         Log.info('[SharedProductHostRedirect] Staying on this host to open a login link in New Expensify');
         return false;
     }
