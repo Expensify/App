@@ -10,7 +10,7 @@ const SCRIPT_PATH = path.resolve(__dirname, '../../.github/scripts/getSharedRout
 const GENERATED_ROUTES = '["inbox","search"]';
 const SERVED_ROUTES = '["inbox"]';
 
-// cspell:ignore esac
+// cspell:ignore esac mktemp
 // Stands in for the GitHub CLI: records its arguments, starts a run, reports how it ended, and downloads its artifact, as the environment says
 const FAKE_GH = `#!/bin/bash
 printf '%s\\n' "$@" >> "$FAKE_CALLS"
@@ -83,6 +83,20 @@ describe('getSharedRoutes.sh', () => {
         // Then it goes straight to the previous deploy
         expect(result.calls).not.toContain('api');
         expect(result.sharedRoutes).toBe(SERVED_ROUTES);
+        expect(result.stdout).toContain('::warning::');
+    });
+
+    test('stops before dispatch when there is no temporary directory', () => {
+        // Given a runner that cannot allocate space for a download
+        fs.writeFileSync(path.join(directory, 'mktemp'), '#!/bin/bash\nexit 1\n', {mode: 0o755});
+
+        // When neither source can safely write a file
+        const result = runScript({FAKE_DISPATCH: 'fails', FAKE_SERVED: ''});
+
+        // Then the build gets a warning and uses its development copy
+        expect(result.status).toBe(1);
+        expect(result.calls).toEqual([]);
+        expect(result.sharedRoutes).toBeUndefined();
         expect(result.stdout).toContain('::warning::');
     });
 

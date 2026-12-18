@@ -25,7 +25,10 @@ readonly MAX_DOWNLOAD_SECONDS=30
 # This version of GitHub's API answers a started run with its ID
 readonly GITHUB_API_VERSION="2026-03-10"
 
-TEMPORARY_DIRECTORY="$(mktemp -d)"
+if ! TEMPORARY_DIRECTORY="$(mktemp -d)"; then
+  echo "::warning::Could not create a temporary directory for shared routes, so this build uses its development copy."
+  exit 1
+fi
 readonly TEMPORARY_DIRECTORY
 trap 'rm -rf "$TEMPORARY_DIRECTORY"' EXIT
 
