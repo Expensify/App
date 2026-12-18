@@ -10,6 +10,7 @@ import {useReportActionItemState} from '@pages/inbox/report/ReportActionIndexCon
 
 import CONST from '@src/CONST';
 
+import {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type LocalPDFReceiptPreviewProps from './types';
@@ -18,22 +19,39 @@ import type LocalPDFReceiptPreviewProps from './types';
 // so a new literal on every render would tear down and restart the load in a loop.
 const DOCUMENT_OPTIONS = {cMapUrl: '/cmaps/', cMapPacked: true};
 
-function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, onLoadSuccess}: LocalPDFReceiptPreviewProps) {
+function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, onPassword, onLoadSuccess}: LocalPDFReceiptPreviewProps) {
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useReportActionItemState(false);
     const [containerSize, setContainerSize] = useReportActionItemState<{width: number; height: number} | undefined>(undefined);
     const [pageAspectRatio, setPageAspectRatio] = useReportActionItemState<number | undefined>(undefined);
 
-    const handleDocumentLoadSuccess = (pdf: PDFDocumentProxy) => {
-        pdf.getPage(1)
-            .then((page) => {
-                const viewport = page.getViewport({scale: 1});
-                if (viewport.width > 0 && viewport.height > 0) {
-                    setPageAspectRatio(viewport.width / viewport.height);
-                }
-                onLoadSuccess?.();
-            })
-            .catch(() => onLoadSuccess?.());
+    // The page size arrives asynchronously, so a parent that swapped the file (and remounted this preview) must not
+    // hear about the old file's load after unmount.
+    const isMountedRef = useRef(false);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
+
+    const handleDocumentLoadSuccess = async (pdf: PDFDocumentProxy) => {
+        try {
+            const page = await pdf.getPage(1);
+            const viewport = page.getViewport({scale: 1});
+            if (!isMountedRef.current) {
+                return;
+            }
+            if (viewport.width > 0 && viewport.height > 0) {
+                setPageAspectRatio(viewport.width / viewport.height);
+            }
+        } catch {
+            // Without the page size the preview keeps its fallback box, but the document itself loaded.
+        }
+        if (!isMountedRef.current) {
+            return;
+        }
+        onLoadSuccess?.(pdf.numPages);
     };
 
     const handleDocumentLoadError = () => {
@@ -75,7 +93,7 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
     const fallbackHeightStyle = shouldUseFullHeight ? {aspectRatio: 1} : styles.h100;
     const heightStyle = pageAspectRatio !== undefined ? {aspectRatio: pageAspectRatio} : fallbackHeightStyle;
 
-    return (
+    const preview = (
         <View
             style={[styles.w100, heightStyle, styles.overflowHidden]}
             onLayout={(e) => {
@@ -93,7 +111,10 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
                         file={sourceURL}
                         options={DOCUMENT_OPTIONS}
                         externalLinkTarget="_blank"
-                        onLoadSuccess={handleDocumentLoadSuccess}
+                        onPassword={onPassword}
+                        onLoadSuccess={(pdf: PDFDocumentProxy) => {
+                            handleDocumentLoadSuccess(pdf);
+                        }}
                         onLoadError={handleDocumentLoadError}
                         error={() => null}
                     >
@@ -111,6 +132,12 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
                 )
             )}
         </View>
+    );
+
+    // Show the top of the page like remote thumbnails. maxHeight only clamps in fixed-height parents.
+    // Until the page ratio is known, center the fallback box so the loader and error icon stay centered when it is clipped.
+    return (
+        <View style={[styles.w100, shouldUseFullHeight ? styles.mh100 : styles.h100, styles.overflowHidden, pageAspectRatio === undefined && styles.justifyContentCenter]}>{preview}</View>
     );
 }
 
