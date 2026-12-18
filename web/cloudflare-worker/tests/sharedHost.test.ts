@@ -31,6 +31,26 @@ const SHARED_HOST = {SHARED_HOST_ROLE: 'shared', SHARED_HOST_ROUTING: 'enabled',
 // The shared host environments in wrangler.jsonc set the role and the origin, and leave routing off
 const ROUTING_ENABLED = {SHARED_HOST_ROUTING: 'enabled'};
 
+const CLASSIC_HEADERS = {'Content-Type': 'application/json', 'X-Classic': '1'};
+
+/** A request with this query parameter is answered with that status and the cookies and headers below, as a Classic sign-in or sign-out would. */
+const CLASSIC_STATUS_PARAM = 'classicStatus';
+// The date has a comma, which would split the cookie if the two were joined into one header
+const CLASSIC_COOKIES = ['authToken=token; Expires=Fri, 01 Jan 2027 00:00:00 GMT; Path=/; Secure; HttpOnly', 'experience=classic; Domain=.expensify.com; Path=/; Max-Age=31536000'];
+const CLASSIC_CACHE_CONTROL = 'private, max-age=60';
+const EXTERNAL_REDIRECT = 'https://idp.example.com/sso?RelayState=https%3A%2F%2Fexpensify.com%2Finbox';
+
+/** Requests for every rule that sends one to the server behind the host. */
+const CLASSIC_REQUESTS = [
+    ['POST', '/inbox', 'experience=new'],
+    ['GET', '/robots.txt', 'experience=new'],
+    ['GET', '/partners/x', 'experience=new'],
+    ['GET', '/inbox?authToken=x', 'experience=new'],
+    ['GET', '/signin', 'experience=new'],
+    ['GET', '/inbox', 'experience=classic'],
+    ['GET', '/inbox', ''],
+] as const;
+
 /** Answers every request as Classic would, describing what it received. */
 const classicServer = http.createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -45,12 +65,25 @@ const classicServer = http.createServer(async (request, response) => {
         cookie: request.headers.cookie ?? null,
         body: Buffer.concat(chunks).toString(),
     };
-    response.writeHead(200, {'Content-Type': 'application/json', 'X-Classic': '1'});
+    const status = Number(new URL(echo.url, 'http://classic').searchParams.get(CLASSIC_STATUS_PARAM) ?? 0);
+    if (status) {
+        response.writeHead(status, {...CLASSIC_HEADERS, 'Set-Cookie': CLASSIC_COOKIES, 'Cache-Control': CLASSIC_CACHE_CONTROL, ...(status === 302 ? {Location: EXTERNAL_REDIRECT} : {})});
+    } else {
+        response.writeHead(200, CLASSIC_HEADERS);
+    }
     response.end(request.method === 'HEAD' ? undefined : JSON.stringify(echo));
 });
 let classicOrigin: string;
 
+// The harness sends the Worker's requests to the server behind the host through Node's fetch, which follows redirects.
+// The Workers runtime follows a redirect itself when the Worker asks for that, so Node hands every redirect back to it.
+// The harness passes a Request as the options, whose fields are getters that a spread would drop.
+const nodeFetch = globalThis.fetch;
+const fetchWithoutFollowing: typeof fetch = (input, init) =>
+    nodeFetch(input, init && new Proxy(init, {get: (target, key) => (key === 'redirect' ? 'manual' : (Reflect.get(target, key, target) as unknown))}));
+
 before(async () => {
+    globalThis.fetch = fetchWithoutFollowing;
     classicServer.listen(0, '127.0.0.1');
     await once(classicServer, 'listening');
     const address = classicServer.address();
@@ -59,6 +92,7 @@ before(async () => {
 });
 
 after(async () => {
+    globalThis.fetch = nodeFetch;
     await new Promise<void>((resolve) => classicServer.close(() => resolve()));
 });
 
@@ -386,6 +420,41 @@ describe('shared host in production', () => {
             assert.equal(echo.url, '/r/123?x=1', method);
             assert.equal(echo.body, hasBody ? 'payload' : '', method);
             assert.equal(echo.cookie, 'experience=new', method);
+        }
+    });
+
+    test('passes the cookies and headers of the server behind the host to the browser', async () => {
+        // Given a request for every rule that sends one to the server behind the host
+        for (const [method, pathAndQuery, cookie] of CLASSIC_REQUESTS) {
+            const label = `${method} ${pathAndQuery} ${cookie}`;
+
+            // When the server answers with two cookies and its own caching rule
+            const response = await worker.fetch(`${pathAndQuery}${pathAndQuery.includes('?') ? '&' : '?'}${CLASSIC_STATUS_PARAM}=200`, {method, headers: {Cookie: cookie}});
+
+            // Then each cookie arrives as its own header, and the caching rule is the server's
+            assert.equal(response.status, 200, label);
+            assert.equal(response.headers.get('X-Classic'), '1', label);
+            assert.deepEqual(response.headers.getSetCookie(), CLASSIC_COOKIES, label);
+            assert.equal(response.headers.get('Cache-Control'), CLASSIC_CACHE_CONTROL, label);
+        }
+    });
+
+    test('passes a redirect to another site from the server behind the host to the browser, without letting it be stored', async () => {
+        // Given a request for every rule that sends one to the server behind the host
+        for (const [method, pathAndQuery, cookie] of CLASSIC_REQUESTS) {
+            const label = `${method} ${pathAndQuery} ${cookie}`;
+
+            // When the server redirects to another site and sets two cookies
+            const response = await worker.fetch(`${pathAndQuery}${pathAndQuery.includes('?') ? '&' : '?'}${CLASSIC_STATUS_PARAM}=302`, {method, headers: {Cookie: cookie}});
+
+            // Then the browser gets the redirect and the cookies instead of the page the redirect leads to
+            assert.equal(response.status, 302, label);
+            assert.equal(response.headers.get('Location'), EXTERNAL_REDIRECT, label);
+            assert.equal(response.headers.get('X-Classic'), '1', label);
+            assert.deepEqual(response.headers.getSetCookie(), CLASSIC_COOKIES, label);
+
+            // And the redirect isn't reused after the cookie changes which product answers this URL
+            assert.equal(response.headers.get('Cache-Control'), 'no-store', label);
         }
     });
 
