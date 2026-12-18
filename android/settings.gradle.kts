@@ -9,7 +9,7 @@ plugins {
     id("com.facebook.react.settings")
     id("expo-autolinking-settings")
 }
-apply(from = "$rootDir/../scripts/artifacts-utils/android/PatchedArtifactsSettings.gradle")
+apply(from = "$rootDir/../scripts/artifacts-utils/android/PatchedArtifactsSettings.settings.gradle.kts")
 
 // Build scripts cannot reach the settings extensions, so hand the patched artifacts config over through the Gradle object.
 val patchedArtifacts = extensions.getByName("patchedArtifacts")

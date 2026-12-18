@@ -19,7 +19,7 @@ buildscript {
         // "mapbox" indicates the usage of the Mapbox SDK.
         set("RNMapboxMapsImpl", "mapbox")
         set("reactNativeIncludedBuild", gradle.includedBuilds.find { it.name == "react-native" })
-        // This is our custom extension that scripts/artifacts-utils/android/PatchedArtifactsSettings.gradle sets up
+        // This is our custom extension that scripts/artifacts-utils/android/PatchedArtifactsSettings.settings.gradle.kts sets up
         // It enables us to use custom artifacts of patched react-native
         set("patchedArtifactsConfig", gradle.extra["patchedArtifacts"])
     }

@@ -16,6 +16,8 @@ import type {RefObject} from 'react';
 
 import {useRef} from 'react';
 
+import type KeyboardResizeInputProps from './types';
+
 import getDraggedSize from './getDraggedSize';
 import getKeyboardResizeAction from './getKeyboardResizeAction';
 import {getResizeHandle} from './ResizeHandleBase';
@@ -73,11 +75,6 @@ type UseKeyboardResizeParams<Target> = {
           getBounds: (target: Target) => {min: number; max?: number};
       }
 );
-
-type KeyboardResizeInputProps = Pick<
-    React.ComponentPropsWithoutRef<'input'>,
-    'type' | 'role' | 'min' | 'max' | 'step' | 'value' | 'tabIndex' | 'aria-valuetext' | 'style' | 'onKeyDown' | 'onKeyUp' | 'onChange' | 'onFocus' | 'onBlur'
->;
 
 type KeyboardResizeController<Target> = {
     /** Props for the range input inside the handle, which takes keyboard focus and holds `size`. The caller adds its label. */
@@ -296,4 +293,4 @@ function useKeyboardResize<Target>({
 }
 
 export default useKeyboardResize;
-export type {KeyboardResize, KeyboardResizeInputProps};
+export type {KeyboardResize};
