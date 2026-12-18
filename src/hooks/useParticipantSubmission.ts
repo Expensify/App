@@ -375,7 +375,8 @@ function useParticipantSubmission({
 
         const isPolicyExpenseChat = effectiveParticipants?.some((participant) => participant.isPolicyExpenseChat);
         if (iouType === CONST.IOU.TYPE.SPLIT && !isPolicyExpenseChat && splitTransaction?.amount && splitTransaction?.currency) {
-            const participantAccountIDs = effectiveParticipants?.map((participant) => participant.accountID) as number[];
+            // A participant without an account ID gets no share, so it is left out rather than stored under an "undefined" key
+            const participantAccountIDs = (effectiveParticipants ?? []).map((participant) => participant.accountID).filter((accountID): accountID is number => accountID !== undefined);
             setSplitShares(splitTransaction, splitTransaction.amount, splitTransaction.currency, participantAccountIDs, userDetails.accountID, getCurrencyDecimals);
         }
 

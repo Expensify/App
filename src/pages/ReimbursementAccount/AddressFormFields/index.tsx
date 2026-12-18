@@ -1,3 +1,5 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
+
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
@@ -10,7 +12,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {AddressErrors, AddressInputKeys} from './types';
+import type {AddressDefaultValues, AddressErrors, AddressInputKeys} from './types';
 
 import AddressFields, {useAddressFields} from './AddressFields';
 
@@ -18,7 +20,7 @@ type AddressFormProps = ForwardedFSClassProps & {
     /** Translate key for Street name */
     streetTranslationKey: TranslationPaths;
 
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
 
     /** Any errors that can arise from form validation */
@@ -87,6 +89,10 @@ function AddressFormFields({
     shouldAllowCountryChange = true,
     forwardedFSClass,
 }: AddressFormProps) {
+    // Searches can be limited only to a real country code, so a saved value that is not one limits nothing
+    const savedCountry = defaultValues?.country;
+    const searchCountry = savedCountry && isCountryCode(savedCountry) ? savedCountry : undefined;
+
     return (
         <AddressFields.Provider
             inputKeys={inputKeys}
@@ -101,7 +107,7 @@ function AddressFormFields({
                 <AddressFields.Street
                     translationKey={streetTranslationKey}
                     shouldKeepStateCode={shouldKeepStateCode}
-                    limitSearchesToCountry={shouldAllowCountryChange ? undefined : defaultValues?.country}
+                    limitSearchesToCountry={shouldAllowCountryChange ? undefined : searchCountry}
                     maxInputLength={CONST.FORM_CHARACTER_LIMIT}
                 />
                 <AddressFields.City containerStyles={cityContainerStyles} />

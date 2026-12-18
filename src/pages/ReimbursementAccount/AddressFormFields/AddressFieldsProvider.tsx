@@ -1,5 +1,6 @@
 /** Shares the form keys, answers and picked country of an address with the inputs that draw its parts */
 import type {PickedAddress} from '@components/AddressSearch/types';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
@@ -11,17 +12,17 @@ import type {ReactNode} from 'react';
 
 import React, {createContext, useContext, useState} from 'react';
 
-import type {AddressErrors, AddressInputKeys} from './types';
+import type {AddressDefaultValues, AddressErrors, AddressInputKeys} from './types';
 
 type AddressFieldsContextValue = ForwardedFSClassProps & {
     inputKeys: AddressInputKeys;
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
     errors?: AddressErrors;
     shouldSaveDraft: boolean;
 
-    /** The country the address is in right now, which picks the states listed and the zip code format shown */
-    country: Country;
+    /** The country the address is in right now, which picks the states listed and the zip code format shown. Blank when a saved value is not a country code */
+    country: Country | '';
 
     /** Records a country picked from the country list or found by the address search. The address search also passes the parts its pick fills in. */
     changeCountry: (country: unknown, pickedAddress?: PickedAddress) => void;
@@ -31,7 +32,7 @@ type AddressFieldsProviderProps = ForwardedFSClassProps & {
     /** Form keys each part of the address is stored under */
     inputKeys: AddressInputKeys;
 
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
 
     /** Any errors that can arise from form validation */
@@ -53,7 +54,12 @@ function isCountry(country: string): country is Country {
 }
 
 function AddressFieldsProvider({inputKeys, defaultValues, values, errors, shouldSaveDraft = false, onCountryChange, forwardedFSClass, children}: AddressFieldsProviderProps) {
-    const defaultCountry = defaultValues?.country === '' ? CONST.COUNTRY.US : (defaultValues?.country ?? CONST.COUNTRY.US);
+    const savedCountry = defaultValues?.country;
+    // A missing country starts as the US. A saved value that is not a country code picks no country, so it gets no US zip format or keyboard
+    let defaultCountry: Country | '' = CONST.COUNTRY.US;
+    if (savedCountry) {
+        defaultCountry = isCountryCode(savedCountry) ? savedCountry : '';
+    }
     const [countryInEditMode, setCountryInEditMode] = useState<Country | ''>('');
 
     const changeCountry = (country: unknown, pickedAddress?: PickedAddress) => {

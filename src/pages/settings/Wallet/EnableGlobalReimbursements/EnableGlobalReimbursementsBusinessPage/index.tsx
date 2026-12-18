@@ -1,4 +1,7 @@
+import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
+import ScreenWrapper from '@components/ScreenWrapper';
 
 import useEnableGlobalReimbursementsNavigation from '@hooks/useEnableGlobalReimbursementsNavigation';
 import useLocalize from '@hooks/useLocalize';
@@ -16,7 +19,6 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {clearErrors} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
@@ -49,7 +51,10 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     const {translate} = useLocalize();
     const bankAccountID = route.params?.bankAccountID;
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
-    const country = (route.params?.bankCountry ?? bankAccount?.bankCountry ?? '') as Country;
+    const bankCountry = route.params?.bankCountry ?? bankAccount?.bankCountry ?? '';
+    const country = isCountryCode(bankCountry) ? bankCountry : '';
+    // The country comes from the link or the saved bank account, so a value that is not a country code shows the not-found page
+    const isUnknownCountry = !!bankCountry && !country;
     const currency = route.params?.bankCurrency ?? bankAccount?.bankCurrency ?? '';
 
     const persistedRouteParams = {
@@ -91,6 +96,25 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         Navigation.goBack(confirmRoute);
     };
 
+    const leaveFlow = () => {
+        if (isDynamic) {
+            Navigation.goBack(getRootBackPath());
+            return;
+        }
+
+        switch (activeTab) {
+            case NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR:
+                Navigation.goBack(getRootBackPath());
+                break;
+            case NAVIGATORS.REPORTS_SPLIT_NAVIGATOR:
+                Navigation.closeRHPFlow();
+                break;
+            default:
+                Navigation.goBack();
+                break;
+        }
+    };
+
     const handleBackButtonPress = () => {
         clearErrors(ONYXKEYS.FORMS.ENABLE_GLOBAL_REIMBURSEMENTS);
         if (isEditing) {
@@ -99,27 +123,23 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         }
 
         if (pageIndex === 0) {
-            if (isDynamic) {
-                Navigation.goBack(getRootBackPath());
-                return;
-            }
-
-            switch (activeTab) {
-                case NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR:
-                    Navigation.goBack(getRootBackPath());
-                    break;
-                case NAVIGATORS.REPORTS_SPLIT_NAVIGATOR:
-                    Navigation.closeRHPFlow();
-                    break;
-                default:
-                    Navigation.goBack();
-                    break;
-            }
+            leaveFlow();
             return;
         }
 
         prevPage();
     };
+
+    if (isUnknownCountry) {
+        return (
+            <ScreenWrapper testID="EnableGlobalReimbursementsBusinessPage">
+                <FullPageNotFoundView
+                    shouldShow
+                    onBackButtonPress={leaveFlow}
+                />
+            </ScreenWrapper>
+        );
+    }
 
     return (
         <InteractiveStepWrapper

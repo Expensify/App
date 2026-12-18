@@ -17,7 +17,6 @@ import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/He
 import {setDraftValues} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 
@@ -31,7 +30,8 @@ type AddressValues = {
     city: string;
     state: string;
     zipCode: string;
-    country?: Country | '';
+    /** A saved draft can hold any string here, not only a country code */
+    country?: string;
 };
 
 type AddressInputIDs = {
