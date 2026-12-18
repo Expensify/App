@@ -1,6 +1,6 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
-import useCachedImageSource from '@hooks/useCachedImageSource';
+import useCachedImageSource, {clearAuthImageObjectURLs, MAX_RELEASED_ENTRIES, REVOKE_DELAY_MS} from '@hooks/useCachedImageSource';
 
 import CONST from '@src/CONST';
 
@@ -52,10 +52,15 @@ beforeEach(() => {
     mockRevokeObjectURL = jest.fn();
     global.URL.createObjectURL = mockCreateObjectURL;
     global.URL.revokeObjectURL = mockRevokeObjectURL;
+
+    // The blob URLs are shared at module level, so each test starts without any
+    clearAuthImageObjectURLs();
+    mockRevokeObjectURL.mockClear();
 });
 
 afterEach(() => {
     jest.restoreAllMocks();
+    jest.useRealTimers();
 });
 
 describe('useCachedImageSource', () => {
@@ -148,40 +153,235 @@ describe('useCachedImageSource', () => {
         expect(mockCachesDelete).not.toHaveBeenCalled();
     });
 
-    it('should revoke object URL on unmount', async () => {
+    it('should keep the blob URL after unmount and show it on the first render of the next image with that URI', async () => {
+        // Given an image that read its file from the cache and then unmounted, like a list row scrolled out of view
+        mockCacheMatch.mockResolvedValue({blob: jest.fn().mockResolvedValue(MOCK_BLOB)});
         const source: ImageSource = {uri: MOCK_URI, headers: MOCK_HEADERS};
-        const {result, unmount} = renderHook(() => useCachedImageSource(source));
-
+        const first = renderHook(() => useCachedImageSource(source));
         await waitFor(() => {
-            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+            expect(first.result.current).toEqual({uri: MOCK_BLOB_URL});
         });
+        first.unmount();
 
-        unmount();
+        // When an image with the same URI mounts again, like the row scrolled back into view
+        const second = renderHook(() => useCachedImageSource(source));
 
-        expect(mockRevokeObjectURL).toHaveBeenCalledWith(MOCK_BLOB_URL);
+        // Then it shows the same blob URL on its first render, so the browser reuses its decoded copy, and the cache is not read again
+        expect(second.result.current).toEqual({uri: MOCK_BLOB_URL});
+        expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        expect(mockCacheMatch).toHaveBeenCalledTimes(1);
+        expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
     });
 
-    it('should reset and re-fetch when URI changes', async () => {
+    it('should read the file once when several images show the same URI at the same time', async () => {
+        // Given a receipt that is not cached yet, shown twice at once, like an expense row and its report preview.
+        // It has its own URI, because reads that earlier tests left in flight also reach the fetch mock.
+        const sharedURI = 'https://example.com/shared.png';
+        const source: ImageSource = {uri: sharedURI, headers: MOCK_HEADERS};
+
+        // When both images mount
+        const first = renderHook(() => useCachedImageSource(source));
+        const second = renderHook(() => useCachedImageSource(source));
+
+        // Then both show the same blob URL from a single download
+        await waitFor(() => {
+            expect(first.result.current).toEqual({uri: MOCK_BLOB_URL});
+            expect(second.result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+        expect(jest.mocked(global.fetch).mock.calls.filter(([input]) => input === sharedURI)).toHaveLength(1);
+        expect(mockCacheMatch.mock.calls.filter(([input]) => input === sharedURI)).toHaveLength(1);
+    });
+
+    it('should show nothing for a new URI instead of the previous blob URL, and keep the previous one for reuse', async () => {
+        // Given an image showing a cached file, like a recycled list cell
         const source1: ImageSource = {uri: MOCK_URI, headers: MOCK_HEADERS};
         const source2: ImageSource = {uri: 'https://example.com/other.png', headers: MOCK_HEADERS};
-
         const secondBlobUrl = 'blob:http://localhost/second-blob-url';
-
         const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {initialProps: {source: source1}});
-
         await waitFor(() => {
             expect(result.current).toEqual({uri: MOCK_BLOB_URL});
         });
-
         mockCreateObjectURL.mockReturnValue(secondBlobUrl);
 
+        // When the cell gets another URI
         rerender({source: source2});
 
+        // Then it shows nothing until the new file is read, never the previous file
+        expect(result.current).toBeNull();
         await waitFor(() => {
             expect(result.current).toEqual({uri: secondBlobUrl});
         });
 
-        // Old URL should be revoked during cleanup
+        // And the previous blob URL is kept, so the cell can show it again right away
+        expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        rerender({source: source1});
+        expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+    });
+
+    it('should revoke the blob URLs released longest ago once more than the limit are kept', async () => {
+        // Given an image that has shown one more URI than the limit of released blob URLs, one after another.
+        // Dropped URLs are revoked after a delay, so the timers are faked to reach it.
+        jest.useFakeTimers();
+        let blobCount = 0;
+        mockCreateObjectURL.mockImplementation(() => `blob:http://localhost/${blobCount++}`);
+        const sourceAt = (index: number): ImageSource => ({uri: `https://example.com/${index}.png`, headers: MOCK_HEADERS});
+        const {result, rerender, unmount} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {initialProps: {source: sourceAt(0)}});
+        for (let index = 0; index <= MAX_RELEASED_ENTRIES; index++) {
+            rerender({source: sourceAt(index)});
+            // eslint-disable-next-line no-await-in-loop -- each URI has to load before the next one replaces it
+            await waitFor(() => {
+                expect(result.current).toEqual({uri: `blob:http://localhost/${index}`});
+            });
+        }
+
+        // When the image unmounts and the release is trimmed
+        unmount();
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // Then the URL released first is dropped but stays valid until the delay ends, in case an image rendered it just before
+        act(() => {
+            jest.advanceTimersByTime(REVOKE_DELAY_MS - 1);
+        });
+        expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        act(() => {
+            jest.advanceTimersByTime(1);
+        });
+
+        // And only that URL is revoked, while the rest stay for reuse
+        expect(mockRevokeObjectURL).toHaveBeenCalledTimes(1);
+        expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/0');
+    });
+
+    it('should show the file again when its dropped URL is read again for a URI the image already showed', async () => {
+        // Given a cell that showed a file, then showed more files than are kept, so the first file's URL was dropped
+        let blobCount = 0;
+        mockCreateObjectURL.mockImplementation(() => `blob:http://localhost/${blobCount++}`);
+        const sourceAt = (index: number): ImageSource => ({uri: `https://example.com/${index}.png`, headers: MOCK_HEADERS});
+        const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {initialProps: {source: sourceAt(0)}});
+        for (let index = 0; index <= MAX_RELEASED_ENTRIES + 1; index++) {
+            rerender({source: sourceAt(index)});
+            // eslint-disable-next-line no-await-in-loop -- each URI has to load before the next one replaces it
+            await waitFor(() => {
+                expect(result.current).toEqual({uri: `blob:http://localhost/${index}`});
+            });
+        }
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // When the cell shows the first file again
+        rerender({source: sourceAt(0)});
+
+        // Then it reads the file again and shows it under a new URL, rather than staying blank
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: `blob:http://localhost/${MAX_RELEASED_ENTRIES + 2}`});
+        });
+    });
+
+    it('should retry a file that failed once the URI is shown again', async () => {
+        // Given a cell whose file failed to download, so it fell back to the original source
+        const failingSource: ImageSource = {uri: 'https://example.com/flaky.png', headers: MOCK_HEADERS};
+        const otherSource: ImageSource = {uri: 'https://example.com/other.png', headers: MOCK_HEADERS};
+        jest.spyOn(global, 'fetch').mockResolvedValueOnce(createMockResponse(false));
+        const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {initialProps: {source: failingSource}});
+        await waitFor(() => {
+            expect(result.current).toBe(failingSource);
+        });
+
+        // When the cell shows another file and then the one that failed, which now downloads
+        rerender({source: otherSource});
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+        rerender({source: failingSource});
+
+        // Then it tries again and shows the file
+        await waitFor(() => {
+            expect(jest.mocked(global.fetch).mock.calls.filter(([input]) => input === failingSource.uri)).toHaveLength(2);
+        });
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+    });
+
+    it('should revoke every kept blob URL on sign-out', async () => {
+        // Given an image that showed a cached file and unmounted, so its blob URL is kept
+        const source: ImageSource = {uri: MOCK_URI, headers: MOCK_HEADERS};
+        const {result, unmount} = renderHook(() => useCachedImageSource(source));
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+        unmount();
+
+        // When the user signs out
+        clearAuthImageObjectURLs();
+
+        // Then the blob URL is revoked, so the next user can't be shown the file from memory
         expect(mockRevokeObjectURL).toHaveBeenCalledWith(MOCK_BLOB_URL);
+    });
+
+    it('should stop showing the file in an image still mounted at sign-out, and keep sharing working afterwards', async () => {
+        // Given an image still mounted when the user signs out. Timers are faked to pass the delay before dropped URLs are revoked.
+        jest.useFakeTimers();
+        const source: ImageSource = {uri: MOCK_URI, headers: MOCK_HEADERS};
+        const first = renderHook(() => useCachedImageSource(source));
+        await waitFor(() => {
+            expect(first.result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+
+        // When the user signs out
+        act(() => {
+            clearAuthImageObjectURLs();
+        });
+
+        // Then the mounted image shows nothing instead of a revoked URL
+        expect(first.result.current).toBeNull();
+
+        // And when another image with the same URI mounts and the first one unmounts, the second one keeps its file
+        const secondBlobURL = 'blob:http://localhost/after-sign-out';
+        mockCreateObjectURL.mockReturnValue(secondBlobURL);
+        const second = renderHook(() => useCachedImageSource(source));
+        first.unmount();
+        await act(async () => {
+            await Promise.resolve();
+        });
+        await waitFor(() => {
+            expect(second.result.current).toEqual({uri: secondBlobURL});
+        });
+        act(() => {
+            jest.advanceTimersByTime(REVOKE_DELAY_MS);
+        });
+        expect(mockRevokeObjectURL).not.toHaveBeenCalledWith(secondBlobURL);
+    });
+
+    it('should not show or cache a file whose read was still running when the user signed out', async () => {
+        // Given an image whose file is still downloading
+        let resolveFetch: (response: Response) => void = () => {};
+        jest.spyOn(global, 'fetch').mockReturnValue(
+            new Promise<Response>((resolve) => {
+                resolveFetch = resolve;
+            }),
+        );
+        const source: ImageSource = {uri: 'https://example.com/in-flight.png', headers: MOCK_HEADERS};
+        const {result} = renderHook(() => useCachedImageSource(source));
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenCalled();
+        });
+
+        // When the user signs out and the download finishes afterwards
+        act(() => {
+            clearAuthImageObjectURLs();
+        });
+        await act(async () => {
+            resolveFetch(createMockResponse());
+            await Promise.resolve();
+        });
+
+        // Then the previous user's file is neither shown nor saved back into the cleared cache
+        expect(result.current).toBeNull();
+        expect(mockCachePut).not.toHaveBeenCalled();
+        expect(mockCreateObjectURL).not.toHaveBeenCalled();
     });
 });
