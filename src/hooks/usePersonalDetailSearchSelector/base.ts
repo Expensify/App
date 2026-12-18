@@ -284,10 +284,11 @@ function usePersonalDetailSearchSelectorBase({
           });
 
     // A pasted list of names would otherwise become a single name-only option, so each name gets its own option.
+    // The selected options that aren't contacts are looked up too, so that their names aren't offered a second time.
     const commaSeparatedOptions =
         shouldAllowNameOnlyOptions && trimmedSearchTerm.includes(',')
             ? buildSelectedOptions(
-                  getCommaSeparatedOptions(transformedOptions, {
+                  getCommaSeparatedOptions([...extraOptions, ...transformedOptions], {
                       searchValue: trimmedSearchTerm,
                       countryCode,
                       formatPhoneNumber,
