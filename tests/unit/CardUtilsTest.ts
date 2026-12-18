@@ -113,6 +113,7 @@ import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -5095,18 +5096,29 @@ describe('getIssueNewCardDataFromCard', () => {
             nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 08:00:00', validThru: '2027-02-01 07:59:59'},
         };
 
-        // When the admin replaces it
-        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, '5678', 'America/Los_Angeles');
+        const spendRule: SpendRuleForm = {
+            cardIDs: ['1234'],
+            restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK,
+            merchantNames: [],
+            merchantMatchTypes: [],
+            categories: [],
+            currencies: [],
+            maxAmount: '100',
+        };
 
-        // Then the new card is virtual, gets the same calendar dates the issue card flow expects and copies the same spend rule
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, spendRule, 'America/Los_Angeles');
+
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects, and gets the rule as a new one because the old rule has no active card left
         expect(data).toMatchObject({
             cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
             validFrom: '2026-12-01',
             validThru: '2027-01-31',
             spendRuleEnabled: true,
-            spendRuleOption: CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING,
-            spendRuleID: '5678',
+            spendRuleOption: CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW,
+            spendRuleValue: {restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK, maxAmount: '100'},
         });
+        expect(data.spendRuleValue).not.toHaveProperty('cardIDs');
     });
 });
 
