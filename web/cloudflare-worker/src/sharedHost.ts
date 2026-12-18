@@ -124,7 +124,7 @@ async function readPathSegments(serveApp: ServeApp, file: string): Promise<strin
 
 /**
  * The app-only and shared paths of the build this Worker serves, read from the build's lists once per isolate.
- * A missing or malformed list throws, so the request moves on to the next mode, and a later request reads the lists again.
+ * A missing, empty or malformed list throws, so the request moves on to the next mode, and a later request reads the lists again.
  */
 async function getNavigationPaths(serveApp: ServeApp): Promise<NavigationPaths> {
     if (!navigationPaths) {
