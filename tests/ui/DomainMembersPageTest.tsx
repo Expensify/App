@@ -49,6 +49,7 @@ const MERGE_REQUEST = {
     createdAt: '2026-12-01T00:00:00Z',
 };
 const SECOND_REQUEST_ID = 'request-2';
+const DENIAL_ERROR_TIMESTAMP = '1700000000000000';
 const currentUser = {accountID: ADMIN_ACCOUNT_ID, login: `admin@${DOMAIN_NAME}`};
 
 const mockShowCloseAccountModal = jest.fn();
@@ -224,44 +225,70 @@ describe('DomainMembersPage', () => {
         expect(Growl.error).not.toHaveBeenCalled();
     });
 
-    it('shows the danger growl once the denial is confirmed, not before', async () => {
-        // Given a reviewable request on the page whose denial resolves with a success response
+    it('shows the danger growl once the denial is confirmed and removes its row', async () => {
+        // Given a reviewable request on the page
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
         await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
-        jest.mocked(denyDomainAccountMergeRequest).mockReturnValueOnce(Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS}));
         renderPage();
         await waitForBatchedUpdatesWithAct();
-        expect(Growl.error).not.toHaveBeenCalled();
 
-        // When the request is denied and the write resolves
+        // When the admin denies it, queue insertion alone shows no growl
         const deny = getTableProps().mergeRequests?.[0]?.deny;
         await act(async () => {
             deny?.();
             await waitForBatchedUpdatesWithAct();
         });
+        expect(Growl.error).not.toHaveBeenCalled();
 
-        // Then the danger growl is shown once at confirmation time, fired from the write promise rather than a persisted marker
+        // When the backend confirms the denial: successData marks it confirmed and drops the review entry
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {
+                accountMergeRequest: {[MERGE_REQUEST.requestID]: null},
+                accountMergeRequestDenySuccess: {[MERGE_REQUEST.requestID]: true},
+            });
+            await Onyx.merge(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the danger growl is shown once at confirmation time and the row is gone
         expect(Growl.error).toHaveBeenCalledTimes(1);
         expect(Growl.error).toHaveBeenCalledWith({bodyText: 'Account merge denied.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        expect(getTableProps().mergeRequests).toEqual([]);
     });
 
-    it('does not show the danger growl when the denial fails', async () => {
-        // Given a reviewable request whose denial resolves with a non-success response
+    it('keeps the row with a retryable error and shows no growl when the denial fails', async () => {
+        // Given a reviewable request on the page
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
         await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
-        jest.mocked(denyDomainAccountMergeRequest).mockReturnValueOnce(Promise.resolve({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When the request is denied and the write resolves with a failure
+        // When the admin denies it
         const deny = getTableProps().mergeRequests?.[0]?.deny;
         await act(async () => {
             deny?.();
             await waitForBatchedUpdatesWithAct();
         });
 
-        // Then no growl is shown, because the failing row already surfaces its retryable error
+        // When the backend rejects the denial: failureData clears the pending action, sets an error, and leaves the review entry in place
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequest: {[MERGE_REQUEST.requestID]: {pendingAction: null}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${DOMAIN_ACCOUNT_ID}`, {
+                accountMergeRequestErrors: {[MERGE_REQUEST.requestID]: {errors: {[DENIAL_ERROR_TIMESTAMP]: 'domain.admins.declineRequestError'}}},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then no growl is shown, the row stays with its retryable error, and pressing deny again resubmits
         expect(Growl.error).not.toHaveBeenCalled();
+        const failedRow = getTableProps().mergeRequests?.[0];
+        expect(failedRow?.keyForList).toBe('merge-request-request-1');
+        expect(failedRow?.errors).not.toEqual({});
+        await act(async () => {
+            failedRow?.deny?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(2);
     });
 
     it('does not submit a denial for a request that is already pending', async () => {
