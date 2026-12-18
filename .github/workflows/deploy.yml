@@ -769,7 +769,7 @@ jobs:
           APP_VERSION=$(jq -r .version < package.json)
           ./.github/scripts/verifyDeploy.sh "$HOST" "$APP_VERSION"
         env:
-          HOST: ${{ env.DEPLOY_ENV == 'production' && vars.WEB_PRODUCTION_HOST || vars.WEB_STAGING_HOST }}
+          HOST: ${{ vars[env.DEPLOY_ENV == 'production' && 'WEB_PRODUCTION_HOST' || 'WEB_STAGING_HOST'] }}
 
       # New Expensify's own host is already deployed and verified, so a failure here leaves the shared host on its previous build.
       - name: Deploy to the shared host Cloudflare Worker
