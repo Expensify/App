@@ -32,6 +32,29 @@ const SHARED_HOST = {SHARED_HOST_ROLE: 'shared', SHARED_HOST_ROUTING: 'enabled',
 // The shared host environments in wrangler.jsonc set the role and the origin, and leave routing off
 const ROUTING_ENABLED = {SHARED_HOST_ROUTING: 'enabled'};
 
+// Pages a browser can have open on the host: one only New Expensify serves, one both products serve, and one only Classic serves
+const OPEN_PAGES = ['https://expensify.com/r/123', 'https://expensify.com/inbox', 'https://expensify.com/reports?param=1'];
+
+const CLASSIC_HEADERS = {'Content-Type': 'application/json', 'X-Classic': '1'};
+
+/** A request with this query parameter is answered with that status and the cookies and headers below, as a Classic sign-in or sign-out would. */
+const CLASSIC_STATUS_PARAM = 'classicStatus';
+// The date has a comma, which would split the cookie if the two were joined into one header
+const CLASSIC_COOKIES = ['authToken=token; Expires=Fri, 01 Jan 2027 00:00:00 GMT; Path=/; Secure; HttpOnly', 'experience=classic; Domain=.expensify.com; Path=/; Max-Age=31536000'];
+const CLASSIC_CACHE_CONTROL = 'private, max-age=60';
+const EXTERNAL_REDIRECT = 'https://idp.example.com/sso?RelayState=https%3A%2F%2Fexpensify.com%2Finbox';
+
+/** Requests for every rule that sends one to the server behind the host. */
+const CLASSIC_REQUESTS = [
+    ['POST', '/inbox', 'experience=new'],
+    ['GET', '/robots.txt', 'experience=new'],
+    ['GET', '/partners/x', 'experience=new'],
+    ['GET', '/inbox?authToken=x', 'experience=new'],
+    ['GET', '/signin', 'experience=new'],
+    ['GET', '/inbox', 'experience=classic'],
+    ['GET', '/inbox', ''],
+] as const;
+
 /** Answers every request as Classic would, describing what it received. */
 const classicServer = http.createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -46,12 +69,25 @@ const classicServer = http.createServer(async (request, response) => {
         cookie: request.headers.cookie ?? null,
         body: Buffer.concat(chunks).toString(),
     };
-    response.writeHead(200, {'Content-Type': 'application/json', 'X-Classic': '1'});
+    const status = Number(new URL(echo.url, 'http://classic').searchParams.get(CLASSIC_STATUS_PARAM) ?? 0);
+    if (status) {
+        response.writeHead(status, {...CLASSIC_HEADERS, 'Set-Cookie': CLASSIC_COOKIES, 'Cache-Control': CLASSIC_CACHE_CONTROL, ...(status === 302 ? {Location: EXTERNAL_REDIRECT} : {})});
+    } else {
+        response.writeHead(200, CLASSIC_HEADERS);
+    }
     response.end(request.method === 'HEAD' ? undefined : JSON.stringify(echo));
 });
 let classicOrigin: string;
 
+// The harness sends the Worker's requests to the server behind the host through Node's fetch, which follows redirects.
+// The Workers runtime follows a redirect itself when the Worker asks for that, so Node hands every redirect back to it.
+// The harness passes a Request as the options, whose fields are getters that a spread would drop.
+const nodeFetch = globalThis.fetch;
+const fetchWithoutFollowing: typeof fetch = (input, init) =>
+    nodeFetch(input, init && new Proxy(init, {get: (target, key) => (key === 'redirect' ? 'manual' : (Reflect.get(target, key, target) as unknown))}));
+
 before(async () => {
+    globalThis.fetch = fetchWithoutFollowing;
     classicServer.listen(0, '127.0.0.1');
     await once(classicServer, 'listening');
     const address = classicServer.address();
@@ -60,6 +96,7 @@ before(async () => {
 });
 
 after(async () => {
+    globalThis.fetch = nodeFetch;
     await new Promise<void>((resolve) => classicServer.close(() => resolve()));
 });
 
@@ -127,7 +164,7 @@ async function activateServiceWorker(script: string, cacheError?: Error): Promis
                     calls.push(`navigate ${url}`);
                     return Promise.resolve(null);
                 };
-                return Promise.resolve([{url: 'https://expensify.com/inbox', navigate}]);
+                return Promise.resolve(OPEN_PAGES.map((url) => ({url, navigate})));
             },
         },
     };
@@ -139,7 +176,7 @@ async function activateServiceWorker(script: string, cacheError?: Error): Promis
             return cacheError ? Promise.reject(cacheError) : Promise.resolve(['user-media', 'workbox-precache']);
         },
     };
-    vm.runInNewContext(script, {self: workerScope, caches: cacheStorage});
+    vm.runInNewContext(script, {self: workerScope, caches: cacheStorage, URL});
     listeners.install?.();
     const activations: Array<Promise<unknown>> = [];
     listeners.activate?.({waitUntil: (work) => activations.push(work)});
@@ -390,6 +427,41 @@ describe('shared host in production', () => {
         }
     });
 
+    test('passes the cookies and headers of the server behind the host to the browser', async () => {
+        // Given a request for every rule that sends one to the server behind the host
+        for (const [method, pathAndQuery, cookie] of CLASSIC_REQUESTS) {
+            const label = `${method} ${pathAndQuery} ${cookie}`;
+
+            // When the server answers with two cookies and its own caching rule
+            const response = await worker.fetch(`${pathAndQuery}${pathAndQuery.includes('?') ? '&' : '?'}${CLASSIC_STATUS_PARAM}=200`, {method, headers: {Cookie: cookie}});
+
+            // Then each cookie arrives as its own header, and the caching rule is the server's
+            assert.equal(response.status, 200, label);
+            assert.equal(response.headers.get('X-Classic'), '1', label);
+            assert.deepEqual(response.headers.getSetCookie(), CLASSIC_COOKIES, label);
+            assert.equal(response.headers.get('Cache-Control'), CLASSIC_CACHE_CONTROL, label);
+        }
+    });
+
+    test('passes a redirect to another site from the server behind the host to the browser, without letting it be stored', async () => {
+        // Given a request for every rule that sends one to the server behind the host
+        for (const [method, pathAndQuery, cookie] of CLASSIC_REQUESTS) {
+            const label = `${method} ${pathAndQuery} ${cookie}`;
+
+            // When the server redirects to another site and sets two cookies
+            const response = await worker.fetch(`${pathAndQuery}${pathAndQuery.includes('?') ? '&' : '?'}${CLASSIC_STATUS_PARAM}=302`, {method, headers: {Cookie: cookie}});
+
+            // Then the browser gets the redirect and the cookies instead of the page the redirect leads to
+            assert.equal(response.status, 302, label);
+            assert.equal(response.headers.get('Location'), EXTERNAL_REDIRECT, label);
+            assert.equal(response.headers.get('X-Classic'), '1', label);
+            assert.deepEqual(response.headers.getSetCookie(), CLASSIC_COOKIES, label);
+
+            // And the redirect isn't reused after the cookie changes which product answers this URL
+            assert.equal(response.headers.get('Cache-Control'), 'no-store', label);
+        }
+    });
+
     test('sends HEAD to the server behind the host as HEAD', async () => {
         // Given a HEAD request for a shared page
         // When the Worker forwards it to the server behind the host
@@ -621,12 +693,12 @@ describe('shared host in emergency mode', () => {
                 }
             });
 
-            test('removes the installed service worker, its caches, and reloads its pages', async () => {
-                // Given emergency mode with an installed service worker and its caches
+            test('removes the installed service worker and its caches, and reloads only the New Expensify pages', async () => {
+                // Given emergency mode with an installed service worker, its caches, and open pages of both products
                 // When the replacement worker activates
                 const response = await worker.fetch('/service-worker.js', {headers: {Cookie: 'experience=new'}});
 
-                // Then it clears available caches, unregisters, and reloads open pages
+                // Then it clears available caches, unregisters, and leaves the Classic page open, so nothing typed there is lost
                 assert.equal(response.headers.get('Cache-Control'), 'no-store');
                 assert.equal(response.headers.get('Content-Type'), 'text/javascript');
                 const script = await response.text();
@@ -637,6 +709,7 @@ describe('shared host in emergency mode', () => {
                     'delete workbox-precache',
                     'unregister',
                     'matchAll window',
+                    'navigate https://expensify.com/r/123',
                     'navigate https://expensify.com/inbox',
                 ]);
                 assert.deepEqual(await activateServiceWorker(script, new Error('Cache Storage unavailable')), [
@@ -644,6 +717,7 @@ describe('shared host in emergency mode', () => {
                     'keys',
                     'unregister',
                     'matchAll window',
+                    'navigate https://expensify.com/r/123',
                     'navigate https://expensify.com/inbox',
                 ]);
             });
@@ -679,6 +753,22 @@ describe('shared host without usable lists of route segments', () => {
     }
 
     for (const file of [ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE]) {
+        describe(`in emergency mode without ${file}`, () => {
+            const worker = useWorker('shared-production', {omittedFiles: [file]});
+
+            test('still removes the installed service worker, and reloads every page', async () => {
+                // Given emergency mode and a build without the list, so the Worker can't tell the products' pages apart
+                // When the replacement worker activates
+                const calls = await activateServiceWorker(await (await worker.fetch('/service-worker.js')).text());
+
+                // Then it unregisters and reloads every open page
+                assert.deepEqual(
+                    calls.filter((call) => call === 'unregister' || call.startsWith('navigate')),
+                    ['unregister', ...OPEN_PAGES.map((url) => `navigate ${url}`)],
+                );
+            });
+        });
+
         describe(`with ${file} only in a previous build`, () => {
             const worker = useWorker('shared-production', {omittedFiles: [file], vars: ROUTING_ENABLED});
 

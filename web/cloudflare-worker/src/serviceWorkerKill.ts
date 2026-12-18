@@ -1,9 +1,16 @@
 /**
- * Service worker script that removes the installed New Expensify service worker: it activates at once, deletes every cache,
- * unregisters itself and reloads the pages it controlled, so they load from the network.
+ * Builds the service worker script that removes the installed New Expensify service worker: it activates at once, deletes every cache,
+ * unregisters itself and reloads the New Expensify pages it controlled, so they load from the network.
+ * The worker also controls the Expensify Classic pages on the host, which are left open because a reload would discard what the user is typing.
  * A failure to delete caches doesn't prevent the worker from unregistering.
+ *
+ * @param newExpensifyPaths - the paths whose open pages are reloaded. Without them every page is reloaded.
  */
-const SERVICE_WORKER_KILL_SCRIPT = `self.addEventListener('install', () => {
+function buildServiceWorkerKillScript(newExpensifyPaths?: RegExp[]): string {
+    // The script runs in the browser and can't import the patterns, so each one is written into it as a regular expression literal
+    const isReloaded = newExpensifyPaths ? `(client) => [${newExpensifyPaths.join(', ')}].some((path) => path.test(new URL(client.url).pathname))` : '() => true';
+
+    return `self.addEventListener('install', () => {
     self.skipWaiting();
 });
 
@@ -14,9 +21,10 @@ self.addEventListener('activate', (event) => {
             .catch(() => {})
             .then(() => self.registration.unregister())
             .then(() => self.clients.matchAll({type: 'window'}))
-            .then((clients) => Promise.all(clients.map((client) => client.navigate(client.url)))),
+            .then((clients) => Promise.all(clients.filter(${isReloaded}).map((client) => client.navigate(client.url)))),
     );
 });
 `;
+}
 
-export default SERVICE_WORKER_KILL_SCRIPT;
+export default buildServiceWorkerKillScript;

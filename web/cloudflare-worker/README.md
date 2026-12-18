@@ -16,7 +16,7 @@ Routing is on only while the Worker's `SHARED_HOST_ROUTING` is `enabled`. The Wo
 - A page both products have goes to the server behind the host when its query has `authToken`, because that token signs the browser in there.
 - With the cookie set to `classic`, `/service-worker.js` is a script that removes the service worker. With the cookie set to `new`, `/signin` is answered with the server's page for `/`.
 
-With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
+With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker and reloads the open New Expensify pages, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
 
 App-only and shared pages are found from two lists of first path segments, which the web build publishes in `dist/`:
 

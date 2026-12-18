@@ -7,7 +7,8 @@
  */
 import {createAppOnlyNavigationPaths, createSharedNavigationPaths, isPathSegmentList, ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE} from '../../../src/libs/NavigationPaths';
 import {isHashedAssetPath} from './getCacheControl';
-import SERVICE_WORKER_KILL_SCRIPT from './serviceWorkerKill';
+import getLoggedPath from './getLoggedPath';
+import buildServiceWorkerKillScript from './serviceWorkerKill';
 import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
 
 /** Serves the request from the build, or another path of the same build when one is given. */
@@ -220,12 +221,26 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
     return {rule: 'default', response: await fetchClassic(request, true)};
 }
 
+/**
+ * The paths of the pages that are New Expensify's in a browser with its service worker, which only a New Expensify user keeps.
+ * Undefined when the build's lists can't be used.
+ */
+async function getServiceWorkerPagePaths(serveApp: ServeApp): Promise<RegExp[] | undefined> {
+    try {
+        const {appOnly, shared} = await getNavigationPaths(serveApp);
+        return [...appOnly, ...shared];
+    } catch {
+        // The worker must be removed even without the lists
+        return undefined;
+    }
+}
+
 async function routeInEmergency(request: Request, url: URL, env: object, serveApp: ServeApp): Promise<Response> {
     const {pathname} = url;
 
     // A redirected service worker script is rejected by the browser, so the installed worker gets a script that removes it
     if (isReadMethod(request) && pathname === SERVICE_WORKER_PATH) {
-        return buildServiceWorkerResponse(SERVICE_WORKER_KILL_SCRIPT);
+        return buildServiceWorkerResponse(buildServiceWorkerKillScript(await getServiceWorkerPagePaths(serveApp)));
     }
     if (!isReadMethod(request) || isClassicFile(pathname)) {
         return fetchClassic(request);
@@ -250,9 +265,7 @@ async function handleSharedHostRequest(request: Request, env: object, ctx: Execu
 
     // One line per request. The query and cookies can hold credentials, and deeper paths can hold email addresses, so only the first segment is logged.
     const log = (mode: string, rule: string, status: number) => {
-        const firstSegment = url.pathname.split('/')[1];
-        const path = url.pathname === `/${firstSegment}` ? url.pathname : `/${firstSegment}/…`;
-        console.log({mode, rule, method: request.method, path, status, ...(error === undefined ? {} : {errorName: getErrorName(error)})});
+        console.log({mode, rule, method: request.method, path: getLoggedPath(url.pathname), status, ...(error === undefined ? {} : {errorName: getErrorName(error)})});
     };
 
     if (getVariable(env, 'SHARED_HOST_ROUTING') === 'enabled') {

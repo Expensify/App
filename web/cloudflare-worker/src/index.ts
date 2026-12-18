@@ -5,6 +5,7 @@ import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
 import getCacheControl, {isErrorStatus, isHashedAssetPath} from './getCacheControl';
+import getLoggedPath from './getLoggedPath';
 import handleSharedHostRequest, {isSharedHost} from './sharedHost';
 
 /** Paths that can only be files. A miss on one of these is a 404 rather than the SPA shell. */
@@ -177,7 +178,8 @@ async function getPreviousBuildFile(env: Env, url: URL, method: string, mayHaveT
         return {response: new Response('body' in object ? object.body : null, {headers}), isBrotli: false};
     } catch (error) {
         // A 404 lets the tab recover with a reload, as it does for a file no build has.
-        console.error(`Failed to read ${key} from the previous builds bucket`, error);
+        // On a shared host the key can name a Classic receipt or attachment, so only its first segment is logged.
+        console.error(`Failed to read ${getLoggedPath(`/${key}`)} from the previous builds bucket`, error);
         return null;
     }
 }
