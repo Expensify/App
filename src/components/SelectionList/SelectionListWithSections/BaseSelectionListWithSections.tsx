@@ -107,6 +107,7 @@ function BaseSelectionListWithSectionsImpl({
     selectionButtonPosition,
     shouldFooterBeInsideList = false,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole = true,
 }: SelectionListWithSectionsProps<ListItem>) {
     const interactionRefs = useContext(SelectionListViewportContext);
     const styles = useThemeStyles();
@@ -178,7 +179,10 @@ function BaseSelectionListWithSectionsImpl({
 
     function focusTextInput() {
         if (interactionRefs) {
-            interactionRefs.inputRef.current?.focus();
+            const input = interactionRefs.inputRef.current;
+            if (input && 'focus' in input && typeof input.focus === 'function') {
+                input.focus();
+            }
             return;
         }
         focusLegacyInput();
@@ -365,6 +369,7 @@ function BaseSelectionListWithSectionsImpl({
                         shouldDisableHoverStyle={shouldDisableHoverStyle}
                         selectionButtonPosition={selectionButtonPosition}
                         shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
+                        shouldUseOptionRole={shouldUseOptionRole}
                     />
                 );
             }
@@ -401,7 +406,7 @@ function BaseSelectionListWithSectionsImpl({
                 />
             ) : (
                 <FlashList
-                    role={getListboxRole(canSelectMultiple)}
+                    role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                     data={flattenedData}
                     renderItem={renderItem}
                     ref={listRef}

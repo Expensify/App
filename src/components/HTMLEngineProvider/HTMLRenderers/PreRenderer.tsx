@@ -11,8 +11,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
+import type {CustomRendererProps, TBlock} from '@native-html/render';
 import type {GestureResponderEvent} from 'react-native';
-import type {CustomRendererProps, TBlock} from 'react-native-render-html';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -38,7 +38,7 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
     const isLast = defaultRendererProps.renderIndex === defaultRendererProps.renderLength - 1;
 
@@ -73,7 +73,7 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
                                     if (isDisabled || !shouldDisplayContextMenu) {
                                         return;
                                     }
-                                    return showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID);
+                                    return showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                                 });
                             }}
                             shouldUseHapticsOnLongPress

@@ -1,4 +1,6 @@
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {prepareRequest, processRequest} from '@libs/API/makeRequest';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import discardStaleReadUpdates from '@libs/Middleware/DiscardStaleReadUpdates';
 import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 
 import CONST from '@src/CONST';
@@ -189,6 +191,168 @@ describe('Middleware', () => {
                 // Then no extra full ReconnectApp runs, since no updates were skipped or the request already returns full data
                 expect(App.reconnectApp).not.toHaveBeenCalled();
             });
+        });
+    });
+
+    describe('DiscardStaleReadUpdates', () => {
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
+        const otherTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}2` as const;
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+
+        const buildResponse = (comment: string, reportName: string) => ({
+            jsonCode: 200,
+            onyxData: [
+                {onyxMethod: Onyx.METHOD.MERGE, key: transactionKey, value: {comment: {comment}}},
+                {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName}},
+            ],
+        });
+
+        const prepareDescriptionWrite = (key: typeof transactionKey | typeof otherTransactionKey = transactionKey) =>
+            prepareRequest(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DESCRIPTION,
+                CONST.API_REQUEST_TYPE.WRITE,
+                {transactionID: '1', comment: 'new'},
+                {optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {comment: {comment: 'new'}}}]},
+            );
+
+        const getComment = async () => (await getOnyxValue(transactionKey))?.comment?.comment;
+        const getReportName = async () => (await getOnyxValue(reportKey))?.reportName;
+
+        beforeEach(async () => {
+            await Onyx.merge(transactionKey, {comment: {comment: 'old'}});
+            await waitForBatchedUpdates();
+            Request.addMiddleware(discardStaleReadUpdates);
+            Request.addMiddleware(SaveResponseInOnyx);
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test('drops only the updates for keys a newer WRITE changed, applies the rest and sends the READ again', async () => {
+            // Given a SearchForTodos READ that is sent before the user saves a new description
+            const readRequest = prepareRequest(READ_COMMANDS.SEARCH_FOR_TODOS, CONST.API_REQUEST_TYPE.READ, null);
+            const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(buildResponse('old', 'from the first response')).mockResolvedValueOnce({jsonCode: 200, onyxData: []});
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+
+            // When the WRITE is made while the READ is in flight, so the response still holds the old description
+            prepareDescriptionWrite();
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then the edited transaction keeps the new description, the report from the same response is applied right away so no to-do data is lost,
+            // and the READ is sent again to get the transaction with the edit included
+            expect(await getComment()).toBe('new');
+            expect(await getReportName()).toBe('from the first response');
+            expect(xhrSpy).toHaveBeenCalledTimes(2);
+        });
+
+        test('applies the whole response and does not send the READ again when the WRITE changed none of its keys', async () => {
+            // Given a SearchForTodos READ that is in flight
+            const readRequest = prepareRequest(READ_COMMANDS.SEARCH_FOR_TODOS, CONST.API_REQUEST_TYPE.READ, null);
+            const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(buildResponse('from server', 'from server'));
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+
+            // When a WRITE is made that only changes a transaction the response does not return
+            prepareDescriptionWrite(otherTransactionKey);
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then nothing is dropped and no extra request is made, because the response cannot overwrite that WRITE
+            expect(await getComment()).toBe('from server');
+            expect(await getReportName()).toBe('from server');
+            expect(xhrSpy).toHaveBeenCalledTimes(1);
+        });
+
+        test('still drops the stale updates once the READ was sent again the maximum number of times', async () => {
+            // Given a SearchForTodos READ where a new WRITE is made while every send of it is in flight, as when ReadNewestAction keeps firing on a busy report
+            const readRequest = prepareRequest(READ_COMMANDS.SEARCH_FOR_TODOS, CONST.API_REQUEST_TYPE.READ, null);
+            const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockImplementation(() => {
+                prepareDescriptionWrite();
+                return Promise.resolve(buildResponse('old', 'from server'));
+            });
+
+            // When the READ is sent and every response is older than a WRITE
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then the READ is sent again only twice, so it cannot loop forever, and the last response still does not overwrite the edit
+            expect(xhrSpy).toHaveBeenCalledTimes(3);
+            expect(await getComment()).toBe('new');
+            expect(await getReportName()).toBe('from server');
+        });
+
+        test('drops only the changed member of a collection update', async () => {
+            // Given a SearchForTodos READ whose response returns two transactions in one collection update
+            const readRequest = prepareRequest(READ_COMMANDS.SEARCH_FOR_TODOS, CONST.API_REQUEST_TYPE.READ, null);
+            const collectionUpdate = {
+                onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
+                key: ONYXKEYS.COLLECTION.TRANSACTION,
+                value: {[transactionKey]: {comment: {comment: 'old'}}, [otherTransactionKey]: {comment: {comment: 'from server'}}},
+            };
+            jest.spyOn(HttpUtils, 'xhr')
+                .mockResolvedValueOnce({jsonCode: 200, onyxData: [collectionUpdate]})
+                .mockResolvedValueOnce({jsonCode: 200, onyxData: []});
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+
+            // When the user edits one of them while the READ is in flight
+            prepareDescriptionWrite();
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then only the edited transaction is left out, and the other one from the same update is applied
+            expect(await getComment()).toBe('new');
+            expect((await getOnyxValue(otherTransactionKey))?.comment?.comment).toBe('from server');
+        });
+
+        test('applies the whole response when the WRITE was made before the READ was sent', async () => {
+            // Given a SearchForTodos READ that is created while the queue is busy, and a WRITE that is made before the READ is actually sent
+            const readRequest = prepareRequest(READ_COMMANDS.SEARCH_FOR_TODOS, CONST.API_REQUEST_TYPE.READ, null);
+            prepareDescriptionWrite();
+
+            // When the READ is sent after that WRITE, so its response already includes the edit
+            const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(buildResponse('from server', 'from server'));
+            await processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then it is applied and not sent again, because only WRITEs made after the READ was sent can be missing from its response
+            expect(xhrSpy).toHaveBeenCalledTimes(1);
+            expect(await getComment()).toBe('from server');
+        });
+
+        test('applies the whole response when only an OpenReport WRITE was made while it was in flight', async () => {
+            // Given a SearchForTodos READ that is sent before the user opens a report
+            const readRequest = prepareRequest(READ_COMMANDS.SEARCH_FOR_TODOS, CONST.API_REQUEST_TYPE.READ, null);
+            const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(buildResponse('from server', 'from server'));
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+
+            // When an OpenReport WRITE with optimistic data for a report in the response is made while the READ is in flight
+            const optimisticData = [{onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName: 'optimistic'}}];
+            prepareRequest(WRITE_COMMANDS.OPEN_REPORT, CONST.API_REQUEST_TYPE.WRITE, {reportID: '1'}, {optimisticData});
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then the response is applied and not sent again, because OpenReport only loads the report and runs on almost every report open
+            expect(xhrSpy).toHaveBeenCalledTimes(1);
+            expect(await getReportName()).toBe('from server');
+        });
+
+        test('applies a READ that is not in the allowlist even when a WRITE changed its keys', async () => {
+            // Given a READ that is not known to bring back stale data, sent before a WRITE
+            const readRequest = prepareRequest(READ_COMMANDS.OPEN_SEARCH_PAGE, CONST.API_REQUEST_TYPE.READ, {});
+            const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(buildResponse('from server', 'from server'));
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+
+            // When its response arrives after the WRITE was made
+            prepareDescriptionWrite();
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then it is applied as today, because the check is scoped to the allowlisted commands only
+            expect(xhrSpy).toHaveBeenCalledTimes(1);
+            expect(await getComment()).toBe('from server');
         });
     });
 

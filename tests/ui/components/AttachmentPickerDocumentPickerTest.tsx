@@ -59,6 +59,14 @@ jest.mock('react-native-blob-util', () => ({
     default: {fs: {stat: jest.fn(() => Promise.resolve({size: CONVERTED_FILE_SIZE}))}},
 }));
 
+jest.mock('@react-native-documents/picker', () =>
+    jest.requireActual<{
+        keepLocalCopy: jest.Mock<Promise<KeepLocalCopyResponse>, Parameters<typeof keepLocalCopy>>;
+        pick: jest.Mock<Promise<DocumentPickerResponse[]>>;
+        types: Record<string, string>;
+    }>('../../../__mocks__/@react-native-documents/picker'),
+);
+
 const mockPick = jest.mocked(pick);
 const mockKeepLocalCopy = jest.mocked(keepLocalCopy);
 const mockProcessPickedAssetsSequentially = jest.mocked(processPickedAssetsSequentially);
@@ -323,5 +331,21 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         const [files] = onPicked.mock.calls.at(0) ?? [];
         expect(files).toHaveLength(1);
         expect(files?.at(0)).toMatchObject({name: PDF_DOCUMENT.name});
+    });
+
+    it('cancels without copying when the document picker resolves an empty list', async () => {
+        // Given an Android document provider that returns a successful result with no file URIs
+        const mockDocumentPicker = jest.requireMock<{pick: jest.Mock<Promise<DocumentPickerResponse[]>>}>('@react-native-documents/picker');
+        mockDocumentPicker.pick.mockResolvedValueOnce([]);
+
+        // When the picker resolves
+        const {onPicked, onCanceled} = await openDocumentPicker();
+
+        // Then keepLocalCopy is skipped, no files are delivered, and onCanceled fires without alerting
+        expect(mockKeepLocalCopy).not.toHaveBeenCalled();
+        expect(mockProcessPickedAssetsSequentially).not.toHaveBeenCalled();
+        expect(onPicked).not.toHaveBeenCalled();
+        expect(onCanceled).toHaveBeenCalledTimes(1);
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 });

@@ -21,7 +21,12 @@ type SelectionListSearchInputProps = {
 function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus = false, isLoading, ref}: SelectionListSearchInputProps) {
     const {inputRef, isTextInputFocusedRef, viewportRef} = useSelectionListInteractionRefs();
 
-    const focusInput = () => inputRef.current?.focus();
+    const focusInput = () => {
+        const input = inputRef.current;
+        if (input && 'focus' in input && typeof input.focus === 'function') {
+            input.focus();
+        }
+    };
     const handleKeyPress = (event: TextInputKeyPressEvent) => viewportRef.current?.handleSearchKeyPress(event);
     const updateInputFocus = (isFocused: boolean) => {
         isTextInputFocusedRef.current = isFocused;
@@ -37,8 +42,9 @@ function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus =
     const submitFocusedRow = () => {
         const viewport = viewportRef.current;
         // Keep the keyboard up on an empty list, just as the built-in list input does.
-        if (viewport?.hasItems()) {
-            inputRef.current?.blur();
+        const input = inputRef.current;
+        if (viewport?.hasItems() && input && 'blur' in input && typeof input.blur === 'function') {
+            input.blur();
         }
         viewport?.submitFocusedRow();
     };

@@ -42,6 +42,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from 'tests/utils/waitForBatchedUpdatesWithAct';
 
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 
 type TestInstance = ReturnType<typeof screen.getByTestId>;
 
@@ -386,6 +387,7 @@ jest.mock('@hooks/useTheme', () =>
     jest.fn(() => ({
         textSupporting: '#666666',
         icon: '#333333',
+        colorScheme: 'light',
     })),
 );
 
@@ -3498,11 +3500,12 @@ describe('Table', () => {
         beforeAll(() => {
             Onyx.init({keys: ONYXKEYS});
             // Opening the menu measures its trigger, which jest's View doesn't support.
-            View.prototype.getBoundingClientRect = () => ({x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({})});
+            const emptyRect = {x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0};
+            getViewPrototype().getBoundingClientRect = () => ({...emptyRect, toJSON: () => emptyRect});
         });
 
         afterAll(() => {
-            Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+            Reflect.deleteProperty(getViewPrototype(), 'getBoundingClientRect');
         });
 
         afterEach(async () => {
@@ -4058,6 +4061,20 @@ describe('Table', () => {
 
             // Then the range runs from Apple to Eggplant as they now sit, so Date stays unchecked, Carrot is given back and Banana stays checked
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,2,5$/);
+        });
+
+        it('should anchor a plain click on the row it hit after the table is re-sorted', () => {
+            render(<ControlledSelectableTable />);
+
+            // Given the table sorted by value, so the rows sit as Banana, Date, Apple, Eggplant, Carrot
+            fireEvent.press(screen.getByLabelText('Value'));
+
+            // When Date is clicked and Eggplant shift+clicked
+            pressRow(1);
+            pressRow(3, true);
+
+            // Then the range is Date, Apple and Eggplant, so the index Table hands the range code follows the rows as they are now sorted
+            expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,4,5$/);
         });
 
         it('should exclude disabled rows from the range', () => {

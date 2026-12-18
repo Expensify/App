@@ -129,7 +129,7 @@ if (!isVerbose) {
         info: jest.fn(),
         debug: jest.fn(),
         warn: jest.fn(),
-    } as Console;
+    };
 }
 
 // This mock is required for mocking file systems when running tests
@@ -164,8 +164,6 @@ jest.mock('react-native-reanimated', () => {
     const reanimatedMock = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
     return {
         ...reanimatedMock,
-        // The mock's makeMutable returns the raw value, so module-level shared values would have no get or set.
-        makeMutable: reanimatedMock.useSharedValue,
         createAnimatedPropAdapter: jest.fn,
         // react-native-reanimated/mock leaves dispatchCommand out (see its own "ADD ME IF NEEDED" comment). forceClearInput
         // (src/libs/ComponentUtils) dispatches it from a UI-thread worklet, so any test exercising that path needs it mocked.
@@ -363,8 +361,16 @@ jest.mock('react-native-skia', () => ({
     listFontFamilies: jest.fn(() => []),
 }));
 
+// The tab bar icons import Skia's own files rather than the package root, and jest has no native Skia module.
+jest.mock('react-native-skia/lib/module/skia/NativeSetup', () => ({}));
+jest.mock('react-native-skia/lib/module/skia/Skia', () => ({Skia: {}}));
+
 // The native tab bar icons are drawn with Skia's imperative API, which the mock above leaves out, so the tabs get no icons.
-jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer', () => jest.fn(() => undefined));
+jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer', () => ({
+    __esModule: true,
+    default: jest.fn(() => undefined),
+    getTabIcon: jest.fn(() => undefined),
+}));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({
     isSensorAvailable: jest.fn(() => Promise.resolve({available: false})),
@@ -387,7 +393,7 @@ jest.mock('victory-native', () => ({
 
 // Provide a default global fetch mock for tests that do not explicitly set it up
 // This avoids ReferenceError: fetch is not defined in CI when coverage is enabled
-const globalWithOptionalFetch: typeof globalThis & {fetch?: unknown} = globalThis as typeof globalThis & {fetch?: unknown};
+const globalWithOptionalFetch: typeof globalThis & {fetch?: unknown} = globalThis;
 if (typeof globalWithOptionalFetch.fetch !== 'function') {
     const mockResponse = {
         ok: true,

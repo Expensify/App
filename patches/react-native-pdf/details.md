@@ -119,3 +119,23 @@
 - Upstream PR/issue: https://github.com/wonday/react-native-pdf/pull/1057. Since 7.0.5, react-native-pdf stores the cancelable task (https://github.com/wonday/react-native-pdf/pull/1031) but still reports a canceled download to `onError`. This patch can be dropped once #1057 is released.
 - E/App issue: https://github.com/Expensify/App/issues/106338
 - PR introducing patch: https://github.com/Expensify/App/pull/106351
+
+
+### [react-native-pdf+7.0.2+008+swiftpm-manifest.patch](react-native-pdf+7.0.2+008+swiftpm-manifest.patch)
+
+- Reason:
+
+    ```
+    Adds a Swift Package Manager manifest (Package.swift), the prefix header it passes to the compiler
+    (react-native-spm-prefix.h, the same Foundation and UIKit imports that CocoaPods adds by default)
+    and the library's SwiftPM name (swiftpmConfig.name in package.json), so the library can be linked
+    by React Native's SwiftPM tooling. Part of the migration from CocoaPods to Swift Package Manager.
+    All three are taken unchanged from the upstream PR, which is not merged yet. The patch changes no
+    source file and the podspec picks up neither Package.swift nor the prefix header, so the CocoaPods
+    build is not affected. It can be removed once the library is bumped to a release that contains the
+    upstream PR.
+    ```
+
+- Upstream PR/issue: https://github.com/wonday/react-native-pdf/pull/1054
+- E/App issue: https://github.com/Expensify/App/issues/96908
+- PR introducing patch: https://github.com/Expensify/App/pull/109446

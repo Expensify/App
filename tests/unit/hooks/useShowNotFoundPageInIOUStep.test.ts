@@ -141,7 +141,7 @@ describe('useShowNotFoundPageInIOUStep', () => {
         expect(result.current).toBe(true);
     });
 
-    it('should show the not found page for the submitter when the expense report is archived', async () => {
+    it('should show the not found page for the submitter when the expense report and its policy are archived', async () => {
         // Given a corporate policy and a submitted expense report owned by the current user, which the submitter can edit
         const currentUserAccountID = 134;
         const currentUserEmail = 'archived-submitter@vikings.net';
@@ -213,8 +213,13 @@ describe('useShowNotFoundPageInIOUStep', () => {
         const {result, rerender} = renderHook(() => useShowNotFoundPageInIOUStep(CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.CREATE, undefined, transactionThread, transaction));
         expect(result.current).toBe(false);
 
-        // When the expense report becomes archived, the edit page must not open, because Auth rejects edits on an archived report
+        // When only the expense report becomes archived, as after a workspace delete, the edit page still opens, because Auth accepts the edit
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`, {private_isArchived: '2026-04-22 10:00:00'});
+        rerender(undefined);
+        expect(result.current).toBe(false);
+
+        // When the policy is archived too, the edit page must not open, because Auth rejects edits on an archived report in an archived policy
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-04-22 10:00:00'});
         rerender(undefined);
         expect(result.current).toBe(true);
     });
