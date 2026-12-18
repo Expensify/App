@@ -35,7 +35,7 @@ type BulkActionBarProps<TValueType> = {
      * Called when an item inside an action's sub-menu, or inside the "More" menu, is selected. Mirrors the callback of
      * the same name on `ButtonWithDropdownMenu`, which callers such as Search's bulk pay flow already rely on.
      */
-    onSubItemSelected?: (item: PopoverMenuItem, index: number, event?: GestureResponderEvent | KeyboardEvent) => void;
+    onSubItemSelected?: (item: PopoverMenuItem, index: number, event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
 
     /**
      * Anchor for popovers a caller opens against the bar, such as the KYC wall Search puts behind its pay action.
