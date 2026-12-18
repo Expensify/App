@@ -29,6 +29,7 @@ import lodashSet from 'lodash/set';
 import {isFailedScanAmountPlaceholder} from './amountUtils';
 import {
     getCurrency,
+    getRateID,
     hasAppliedCommuterExclusion,
     hasLocallyKnownDistance,
     isDistanceRequest,
@@ -236,10 +237,10 @@ function getUpdatedTransaction({
             DistanceRequestUtils.getCommuterExclusionDisplayData(updatedTransaction.comment?.customUnit, commuterExclusionRate.unit),
         );
 
-        // A distance expense only reclaims tax on the distance it reimburses, so its tax follows the new amount at the
-        // expense's own tax rate, the way the backend reprices it
+        // A distance expense only reclaims tax on its rate's claimable share of the distance it reimburses, so its tax
+        // follows the new amount at the expense's own tax rate, the way the backend reprices it
         if (transaction.taxCode && isTaxTrackingEnabled(isFromExpenseReport, policy, isDistanceRequest(transaction))) {
-            const taxableAmount = amount * (commuterExclusionRate.attributes?.taxClaimablePercentage ?? 0);
+            const taxableAmount = DistanceRequestUtils.getTaxableAmount(policy, getRateID(transaction), reimbursableDistanceInMeters);
             const taxAmount = calculateTaxAmount(getTaxValue(policy, transaction, transaction.taxCode), taxableAmount, getCurrencyDecimals(commuterExclusionRate.currency));
             updatedTransaction.taxAmount = -convertToBackendAmount(taxAmount);
         }

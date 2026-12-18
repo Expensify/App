@@ -1823,7 +1823,7 @@ describe('TransactionUtils', () => {
             });
 
             it('reclaims tax on the whole trip right away when its owner moves a partial commute onto a weekend', () => {
-                // Given a trip with 3 of its 10 miles excluded, on a workspace that reclaims 25% tax on all of its mileage
+                // Given a trip coded to 25% VAT with 3 of its 10 miles excluded, on a workspace where all of a trip's mileage is tax reclaimable
                 const taxPolicy: Policy = {
                     ...weekdaysOnlyPolicy,
                     tax: {trackingEnabled: true},
@@ -1842,7 +1842,8 @@ describe('TransactionUtils', () => {
                 // When its owner moves it to Saturday
                 const updatedTransaction = moveTrip(transaction, '2026-12-12', true, taxPolicy);
 
-                // Then tax is reclaimed on all 10 miles before the backend responds, since none of the trip is a commute any more
+                // Then tax is reclaimed on all 10 miles before the backend responds, since none of the trip is a commute any more,
+                // which is the $0.20 of 25% VAT included in the trip's $1.00
                 expect(updatedTransaction.taxAmount).toBe(-20);
             });
 
