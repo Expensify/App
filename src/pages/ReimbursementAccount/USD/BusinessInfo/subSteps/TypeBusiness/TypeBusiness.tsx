@@ -58,6 +58,7 @@ function TypeBusiness({onNext, isEditing}: SubPageProps) {
             style={[styles.flexGrow1]}
             submitButtonStyles={[styles.ph5, styles.mb0]}
             shouldHideFixErrorsAlert
+            shouldTrimValues={false}
         >
             <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5]}>{translate('businessInfoStep.selectYourCompanyType')}</Text>
             <InputWrapper

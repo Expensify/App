@@ -184,16 +184,19 @@ describe('TypeBusiness, BusinessTypePicker, and ConfirmationBusiness', () => {
         ['unknown saved ACH value', 'UNKNOWN_TYPE', undefined],
         ['unknown draft value', undefined, 'UNKNOWN_TYPE'],
         ['inherited prototype draft key', undefined, 'toString'],
-    ] as const)('renders blank and blocks Next on TypeBusiness for an %s', async (_label, savedType, draftType) => {
-        // Given TypeBusiness with an invalid saved or draft incorporation type
+        ['space-padded draft value', undefined, ' LLC '],
+        ['zero-width-prefixed draft value', undefined, '\u200BLLC'],
+    ] as const)('renders blank and blocks Next on TypeBusiness for a %s', async (_label, savedType, draftType) => {
+        // Given TypeBusiness with an invalid, inherited, or padded saved or draft incorporation type
         const onNext = await renderTypeBusiness(savedType, draftType);
 
-        // When pressing Next through the real FormProvider
+        // When pressing Next through the real FormProvider without trimming the draft value
         fireEvent.press(screen.getByTestId('submit'));
 
-        // Then no raw translation key is displayed, required validation fails, and Next does not advance
+        // Then no raw translation key or valid label is displayed, required validation fails, and Next does not advance
         expect(screen.getByText(translateLocal('businessInfoStep.companyType'))).toBeTruthy();
         expect(screen.queryByText(/UNKNOWN_TYPE|toString/)).toBeNull();
+        expect(screen.queryByText(translateLocal('businessInfoStep.incorporationType.LLC'))).toBeNull();
         await waitFor(() => expect(screen.getByTestId('form-errors')).toHaveTextContent(JSON.stringify({incorporationType: translateLocal('common.error.fieldRequired')})));
         expect(onNext).not.toHaveBeenCalled();
     });
@@ -246,10 +249,12 @@ describe('TypeBusiness, BusinessTypePicker, and ConfirmationBusiness', () => {
         expect(onNext).not.toHaveBeenCalled();
 
         // When tapping the Company Type row directly
-        fireEvent.press(screen.getByRole('button', {name: translateLocal('businessInfoStep.companyType')}), {nativeEvent: {}});
+        const companyTypeRowLabel = `${translateLocal('businessInfoStep.companyType')}. ${translateLocal('common.yourReviewIsRequired')}`;
+        fireEvent.press(screen.getByRole('button', {name: companyTypeRowLabel}), {nativeEvent: {}});
 
         // Then the row remains pressable to open Company Type for correction
         expect(onMove).toHaveBeenCalledTimes(2);
+        expect(onMove).toHaveBeenNthCalledWith(2, CONST.REIMBURSEMENT_ACCOUNT.SUBSTEP_INDEX.BUSINESS_INFO.COMPANY_TYPE);
     });
 
     it('allows confirmation when saved incorporationType is a known key', async () => {

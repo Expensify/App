@@ -66,7 +66,7 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
         return errors;
     };
 
-    const handleSubmit = () => {
+    const confirmCompanyInformation = () => {
         if (!validIncorporationType) {
             onMove(BUSINESS_INFO_STEP_INDEXES.COMPANY_TYPE);
             return;
@@ -160,7 +160,7 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
             <FormProvider
                 formID={ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM}
                 validate={validate}
-                onSubmit={handleSubmit}
+                onSubmit={confirmCompanyInformation}
                 scrollContextEnabled
                 submitButtonText={translate('common.confirm')}
                 style={[styles.mh5, styles.flexGrow1]}
