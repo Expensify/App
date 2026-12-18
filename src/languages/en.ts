@@ -243,6 +243,7 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
+        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -1599,6 +1600,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: "Choose submitters to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: "Choose approvers to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: "Choose payers to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: "Choose violation types to exclude. Totals on other graphs don't change.",
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluding 1 spender', other: `Excluding ${count} spenders`}),
@@ -1608,6 +1610,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluding 1 submitter', other: `Excluding ${count} submitters`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluding 1 approver', other: `Excluding ${count} approvers`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluding 1 payer', other: `Excluding ${count} payers`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Excluding 1 violation type', other: `Excluding ${count} violation types`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'All spenders are excluded',
@@ -1617,6 +1620,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'All submitters are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'All approvers are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'All payers are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'All violation types are excluded',
             },
             removeAnExclusion: 'Remove an exclusion to see them here.',
             editExclusions: 'Edit exclusions',
@@ -1821,6 +1825,7 @@ const translations = {
         receiptEnhancementsEnabled: 'Receipt enhancements enabled',
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
+        autoCaptureHoldStill: 'Hold still, capturing receipt',
         shutter: 'Take photo',
         gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
@@ -2321,7 +2326,7 @@ const translations = {
             downloadReceipt: 'Download receipt',
             companyPaid: 'Company paid',
             employeeReceived: 'Employee received',
-            paymentServicesProvidedByWise: 'Payment services provided by Wise',
+            paymentServicesProvidedByWise: 'Payment services are provided by Wise',
             floatingRateNote: ({currency}: {currency: string}) => `The ${currency} exchange rate isn't guaranteed, so the amount the employee receives is an estimate.`,
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,
@@ -3387,7 +3392,7 @@ const translations = {
             confirmationTitle: "Let's double check that everything looks right",
             representative: {
                 title: 'We need some details from you',
-                description: "We're required to collect this information to process payments.",
+                description: 'We collect this information so our payment provider can process your international payments.',
                 legalFirstName: 'Legal first name',
                 legalLastName: 'Legal last name',
                 // @context US Social Security Number, not a national ID of the reader's country.
@@ -3649,19 +3654,23 @@ const translations = {
             },
             terms: {
                 title: 'Accept terms',
-                subtitle: 'Please accept the terms below.',
+                subtitle: 'To process your global reimbursements, Expensify partners with Wise. Please accept the terms below.',
                 certify: "I certify that the information I've provided is true and accurate.",
                 expensifyTerms: `I agree to the Expensify <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">terms and conditions</a> and <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">privacy policy</a>.`,
                 expensifyTermsAccessibilityLabel: 'I agree to the Expensify terms and conditions and privacy policy.',
-                wiseTerms: `By clicking Confirm, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a>, consent to receive electronic records as outlined in Wise’s <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Electronic Communications Policy</a>, and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.`,
+                wiseTerms: `<strong>By clicking Confirm</strong>, I authorize Wise to process my transfers and agree to Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a>, consent to receive electronic records as outlined in Wise’s <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Electronic Communications Policy</a>, and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'By clicking Confirm, I accept Wise’s Terms of Use, consent to receive electronic records as outlined in Wise’s Electronic Communications Policy, and Privacy Policy.',
+                    'By clicking Confirm, I authorize Wise to process my transfers and agree to Wise’s Terms of Use, consent to receive electronic records as outlined in Wise’s Electronic Communications Policy, and Privacy Policy.',
                 error: 'Please accept all of the terms to continue.',
             },
             moreInfoNeeded: {
                 headerTitle: 'More info needed',
                 title: 'Verify additional info',
                 subtitle: 'Our payments partner needs more info directly. This should only take a couple of minutes.',
+            },
+            kycReviewError: {
+                title: 'Verification issue',
+                description: "Something went wrong on our payments partner's side. Please try again.",
             },
             directDebitRequired: {
                 headerTitle: 'Authorize direct debit',
@@ -6117,7 +6126,6 @@ const translations = {
             categories: 'Categories',
             vendors: 'Vendors',
             noVendorsFound: 'No vendors found',
-            noVendorsFoundDescription: 'Add vendors in your accounting software and sync the connection again.',
             tags: 'Tags',
             customField1: 'Custom field 1',
             customField2: 'Custom field 2',
@@ -6276,6 +6284,8 @@ const translations = {
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Card admin';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integration admin';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'People admin';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -9282,13 +9292,6 @@ const translations = {
             },
             officeLocation: 'Office location',
             officeLocationWithAddress: ({name, address}: {name: string; address: string}) => `${name} (${address})`,
-            memberDetailsPage: {
-                memberDetails: 'Member details',
-                workflow: 'Workflow',
-                expenseDetails: 'Expense details',
-                addAName: 'Add a name',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Ending in ${lastFour}`,
-            },
             categoryVisibility: 'Category visibility',
             allCategories: 'All categories',
             categoriesCount: ({count}: {count: number}) => ({
@@ -9365,6 +9368,7 @@ const translations = {
             allMembers: 'All members',
             admins: 'Workspace Admins',
             cardAdmins: 'Card Admins',
+            integrationAdmins: 'Integration Admins',
             peopleAdmins: 'People Admins',
             paymentsAdmins: 'Payments Admins',
             approvers: 'Approvers',
@@ -9467,11 +9471,6 @@ const translations = {
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
             },
-            deactivatedCard: {
-                title: 'Card deactivated',
-                heading: 'Card deactivated. Issue a new one?',
-                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
-            },
         },
         accounting: {
             settings: 'settings',
@@ -9526,7 +9525,9 @@ const translations = {
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `There's an error with a connection that's been set up in Expensify Classic. [Go to Expensify Classic to fix this issue.](${oldDotPolicyConnectionsURL})`,
+            errorODIntegrationNonAdmin: "There's an error with a connection that's been set up in Expensify Classic. Contact a workspace admin to fix this issue.",
             goToODToSettings: 'Go to Expensify Classic to manage your settings.',
+            goToODToSettingsNonAdmin: 'This connection is managed in Expensify Classic. Contact a workspace admin to manage its settings.',
             integrationWaitlist: {
                 comingSoon: 'Coming soon',
                 joinWaitlist: 'Join waitlist',
@@ -12537,6 +12538,7 @@ const translations = {
         filters: {
             requiredWithViolationFilter: 'Required with violation filter',
             notAvailableWithViolationFilter: 'Not available with violation filter',
+            excludedViolations: 'Exclude violations',
             date: {
                 before: (date?: string) => `Before ${date ?? ''}`,
                 after: (date?: string) => `After ${date ?? ''}`,
@@ -13058,7 +13060,7 @@ const translations = {
                     `the Plaid connection to your business bank account is broken. Please <a href='${walletRoute}'>reconnect your bank account ${maskedAccountNumber}</a> so you can continue to use your Expensify Cards.`,
                 addEmployee: (email: string, role: string, didJoinPolicy?: boolean) => {
                     const translatedRole = String(translations.workspace.common.roleName(role)).toLowerCase();
-                    const article = role === CONST.POLICY.ROLE.AUDITOR || role === CONST.POLICY.ROLE.APPROVE_ONLY ? 'an' : 'a';
+                    const article = role === CONST.POLICY.ROLE.AUDITOR || role === CONST.POLICY.ROLE.APPROVE_ONLY || role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ? 'an' : 'a';
                     return didJoinPolicy ? `${email} joined via the workspace invite link` : `added ${email} as ${article} ${translatedRole}`;
                 },
                 updateRole: (email: string, currentRole: string, newRole: string) => `updated the role of ${email} to ${newRole} (previously ${currentRole})`,

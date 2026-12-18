@@ -77,6 +77,12 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** Approve-time violation names, included when there is a has:approved-violation filter */
     approvedViolations?: SearchTransaction['approvedViolations'];
+
+    /** The feed name provided on search transactions */
+    feedName?: SearchTransaction['feedName'];
+
+    /** Feed label provided on search transactions */
+    feedLabel?: SearchTransaction['feedLabel'];
 };
 
 /**

@@ -5,7 +5,7 @@ import type * as SoundModule from '@libs/Sound';
 
 import {Howl, Howler} from 'howler';
 
-const {default: playSound, clearSoundAssetsCache, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.ts');
+const {default: playSound, clearSoundAssetsCache, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.web.ts');
 
 type MockHowlInstance = {
     play: jest.Mock;

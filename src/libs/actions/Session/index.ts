@@ -1,6 +1,6 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import {clearCloudflareSession} from '@libs/actions/CloudflareSession';
+import clearCloudflareSession from '@libs/actions/clearCloudflareSession';
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
 import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
