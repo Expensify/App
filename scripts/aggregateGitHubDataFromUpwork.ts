@@ -110,7 +110,7 @@ function getIssueTypeFromLabels(labels: string[]): IssueType {
  * Returns a comma-delimited string with all projects associated with the given issue.
  */
 async function getProjectsForIssue(issueNumber: number): Promise<string> {
-    const response = await octokit.graphql<{repository: {issue: {projectsV2: {nodes: Array<{title: string}>}}}}>(
+    const response = await octokit.graphql(
         `
         {
                   repository(owner: "${CONST.GITHUB_OWNER}", name: "${CONST.APP_REPO}") {
@@ -125,7 +125,7 @@ async function getProjectsForIssue(issueNumber: number): Promise<string> {
                 }
         `,
     );
-    return response.repository.issue.projectsV2.nodes.map((node) => node.title).join(',');
+    return (response as {repository: {issue: {projectsV2: {nodes: Array<{title: string}>}}}}).repository.issue.projectsV2.nodes.map((node) => node.title).join(',');
 }
 
 async function getGitHubData() {
