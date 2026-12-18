@@ -15,7 +15,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionDetails} from './ReportUtils';
 
-import {normalizeAttendeeName} from './AttendeeUtils';
+import {isNameOnlyAttendee, normalizeAttendeeName} from './AttendeeUtils';
 import {getDecodedLeafCategoryName} from './CategoryUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
 import DistanceRequestUtils from './DistanceRequestUtils';
@@ -313,7 +313,7 @@ function getMergeableDataAndConflictFields(
 
         if (field === 'attendees') {
             // Guests use their normalized name as identity, separately from members even when a name matches an email.
-            const getAttendeeKey = ({email, displayName}: Attendee) => (email ? `email:${email}` : `name:${normalizeAttendeeName(displayName).toLowerCase()}`);
+            const getAttendeeKey = (attendee: Attendee) => (isNameOnlyAttendee(attendee) ? `name:${normalizeAttendeeName(attendee.displayName).toLowerCase()}` : `email:${attendee.email}`);
             // Compare exact identities, since locale collation can consider distinct names such as "Guest 1" and "Guest 01" equal.
             const targetAttendeeKeys = ((targetValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
             const sourceAttendeeKeys = ((sourceValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();

@@ -1,4 +1,12 @@
-import {convertAttendeesToArray, enrichAndSortAttendees, getIsMissingAttendeesViolation, normalizeAttendee, normalizeAttendees, syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
+import {
+    convertAttendeesToArray,
+    enrichAndSortAttendees,
+    getIsMissingAttendeesViolation,
+    isNameOnlyAttendee,
+    normalizeAttendee,
+    normalizeAttendees,
+    syncMissingAttendeesViolation,
+} from '@libs/AttendeeUtils';
 
 import CONST from '@src/CONST';
 import type {PersonalDetailsList, PolicyCategories, TransactionViolation} from '@src/types/onyx';
@@ -11,6 +19,32 @@ const makeAttendee = (overrides: Partial<Attendee> = {}): Attendee => ({
 });
 
 describe('AttendeeUtils', () => {
+    describe('isNameOnlyAttendee', () => {
+        it.each([undefined, '', '  ', 'jordan kim', 'sam@'])('recognizes a guest with email %p without changing stored data', (email) => {
+            // Given a modern or legacy guest whose email is not a real contact login
+            const attendee = makeAttendee({displayName: 'Jordan Kim', email});
+
+            // When determining whether it needs a separate guest identity
+            const isGuest = isNameOnlyAttendee(attendee);
+
+            // Then classification does not migrate or otherwise mutate the stored attendee
+            expect(isGuest).toBe(true);
+            expect(attendee.email).toBe(email);
+        });
+
+        it.each(['member@example.com', '+16505550100', '+1 (650) 555-0100', '+16505550100@expensify.sms'])('keeps the contact login %s distinct from a name-only guest', (email) => {
+            // Given an attendee identified by a real email or phone login, including the persisted SMS form
+            const attendee = makeAttendee({email});
+
+            // When classifying the attendee independently of the current viewer's country
+            const isGuest = isNameOnlyAttendee(attendee);
+
+            // Then it remains a contact and its login is untouched
+            expect(isGuest).toBe(false);
+            expect(attendee.email).toBe(email);
+        });
+    });
+
     describe('convertAttendeesToArray', () => {
         describe('falsy / missing values', () => {
             it('returns [] for undefined', () => {

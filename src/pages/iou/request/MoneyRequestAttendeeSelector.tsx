@@ -19,6 +19,7 @@ import useScreenWrapperTransitionStatus from '@hooks/useScreenWrapperTransitionS
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {searchUserInServer} from '@libs/actions/Report';
+import {isNameOnlyAttendee} from '@libs/AttendeeUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {createNameOnlyAttendeeOption, getFilteredRecentAttendees, getHeaderMessage} from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils';
@@ -122,16 +123,16 @@ function MoneyRequestAttendeeSelector({
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const recentAttendeeLogins = getFilteredRecentAttendees(attendees, recentAttendees ?? [], currentUserEmail);
-    const attendeesPersonalDetails = usePersonalDetailsByLogins(attendees.map((attendee) => attendee.email));
+    const attendeesPersonalDetails = usePersonalDetailsByLogins(attendees.filter((attendee) => !isNameOnlyAttendee(attendee)).map((attendee) => attendee.email));
 
     // Build the initial selection. Attendees that aren't in the personal details list (name-only or unknown emails) get a stable dummy
     // accountID derived from their login (generateAccountID is deterministic), so they can be tracked by accountID like everyone else.
     const initialSelectedOptions = attendees.map((attendee) => {
-        if (!attendee.email) {
+        if (isNameOnlyAttendee(attendee)) {
             const externalOption = createNameOnlyAttendeeOption(attendee.displayName, attendee.avatarUrl);
             return {attendee, login: externalOption.login ?? '', accountID: externalOption.accountID, externalOption};
         }
-        const login = attendee.email;
+        const login = attendee.email ?? '';
         const personalDetail = attendeesPersonalDetails[login];
         const accountID = personalDetail?.accountID ?? generateAccountID(login);
         return {attendee, login, personalDetail, accountID};

@@ -1076,6 +1076,44 @@ describe('PersonalDetailOptionsListUtils', () => {
     });
 
     describe('getFilteredRecentAttendees', () => {
+        it.each([true, false])('deduplicates legacy and modern guests and excludes either selected shape (legacy selected: %p)', (isLegacySelected) => {
+            // Given a legacy name stored as email and its modern guest equivalent
+            const legacy: Attendee = {displayName: 'Jordan  Kim', email: 'jordan kim', avatarUrl: ''};
+            const modern: Attendee = {displayName: 'jordan kim', email: '', avatarUrl: ''};
+            const selected = isLegacySelected ? legacy : modern;
+            const recent = isLegacySelected ? modern : legacy;
+
+            // When building recents, excluding a selected guest, and searching the restored suggestions
+            const recents = getFilteredRecentAttendees([], [legacy, modern], '');
+            const excluded = getFilteredRecentAttendees([selected], [recent], '');
+            const options = getValidOptions([], currentUserLogin, formatPhoneNumber, 1, undefined, {
+                recentAttendees: recents,
+                searchString: 'Jordan Kim',
+                includeUserToInvite: true,
+                shouldAcceptName: true,
+            });
+
+            // Then the preserved display name yields one External option rather than a second typed guest
+            expect(recents).toEqual(['Jordan Kim']);
+            expect(excluded).toEqual([]);
+            expect(options.userToInvite).toBeNull();
+            expect(options.recentOptions).toEqual([expect.objectContaining({isNameOnlyAttendee: true, alternateText: '', text: 'Jordan Kim'})]);
+        });
+
+        it.each(['member@example.com', '+16505550100', '+16505550100@expensify.sms'])('does not hide a legacy guest when the same-name contact %s is selected', (email) => {
+            // Given a member or phone contact and a legacy guest sharing its display name
+            const contact: Attendee = {email, displayName: 'Jordan Kim', avatarUrl: ''};
+            const legacy: Attendee = {email: 'jordan kim', displayName: 'Jordan Kim', avatarUrl: ''};
+
+            // When filtering recents before and after selecting the contact
+            const recents = getFilteredRecentAttendees([], [contact, legacy], '');
+            const withContact = getFilteredRecentAttendees([contact], [contact, legacy], '');
+
+            // Then contact logins are preserved and only the selected contact is excluded
+            expect(recents).toEqual([email, 'Jordan Kim']);
+            expect(withContact).toEqual(['Jordan Kim']);
+        });
+
         it.each([
             ['Jordan  Kim', 'jordan kim'],
             ['Jordan Kim', 'jordan\t kim'],

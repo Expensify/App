@@ -109,11 +109,22 @@ describe('MoneyRequestAttendeeSelector', () => {
         expect(jest.mocked(UserAvatar).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({source: getLetterAvatarURLForName(name)}));
     });
 
-    it('saves an external guest without an email and reconstructs the same selection after reopening', async () => {
+    it.each([undefined, '', 'jordan kim'])('restores a guest with stored email %p and saves it without an email', async (email) => {
         // Given a member and a same-name external guest
         const onAttendeesAdded = jest.fn<void, [Attendee[]]>();
-        const view = renderSelector([], onAttendeesAdded);
+        const view = renderSelector(
+            [
+                {email: 'member@example.com', displayName: 'Jordan Kim', avatarUrl: ''},
+                {email, displayName: 'Jordan Kim', avatarUrl: getLetterAvatarURLForName('Jordan Kim')},
+            ],
+            onAttendeesAdded,
+        );
         await waitForBatchedUpdatesWithAct();
+
+        // Then legacy and modern guests reopen with the same External option, separately from the member
+        const initialConfig = mockSelector.mock.calls.at(-1)?.[0];
+        expect(initialConfig?.initialSelected).toEqual(new Set([String(member.accountID), String(guest.accountID)]));
+        expect(initialConfig?.initialExtraOptions).toEqual([{...guest, isSelected: true}]);
 
         // When both options are selected
         act(() => mockSelector.mock.calls.at(-1)?.[0].onSelectionChange?.([String(member.accountID), String(guest.accountID)], [member, guest]));

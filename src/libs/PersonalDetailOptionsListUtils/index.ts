@@ -2,7 +2,7 @@ import FallbackAvatar from '@assets/images/avatars/fallback-avatar.svg';
 
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import {normalizeAttendeeName} from '@libs/AttendeeUtils';
+import {isNameOnlyAttendee, normalizeAttendeeName} from '@libs/AttendeeUtils';
 import {appendCountryCode, getPhoneNumberWithoutSpecialChars} from '@libs/LoginUtils';
 import {optionsOrderBy, personalDetailsComparator, processSearchString} from '@libs/OptionsListUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
@@ -587,26 +587,24 @@ function getFilteredRecentAttendees(attendees: Attendee[], recentAttendees: Atte
         allRecentAttendees.push({email: currentUserEmail, displayName: currentUserEmail, avatarUrl: ''});
     }
 
-    const selectedAttendeeEmails = new Set(attendees.map(({email}) => email));
-    const selectedAttendeeDisplayNames = new Set(attendees.filter((attendee) => !attendee.email).map(({displayName}) => normalizeAttendeeName(displayName).toLowerCase()));
+    const selectedAttendeeEmails = new Set(attendees.filter((attendee) => !isNameOnlyAttendee(attendee)).map(({email}) => email));
+    const selectedAttendeeDisplayNames = new Set(attendees.filter(isNameOnlyAttendee).map(({displayName}) => normalizeAttendeeName(displayName).toLowerCase()));
     const seenAttendees = new Set<string>();
-    return (
-        allRecentAttendees
-            .filter((attendee) => {
-                // Deduplicate: use email for regular users, displayName for name-only attendees
-                const key = attendee.email || normalizeAttendeeName(attendee.displayName ?? '').toLowerCase();
-                if (!key || seenAttendees.has(key)) {
-                    return false;
-                }
-                seenAttendees.add(key);
-                return true;
-            })
-            .filter((attendee) =>
-                attendee.email ? !selectedAttendeeEmails.has(attendee.email) : !selectedAttendeeDisplayNames.has(normalizeAttendeeName(attendee.displayName).toLowerCase()),
-            )
-            // Use || to fall back to displayName for name-only attendees (empty email)
-            .map((attendee) => attendee.email || normalizeAttendeeName(attendee.displayName))
-    );
+    return allRecentAttendees
+        .filter((attendee) => {
+            const isGuest = isNameOnlyAttendee(attendee);
+            const identity = isGuest ? normalizeAttendeeName(attendee.displayName ?? '').toLowerCase() : attendee.email;
+            const key = `${isGuest ? 'name' : 'email'}:${identity}`;
+            if (!identity || seenAttendees.has(key)) {
+                return false;
+            }
+            seenAttendees.add(key);
+            return true;
+        })
+        .filter((attendee) =>
+            isNameOnlyAttendee(attendee) ? !selectedAttendeeDisplayNames.has(normalizeAttendeeName(attendee.displayName).toLowerCase()) : !selectedAttendeeEmails.has(attendee.email),
+        )
+        .map((attendee) => (isNameOnlyAttendee(attendee) ? normalizeAttendeeName(attendee.displayName) : (attendee.email ?? '')));
 }
 
 export {

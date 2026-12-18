@@ -877,6 +877,45 @@ describe('MergeTransactionUtils', () => {
                     expect(result.mergeableData.attendees).toEqual([submitter, guest]);
                 });
 
+                it.each([true, false])('should merge legacy and modern representations of the same guest (legacy target: %p)', (isLegacyTarget) => {
+                    // Given a guest stored by the old client and the equivalent guest stored without an email
+                    const legacy = {displayName: 'Sam Ortiz', email: 'sam ortiz', avatarUrl: ''};
+                    const modern = {displayName: 'sam  ORTIZ', avatarUrl: ''};
+                    const target = isLegacyTarget ? legacy : modern;
+                    const source = isLegacyTarget ? modern : legacy;
+
+                    // When comparing expense attendee lists in either direction
+                    const result = merge([submitter, target], [source, submitter]);
+
+                    // Then the same guest is not a conflict, and comparison does not migrate the target's data
+                    expect(result.conflictFields).not.toContain('attendees');
+                    expect(result.mergeableData.attendees).toEqual([submitter, target]);
+                });
+
+                it('should conflict when legacy guests have different display names', () => {
+                    // Given two legacy guests whose fake email values are the same
+                    const firstGuest = {displayName: 'Sam Ortiz', email: 'legacy guest', avatarUrl: ''};
+                    const secondGuest = {...firstGuest, displayName: 'Quinn Park'};
+
+                    // When determining which attendee list to keep
+                    const result = merge([submitter, firstGuest], [submitter, secondGuest]);
+
+                    // Then the name, not an invalid login, determines the guest identity
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it.each(['sam@example.com', '+16505550100', '+16505550100@expensify.sms'])('should keep contact %s separate from a legacy guest with the same name', (email) => {
+                    // Given a real email or phone contact and a legacy guest sharing its name
+                    const contact = {displayName: 'Sam Ortiz', email, avatarUrl: ''};
+                    const legacy = {displayName: 'Sam Ortiz', email: 'sam ortiz', avatarUrl: ''};
+
+                    // When the attendee identities are compared
+                    const result = merge([contact], [legacy]);
+
+                    // Then matching display names do not collapse a contact into a guest
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
                 it.each([true, false])('should conflict when only one nonempty list includes a guest (guest on target: %p)', (isGuestOnTarget) => {
                     // Given one expense with a guest and another with only the shared member
                     const withGuest = [submitter, {displayName: 'Sam Ortiz', avatarUrl: ''}];
