@@ -258,7 +258,6 @@ export {
     hasReimbursementCountries,
     isAutoPayApprovedReportsAvailable,
     getReimburserAccountID,
-    getABAWithdrawalAccount,
     getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     canPayViaABA,
