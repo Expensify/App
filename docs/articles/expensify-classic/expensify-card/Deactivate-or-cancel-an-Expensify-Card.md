@@ -37,5 +37,4 @@ To deactivate an employee’s Expensify Card:
 6. Click **Save**.
 7. Instruct the cardholder to cancel their Expensify card by following the **[For Cardholders](https://help.expensify.com/articles/expensify-classic/expensify-card/Deactivate-or-cancel-an-Expensify-Card#for-cardholders)** section above.  
 
-**Important:** If you suspect fraudulent access to a Domain Admin account, contact Concierge Support via the in-app chat or email at concierge@expensify.com. If necessary, we can temporarily manually suspend cards outside of the Expensify Domain.
-
+**Important:** If you suspect fraudulent access to a Domain Admin account, use a safe device and select **Support > Talk to a human** to request help securing the account and cards at risk. If you cannot sign in, email support@expensify.com.
