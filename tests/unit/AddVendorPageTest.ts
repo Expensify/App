@@ -66,6 +66,7 @@ const buildQBOWithStaleXeroPolicy = (qboVendors: Array<{id: string; name: string
 
 describe('AddVendorPage', () => {
     const vendorUnavailable = 'Vendor unavailable';
+    const vendorNone = 'None';
     const localeCompare = (a: string, b: string) => a.localeCompare(b);
 
     describe('getVendorSelectionItems', () => {
@@ -147,27 +148,38 @@ describe('AddVendorPage', () => {
     describe('getSelectedVendorItem', () => {
         it('resolves the stored vendorID to its current name', () => {
             const policy = buildQBOPolicy([{id: 'v-1', name: 'Acme Co', currency: 'USD'}]);
-            expect(getSelectedVendorItem(policy, 'v-1', vendorUnavailable)).toEqual({name: 'Acme Co', value: 'v-1'});
+            expect(getSelectedVendorItem(policy, 'v-1', vendorUnavailable, vendorNone)).toEqual({name: 'Acme Co', value: 'v-1'});
         });
 
         it('uses the unavailable label when a loaded active list does not contain the vendor', () => {
             const policy = buildQBOPolicy([]);
-            expect(getSelectedVendorItem(policy, 'v-missing', vendorUnavailable)).toEqual({name: vendorUnavailable, value: 'v-missing'});
+            expect(getSelectedVendorItem(policy, 'v-missing', vendorUnavailable, vendorNone)).toEqual({name: vendorUnavailable, value: 'v-missing'});
         });
 
         it('preserves the raw ID while the active vendor list is hydrating', () => {
             const policy = buildQBOPolicy(undefined);
-            expect(getSelectedVendorItem(policy, 'v-pending', vendorUnavailable)).toEqual({name: 'v-pending', value: 'v-pending'});
+            expect(getSelectedVendorItem(policy, 'v-pending', vendorUnavailable, vendorNone)).toEqual({name: 'v-pending', value: 'v-pending'});
         });
 
         it('uses the unavailable label after the vendor-matching source is disconnected', () => {
-            expect(getSelectedVendorItem(createRandomPolicy(0), 'v-disconnected', vendorUnavailable)).toEqual({name: vendorUnavailable, value: 'v-disconnected'});
+            expect(getSelectedVendorItem(createRandomPolicy(0), 'v-disconnected', vendorUnavailable, vendorNone)).toEqual({name: vendorUnavailable, value: 'v-disconnected'});
+        });
+
+        it('shows a saved None as the selected item, even after the vendor list loads', () => {
+            // Given a loaded vendor list, which marks any vendorID it doesn't contain as unavailable
+            const policy = buildQBOPolicy([{id: 'v-1', name: 'Acme Co', currency: 'USD'}]);
+
+            // When the rule's vendor is None
+            const selectedItem = getSelectedVendorItem(policy, CONST.RULES.VENDOR_ID_NONE, vendorUnavailable, vendorNone);
+
+            // Then the picker gets None with its own value, so the None option shows as selected instead of an unavailable vendor
+            expect(selectedItem).toEqual({name: vendorNone, value: CONST.RULES.VENDOR_ID_NONE});
         });
 
         it('returns undefined when no vendorID is set', () => {
             const policy = buildQBOPolicy([{id: 'v-1', name: 'Acme Co', currency: 'USD'}]);
-            expect(getSelectedVendorItem(policy, undefined, vendorUnavailable)).toBeUndefined();
-            expect(getSelectedVendorItem(policy, '', vendorUnavailable)).toBeUndefined();
+            expect(getSelectedVendorItem(policy, undefined, vendorUnavailable, vendorNone)).toBeUndefined();
+            expect(getSelectedVendorItem(policy, '', vendorUnavailable, vendorNone)).toBeUndefined();
         });
 
         it('uses the unavailable label (not the stale name) when the vendorID only resolves against an inactive connection', () => {
@@ -175,7 +187,7 @@ describe('AddVendorPage', () => {
             const policy = buildQBOWithStaleXeroPolicy([{id: 'v-1', name: 'Acme Co', currency: 'USD'}], {
                 xeroVendor: {id: 'xeroVendor', name: 'Stale Xero Vendor', email: 'stale@example.com'},
             });
-            expect(getSelectedVendorItem(policy, 'xeroVendor', vendorUnavailable)).toEqual({name: vendorUnavailable, value: 'xeroVendor'});
+            expect(getSelectedVendorItem(policy, 'xeroVendor', vendorUnavailable, vendorNone)).toEqual({name: vendorUnavailable, value: 'xeroVendor'});
         });
     });
 
@@ -216,8 +228,19 @@ describe('AddVendorPage', () => {
         });
 
         it('uses the shared vendor display resolver for the row title', () => {
-            expect(getVendorRuleDisplayValue(qboPolicy, 'v-1', vendorUnavailable)).toBe('Acme Co');
-            expect(getVendorRuleDisplayValue(createRandomPolicy(0), 'v-disconnected', vendorUnavailable)).toBe(vendorUnavailable);
+            expect(getVendorRuleDisplayValue(qboPolicy, 'v-1', vendorUnavailable, vendorNone)).toBe('Acme Co');
+            expect(getVendorRuleDisplayValue(createRandomPolicy(0), 'v-disconnected', vendorUnavailable, vendorNone)).toBe(vendorUnavailable);
+        });
+
+        it('shows None as the row title for a rule that clears the vendor, with or without a connection', () => {
+            // Given a rule whose vendor is None
+            // When the row title is resolved on a connected and a disconnected workspace
+            const connectedTitle = getVendorRuleDisplayValue(qboPolicy, CONST.RULES.VENDOR_ID_NONE, vendorUnavailable, vendorNone);
+            const disconnectedTitle = getVendorRuleDisplayValue(createRandomPolicy(0), CONST.RULES.VENDOR_ID_NONE, vendorUnavailable, vendorNone);
+
+            // Then both read None, since None is not a vendor that can go missing from the integration
+            expect(connectedTitle).toBe(vendorNone);
+            expect(disconnectedTitle).toBe(vendorNone);
         });
     });
 });

@@ -10782,6 +10782,11 @@ const CONST = {
             FAILED: 'failed',
         },
         TRIGGERS: RULE_TRIGGERS,
+        /**
+         * The vendorID a rule saves for "None". An empty vendorID means the rule doesn't set a vendor, so clearing it needs
+         * its own value. The server saves it as an empty vendor, which keeps vendor auto-matching off the expense.
+         */
+        VENDOR_ID_NONE: '__none__',
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
             FORWARD_TO: 'ForwardTo',

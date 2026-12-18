@@ -126,6 +126,7 @@ function renderPicker(props: Partial<React.ComponentProps<typeof SearchSingleSel
                 onSaveSelection={defaultProps.onSaveSelection}
                 shouldAutoSave={defaultProps.shouldAutoSave}
                 allowNoneOption={defaultProps.allowNoneOption}
+                noneOptionValue={defaultProps.noneOptionValue}
             />
         </OnyxListItemProvider>,
     );
@@ -211,6 +212,47 @@ describe('SearchSingleSelectionPicker', () => {
 
         const noneItem = screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${CONST.SEARCH.NONE_OPTION_KEY}`);
         expect(noneItem).toBeSelected();
+    });
+
+    it('shows a saved None with its own value as the selected None option, not as a second row', () => {
+        // Given a picker whose None saves its own value, and a saved selection of that value
+        const noneOptionValue = 'none-value';
+        renderPicker({
+            allowNoneOption: true,
+            noneOptionValue,
+            initiallySelectedItem: {name: 'None', value: noneOptionValue},
+        });
+
+        // When the picker renders
+        const noneRows = screen.getAllByText('None');
+
+        // Then only the None option shows, and it is the selected one
+        expect(noneRows).toHaveLength(1);
+        expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${CONST.SEARCH.NONE_OPTION_KEY}`)).toBeSelected();
+    });
+
+    it('saves the None value when None is tapped, and clears the selection when the selected None is tapped', () => {
+        // Given a picker whose None saves its own value, so it differs from clearing the selection
+        const noneOptionValue = 'none-value';
+        const onSaveWithItemSelected = jest.fn();
+        renderPicker({allowNoneOption: true, noneOptionValue, initiallySelectedItem: mockItems.at(0), onSaveSelection: onSaveWithItemSelected});
+
+        // When None is tapped while another item is selected
+        fireEvent.press(screen.getByText('None'));
+
+        // Then None's own value is saved
+        expect(onSaveWithItemSelected).toHaveBeenCalledWith(noneOptionValue);
+
+        // Given None is the saved selection
+        screen.unmount();
+        const onSaveWithNoneSelected = jest.fn();
+        renderPicker({allowNoneOption: true, noneOptionValue, initiallySelectedItem: {name: 'None', value: noneOptionValue}, onSaveSelection: onSaveWithNoneSelected});
+
+        // When the selected None is tapped again
+        fireEvent.press(screen.getByText('None'));
+
+        // Then the selection is cleared, the same way tapping any selected item clears it
+        expect(onSaveWithNoneSelected).toHaveBeenCalledWith('');
     });
 
     // Returns the rendered list-item testIDs in visual order so we can assert what is pinned to the top.

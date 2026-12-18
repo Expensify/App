@@ -3115,7 +3115,10 @@ function getHeaderMessageForNonUserList(translate: LocalizedTranslate, hasSelect
     return '';
 }
 
-function getNoneOption(searchValue: string, isSelected: boolean, translate: LocalizedTranslate) {
+/**
+ * @param value - what choosing "None" saves. It is empty unless "None" sets a value of its own instead of clearing the selection.
+ */
+function getNoneOption(searchValue: string, isSelected: boolean, translate: LocalizedTranslate, value = '') {
     const noneText = translate('common.none');
     if (!noneText.toLowerCase().includes(searchValue.toLowerCase())) {
         return [];
@@ -3126,7 +3129,7 @@ function getNoneOption(searchValue: string, isSelected: boolean, translate: Loca
             text: noneText,
             keyForList: CONST.SEARCH.NONE_OPTION_KEY,
             isSelected,
-            value: '',
+            value,
         },
     ];
 }
