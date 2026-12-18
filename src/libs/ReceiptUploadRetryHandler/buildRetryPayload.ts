@@ -175,6 +175,7 @@ function buildRetryPayload(context: ReceiptRetryDispatchContext, receiptFile: Fi
         delegateAccountID,
         currentUserAccountIDParam: currentUser.accountID,
         currentUserEmailParam: currentUser.login ?? '',
+        currentUserPersonalDetails: currentUser,
         quickAction: undefined,
         policyRecentlyUsedCurrencies: [],
         formatPhoneNumber,
