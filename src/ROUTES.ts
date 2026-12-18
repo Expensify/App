@@ -7,6 +7,8 @@
 import type {TupleToUnion, ValueOf} from 'type-fest';
 import type {UpperCaseCharacters} from 'type-fest/source/internal';
 
+import {SafeString} from 'expensify-common';
+
 import type {SearchFilterKey, SearchQueryString, UserFriendlyKey} from './components/Search/types';
 import type CONST from './CONST';
 import type {EnablePaymentsPageType, EnablePaymentsSubPageType, IOUAction, IOURequestType, IOUType, OdometerImageType} from './CONST';
@@ -1624,10 +1626,6 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
         getRoute: (cardID: string) => `card-details/${cardID}` as const,
     },
-    WORKSPACE_EXPENSIFY_CARD_DEACTIVATED: {
-        path: 'card-deactivated',
-        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
-    },
     WORKSPACE_MEMBER_DISPLAY_NAME: {
         path: 'display-name',
         entryScreens: [SCREENS.WORKSPACE.MEMBER_DETAILS],
@@ -1720,12 +1718,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW: {
         path: 'issue-new',
-        entryScreens: [
-            SCREENS.WORKSPACE.EXPENSIFY_CARD,
-            SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT,
-            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED,
-            SCREENS.WORKSPACE.MEMBER_DETAILS,
-        ],
+        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED],
     },
     KEYBOARD_SHORTCUTS: {
         path: 'keyboard-shortcuts',
@@ -4089,7 +4082,8 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_ACCOUNTING_CARD_RECONCILIATION route');
             }
 
-            return `workspaces/${policyID}/accounting/${connection as string}/card-reconciliation` as const;
+            // String() keeps the resulting template literal type simple and avoids TS2590 union complexity errors; the text is the same for every connection name and for undefined.
+            return `workspaces/${policyID}/accounting/${String(connection)}/card-reconciliation` as const;
         },
     },
     WORKSPACE_CATEGORIES: {
@@ -6578,7 +6572,7 @@ function getAttachmentModalScreenRoute(url: AttachmentRoutes, params?: ReportAtt
 
     const {source, attachmentID, type, reportID, reportActionID, accountID, isAuthTokenRequired, originalFileName, attachmentLink} = params;
 
-    const sourceParam = `?source=${encodeURIComponent(source as string)}`;
+    const sourceParam = `?source=${encodeURIComponent(SafeString(source))}`;
     const attachmentIDParam = attachmentID ? `&attachmentID=${attachmentID}` : '';
     const typeParam = type ? `&type=${type as string}` : '';
     const reportIDParam = reportID ? `&reportID=${reportID}` : '';
