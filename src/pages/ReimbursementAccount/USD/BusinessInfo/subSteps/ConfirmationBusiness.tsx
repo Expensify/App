@@ -2,6 +2,7 @@ import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -15,6 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {hasKey} from '@libs/ObjectUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
+import isIncorporationType from '@pages/ReimbursementAccount/USD/utils/isIncorporationType';
 import getSubStepValues from '@pages/ReimbursementAccount/utils/getSubStepValues';
 
 import CONST from '@src/CONST';
@@ -48,20 +50,25 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
 
-    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> => {
-        const errors = getFieldRequiredErrors(values, [BUSINESS_INFO_STEP_KEYS.HAS_NO_CONNECTION_TO_CANNABIS], translate);
+    const values = getSubStepValues(BUSINESS_INFO_STEP_KEYS, reimbursementAccountDraft, reimbursementAccount);
+    // The form stores both fields as plain strings, so only known keys can build a translation path.
+    const incorporationType = values[BUSINESS_INFO_STEP_KEYS.INCORPORATION_TYPE];
+    const validIncorporationType = isIncorporationType(incorporationType) ? incorporationType : undefined;
+    const incorporationState = values[BUSINESS_INFO_STEP_KEYS.INCORPORATION_STATE];
 
-        if (!values.hasNoConnectionToCannabis) {
+    const validate = (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> => {
+        const errors = getFieldRequiredErrors(formValues, [BUSINESS_INFO_STEP_KEYS.HAS_NO_CONNECTION_TO_CANNABIS], translate);
+
+        if (!formValues.hasNoConnectionToCannabis) {
             errors.hasNoConnectionToCannabis = translate('bankAccount.error.restrictedBusiness');
+        }
+
+        if (!validIncorporationType) {
+            errors[BUSINESS_INFO_STEP_KEYS.INCORPORATION_TYPE] = translate('common.error.fieldRequired');
         }
 
         return errors;
     };
-
-    const values = getSubStepValues(BUSINESS_INFO_STEP_KEYS, reimbursementAccountDraft, reimbursementAccount);
-    // The form stores both fields as plain strings, so only known keys can build a translation path.
-    const incorporationType = values[BUSINESS_INFO_STEP_KEYS.INCORPORATION_TYPE];
-    const incorporationState = values[BUSINESS_INFO_STEP_KEYS.INCORPORATION_STATE];
 
     const defaultCheckboxState = reimbursementAccountDraft?.[BUSINESS_INFO_STEP_KEYS.HAS_NO_CONNECTION_TO_CANNABIS] ?? false;
 
@@ -117,8 +124,10 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
                 onPress={() => {
                     onMove(BUSINESS_INFO_STEP_INDEXES.COMPANY_TYPE);
                 }}
-                value={hasKey(CONST.INCORPORATION_TYPES, incorporationType) ? translate(`businessInfoStep.incorporationType.${incorporationType}`) : undefined}
-            />
+                value={validIncorporationType ? translate(`businessInfoStep.incorporationType.${validIncorporationType}`) : undefined}
+            >
+                {!validIncorporationType && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+            </MenuItemField>
             <MenuItemField
                 sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.BUSINESS_INFO_INCORPORATION_DATE}
                 name={translate('businessInfoStep.incorporationDate')}
@@ -151,7 +160,7 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
                 submitButtonText={translate('common.confirm')}
                 style={[styles.mh5, styles.flexGrow1]}
                 enabledWhenOffline={false}
-                shouldHideFixErrorsAlert
+                shouldHideFixErrorsAlert={!!validIncorporationType}
             >
                 <InputWrapper
                     InputComponent={CheckboxWithLabel}
