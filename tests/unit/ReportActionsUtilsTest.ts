@@ -6730,6 +6730,46 @@ describe('ReportActionsUtils', () => {
             expect(message).toBe('changed fixed distance exclusion to 5.00 kilometers per claim (previously 5.00 miles)');
         });
 
+        it('names only the new distance when a fixed distance exclusion is first set', () => {
+            // Given a change log for the first fixed distance, which has no previous distance to compare against
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_COMMUTER_EXCLUSIONS,
+                reportActionID: '1',
+                created: '',
+                originalMessage: {
+                    updatedField: CONST.POLICY.COMMUTER_EXCLUSION_TYPE.FIXED_DISTANCE,
+                    newValue: 5,
+                    unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                },
+                message: [],
+            } as ReportAction;
+
+            // When NewDot formats the workspace audit action
+            const message = getUpdatedCommuterExclusionsMessage(translateLocal, action);
+
+            // Then it only names the new distance, since there is no earlier one to mention
+            expect(message).toBe('set fixed distance exclusion to 5.00 miles per claim');
+        });
+
+        it('says commute exclusions were turned off when an admin disables them', () => {
+            // Given a change log for an admin turning commute exclusions off, which carries no method or distance
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_COMMUTER_EXCLUSIONS,
+                reportActionID: '1',
+                created: '',
+                originalMessage: {
+                    updatedField: CONST.POLICY.COMMUTER_EXCLUSION_TYPE.DISABLED,
+                },
+                message: [],
+            } as ReportAction;
+
+            // When NewDot formats the workspace audit action
+            const message = getUpdatedCommuterExclusionsMessage(translateLocal, action);
+
+            // Then it says exclusions were turned off, so admins know commute distance is no longer subtracted from distance expenses
+            expect(message).toBe('disabled exclude commutes for distance rates');
+        });
+
         const buildWeekdaysOnlyAction = (newValue?: boolean) =>
             ({
                 actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_COMMUTER_EXCLUSIONS,
