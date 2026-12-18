@@ -5,23 +5,25 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isRecord} from '@libs/ObjectUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import React, {useEffect, useRef, useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import type {WebViewMessageEvent} from 'react-native-webview';
 
-import type {WalletStatementMessage, WalletStatementProps} from './types';
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import React, {useRef} from 'react';
+import {StyleSheet, View} from 'react-native';
+import {WebView} from 'react-native-webview';
+
+import type {WalletStatementProps} from './types';
 
 import handleWalletStatementNavigation from './walletNavigationUtils';
 
 function WalletStatementModal({statementPageURL}: WalletStatementProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
-    const [isLoading, setIsLoading] = useState(true);
-    const authToken = session?.authToken ?? null;
-
+    const [session] = useOnyx(ONYXKEYS.SESSION);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
@@ -29,21 +31,28 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const delegateAccountID = useDelegateAccountID();
-    const iframeRef = useRef<HTMLIFrameElement>(null);
-    const statementPageOrigin = new URL(statementPageURL).origin;
 
-    /**
-     * Handles in-app navigation for iframe links
-     */
-    const navigate = (event: MessageEvent<WalletStatementMessage>) => {
-        // Any page that holds a reference to this window can post a message to it,
-        // so we only act on messages sent by the statement page inside our iframe.
-        if (event.origin !== statementPageOrigin || event.source !== iframeRef.current?.contentWindow) {
+    const webViewRef = useRef<WebView>(null);
+
+    const authToken = session?.authToken ?? null;
+
+    const renderLoading = () => (
+        <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
+            <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+        </View>
+    );
+
+    const onMessage = (event: WebViewMessageEvent) => {
+        let parsedData: unknown;
+        try {
+            parsedData = JSON.parse(event.nativeEvent.data);
+        } catch (error) {
+            console.error('Error parsing message from WebView:', error);
             return;
         }
-
-        const {data} = event;
-        const {type, url} = data || {};
+        if (!webViewRef.current || !isRecord(parsedData)) {
+            return;
+        }
         handleWalletStatementNavigation(
             conciergeReportID,
             introSelected,
@@ -52,40 +61,26 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
             hasCompletedGuidedSetupFlow,
             conciergePersonalDetails,
             delegateAccountID,
-            type,
-            url,
+            typeof parsedData.type === 'string' ? parsedData.type : undefined,
+            typeof parsedData.url === 'string' ? parsedData.url : undefined,
         );
     };
 
-    // The statement page posts a message to this window when a link is clicked.
-    // This lets us handle the navigation in the app, outside of the iframe.
-    useEffect(() => {
-        window.addEventListener('message', navigate);
-        return () => {
-            window.removeEventListener('message', navigate);
-        };
-    }, [navigate]);
-
     return (
-        <View style={styles.flex1}>
-            {isLoading && (
-                <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
-                    <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-                </View>
-            )}
-            <iframe
-                ref={iframeRef}
-                src={`${statementPageURL}&authToken=${authToken}`}
-                title="Statements"
-                height="100%"
-                width="100%"
-                seamless
-                // frameBorder is deprecated in HTML5 but needed for consistent cross-browser iframe border removal
-                // eslint-disable-next-line @typescript-eslint/no-deprecated
-                frameBorder="0"
-                onLoad={() => setIsLoading(false)}
-            />
-        </View>
+        <WebView
+            ref={webViewRef}
+            originWhitelist={['https://*']}
+            source={{
+                uri: statementPageURL,
+                headers: {
+                    Cookie: `authToken=${authToken}`,
+                },
+            }}
+            incognito // 'incognito' prop required for Android, issue here https://github.com/react-native-webview/react-native-webview/issues/1352
+            startInLoadingState
+            renderLoading={renderLoading}
+            onMessage={onMessage}
+        />
     );
 }
 
