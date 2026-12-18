@@ -2,12 +2,14 @@
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {PersonalDetails, Report, ReportAction} from '@src/types/onyx';
+import type {PersonalDetails, Report, ReportAction, ReportActions} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isBillReport} from './BillUtils';
 import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
+import {getOriginalMessage} from './ReportActionMessageUtils';
+import {isActionOfType} from './ReportActionTypeGuards';
 
 type BillPayParticipants = {isInvoice: boolean; senderAccountID: number | undefined; receiverAccountID: number | undefined};
 
@@ -17,15 +19,22 @@ function isBillPayReport(report: OnyxEntry<Report>, isInvoiceLinkedToBill: boole
     return isBillReport(report) || (report?.type === CONST.REPORT.TYPE.INVOICE && isInvoiceLinkedToBill);
 }
 
+function isBillPayHistoryActionType(action: OnyxEntry<ReportAction>): boolean {
+    return (
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED)
+    );
+}
+
 function isBillPayHistoryAction(action: OnyxEntry<ReportAction>, report: OnyxEntry<Report>, isInvoiceLinkedToBill: boolean): boolean {
-    if (
-        action?.actionName !== CONST.REPORT.ACTIONS.TYPE.CREATED &&
-        action?.actionName !== CONST.REPORT.ACTIONS.TYPE.SUBMITTED &&
-        action?.actionName !== CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED
-    ) {
-        return false;
-    }
-    return isBillPayReport(report, isInvoiceLinkedToBill);
+    return isBillPayHistoryActionType(action) && isBillPayReport(report, isInvoiceLinkedToBill);
+}
+
+// The bill's history is credited to its processor, or to Concierge for email intake, which names none. Neither is known until the creation action loads.
+function getBillPayHistoryActorAccountID(reportActions: OnyxEntry<ReportActions>): number | undefined {
+    const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
+    return createdAction ? getOriginalMessage(createdAction)?.processor || CONST.ACCOUNT_ID.CONCIERGE : undefined;
 }
 
 // Bill Pay history replaces the stored creation and submission actors.
@@ -61,5 +70,14 @@ function getBillPayHistoryMessage(translate: LocalizedTranslate, isInvoice: bool
     return isInvoice ? translate('billPay.invoiceSubmitted', {receiver: participant}) : translate('billPay.billSubmitted', {receiver: participant});
 }
 
-export {getBillPayHistoryMessage, getBillPayHistoryParticipantAccountID, getBillPayHistoryParticipantName, isBillPayHistoryAction, isBillPayReport, shouldKeepBillPayActorHeader};
+export {
+    getBillPayHistoryActorAccountID,
+    getBillPayHistoryMessage,
+    getBillPayHistoryParticipantAccountID,
+    getBillPayHistoryParticipantName,
+    isBillPayHistoryAction,
+    isBillPayHistoryActionType,
+    isBillPayReport,
+    shouldKeepBillPayActorHeader,
+};
 export type {BillPayParticipants};

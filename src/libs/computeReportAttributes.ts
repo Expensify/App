@@ -33,6 +33,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import type {DerivedSourceValues} from './actions/OnyxDerived/types';
 
 import {hasKeyTriggeredCompute} from './actions/OnyxDerived/utils';
+import {isBillPayHistoryActionType} from './BillPayReportActionUtils';
 import computeReportName from './computeReportName';
 import {convertToDisplayStringForLocale, convertToDisplayStringWithoutCurrencyForLocale} from './CurrencyUtils';
 import {getCachedEnvironment} from './Environment/getEnvironment';
@@ -475,11 +476,7 @@ function computeReportAttributes(
                 continue;
             }
             for (const reportAction of Object.values(reportActions?.[parentReportKey.replace(ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS)] ?? {})) {
-                const isBillPayHistoryCandidate =
-                    isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
-                    isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
-                    isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED);
-                if (isBillPayHistoryCandidate && reportAction.childReportID) {
+                if (isBillPayHistoryActionType(reportAction) && reportAction.childReportID) {
                     reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
                 }
             }

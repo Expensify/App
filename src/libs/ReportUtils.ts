@@ -106,7 +106,7 @@ import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
 import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAccount';
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
-import {isBillPayHistoryAction} from './BillPayReportActionUtils';
+import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
@@ -4770,13 +4770,10 @@ function getIconsForChatThread(
     // A thread on a bill's creation or submission shows the processor or Concierge, like the bill's own row.
     const parentReport = getReportOrDraftReport({reportID: report.parentReportID});
     const isBillPayHistory = isBillPayHistoryAction(parentReportAction, parentReport, isParentInvoiceLinkedToBill);
-    const billCreatedAction = isBillPayHistory
-        ? Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`] ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED))
-        : undefined;
     // Until the parent's creation action loads, the processor is unknown, so the thread keeps the action's own actor.
-    const actorAccountID = billCreatedAction
-        ? getOriginalMessage(billCreatedAction)?.processor || CONST.ACCOUNT_ID.CONCIERGE
-        : getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
+    const actorAccountID =
+        (isBillPayHistory ? getBillPayHistoryActorAccountID(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]) : undefined) ??
+        getReportActionActorAccountID(parentReportAction, report as OnyxEntry<Report>, report as OnyxEntry<Report>);
     const actorDetails = actorAccountID ? personalDetails?.[actorAccountID] : undefined;
     const actorDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: actorDetails, defaultValue: '', shouldFallbackToHidden: false, translate, formatPhoneNumber});
     const actorIcon = {

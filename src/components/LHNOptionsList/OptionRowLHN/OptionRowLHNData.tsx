@@ -13,7 +13,7 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import {useReportAttributesByID, useReportNameEntries} from '@hooks/useReportAttributes';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
-import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
+import {isBillPayHistoryAction, isBillPayHistoryActionType} from '@libs/BillPayReportActionUtils';
 import {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
@@ -231,11 +231,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const parentReportAction = fullReport?.parentReportActionID ? parentReportActions?.[fullReport.parentReportActionID] : undefined;
     const parentReportActionActorAccountID = getReportActionActorAccountID(parentReportAction, fullReport, fullReport);
     // A thread on a bill's creation or submission shows the bill's processor, who is usually not in the thread.
-    const isParentPossibleBillPayHistory =
-        (parentReportType === CONST.REPORT.TYPE.BILL || parentReportType === CONST.REPORT.TYPE.INVOICE) &&
-        (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) ||
-            isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
-            isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED));
+    const isParentPossibleBillPayHistory = (parentReportType === CONST.REPORT.TYPE.BILL || parentReportType === CONST.REPORT.TYPE.INVOICE) && isBillPayHistoryActionType(parentReportAction);
     const parentBillProcessorAccountID = isParentPossibleBillPayHistory ? getBillPayHistoryActorAccountIDSelector(parentReportActions) : undefined;
     const [isParentInvoiceLinkedToBill = false] = useOnyx(
         `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isParentPossibleBillPayHistory ? fullReport?.parentReportID : undefined)}`,
