@@ -13,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyType} from '@src/types/form/WorkspaceConfirmationForm';
 import type {OnyxInputOrEntry, Policy} from '@src/types/onyx';
 import type {CommuterExclusions} from '@src/types/onyx/Policy';
+import type SecurityGroup from '@src/types/onyx/SecurityGroup';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -329,6 +330,82 @@ function getGroupPoliciesWhereReportCanBeCreated(policies: OnyxCollection<Policy
 }
 
 /**
+ * Finds the single group workspace where the user can create a report. Returns undefined when there is none or more
+ * than one, and only an ID, so a `useOnyx` selector built on it does not re-render when unrelated workspaces change.
+ */
+function getSingleGroupPolicyID(policies: OnyxCollection<Policy>, login: string): string | undefined {
+    if (!policies) {
+        return undefined;
+    }
+
+    let singlePolicyID: string | undefined;
+    for (const policy of Object.values(policies)) {
+        if (!canCreateReportOnPolicy(policy, login)) {
+            continue;
+        }
+        if (!singlePolicyID) {
+            singlePolicyID = policy.id;
+        } else {
+            return undefined;
+        }
+    }
+
+    return singlePolicyID;
+}
+
+type PreferredPolicyRestriction = {
+    /** Whether the user is restricted to use only the preferred policy */
+    isRestrictedToPreferredPolicy: boolean;
+
+    preferredPolicyID: string | undefined;
+
+    /** Whether the user is restricted from creating policies */
+    isRestrictedPolicyCreation: boolean;
+};
+
+/** Reads the workspace restrictions that the user's domain security group sets */
+function getPreferredPolicyRestriction(securityGroup: OnyxEntry<SecurityGroup>): PreferredPolicyRestriction {
+    // Only restrict if both enableRestrictedPrimaryPolicy is true AND we have a valid policy ID
+    const restrictedPolicyID = securityGroup?.restrictedPrimaryPolicyID;
+    const hasValidPolicyID = !!restrictedPolicyID && typeof restrictedPolicyID === 'string' && restrictedPolicyID.trim() !== '';
+    const isRestrictionEnabled = securityGroup?.enableRestrictedPrimaryPolicy === true;
+
+    return {
+        isRestrictedToPreferredPolicy: isRestrictionEnabled && hasValidPolicyID,
+        preferredPolicyID: restrictedPolicyID,
+        isRestrictedPolicyCreation: securityGroup?.enableRestrictedPolicyCreation === true,
+    };
+}
+
+type DefaultExpensePolicyCandidates = {
+    /** The workspace the user's domain security group restricts them to */
+    preferredPolicy: OnyxEntry<Policy>;
+    isRestrictedToPreferredPolicy: boolean;
+    activePolicy: OnyxEntry<Policy>;
+
+    /** The workspace `getSingleGroupPolicyID` finds */
+    singleGroupPolicy: OnyxEntry<Policy>;
+    login: string;
+};
+
+/**
+ * Picks the workspace a new expense goes to when the user has not chosen one: the one their domain restricts them to,
+ * then the active workspace, then the only workspace they can create reports on. It takes the candidates rather than
+ * the whole collection, so `useDefaultExpensePolicy` can subscribe to each of them on its own.
+ */
+function getDefaultExpensePolicy({preferredPolicy, isRestrictedToPreferredPolicy, activePolicy, singleGroupPolicy, login}: DefaultExpensePolicyCandidates): OnyxEntry<Policy> {
+    if (isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login)) {
+        return preferredPolicy;
+    }
+
+    if (canCreateReportOnPolicy(activePolicy, login)) {
+        return activePolicy;
+    }
+
+    return singleGroupPolicy;
+}
+
+/**
  * Resolves the default workspace for report creation: the active policy when it's one of the eligible
  * workspaces, otherwise the only eligible workspace, else undefined.
  */
@@ -471,6 +548,9 @@ export {
     hasAnyPaidPolicy,
     canCreateReportOnPolicy,
     getGroupPoliciesWhereReportCanBeCreated,
+    getSingleGroupPolicyID,
+    getPreferredPolicyRestriction,
+    getDefaultExpensePolicy,
     getDefaultChatEnabledPolicy,
     getDefaultChatEnabledPolicySelection,
     hasOtherControlWorkspaces,

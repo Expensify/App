@@ -62,6 +62,7 @@ import {PortalHost} from '@gorhom/portal';
 import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 
+import AppIntentsHandler from './AppIntentsHandler';
 import attachmentModalScreenOptions from './attachmentModalScreenOptions';
 import AuthScreensInitHandler from './AuthScreensInitHandler';
 import createRootStackNavigator from './createRootStackNavigator';
@@ -205,6 +206,7 @@ function AuthScreens() {
                     ]}
                 >
                     <KeyboardShortcutsHandler />
+                    <AppIntentsHandler />
                     <RootStack.Navigator persistentScreens={[NAVIGATORS.TAB_NAVIGATOR, NAVIGATORS.RIGHT_MODAL_NAVIGATOR]}>
                         {/* TAB_NAVIGATOR (containing Home and Workspaces) has to be the first navigator in auth screens. */}
                         <RootStack.Screen
