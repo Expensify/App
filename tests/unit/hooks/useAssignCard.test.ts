@@ -253,7 +253,7 @@ describe('useAssignCard', () => {
     describe('delegate access', () => {
         it.each([false, true])('blocks a Limited Copilot before assignment side effects when offline is %s', (isOffline) => {
             // Given an eligible direct feed and a Limited Copilot, including when offline
-            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
             jest.mocked(useNetwork).mockReturnValue({isOffline});
             jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
             const {result} = renderHook(() => useAssignCard({feedName: mockDirectFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
@@ -275,7 +275,7 @@ describe('useAssignCard', () => {
 
         it.each([false, true])('allows assignment for an owner or Full Copilot (acting as delegate: %s)', (isActingAsDelegate) => {
             // Given an owner or Full Copilot with an eligible commercial feed
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
             jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
             const {result} = renderHook(() => useAssignCard({feedName: mockCustomFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
 
