@@ -1554,19 +1554,30 @@ function isDateStringInMonth(dateString: string, year: number, month: number): b
     return datePart >= monthRange.start && datePart <= monthRange.end;
 }
 
-/** Returns a compact date label, e.g. "Sep 15, ’26", or "Sep 15" when the year is left out. */
+/** Returns a localized compact date label, e.g. "Sep 15, 26", or "Sep 15" when the year is left out. */
 function getShortFormattedDayForSearch(day: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(parse(day, 'yyyy-MM-dd', new Date()), shouldShowYear ? 'MMM d, ’yy' : 'MMM d', {locale: dateFnsLocale});
+    const date = parse(day, CONST.DATE.FNS_FORMAT_STRING, new Date());
+    // Let the locale place and punctuate the compact year rather than imposing the English apostrophe.
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldShowYear ? '2-digit' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
+}
+
+/** Formats a calendar date as a full month and year in the language's order, e.g. September 2025. */
+function formatToMonthYear(date: Date, dateFnsLocale: DateFnsLocale | undefined): string {
+    return getDateTimeFormatter(dateFnsLocale, {month: 'long', year: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /** Returns a month label, e.g. "September 2025". */
 function getFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined): string {
-    return format(new Date(year, month - 1, 1), 'LLLL yyyy', {locale: dateFnsLocale});
+    return formatToMonthYear(new Date(year, month - 1, 1), dateFnsLocale);
 }
 
-/** Returns a compact month label, e.g. "Sep ’25". */
+/** Returns a localized compact month label, e.g. "Sep 25". */
 function getShortFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(new Date(year, month - 1, 1), shouldShowYear ? 'LLL ’yy' : 'LLL', {locale: dateFnsLocale});
+    const date = new Date(year, month - 1, 1);
+    if (!shouldShowYear) {
+        return format(date, 'LLL', {locale: dateFnsLocale});
+    }
+    return getDateTimeFormatter(dateFnsLocale, {month: 'short', year: '2-digit', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /**
@@ -1762,6 +1773,7 @@ const DateUtils = {
     getWeekDateRange,
     isDateStringInMonth,
     getShortFormattedDayForSearch,
+    formatToMonthYear,
     getFormattedMonthForSearch,
     getShortFormattedMonthForSearch,
     getFormattedDateRangeForSearch,

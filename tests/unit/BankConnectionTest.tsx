@@ -44,7 +44,7 @@ jest.mock('@hooks/useLocalize', () => ({
 }));
 
 // Jest resolves the folder to index.native.tsx, and the popup logic is web-only
-const BankConnection = jest.requireActual<typeof BankConnectionModule>('@pages/workspace/companyCards/BankConnection/index.tsx').default;
+const BankConnection = jest.requireActual<typeof BankConnectionModule>('@pages/workspace/companyCards/BankConnection/index.web.tsx').default;
 
 const mockUseCardFeeds = jest.mocked(useCardFeeds);
 const mockCloseRHPFlow = jest.spyOn(Navigation, 'closeRHPFlow').mockImplementation(() => {});

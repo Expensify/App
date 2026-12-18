@@ -71,6 +71,8 @@ export type {default as UpdateRilletBillPaymentAccountParams} from './UpdateRill
 export type {default as UpdateRilletFxExpenseAccountParams} from './UpdateRilletFxExpenseAccountParams';
 export type {default as UpdateRilletSyncExpensifyCardSettlementsParams} from './UpdateRilletSyncExpensifyCardSettlementsParams';
 export type {default as UpdateRilletSettlementsAccountParams} from './UpdateRilletSettlementsAccountParams';
+export type {default as UpdateRilletSettlementStreamEnabledParams} from './UpdateRilletSettlementStreamEnabledParams';
+export type {default as UpdateRilletSettlementStreamBankAccountParams} from './UpdateRilletSettlementStreamBankAccountParams';
 export type {default as UpdateRilletSyncTravelBillingSettlementsParams} from './UpdateRilletSyncTravelBillingSettlementsParams';
 export type {default as UpdateRilletTravelBillingSettlementsAccountParams} from './UpdateRilletTravelBillingSettlementsAccountParams';
 export type {default as SyncPolicyToDualEntryParams} from './SyncPolicyToDualEntryParams';
@@ -170,6 +172,11 @@ export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCre
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
+export type {default as UpdateCountExporterParams} from './UpdateCountExporterParams';
+export type {default as UpdateCountExportDateParams} from './UpdateCountExportDateParams';
+export type {default as UpdateCountDefaultVendorParams} from './UpdateCountDefaultVendorParams';
+export type {default as UpdateCountCreditCardAccountParams} from './UpdateCountCreditCardAccountParams';
+export type {default as UpdateCountCardHasFeedParams} from './UpdateCountCardHasFeedParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';
@@ -334,6 +341,7 @@ export type {default as ChronosRemoveOOOEventParams} from './ChronosRemoveOOOEve
 export type {default as TransferWalletBalanceParams} from './TransferWalletBalanceParams';
 export type {default as DeleteWorkspaceParams} from './DeleteWorkspaceParams';
 export type {default as ArchivePolicyParams} from './ArchivePolicyParams';
+export type {default as QueueBulkArchivePolicyParams} from './QueueBulkArchivePolicyParams';
 export type {default as UnarchivePolicyParams} from './UnarchivePolicyParams';
 export type {default as ShareBankAccountAndSetPayerParams} from './ShareBankAccountAndSetPayerParams';
 export type {default as CreateWorkspaceParams} from './CreateWorkspaceParams';
@@ -502,6 +510,7 @@ export type {default as ConvertTrackedExpenseToRequestParams} from './ConvertTra
 export type {default as ShareTrackedExpenseParams} from './ShareTrackedExpenseParams';
 export type {default as CategorizeTrackedExpenseParams} from './CategorizeTrackedExpenseParams';
 export type {default as LeavePolicyParams} from './LeavePolicyParams';
+export type {default as QueueBulkLeavePolicyParams} from './QueueBulkLeavePolicyParams';
 export type {default as OpenPolicyAccountingPageParams} from './OpenPolicyAccountingPageParams';
 export type {default as DismissViolationParams} from './DismissViolationParams';
 export type {default as SearchParams} from './Search';
@@ -595,6 +604,7 @@ export type {default as SetPolicyCategoryDescriptionRequiredParams} from './SetP
 export type {default as SetPolicyCategoryAttendeesRequiredParams} from './SetPolicyCategoryAttendeesRequiredParams';
 export type {default as SetPolicyCategoryApproverParams} from './SetPolicyCategoryApproverParams';
 export type {default as SetPolicyMemberCategoryVisibilityParams} from './SetPolicyMemberCategoryVisibilityParams';
+export type {default as SetPolicyMemberTagVisibilityParams} from './SetPolicyMemberTagVisibilityParams';
 export type {default as SetPolicyCategoryMemberVisibilityParams} from './SetPolicyCategoryMemberVisibilityParams';
 export type {default as SetWorkspaceCategoryDescriptionHintParams} from './SetWorkspaceCategoryDescriptionHintParams';
 export type {default as SetPolicyCategoryTaxParams} from './SetPolicyCategoryTaxParams';
@@ -620,6 +630,7 @@ export type {default as ImportCategoriesSpreadsheetParams} from './ImportCategor
 export type {default as ImportMembersSpreadsheetParams} from './ImportMembersSpreadsheet';
 export type {default as ImportMerchantRulesSpreadsheetParams} from './ImportMerchantRulesSpreadsheet';
 export type {default as ExportMembersSpreadsheetParams} from './ExportMembersSpreadsheetParams';
+export type {default as QueueBulkExportPolicyMembersParams} from './QueueBulkExportPolicyMembersParams';
 export type {default as ImportTagsSpreadsheetParams} from './ImportTagsSpreadsheet';
 export type {default as ExportCategoriesSpreadsheetParams} from './ExportCategoriesSpreadsheet';
 export type {default as ExportTagsSpreadsheetParams} from './ExportTagsSpreadsheet';
@@ -768,7 +779,6 @@ export type {default as UpdateSamlRequiredParams} from './UpdateSamlRequiredPara
 export type {default as AddMemberToDomainParams} from './AddMemberToDomainParams';
 export type {default as GetInsightsParams} from './GetInsightsParams';
 export type {default as GetInsightsDetailsParams} from './GetInsightsDetailsParams';
-export type {default as GetInsightsExplanationParams} from './GetInsightsExplanationParams';
 export type {default as OpenSearchPageParams} from './OpenSearchPageParams';
 export type {default as ParseExpenseFiltersParams} from './ParseExpenseFiltersParams';
 export type {default as TranslateReceiptParams} from './TranslateReceiptParams';
