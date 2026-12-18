@@ -136,6 +136,40 @@ function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, log
     );
 }
 
+/**
+ * Turns a comma-separated search like "Ann, Bob, Cy" into one option per name.
+ * A name that is exactly a contact's login or name becomes that contact. Any other name becomes a new option.
+ */
+function getCommaSeparatedOptions(options: OptionData[], config: GetUserToInviteConfig): OptionData[] {
+    const contactsByLogin = new Map<string, OptionData>();
+    const contactsByName = new Map<string, OptionData>();
+    for (const contact of options) {
+        if (!contact.login || config.loginsToExclude?.[contact.login]) {
+            continue;
+        }
+        const login = contact.login.toLowerCase();
+        if (!contactsByLogin.has(login)) {
+            contactsByLogin.set(login, contact);
+        }
+
+        const contactName = contact.text.toLowerCase();
+        if (!contactsByName.has(contactName)) {
+            contactsByName.set(contactName, contact);
+        }
+    }
+
+    // Keyed by accountID so a name that is repeated in the list is only offered once
+    const optionsByAccountID = new Map<number, OptionData>();
+    for (const name of config.searchValue.split(',')) {
+        const searchValue = name.trim();
+        const option = contactsByLogin.get(searchValue.toLowerCase()) ?? contactsByName.get(searchValue.toLowerCase()) ?? getUserToInviteOption({...config, searchValue});
+        if (option) {
+            optionsByAccountID.set(option.accountID, option);
+        }
+    }
+    return [...optionsByAccountID.values()];
+}
+
 function getContactOption({searchValue, firstName, lastName, email, phone, avatar, countryCode, loginList, formatPhoneNumber}: GetContactConfig): OptionData | null {
     // If email is provided, use it as the primary identifier
     const effectiveSearchValue = email || searchValue;
@@ -583,6 +617,7 @@ export {
     filterAgentsPersonalDetailsByAccountIDs,
     getHeaderMessage,
     getUserToInviteOption,
+    getCommaSeparatedOptions,
     getFilteredRecentAttendees,
 };
 
