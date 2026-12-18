@@ -1,3 +1,4 @@
+import {isEmpty as isQueuedOnyxUpdatesEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {reconnect} from '@libs/actions/Reconnect';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
@@ -64,7 +65,12 @@ function deactivate() {
 }
 
 function hasQueueDroppedReconnect(): boolean {
-    return isWaitingForReconnect && !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.RECONNECT_APP || request.command === WRITE_COMMANDS.OPEN_APP);
+    // A ReconnectApp that left the queue can still have its answer waiting for the queue to drain
+    return (
+        isWaitingForReconnect &&
+        isQueuedOnyxUpdatesEmpty() &&
+        !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.RECONNECT_APP || request.command === WRITE_COMMANDS.OPEN_APP)
+    );
 }
 
 /**

@@ -1,3 +1,4 @@
+import {isEmpty as isQueuedOnyxUpdatesEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {reconnect} from '@libs/actions/Reconnect';
 import activateReauthenticator from '@libs/actions/Session/AttachmentImageReauthenticator';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -14,6 +15,7 @@ import Onyx from 'react-native-onyx';
 
 jest.mock('@libs/Log');
 jest.mock('@userActions/PersistedRequests', () => ({getAllIncludingOngoing: jest.fn(() => [])}));
+jest.mock('@libs/actions/QueuedOnyxUpdates', () => ({isEmpty: jest.fn(() => true)}));
 jest.mock('@libs/actions/Reconnect', () => ({reconnect: jest.fn()}));
 jest.mock('@libs/Reauthentication', () => ({__esModule: true, default: jest.fn(() => Promise.resolve({wasSuccessful: true}))}));
 jest.mock('@libs/NetworkState', () => ({getIsOffline: jest.fn(() => false)}));
@@ -47,6 +49,7 @@ describe('AttachmentImageReauthenticator', () => {
         jest.clearAllMocks();
         jest.mocked(getIsOffline).mockReturnValue(false);
         jest.mocked(getAllIncludingOngoing).mockReturnValue([]);
+        jest.mocked(isQueuedOnyxUpdatesEmpty).mockReturnValue(true);
     });
 
     afterEach(async () => {
@@ -167,6 +170,21 @@ describe('AttachmentImageReauthenticator', () => {
         await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
 
         // Then it doesn't send another ReconnectApp, since the queued one can still bring the new session
+        expect(reconnect).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps waiting when the receipt is reopened while the ReconnectApp answer is still waiting for the queue to drain', async () => {
+        // Given a receipt shown with an expired session that already reconnected, and ReconnectApp left the queue with its answer not applied yet
+        const session = {authToken: 'tenthToken', encryptedAuthToken: 'tenthEncryptedToken'};
+        activateReauthenticator(session);
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
+        jest.mocked(isQueuedOnyxUpdatesEmpty).mockReturnValue(false);
+
+        // When the receipt is reopened with the same session
+        activateReauthenticator(session);
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
+
+        // Then it keeps waiting for that answer instead of sending another ReconnectApp
         expect(reconnect).toHaveBeenCalledTimes(1);
     });
 
