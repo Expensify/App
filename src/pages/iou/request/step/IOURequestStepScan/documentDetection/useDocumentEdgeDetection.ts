@@ -12,12 +12,12 @@ import {useEffect, useEffectEvent, useState} from 'react';
 import {useSharedValue} from 'react-native-reanimated';
 import {createSynchronizable, scheduleOnRN} from 'react-native-worklets';
 
-import type {AutoCaptureGate, AutoCapturePhase} from './autoCaptureGate';
+import type {AutoCaptureGate, AutoCaptureGuidance, AutoCaptureGuidanceState, AutoCapturePhase} from './autoCaptureGate';
 import type {OneEuroState, ViewEdge} from './edgeGeometry';
 import type DocumentQuad from './types';
 import type {DocumentEdge, QuadPoint} from './types';
 
-import {getNextAutoCaptureGate, getQuadCentre, getVisiblePreviewArea, IDLE_AUTO_CAPTURE_GATE} from './autoCaptureGate';
+import {getNextAutoCaptureGate, getNextAutoCaptureGuidanceState, getQuadCentre, getVisiblePreviewArea, IDLE_AUTO_CAPTURE_GATE, INITIAL_AUTO_CAPTURE_GUIDANCE_STATE} from './autoCaptureGate';
 import {buildEdge, EDGE_POINT_COUNT, filterOneEuro, getEdgeShape, getViewEdgeAndCorners, hasLocalBendChange, resampleEdge} from './edgeGeometry';
 import getDocumentDetector from './getDocumentDetector';
 import documentReader from './readDocument';
@@ -31,7 +31,7 @@ const edgeGeometry = {EDGE_POINT_COUNT, buildEdge, filterOneEuro, getEdgeShape, 
 
 const platformReader = {readDocument: documentReader.readDocument};
 
-const autoCaptureGate = {getNextAutoCaptureGate, getQuadCentre, getVisiblePreviewArea};
+const autoCaptureGate = {getNextAutoCaptureGate, getNextAutoCaptureGuidanceState, getQuadCentre, getVisiblePreviewArea};
 const IDLE_PHASE = IDLE_AUTO_CAPTURE_GATE.phase;
 
 const FRAME_OUTPUT_OPTIONS = {
@@ -130,6 +130,9 @@ type UseDocumentEdgeDetectionParams = {
 
     /** Called when the receipt's readiness for auto-capture changes, with the receipt's centre in preview view points */
     onAutoCaptureGateChange?: (phase: AutoCapturePhase, centreX: number, centreY: number) => void;
+
+    /** Called when the hint telling the user what auto-capture is waiting for changes */
+    onAutoCaptureGuidanceChange?: (guidance: AutoCaptureGuidance | null) => void;
 };
 
 // Reanimated shared values block on the UI thread when read from the camera's runtime, so the frame worklet uses Synchronizables.
@@ -145,6 +148,7 @@ function createFrameState() {
         outlineState: createSynchronizable<OutlineState | null>(null),
         shownEdge: createSynchronizable<DocumentEdge | null>(null),
         autoCaptureGateState: createSynchronizable<AutoCaptureGate>(IDLE_AUTO_CAPTURE_GATE),
+        autoCaptureGuidanceState: createSynchronizable<AutoCaptureGuidanceState>(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE),
         // The preview and the container that clips it, so auto-capture only counts the part of the receipt the user can see.
         previewSize: createSynchronizable({width: 0, height: 0, containerWidth: 0, containerHeight: 0}),
     };
@@ -230,11 +234,12 @@ function getTimestamp(): number {
     return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
-function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoCaptureGateChange}: UseDocumentEdgeDetectionParams) {
+function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoCaptureGateChange, onAutoCaptureGuidanceChange}: UseDocumentEdgeDetectionParams) {
     const edge = useSharedValue<DocumentEdge | null>(null);
     const isMoving = useSharedValue(false);
-    const [{lastAnalysisAt, loggedErrorCount, lastDetectedAt, lastPreviewCheckAt, skippedShapes, owner, outlineState, shownEdge, autoCaptureGateState, previewSize}] =
-        useState(createFrameState);
+    const [
+        {lastAnalysisAt, loggedErrorCount, lastDetectedAt, lastPreviewCheckAt, skippedShapes, owner, outlineState, shownEdge, autoCaptureGateState, autoCaptureGuidanceState, previewSize},
+    ] = useState(createFrameState);
 
     const isFocused = useIsFocused();
     const [preview, setPreview] = useState<PreviewView | undefined>(undefined);
@@ -263,6 +268,11 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoC
         onAutoCaptureGateChange?.(IDLE_PHASE, 0, 0);
     });
 
+    const resetAutoCaptureGuidance = useEffectEvent(() => {
+        autoCaptureGuidanceState.setBlocking(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE);
+        onAutoCaptureGuidanceChange?.(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE.shown);
+    });
+
     // Clears on focus and on blur only. useFocusEffect re-runs whenever its callback changes, and this hook renders on
     // every gate change, so it would clear the outline and the gate each frame.
     useEffect(() => {
@@ -271,6 +281,7 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoC
             shownEdge.setBlocking(null);
             autoCaptureGateState.setBlocking(IDLE_AUTO_CAPTURE_GATE);
             resetAutoCaptureGate();
+            resetAutoCaptureGuidance();
             edge.set(null);
         };
         clearOutline();
@@ -285,6 +296,8 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoC
         }
         autoCaptureGateState.setBlocking(IDLE_AUTO_CAPTURE_GATE);
         resetAutoCaptureGate();
+        // Frames stop while the app is in the background without a focus change, so the last hint would come back stale.
+        resetAutoCaptureGuidance();
     }, [canAutoCapture, autoCaptureGateState]);
 
     const setOutline = (outline: DocumentEdge | null) => {
@@ -310,6 +323,18 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoC
         const visibleArea = autoCaptureGate.getVisiblePreviewArea(width, height, containerWidth, containerHeight);
         const next = autoCaptureGate.getNextAutoCaptureGate(previous, viewCorners && frameCorners ? {viewCorners, frameCorners, visibleArea, detectedAt} : null);
         autoCaptureGateState.setBlocking(next);
+
+        const previousGuidance = autoCaptureGuidanceState.getDirty();
+        const nextGuidance = autoCaptureGate.getNextAutoCaptureGuidanceState(previousGuidance, next.guidance, detectedAt);
+        if (nextGuidance !== previousGuidance) {
+            autoCaptureGuidanceState.setBlocking(nextGuidance);
+        }
+        // Only a change of the shown hint goes to the JS thread, so the camera screen renders a few times per receipt, not on
+        // every detection.
+        if (nextGuidance.shown !== previousGuidance.shown && onAutoCaptureGuidanceChange) {
+            scheduleOnRN(onAutoCaptureGuidanceChange, nextGuidance.shown);
+        }
+
         if (next.phase === previous.phase || !onAutoCaptureGateChange) {
             return;
         }

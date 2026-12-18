@@ -30,6 +30,7 @@ import {useReceiptCaptureActions} from '@pages/iou/request/step/IOURequestStepSc
 import {useReceiptPageCapture} from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPageCaptureContext';
 import ReceiptPreviews from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews';
 import ScannerControlsBar from '@pages/iou/request/step/IOURequestStepScan/components/ScannerControlsBar';
+import AutoCaptureGuidancePill from '@pages/iou/request/step/IOURequestStepScan/documentDetection/AutoCaptureGuidancePill';
 import CapturedReceiptPreview from '@pages/iou/request/step/IOURequestStepScan/documentDetection/CapturedReceiptPreview';
 import CaptureZoomView from '@pages/iou/request/step/IOURequestStepScan/documentDetection/CaptureZoomView';
 import DocumentDetection from '@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentDetection';
@@ -579,7 +580,15 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                                     isHidden={detection.isMoving}
                                                     isPending={detection.isAutoCapturePending}
                                                 />
-                                                {isReceiptEnhancementToastVisible && <ReceiptEnhancementToast onHide={hideReceiptEnhancementToast} />}
+                                                {/* With a receipt already in view, auto-capture fires before the toast's time is up, and the
+                                                toast would cover the hold-still hint the whole time. */}
+                                                {isReceiptEnhancementToastVisible && !detection.isAutoCapturePending && <ReceiptEnhancementToast onHide={hideReceiptEnhancementToast} />}
+                                                {(!isReceiptEnhancementToastVisible || detection.isAutoCapturePending) && canAutoCapture && (
+                                                    <AutoCaptureGuidancePill
+                                                        guidance={detection.autoCaptureGuidance}
+                                                        isPending={detection.isAutoCapturePending}
+                                                    />
+                                                )}
                                             </>
                                         ) : null
                                     }
