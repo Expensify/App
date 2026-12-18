@@ -1,3 +1,5 @@
+import type {PlatformStackNavigationState} from '@libs/Navigation/PlatformStackNavigation/types';
+
 import type CONST from '@src/CONST';
 
 import type {CommonActions, NavigationRoute, ParamListBase, StackActionType} from '@react-navigation/native';
@@ -13,4 +15,9 @@ type PushParamsRouterAction = CommonActions.Action | StackActionType | PushParam
 
 type CustomHistoryEntry = NavigationRoute<ParamListBase, string> | string;
 
-export type {PushParamsRouterAction, PushParamsActionType, CustomHistoryEntry};
+type PushParamsNavigationState = PlatformStackNavigationState<ParamListBase> & {
+    /** Index of the history entry the navigator currently shows, which is not the last one after going back through params history */
+    pushParamsHistoryPosition?: number;
+};
+
+export type {PushParamsRouterAction, PushParamsActionType, PushParamsNavigationState, CustomHistoryEntry};
