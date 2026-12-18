@@ -137,6 +137,13 @@ function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, log
 }
 
 /**
+ * Whether a login is never suggested.
+ */
+function isLoginHiddenFromSuggestions(login: string, includeDomainEmail = false): boolean {
+    return (!includeDomainEmail && Str.isDomainEmail(login)) || login === CONST.ACCOUNT_EXECUTIVE_LOGIN || login === CONST.ACCOUNT_EXECUTIVE_LEGACY_LOGIN;
+}
+
+/**
  * Turns a comma-separated search like "Ann, Bob, Cy" into one option per name.
  * A name that is exactly a contact's login or name becomes that contact. Any other name becomes a new option.
  */
@@ -342,15 +349,7 @@ function getValidOptions(
 
     const searchTerms = processSearchString(searchString);
     const selectedFilteringFunction = (personalDetail: OptionData) => {
-        if (
-            !personalDetail.isSelected ||
-            !personalDetail.login ||
-            !personalDetail.accountID ||
-            (!includeDomainEmail && Str.isDomainEmail(personalDetail.login)) ||
-            // Exclude the account executive (and its legacy "Setup Specialist" login) from the list of personal details as it's a fallback if guide is not assigned
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LOGIN ||
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LEGACY_LOGIN
-        ) {
+        if (!personalDetail.isSelected || !personalDetail.login || !personalDetail.accountID || isLoginHiddenFromSuggestions(personalDetail.login, includeDomainEmail)) {
             return false;
         }
         if (loginsToExclude[personalDetail.login]) {
@@ -438,10 +437,7 @@ function getValidOptions(
             !personalDetail.login ||
             !personalDetail.accountID ||
             !!personalDetail.isOptimisticPersonalDetail ||
-            (!includeDomainEmail && Str.isDomainEmail(personalDetail.login)) ||
-            // Exclude the account executive (and its legacy "Setup Specialist" login) from the list of personal details as it's a fallback if guide is not assigned
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LOGIN ||
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LEGACY_LOGIN ||
+            isLoginHiddenFromSuggestions(personalDetail.login, includeDomainEmail) ||
             // Exclude any recent options from the personal details
             recentOptionsByAccountID.has(personalDetail.accountID)
         ) {
