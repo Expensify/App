@@ -24,7 +24,7 @@ type BiggestChangesGroupBy = {
 
     options: InsightsBiggestChangesGroupBy[];
 
-    /** On Spend, also writes the grouping to the NVP, which panels opened later start with */
+    /** Also writes the grouping to the dashboard's NVP, which panels opened later start with */
     setGroupBy: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 
@@ -34,14 +34,13 @@ function isMemberGroupBy(groupBy: InsightsBiggestChangesGroupBy): boolean {
 }
 
 function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: string[]): BiggestChangesGroupBy {
+    const savedGroupByKey = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY : ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY;
     // Read once loaded, so a pick made in another session doesn't switch the open panel
-    const savedGroupBy = useInitialOnyxValue(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY);
+    const savedGroupBy = useInitialOnyxValue(savedGroupByKey);
     const [pickedGroupBy, setPickedGroupBy] = useState<InsightsBiggestChangesGroupBy>();
     const {login} = useCurrentUserPersonalDetails();
     const groupByOptions = getInsightsBiggestChangesGroupByOptions(dashboardID);
     const [defaultOption] = groupByOptions;
-    // The saved grouping is Spend's, so Compliance panels start with the default
-    const isSaved = dashboardID !== CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
 
     // Groupings by member are offered only to people who can see the member's chart in one of the workspaces in scope
     const memberGraphKeys = new Set(groupByOptions.filter((option) => isMemberGroupBy(option.groupBy)).map((option) => option.graphKey));
@@ -54,15 +53,13 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
     });
     const options = groupByOptions.filter((option) => !isMemberGroupBy(option.groupBy) || visibleMemberGraphKeys.includes(option.graphKey)).map((option) => option.groupBy);
 
-    const pickedOrSavedGroupBy = pickedGroupBy ?? (isSaved ? savedGroupBy : undefined) ?? defaultOption.groupBy;
+    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy ?? defaultOption.groupBy;
     const groupBy = options.includes(pickedOrSavedGroupBy) ? pickedOrSavedGroupBy : defaultOption.groupBy;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
-        if (isSaved) {
-            setInsightsBiggestChangesGroupBy(newGroupBy);
-        }
+        setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
     };
-    return {groupBy, requestedGroupBy: isSaved ? pickedOrSavedGroupBy : groupBy, options, setGroupBy};
+    return {groupBy, requestedGroupBy: pickedOrSavedGroupBy, options, setGroupBy};
 }
 
 export default useBiggestChangesGroupBy;

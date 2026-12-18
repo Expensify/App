@@ -90,7 +90,22 @@ describe('useBiggestChangesGroupBy', () => {
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
     });
 
-    it("keeps Compliance's grouping out of the one saved for Spend", async () => {
+    it('opens Compliance with its own saved grouping', async () => {
+        // Given Approvers saved on Compliance and Merchants saved on Spend
+        await setPolicy([ADMIN_LOGIN, 'member@example.com']);
+        await Onyx.set(ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.APPROVER);
+        await Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.MERCHANT);
+
+        // When a Compliance panel opens
+        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, []));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it shows and asks for Approvers, ignoring Spend's grouping
+        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
+        expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
+    });
+
+    it("saves Compliance's grouping apart from the one saved for Spend", async () => {
         // Given Merchants saved on Spend, which the Compliance backend rejects
         await setPolicy([ADMIN_LOGIN, 'member@example.com']);
         await Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.MERCHANT);
@@ -102,10 +117,10 @@ describe('useBiggestChangesGroupBy', () => {
         act(() => result.current.setGroupBy(CONST.SEARCH.GROUP_BY.APPROVER));
         await waitForBatchedUpdatesWithAct();
 
-        // Then Compliance started from violation types and asked for them, and Spend's saved Merchants stays,
-        // since the Spend backend rejects Compliance's groupings
+        // Then Compliance started from violation types, saves Approvers to its own key, and Spend's Merchants stays
         expect(groupByBeforePick).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
+        expect(await Onyx.get(ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY)).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
         expect(await Onyx.get(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY)).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 });
