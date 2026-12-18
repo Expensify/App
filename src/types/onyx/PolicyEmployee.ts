@@ -5,8 +5,8 @@ import type * as OnyxCommon from './OnyxCommon';
 /** Workspace member custom field key types */
 type CustomFieldType = keyof typeof CONST.CUSTOM_FIELD_KEYS;
 
-/** The member field that holds the pending state and errors of their visibility for one tag list, keyed by the list's name */
-type TagVisibilityFieldKey = `tagVisibility_${string}`;
+/** The member field that holds the pending state and errors of their visibility for one tag list, keyed by the list's orderWeight */
+type TagVisibilityFieldKey = `tagVisibility_${number}`;
 
 /** Model of policy employee */
 type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<

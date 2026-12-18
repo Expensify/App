@@ -1489,7 +1489,7 @@ function setPolicyMemberTagVisibility(
         selectedNames: tags,
         policyMemberAccountIDs,
         memberLogins,
-        fieldKey: PolicyUtils.getTagVisibilityFieldKey(tagList.name),
+        fieldKey: PolicyUtils.getTagVisibilityFieldKey(tagList.orderWeight),
         buildItemsUpdate: (tagUpdates) => ({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
@@ -1507,10 +1507,10 @@ function setPolicyMemberTagVisibility(
     API.write(WRITE_COMMANDS.SET_POLICY_MEMBER_TAG_VISIBILITY, parameters, onyxData);
 }
 
-function clearPolicyMemberTagVisibilityError(policyID: string, memberLogin: string, tagListName: string) {
+function clearPolicyMemberTagVisibilityError(policyID: string, memberLogin: string, tagListOrderWeight: number) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
         employeeList: {
-            [memberLogin]: {errorFields: {[PolicyUtils.getTagVisibilityFieldKey(tagListName)]: null}},
+            [memberLogin]: {errorFields: {[PolicyUtils.getTagVisibilityFieldKey(tagListOrderWeight)]: null}},
         },
     });
 }

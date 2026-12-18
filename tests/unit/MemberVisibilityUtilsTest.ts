@@ -129,10 +129,10 @@ describe('tag visibility helpers', () => {
         expect(getTagVisibilityLists(policy, dependentTagLists)).toEqual([]);
     });
 
-    it("keys each list's member field by the list name", () => {
-        // Given a list name
+    it("keys each list's member field by the list's orderWeight", () => {
+        // Given a list's orderWeight, which a rename keeps
         // When its member field key is built
-        // Then each list gets its own field, so each row shows its own pending state
-        expect(getTagVisibilityFieldKey('Department')).toBe('tagVisibility_Department');
+        // Then each list gets its own field, so each row shows its own pending state, even after the list is renamed
+        expect(getTagVisibilityFieldKey(policyTagLists.Department.orderWeight)).toBe('tagVisibility_0');
     });
 });

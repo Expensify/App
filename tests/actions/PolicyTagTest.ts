@@ -3051,8 +3051,8 @@ describe('actions/Policy', () => {
 
             // And the change is pending on Carol's Department field only
             let updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_Department).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_Project).toBeUndefined();
+            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_0).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_1).toBeUndefined();
 
             // When the request succeeds
             await mockFetch?.resume?.();
@@ -3062,7 +3062,7 @@ describe('actions/Policy', () => {
             updatedTags = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
             expect(updatedTags?.DepartmentKey?.tags?.Marketing?.pendingFields?.visibleTo).toBeFalsy();
             updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_Department).toBeFalsy();
+            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_0).toBeFalsy();
         });
 
         it('restricts an open tag to every other member', async () => {
@@ -3098,15 +3098,15 @@ describe('actions/Policy', () => {
 
             // And the error shows on Bob's Department field
             let updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.['bob@example.com']?.errorFields?.tagVisibility_Department).toBeTruthy();
+            expect(updatedPolicy?.employeeList?.['bob@example.com']?.errorFields?.tagVisibility_0).toBeTruthy();
 
             // When the admin dismisses it
-            clearPolicyMemberTagVisibilityError(policyID, 'bob@example.com', 'Department');
+            clearPolicyMemberTagVisibilityError(policyID, 'bob@example.com', 0);
             await waitForBatchedUpdates();
 
             // Then the error is gone
             updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.employeeList?.['bob@example.com']?.errorFields?.tagVisibility_Department).toBeFalsy();
+            expect(updatedPolicy?.employeeList?.['bob@example.com']?.errorFields?.tagVisibility_0).toBeFalsy();
         });
     });
 });

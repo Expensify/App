@@ -46,7 +46,7 @@ type MemberTagVisibilityFieldProps = {
 function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tagList, isLoading, canEdit}: MemberTagVisibilityFieldProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const fieldKey = getTagVisibilityFieldKey(tagList.name);
+    const fieldKey = getTagVisibilityFieldKey(tagList.orderWeight);
 
     let value = '';
     if (!isLoading) {
@@ -67,7 +67,7 @@ function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tag
             pendingAction={member?.pendingFields?.[fieldKey]}
             errors={member?.errorFields?.[fieldKey]}
             errorRowStyles={styles.ph5}
-            onClose={() => clearPolicyMemberTagVisibilityError(policyID, memberLogin, tagList.name)}
+            onClose={() => clearPolicyMemberTagVisibilityError(policyID, memberLogin, tagList.orderWeight)}
         >
             <MenuItemField
                 name={translate('workspace.people.tagVisibility', getCleanedTagName(tagList.name))}

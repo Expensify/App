@@ -331,10 +331,11 @@ function getTagVisibilityLists(policy: OnyxEntry<Policy>, policyTagLists: OnyxEn
 
 /**
  * The member field that holds the pending state and errors of their visibility for one tag list, so each list's row
- * shows its own state.
+ * shows its own state. It's keyed by the list's orderWeight, which a rename keeps, so a change still queued when the
+ * list is renamed keeps showing on its row.
  */
-function getTagVisibilityFieldKey(tagListName: string): TagVisibilityFieldKey {
-    return `tagVisibility_${tagListName}`;
+function getTagVisibilityFieldKey(tagListOrderWeight: number): TagVisibilityFieldKey {
+    return `tagVisibility_${tagListOrderWeight}`;
 }
 /**
  * Gets count of required tag lists of a policy
