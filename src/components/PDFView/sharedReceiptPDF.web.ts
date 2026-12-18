@@ -9,8 +9,8 @@ type SharedReceiptDocument = {getData: () => Promise<Uint8Array>};
 type SharedReceipt = {
     document: SharedReceiptDocument;
 
-    /** Resolves when the preview unmounts, so a viewer still reading its bytes stops waiting for a worker that is gone */
-    withdrawn: Promise<void>;
+    /** Called when the preview unmounts, so a viewer still reading its bytes stops waiting for a worker that is gone */
+    withdrawListeners: Set<() => void>;
     isWithdrawn: boolean;
 };
 
@@ -20,19 +20,14 @@ const loadedReceipts = new Map<string, SharedReceipt[]>();
 
 /** Lends a loaded receipt to the full-screen viewer. Returns the function that withdraws it. */
 function shareReceiptPDF(sourceURL: string, document: SharedReceiptDocument) {
-    let markWithdrawn = () => {};
-    const receipt: SharedReceipt = {
-        document,
-        withdrawn: new Promise((resolve) => {
-            markWithdrawn = resolve;
-        }),
-        isWithdrawn: false,
-    };
+    const receipt: SharedReceipt = {document, withdrawListeners: new Set(), isWithdrawn: false};
     loadedReceipts.set(sourceURL, [...(loadedReceipts.get(sourceURL) ?? []), receipt]);
 
     return () => {
         receipt.isWithdrawn = true;
-        markWithdrawn();
+        for (const stopWaiting of receipt.withdrawListeners) {
+            stopWaiting();
+        }
         const remaining = (loadedReceipts.get(sourceURL) ?? []).filter((loadedReceipt) => loadedReceipt !== receipt);
         if (remaining.length) {
             loadedReceipts.set(sourceURL, remaining);
@@ -49,7 +44,18 @@ function createReceiptRequest(sourceURL: string, canUseSharedReceipt: boolean) {
 
 /** Copies the preview's bytes into a file, or returns nothing if the preview unmounts first. */
 async function copySharedReceipt(receipt: SharedReceipt) {
-    const bytes = await Promise.race([receipt.document.getData(), receipt.withdrawn]);
+    let stopWaiting = () => {};
+    const withdrawn = new Promise<undefined>((resolve) => {
+        stopWaiting = () => resolve(undefined);
+        receipt.withdrawListeners.add(stopWaiting);
+    });
+    let bytes: Uint8Array | undefined;
+    try {
+        bytes = await Promise.race([receipt.document.getData(), withdrawn]);
+    } finally {
+        // A listener left on the receipt would keep this read's bytes alive until the preview unmounts.
+        receipt.withdrawListeners.delete(stopWaiting);
+    }
     if (!bytes || receipt.isWithdrawn) {
         return undefined;
     }

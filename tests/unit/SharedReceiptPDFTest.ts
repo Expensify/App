@@ -1,6 +1,6 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
-import {shareReceiptPDF, useSharedReceiptPDFSource} from '@components/PDFView/sharedReceiptPDF';
+import {shareReceiptPDF, useSharedReceiptPDFSource} from '@components/PDFView/sharedReceiptPDF.web';
 
 const SOURCE_URL = 'https://www.expensify.com/receipts/w_receipt.pdf?encryptedAuthToken=abc';
 const OBJECT_URL = 'blob:receipt';

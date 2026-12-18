@@ -1,6 +1,6 @@
 import {act, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 
-import {useSharedReceiptPDFSource} from '@components/PDFView/sharedReceiptPDF';
+import {useSharedReceiptPDFSource} from '@components/PDFView/sharedReceiptPDF.web';
 import type ReceiptPDFOverlayProps from '@components/ReportActionItem/ReceiptPDFOverlay/types';
 
 import CONST from '@src/CONST';
