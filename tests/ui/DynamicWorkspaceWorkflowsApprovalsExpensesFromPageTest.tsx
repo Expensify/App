@@ -85,11 +85,12 @@ function buildSearchSelector(debouncedSearchTerm = '', personalDetails: OptionDa
         setSearchTerm: jest.fn(),
         searchTerm: debouncedSearchTerm,
         debouncedSearchTerm,
-        availableOptions: {selectedOptions: [], recentOptions: [], personalDetails, userToInvite, extraOptions: [], currentUserOption: null},
+        availableOptions: {selectedOptions: [], recentOptions: [], personalDetails, userToInvite, commaSeparatedOptions: [], extraOptions: [], currentUserOption: null},
         selectedOptions: [],
         selectedNonExistingOptions: [],
         totalOptionsCount: 0,
         toggleSelection: jest.fn(),
+        selectOptions: jest.fn(),
         resetSelection: jest.fn(),
         areOptionsInitialized: true,
     };

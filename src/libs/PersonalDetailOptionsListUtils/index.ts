@@ -136,6 +136,58 @@ function getUserToInviteOption({searchValue, countryCode, formatPhoneNumber, log
     );
 }
 
+/**
+ * Whether a login is never suggested.
+ */
+function isLoginHiddenFromSuggestions(login: string, includeDomainEmail = false): boolean {
+    return (!includeDomainEmail && Str.isDomainEmail(login)) || login === CONST.ACCOUNT_EXECUTIVE_LOGIN || login === CONST.ACCOUNT_EXECUTIVE_LEGACY_LOGIN;
+}
+
+/**
+ * Turns a comma-separated search like "Ann, Bob, Cy" into one option per name.
+ * A name that is exactly a contact's login, or the name of a single contact, becomes that contact. Any other name becomes a new option.
+ * Someone who is already selected wins over anyone else with the same login or name, so they aren't offered a second time.
+ */
+function getCommaSeparatedOptions(options: OptionData[], config: GetUserToInviteConfig): OptionData[] {
+    const contactsByLogin = new Map<string, OptionData>();
+    const contactsByName = new Map<string, OptionData | undefined>();
+    for (const contact of options) {
+        // The contacts that a search never suggests can't be picked from a list of names either
+        if (!contact.login || config.loginsToExclude?.[contact.login] || isLoginHiddenFromSuggestions(contact.login)) {
+            continue;
+        }
+        const login = contact.login.toLowerCase();
+        if (contact.isSelected || !contactsByLogin.has(login)) {
+            contactsByLogin.set(login, contact);
+        }
+
+        const contactName = contact.text.toLowerCase();
+        if (contact.isSelected || !contactsByName.has(contactName)) {
+            contactsByName.set(contactName, contact);
+        } else if (!contactsByName.get(contactName)?.isSelected) {
+            // A name shared by several contacts points to nobody, because the list can't tell which of them is meant
+            contactsByName.set(contactName, undefined);
+        }
+    }
+
+    // Keyed by accountID so a name that is repeated in the list is only offered once
+    const optionsByAccountID = new Map<number, OptionData>();
+    for (const name of config.searchValue.split(',')) {
+        const searchValue = name.trim();
+
+        // A phone number can be typed in many ways, while the login of a contact is always the full number on the SMS domain
+        const option =
+            contactsByLogin.get(searchValue.toLowerCase()) ??
+            contactsByLogin.get(addSMSDomainIfPhoneNumber(appendCountryCode(searchValue, config.countryCode))) ??
+            contactsByName.get(searchValue.toLowerCase()) ??
+            getUserToInviteOption({...config, searchValue});
+        if (option) {
+            optionsByAccountID.set(option.accountID, option);
+        }
+    }
+    return [...optionsByAccountID.values()];
+}
+
 function getContactOption({searchValue, firstName, lastName, email, phone, avatar, countryCode, loginList, formatPhoneNumber}: GetContactConfig): OptionData | null {
     // If email is provided, use it as the primary identifier
     const effectiveSearchValue = email || searchValue;
@@ -308,15 +360,7 @@ function getValidOptions(
 
     const searchTerms = processSearchString(searchString);
     const selectedFilteringFunction = (personalDetail: OptionData) => {
-        if (
-            !personalDetail.isSelected ||
-            !personalDetail.login ||
-            !personalDetail.accountID ||
-            (!includeDomainEmail && Str.isDomainEmail(personalDetail.login)) ||
-            // Exclude the account executive (and its legacy "Setup Specialist" login) from the list of personal details as it's a fallback if guide is not assigned
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LOGIN ||
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LEGACY_LOGIN
-        ) {
+        if (!personalDetail.isSelected || !personalDetail.login || !personalDetail.accountID || isLoginHiddenFromSuggestions(personalDetail.login, includeDomainEmail)) {
             return false;
         }
         if (loginsToExclude[personalDetail.login]) {
@@ -404,10 +448,7 @@ function getValidOptions(
             !personalDetail.login ||
             !personalDetail.accountID ||
             !!personalDetail.isOptimisticPersonalDetail ||
-            (!includeDomainEmail && Str.isDomainEmail(personalDetail.login)) ||
-            // Exclude the account executive (and its legacy "Setup Specialist" login) from the list of personal details as it's a fallback if guide is not assigned
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LOGIN ||
-            personalDetail.login === CONST.ACCOUNT_EXECUTIVE_LEGACY_LOGIN ||
+            isLoginHiddenFromSuggestions(personalDetail.login, includeDomainEmail) ||
             // Exclude any recent options from the personal details
             recentOptionsByAccountID.has(personalDetail.accountID)
         ) {
@@ -583,6 +624,7 @@ export {
     filterAgentsPersonalDetailsByAccountIDs,
     getHeaderMessage,
     getUserToInviteOption,
+    getCommaSeparatedOptions,
     getFilteredRecentAttendees,
 };
 
