@@ -16367,7 +16367,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * Canceling or bouncing a payment on a policy with optional approval leaves the report Submitted and Closed. Like
  * Approved and Closed, the report is closed without an approval step and can still be paid.
  */
-function isClosedReportStatus(stateNum: number | undefined, statusNum: number | undefined): boolean {
+function isDoneReportStatus(stateNum: number | undefined, statusNum: number | undefined): boolean {
     return (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED) && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
 }
 
@@ -16385,7 +16385,7 @@ function getReportStatusTranslation({stateNum, statusNum, isDeleted, translate}:
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
         return translate('common.outstanding');
     }
-    if (isClosedReportStatus(stateNum, statusNum)) {
+    if (isDoneReportStatus(stateNum, statusNum)) {
         return translate('common.done');
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
@@ -16438,7 +16438,7 @@ function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, status
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
         return theme.reportStatusBadge.outstanding;
     }
-    if (isClosedReportStatus(stateNum, statusNum)) {
+    if (isDoneReportStatus(stateNum, statusNum)) {
         return theme.reportStatusBadge.closed;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
@@ -17093,7 +17093,7 @@ export {
     isTripRoom,
     isChatThread,
     isClosedExpenseReportWithNoExpenses,
-    isClosedReportStatus,
+    isDoneReportStatus,
     isCompletedTaskReport,
     isConciergeChatReport,
     isCurrentUserSubmitter,
