@@ -19,6 +19,8 @@ const flatNavigationBarLogoHeight = (flatNavigationBarLogoWidth * 19) / 78;
 
 const spacing2 = 8;
 
+const checkboxSize = 16;
+
 const avatarSizes = {
     avatarSizeXxxxSmall: 12,
     avatarSizeXxxSmall: 16,
@@ -264,6 +266,7 @@ export default {
     insightsRankingTableAverageMarkerOverhang: 6,
     insightsBiggestChangeIconFrameWidth: 36,
     insightsBiggestChangeIconFrameHeight: 40,
+    insightsDetailsErrorMinHeight: 320,
     minScanTooltipWidth: 320,
     chartTooltipMinWidth: 200,
     uploadViewMargin: 20,
@@ -332,7 +335,7 @@ export default {
     tableGroupRowPaddingVertical: 4,
     tableGroupRowHeight: 36,
     bulkActionBarPaddingVertical: 20,
-    tableCheckboxColumnWidth: 20,
+    tableCheckboxColumnWidth: checkboxSize,
     tableStatusColumnWidth: 56,
     tableTypeColumnWidth: 84,
     tableRequireFieldsTypeColumnWidth: 112,
@@ -383,6 +386,14 @@ export default {
     INACTIVE_LABEL_TRANSLATE_Y: getValueUsingPixelRatio(17, 22),
     sliderBarHeight: 8,
     sliderKnobSize: 26,
+    checkboxSize,
+    checkboxCaretSize: 12,
+    // Pads the box out to the 40px wide column a table checkbox reacts to, filling the row padding and column gap beside it
+    checkboxTableHitAreaInset: (40 - checkboxSize) / 2,
+    // WCAG 2.5.8 (target size, level AA) minimum for a pointer target
+    selectionButtonMinimumHitArea: 24,
+    radioButtonSize: 20,
+    radioButtonCaretSize: 14,
     checkboxLabelActiveOpacity: 0.7,
     checkboxLabelHoverOpacity: 1,
     avatarChatSpacing: 12,
