@@ -317,16 +317,17 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
     }
 
     if (shouldShowUnsupportedIndustry) {
+        const openBusinessPage = () => Navigation.navigate(buildRoute(CONST.WISE.ONBOARDING_STEP.BUSINESS), {forceReplace: true});
         return (
             <ScreenWrapper
                 testID="WiseBusinessOnboardingPage"
                 includeSafeAreaPaddingBottom
             >
                 <Header>
-                    <Header.BackButton onPress={() => Navigation.navigate(buildRoute(CONST.WISE.ONBOARDING_STEP.BUSINESS), {forceReplace: true})} />
+                    <Header.BackButton onPress={openBusinessPage} />
                     <Header.Title title={translate('walletPage.wiseGlobalReimbursementsIntro.headerTitle')} />
                 </Header>
-                <WiseUnsupportedIndustryContent />
+                <WiseUnsupportedIndustryContent onBack={openBusinessPage} />
             </ScreenWrapper>
         );
     }

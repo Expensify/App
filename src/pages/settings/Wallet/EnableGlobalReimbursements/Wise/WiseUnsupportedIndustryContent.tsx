@@ -4,6 +4,7 @@
 import ConfirmationPage from '@components/ConfirmationPage';
 import FixedFooter from '@components/FixedFooter';
 
+import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -15,10 +16,20 @@ import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 
-function WiseUnsupportedIndustryContent() {
+type WiseUnsupportedIndustryContentProps = {
+    /** Opens the page the industry is changed on, for Android's back button, which would otherwise leave the setup */
+    onBack: () => void;
+};
+
+function WiseUnsupportedIndustryContent({onBack}: WiseUnsupportedIndustryContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['MagnifyingGlassSpyNewspaper']);
+
+    useAndroidBackButtonHandler(() => {
+        onBack();
+        return true;
+    });
 
     return (
         <ConfirmationPage>
