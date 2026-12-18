@@ -2726,6 +2726,8 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Validez votre compte',
         helpText: ({email}: {email: string}) =>
             `Ajoutez d'autres moyens de vous connecter et d'envoyer des reçus à Expensify.<br/><br/>Ajoutez une adresse e-mail pour transférer des reçus à <a href="mailto:${email}">${email}</a> ou ajoutez un numéro de téléphone pour envoyer des reçus par SMS au 47777 (numéros américains uniquement).`,
+        helpTextWithWhatsApp: ({email}: {email: string}) =>
+            `Ajoutez d'autres moyens de vous connecter et d'envoyer des reçus à Expensify.<br/><br/>Ajoutez une adresse e-mail pour transférer des reçus à <a href="mailto:${email}">${email}</a> ou ajoutez un numéro de téléphone pour envoyer des reçus par SMS au 47777 (numéros américains uniquement). Connectez-vous avec WhatsApp pour envoyer des reçus et discuter avec Concierge directement dans l’application.`,
         pleaseVerify: 'Veuillez vérifier cette méthode de contact.',
         getInTouch: 'Nous utiliserons cette méthode pour vous contacter.',
         enterSecurityCode: (contactMethod: string) => `Veuillez saisir le code de sécurité envoyé à ${contactMethod}. Il devrait arriver d’ici une à deux minutes.`,
@@ -2755,6 +2757,27 @@ const translations: TranslationDeepObject<typeof en> = {
         usedForNotificationsAndAlerts: `Utilisé pour les notifications et les <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertes urgentes</a>`,
         useForAlerts: 'Utiliser pour les alertes',
         goBackContactMethods: 'Revenir aux méthodes de contact',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Se connecter à WhatsApp',
+            orConnectDescription: 'Ou connectez-vous avec WhatsApp pour envoyer des reçus et discuter avec Concierge directement dans l’application.',
+            disclosureHeading: 'Connecter Expensify à WhatsApp',
+            disclosureBody:
+                'La connexion à WhatsApp vous permet de discuter avec Concierge, d’envoyer des photos de reçus et de recevoir des alertes urgentes dans WhatsApp. Des frais de messagerie et de données peuvent s’appliquer. Répondez STOP à tout moment pour vous désinscrire.',
+            acceptAndContinue: 'Accepter et continuer',
+            continueHeading: 'Continuer dans WhatsApp',
+            continueDescription: 'Ouvrez votre lien personnalisé ou scannez le code QR pour terminer la connexion dans WhatsApp.',
+            tapSendHint: 'Assurez-vous d’appuyer sur <strong>Envoyer</strong> dans WhatsApp pour commencer.',
+            openWhatsApp: 'Ouvrir WhatsApp',
+            codeExpiredDescription: 'Votre code de connexion WhatsApp a expiré. Créez un nouveau code pour continuer.',
+            connectedHeading: 'Vous semblez connecté !',
+            connectedDescription:
+                'Si tout est configuré dans WhatsApp, vous êtes prêt. Youpi ! Si vous avez besoin d’un nouveau code pour vous connecter, créez-en un ci-dessous pour relancer le processus de connexion.',
+            createNewCode: 'Créer un nouveau code',
+            allSet: 'C’est tout bon !',
+            createCodeError: 'Échec de la création du code de connexion WhatsApp. Veuillez réessayer.',
+            missingValidateCodeError: 'Votre code de sécurité a expiré. Créez un nouveau code pour continuer.',
+        },
         integrationServerLogin: {
             title: 'Intégrations',
             description: 'Utilisé pour l’API Integration Server.',

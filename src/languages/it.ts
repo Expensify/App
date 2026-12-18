@@ -2707,6 +2707,8 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Verifica il tuo account',
         helpText: ({email}: {email: string}) =>
             `Aggiungi più modi per accedere e inviare ricevute a Expensify.<br/><br/>Aggiungi un indirizzo email per inoltrare le ricevute a <a href="mailto:${email}">${email}</a> oppure aggiungi un numero di telefono per inviare ricevute tramite SMS al 47777 (solo numeri statunitensi).`,
+        helpTextWithWhatsApp: ({email}: {email: string}) =>
+            `Aggiungi più modi per accedere e inviare ricevute a Expensify.<br/><br/>Aggiungi un indirizzo email per inoltrare le ricevute a <a href="mailto:${email}">${email}</a> oppure aggiungi un numero di telefono per inviare ricevute tramite SMS al 47777 (solo numeri statunitensi). Connettiti con WhatsApp per inviare ricevute e chattare con Concierge direttamente nell’app.`,
         pleaseVerify: 'Verifica questo metodo di contatto.',
         getInTouch: 'Useremo questo metodo per contattarti.',
         enterSecurityCode: (contactMethod: string) => `Inserisci il codice di sicurezza inviato a ${contactMethod}. Dovrebbe arrivare entro uno o due minuti.`,
@@ -2736,6 +2738,27 @@ const translations: TranslationDeepObject<typeof en> = {
         usedForNotificationsAndAlerts: `Usato per notifiche e <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">avvisi urgenti</a>`,
         useForAlerts: 'Usa per gli avvisi',
         goBackContactMethods: 'Torna ai metodi di contatto',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Connetti a WhatsApp',
+            orConnectDescription: 'Oppure connettiti con WhatsApp per inviare ricevute e chattare con Concierge direttamente nell’app.',
+            disclosureHeading: 'Connetti Expensify con WhatsApp',
+            disclosureBody:
+                'Connettere WhatsApp ti consente di chattare con Concierge, inviare foto di ricevute e ricevere avvisi urgenti su WhatsApp. Potrebbero essere applicati costi per messaggi e dati. Rispondi STOP in qualsiasi momento per disattivare.',
+            acceptAndContinue: 'Accetta e continua',
+            continueHeading: 'Continua su WhatsApp',
+            continueDescription: 'Apri il tuo link personalizzato o scansiona il codice QR per completare la connessione su WhatsApp.',
+            tapSendHint: 'Assicurati di toccare <strong>Invia</strong> su WhatsApp per iniziare.',
+            openWhatsApp: 'Apri WhatsApp',
+            codeExpiredDescription: 'Il tuo codice di connessione WhatsApp è scaduto. Crea un nuovo codice per continuare.',
+            connectedHeading: 'Sembra che tu sia connesso!',
+            connectedDescription:
+                'Se hai completato la configurazione su WhatsApp, sei pronto per iniziare. Evviva! Se ti serve un nuovo codice per connetterti, creane uno qui sotto per riavviare la procedura di connessione.',
+            createNewCode: 'Crea nuovo codice',
+            allSet: 'Tutto pronto!',
+            createCodeError: 'Impossibile creare un codice di connessione WhatsApp. Riprova.',
+            missingValidateCodeError: 'Il tuo codice di sicurezza è scaduto. Crea un nuovo codice per continuare.',
+        },
         integrationServerLogin: {
             title: 'Integrazioni',
             description: "Viene usato per l'API di Integration Server.",

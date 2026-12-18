@@ -2877,6 +2877,8 @@ const translations = {
         validateAccount: 'Validate your account',
         helpText: ({email}: {email: string}) =>
             `Add more ways to log in and send receipts to Expensify.<br/><br/>Add an email address to forward receipts to <a href="mailto:${email}">${email}</a> or add a phone number to text receipts to 47777 (US numbers only).`,
+        helpTextWithWhatsApp: ({email}: {email: string}) =>
+            `Add more ways to log in and send receipts to Expensify.<br/><br/>Add an email address to forward receipts to <a href="mailto:${email}">${email}</a> or add a phone number to text receipts to 47777 (US numbers only). Connect with WhatsApp to send receipts and chat with Concierge directly in the app.`,
         pleaseVerify: 'Please verify this contact method.',
         getInTouch: "We'll use this method to contact you.",
         enterSecurityCode: (contactMethod: string) => `Please enter the security code sent to ${contactMethod}. It should arrive within a minute or two.`,
@@ -2910,6 +2912,27 @@ const translations = {
         // @context Menu item that makes this contact method get time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
         useForAlerts: 'Use for alerts',
         goBackContactMethods: 'Go back to contact methods',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Connect to WhatsApp',
+            orConnectDescription: 'Or connect with WhatsApp to send receipts and chat with Concierge directly in the app.',
+            disclosureHeading: 'Connect Expensify with WhatsApp',
+            disclosureBody:
+                'Connecting WhatsApp lets you chat with Concierge, send receipt photos, and receive time-sensitive alerts in WhatsApp. Message and data rates may apply. Reply STOP anytime to opt out.',
+            acceptAndContinue: 'Accept & continue',
+            continueHeading: 'Continue in WhatsApp',
+            continueDescription: 'Open your personalized link or scan the QR code to finish connecting in WhatsApp.',
+            tapSendHint: 'Be sure to tap <strong>Send</strong> in WhatsApp to get started.',
+            openWhatsApp: 'Open WhatsApp',
+            codeExpiredDescription: 'Your WhatsApp connection code has expired. Create a new code to continue.',
+            connectedHeading: "Looks like you're connected!",
+            connectedDescription:
+                "If you're all set up in WhatsApp, you're good to go. Woohoo! If you need a new code to connect, create a new code below to restart the connection process.",
+            createNewCode: 'Create new code',
+            allSet: 'All set!',
+            createCodeError: 'Failed to create a WhatsApp connection code. Please try again.',
+            missingValidateCodeError: 'Your security code has expired. Create a new code to continue.',
+        },
         integrationServerLogin: {
             title: 'Integrations',
             description: 'This is used for the Integration Server API.',

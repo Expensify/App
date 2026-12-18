@@ -2725,6 +2725,8 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Bestätige dein Konto',
         helpText: ({email}: {email: string}) =>
             `Füge weitere Möglichkeiten hinzu, dich anzumelden und Belege an Expensify zu senden.<br/><br/>Füge eine E‑Mail-Adresse hinzu, um Belege an <a href="mailto:${email}">${email}</a> weiterzuleiten, oder füge eine Telefonnummer hinzu, um Belege per SMS an 47777 zu senden (nur US-Nummern).`,
+        helpTextWithWhatsApp: ({email}: {email: string}) =>
+            `Füge weitere Möglichkeiten hinzu, dich anzumelden und Belege an Expensify zu senden.<br/><br/>Füge eine E‑Mail-Adresse hinzu, um Belege an <a href="mailto:${email}">${email}</a> weiterzuleiten, oder füge eine Telefonnummer hinzu, um Belege per SMS an 47777 zu senden (nur US-Nummern). Verbinde dich mit WhatsApp, um Belege zu senden und direkt in der App mit Concierge zu chatten.`,
         pleaseVerify: 'Bitte bestätige diese Kontaktmethode.',
         getInTouch: 'Wir verwenden diese Methode, um Sie zu kontaktieren.',
         enterSecurityCode: (contactMethod: string) => `Bitte geben Sie den Sicherheitscode ein, der an ${contactMethod} gesendet wurde. Er sollte innerhalb ein bis zwei Minuten ankommen.`,
@@ -2754,6 +2756,27 @@ const translations: TranslationDeepObject<typeof en> = {
         usedForNotificationsAndAlerts: `Für Benachrichtigungen und <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">zeitkritische Warnungen</a> verwendet`,
         useForAlerts: 'Für Warnungen verwenden',
         goBackContactMethods: 'Zurück zu den Kontaktmethoden',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Mit WhatsApp verbinden',
+            orConnectDescription: 'Oder verbinde dich mit WhatsApp, um Belege zu senden und direkt in der App mit Concierge zu chatten.',
+            disclosureHeading: 'Expensify mit WhatsApp verbinden',
+            disclosureBody:
+                'Durch die Verbindung mit WhatsApp kannst du mit Concierge chatten, Belegfotos senden und zeitkritische Warnungen in WhatsApp erhalten. Es können Nachrichten- und Datengebühren anfallen. Antworte jederzeit mit STOP, um dich abzumelden.',
+            acceptAndContinue: 'Akzeptieren & fortfahren',
+            continueHeading: 'In WhatsApp fortfahren',
+            continueDescription: 'Öffne deinen personalisierten Link oder scanne den QR-Code, um die Verbindung in WhatsApp abzuschließen.',
+            tapSendHint: 'Tippe in WhatsApp unbedingt auf <strong>Senden</strong>, um zu starten.',
+            openWhatsApp: 'WhatsApp öffnen',
+            codeExpiredDescription: 'Dein WhatsApp-Verbindungscode ist abgelaufen. Erstelle einen neuen Code, um fortzufahren.',
+            connectedHeading: 'Du bist offenbar verbunden!',
+            connectedDescription:
+                'Wenn in WhatsApp alles eingerichtet ist, kannst du loslegen. Juhu! Falls du einen neuen Verbindungscode brauchst, erstelle unten einen neuen Code, um den Verbindungsvorgang neu zu starten.',
+            createNewCode: 'Neuen Code erstellen',
+            allSet: 'Alles klar!',
+            createCodeError: 'WhatsApp-Verbindungscode konnte nicht erstellt werden. Bitte versuche es erneut.',
+            missingValidateCodeError: 'Dein Sicherheitscode ist abgelaufen. Erstelle einen neuen Code, um fortzufahren.',
+        },
         integrationServerLogin: {
             title: 'Integrationen',
             description: 'Dies wird für die Integration Server API verwendet.',
