@@ -69,7 +69,7 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
                 }
 
                 // Re-requesting the file again would pay the reports again, so this saves the copy from the first request
-                saveTextFile(abaFile).catch(() => Log.warn('[PayViaABADownloadModal] Failed to save the ABA file'));
+                saveTextFile({...abaFile, shouldShare: false}).catch(() => Log.warn('[PayViaABADownloadModal] Failed to save the ABA file'));
             }}
         />
     );
