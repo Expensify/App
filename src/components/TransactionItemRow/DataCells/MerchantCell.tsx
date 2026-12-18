@@ -2,6 +2,7 @@ import {EditableCell, useInlineEditState} from '@components/EditableCell';
 import {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import type {EditableProps} from '@components/EditableCell/types';
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 
@@ -20,9 +21,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {ComponentRef} from 'react';
-import type {TextInput as RNTextInput} from 'react-native';
-
 import React, {useEffect, useRef} from 'react';
 
 type MerchantOrDescriptionCellProps = {
@@ -35,7 +33,7 @@ type MerchantOrDescriptionCellProps = {
 function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave}: MerchantOrDescriptionCellProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const inputRef = useRef<BaseTextInputRef | null>(null);
     const accountIDToName = useMentionedAccountIDToNameMap(isDescription ? merchantOrDescription : undefined);
     const hasInitializedSelectionRef = useRef(false);
     const {setShouldPreserveEditorFocus} = useEditingCellActions();
@@ -82,10 +80,6 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         setLocalValue(value);
     };
 
-    const handleRef = (element: BaseTextInputRef | null) => {
-        inputRef.current = element as ComponentRef<typeof RNTextInput> | null;
-    };
-
     const openEditor = () => {
         hasInitializedSelectionRef.current = false;
         startEditing();
@@ -99,7 +93,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         hasInitializedSelectionRef.current = true;
         requestAnimationFrame(() => {
             const input = inputRef.current;
-            if (!input) {
+            if (!isTextInputRef(input)) {
                 return;
             }
 
@@ -110,7 +104,9 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
 
     const handleEscape = () => {
         cancelEditing();
-        inputRef.current?.blur();
+        if (isTextInputRef(inputRef.current)) {
+            inputRef.current.blur();
+        }
     };
 
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, handleEscape, {captureOnInputs: true, isActive: isEditing});
@@ -123,7 +119,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
             editContentContainerStyle={isDescription && styles.mv2}
             editContent={
                 <TextInput
-                    ref={handleRef}
+                    ref={inputRef}
                     accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
                     sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
                     value={localValue}

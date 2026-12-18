@@ -14,6 +14,9 @@ type ThreeDotsMenuHandle = {
 
     /** Re-measures the anchor of the open menu, for callers that know the anchor has moved */
     updateMenuPosition?: () => void;
+
+    /** Toggles the popover menu as if the trigger button were pressed */
+    onThreeDotsPress?: () => void;
 };
 
 type ThreeDotsMenuProps = WithRequiredSentryLabel & {
