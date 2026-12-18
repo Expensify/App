@@ -96,7 +96,15 @@ describe('Workspace work account verification pages', () => {
         mockLoginList = {};
         mockOnyxState = createMock<MockOnyxState>({});
         mockIsFocusedRef.current = true;
-        jest.mocked(useOnyx).mockImplementation((key) => [key === ONYXKEYS.LOGINS ? mockLoginList : undefined, {status: 'loaded'}]);
+        jest.mocked(useOnyx).mockImplementation((key) => {
+            if (key === ONYXKEYS.LOGINS) {
+                return [mockLoginList, {status: 'loaded'}];
+            }
+            if (key === ONYXKEYS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES) {
+                return [{loading: false}, {status: 'loaded'}];
+            }
+            return [undefined, {status: 'loaded'}];
+        });
         jest.mocked(linkCardFeedToPolicy).mockResolvedValue(undefined);
     });
 

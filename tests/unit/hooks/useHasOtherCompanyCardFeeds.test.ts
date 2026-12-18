@@ -51,7 +51,7 @@ describe('useHasOtherCompanyCardFeeds', () => {
 
     it('excludes a feed already present in the supplied workspace feeds', async () => {
         // Given a visible feed already owned by the workspace without explicit linkage
-        const companyFeeds = createMock<CompanyFeeds>({[getCardFeedWithDomainID(feed, 123)]: {feed, domainID: 123}});
+        const companyFeeds = createMock<CompanyFeeds>({[getCardFeedWithDomainID(feed, 123)]: {domainID: 123}});
 
         // When availability uses the table's existing company-card data
         const {result} = renderHook(() => useHasOtherCompanyCardFeeds(policyID, companyFeeds));

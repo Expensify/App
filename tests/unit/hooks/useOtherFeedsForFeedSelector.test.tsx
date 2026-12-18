@@ -3,6 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
 
 import {getVisibleCompanyCardFeedsForSelector} from '@libs/CardFeedUtils';
+import type * as CardFeedUtils from '@libs/CardFeedUtils';
 import type {CardFeedForDisplay} from '@libs/CardFeedUtils';
 
 import CONST from '@src/CONST';
@@ -51,7 +52,7 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 
 jest.mock('@libs/CardFeedUtils', () => ({
-    ...jest.requireActual<typeof import('@libs/CardFeedUtils')>('@libs/CardFeedUtils'),
+    ...jest.requireActual<typeof CardFeedUtils>('@libs/CardFeedUtils'),
     __esModule: true,
     getVisibleCompanyCardFeedsForSelector: jest.fn(),
 }));
