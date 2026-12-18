@@ -27,7 +27,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
-import {getInsights} from '@libs/actions/Insights';
+import {getInsights, saveInsightsViolationStage} from '@libs/actions/Insights';
 import {rand64} from '@libs/NumberUtils';
 import {isPolicyEligibleForTopTags} from '@libs/SearchUIUtils';
 import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
@@ -56,6 +56,7 @@ import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDash
 
 import getInsightsAICardRowContent from './ai/getInsightsAICardRowContent';
 import InsightsAICardRow from './ai/InsightsAICardRow';
+import useIsAIRowShown from './ai/useIsAIRowShown';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
@@ -82,6 +83,7 @@ import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
+import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
 import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
@@ -97,6 +99,10 @@ const INSIGHTS_ROW_LAYOUT_TRANSITION = LinearTransition.duration(CONST.ANIMATED_
 // Fades in while the charts slide down, so they don't cover the row as it appears.
 const INSIGHTS_ROW_ENTERING = FadeIn.duration(CONST.ANIMATED_TRANSITION);
 const LOADING_CONTENT_KEY = 'loading';
+const HIDDEN_CONTENT_KEY = 'hidden';
+
+/** Stages shown until Onyx reads the saved ones. With getEmptyObject() as the default here, the React Compiler check reported lost caching. */
+const NO_VIOLATION_STAGES: InsightsViolationStages = {};
 
 type InsightsDashboardContentProps = {
     dashboardID: InsightsDashboardID;
@@ -209,7 +215,8 @@ function InsightsDashboardContent({
     const {isOffline} = useNetwork();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
     const aiRowContent = getInsightsAICardRowContent(aiInsights, hasFailedToLoad, isOffline);
-    const aiRowContentKey = aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY;
+    const isAIRowShown = useIsAIRowShown([headlineChart, ...supportingCharts], filters, aiRowContent);
+    const aiRowContentKey = isAIRowShown ? (aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY) : HIDDEN_CONTENT_KEY;
     const previousAIRowContentKey = usePrevious(aiRowContentKey);
     // Only animate when the row's content changes, because a resize can also change the same cards' height.
     const layoutTransition = !isReducedMotionEnabled && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
@@ -438,7 +445,7 @@ function InsightsDashboardContent({
                     collapsable={false}
                     style={[styles.insightsDashboardLayout(shouldUseNarrowLayout), shouldUseNarrowLayout && pageGutter]}
                 >
-                    {aiRowContent?.length !== 0 && (
+                    {isAIRowShown && (
                         <Animated.View
                             layout={layoutTransition}
                             entering={layoutTransition ? INSIGHTS_ROW_ENTERING : undefined}
@@ -499,14 +506,17 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Until Onyx reads the policies, only the charts and stages that need no eligible workspace are shown
     const scopeEligibility = selectedScopeEligibility ?? getScopeEligibility(dashboardID, undefined, filters.policyIDs, login);
     const {headerRef, controlsRef, contentRef, isExporting, isLoading: isChartLoading, exportDashboard, copyChartImage, captureContext} = useInsightsExport(dashboardID, filters);
-    // Kept on screen, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
-    const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
-    // Kept on screen only, like the violation stages. The pick is resolved against the stages the workspaces in scope offer before it reaches the query.
+    // Kept on screen only. The pick is resolved against the stages the workspaces in scope offer before it reaches the query.
     const [pickedHandledByStages, setPickedHandledByStages] = useState<InsightsHandledByStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     // Covers every ranking chart of the dashboard, even one hidden for the workspaces in scope, because the backend skips AI cards about any excluded item
     const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
+    const violationStageGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => chart.hasViolationStageControl).map((chart) => chart.graphKey);
+    // Each chart's violation stage is saved apart from the dashboard's filters, because GetInsights doesn't save it. The dashboard's hash includes the stage, so each stage keeps its own entry.
+    const [violationStages = NO_VIOLATION_STAGES] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {
+        selector: (searchFilters) => getSavedViolationStages(searchFilters, violationStageGraphKeys),
+    });
     const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages);
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
@@ -660,10 +670,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             return;
         }
         startContentLoadSpan(filters, {...violationStages, [graphKey]: stage}, pickedHandledByStages);
-        setViolationStages((currentStages) => ({
-            ...currentStages,
-            [graphKey]: stage,
-        }));
+        saveInsightsViolationStage(getViolationStageSearchKey(graphKey), stage);
     };
     const updateHandledByStage = (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => {
         const isStageAlreadyShown = handledByStages[graphKey] === stage;

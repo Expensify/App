@@ -15,7 +15,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {isExpensifyTeam, shouldFilterExpensifyTeam} from './expensifyTeam';
-import {canMemberWrite} from './permissions';
+import {canMemberWrite, canRoleWriteAccounting} from './permissions';
 import {getActivePolicies, shouldShowPolicy} from './policy';
 
 type MemberEmailsToAccountIDs = Record<string, number>;
@@ -357,13 +357,13 @@ function filterGuideAndAccountManager<T extends {login?: string | null; alternat
     });
 }
 
-function getAdminEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
+function getAccountingWriterEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
     if (!policy?.employeeList) {
         return [];
     }
     return Object.keys(policy.employeeList)
         .map((email) => ({...policy.employeeList?.[email], email}))
-        .filter((employee) => employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && employee.role === CONST.POLICY.ROLE.ADMIN);
+        .filter((employee) => employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && canRoleWriteAccounting(employee.role));
 }
 
 /**
@@ -374,7 +374,7 @@ function isDeletedPolicyEmployee(policyEmployee: PolicyEmployee, isOffline: bool
 }
 
 export {
-    getAdminEmployees,
+    getAccountingWriterEmployees,
     getIneligibleInvitees,
     getExcludedUsers,
     getMemberAccountIDsForWorkspace,

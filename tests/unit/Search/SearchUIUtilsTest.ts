@@ -4147,12 +4147,16 @@ describe('SearchUIUtils', () => {
             ).toStrictEqual(transactionCardGroupListItems);
         });
 
-        it('should label personal card groups as "Personal card" while keeping company-feed names for company cards and "Deleted feed" for removed feeds', () => {
+        it('uses the server feed label when available and falls back to local card data for older snapshots', () => {
             const personalCardID = 40404040;
             const csvPersonalCardID = 50505050;
             const deletedFeedCardID = 60606060;
             const workspaceFeedCardID = 70707070;
+            const mockFeedCardID = 80808080;
+            const renamedFeedCardID = 90909090;
+            const renamedFeedOwnerAccountID = 10101010;
 
+            // Given a server label and older card groups without that field.
             const data: OnyxTypes.SearchResults['data'] = {
                 personalDetailsList: {},
                 [`${CONST.SEARCH.GROUP_PREFIX}${personalCardID}` as const]: {
@@ -4195,6 +4199,28 @@ describe('SearchUIUtils', () => {
                     lastFourPAN: '4444',
                     total: 40,
                 },
+                [`${CONST.SEARCH.GROUP_PREFIX}${mockFeedCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: 'vcfmock1',
+                    cardID: mockFeedCardID,
+                    cardName: 'Mock Feed card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '5555',
+                    total: 50,
+                    feedLabel: {type: 'default', name: 'Mock Commercial Feed'},
+                },
+                [`${CONST.SEARCH.GROUP_PREFIX}${renamedFeedCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: 'vcfmock1',
+                    cardID: renamedFeedCardID,
+                    cardName: 'Renamed Feed card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '6666',
+                    total: 60,
+                    feedLabel: {type: 'default', name: 'Mock Commercial Feed', ownerAccountID: renamedFeedOwnerAccountID},
+                },
             };
 
             // Personal cards have no fundID; the deleted company feed card keeps its fundID so it is not personal.
@@ -4221,8 +4247,12 @@ describe('SearchUIUtils', () => {
                         },
                     },
                 },
+                [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${renamedFeedOwnerAccountID}`]: {
+                    settings: {companyCardNicknames: {vcfmock1: 'Mock Commercial Feed'}},
+                },
             } satisfies OnyxCollection<OnyxTypes.CardFeeds>;
 
+            // When Search builds the card group rows.
             const [sections] = getSectionsByType(
                 SearchUIUtils.getSections({
                     dateFnsLocale: undefined,
@@ -4247,6 +4277,9 @@ describe('SearchUIUtils', () => {
 
             const feedNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedFeedName]));
 
+            // Then only the renamed feed drops the default suffix, and cached groups keep their fallback labels.
+            expect(feedNameByCardID.get(mockFeedCardID)).toBe('Mock Commercial Feed cards');
+            expect(feedNameByCardID.get(renamedFeedCardID)).toBe('Mock Commercial Feed');
             expect(feedNameByCardID.get(personalCardID)).toBe('Personal card');
             expect(feedNameByCardID.get(csvPersonalCardID)).toBe('Personal card');
             expect(feedNameByCardID.get(deletedFeedCardID)).toBe('Deleted feed');
@@ -18507,6 +18540,15 @@ describe('getViolationFilterOptions', () => {
         // Then they're in alphabetical order, matching the autocomplete suggestions
         expect(labels).toEqual([...labels].sort(localeCompare));
         expect(labels.length).toBeGreaterThanOrEqual(CONST.STANDARD_LIST_ITEM_LIMIT);
+    });
+
+    it('lists a selected violation type the filter does not offer', () => {
+        // Given a violation type the picker leaves out, excluded from Insights Top violations
+        // When building the picker options with it selected
+        const values = SearchUIUtils.getViolationFilterOptions(translateLocal, localeCompare, [CONST.VIOLATIONS.CUSTOM_RULES]).map((option) => option.value);
+
+        // Then it is listed, so applying the picker keeps it instead of dropping it
+        expect(values).toContain(CONST.VIOLATIONS.CUSTOM_RULES);
     });
 
     it('leaves out the Classic-only and new rules engine violations', () => {
