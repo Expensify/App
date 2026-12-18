@@ -4144,6 +4144,7 @@ type ReimbursementCountryInfo = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** ID of the withdrawal account the policy reimburses from in this country, when one is connected */
     bankAccountID?: number;
 
+    /** For AU accounts this is the BSB */
     routingNumber?: string;
 
     /** Masked to the last 4 digits */
