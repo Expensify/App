@@ -2,7 +2,9 @@
 
 # HelpDot - Whenever an article is moved/renamed/deleted we should verify that
 # we have added a redirect link for it in redirects.csv. This ensures that we don't have broken links.
+set -eu
 
+declare -r BASE_SHA="${1:?Usage: enforceRedirect.sh <base-commit>}"
 declare -r RED='\033[0;31m'
 declare -r GREEN='\033[0;32m'
 declare -r NC='\033[0m'
@@ -13,14 +15,14 @@ declare -r REDIRECTS_FILE="docs/redirects.csv"
 hasRenamedOrDeletedArticle=false
 hasModifiedRedirect=false
 
-if git diff origin/main..HEAD --name-status --pretty=format: $ARTICLES_DIRECTORY | grep -q -E "^(R|D)"
-then
+ARTICLE_CHANGES="$(git diff --name-status "$BASE_SHA" HEAD -- "$ARTICLES_DIRECTORY")"
+if grep -q -E "^(R|D)" <<< "$ARTICLE_CHANGES"; then
     echo "Articles have been renamed/moved/deleted"
     hasRenamedOrDeletedArticle=true
 fi
 
-if git diff origin/main..HEAD --name-status --pretty=format: $REDIRECTS_FILE | grep -q -E "^(M)"
-then
+REDIRECT_CHANGES="$(git diff --name-status "$BASE_SHA" HEAD -- "$REDIRECTS_FILE")"
+if grep -q -E "^M" <<< "$REDIRECT_CHANGES"; then
     echo "Redirects.csv has been modified"
     hasModifiedRedirect=true
 fi

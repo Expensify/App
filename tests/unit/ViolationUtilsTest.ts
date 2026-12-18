@@ -3802,16 +3802,11 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).not.toContainEqual(inactiveVendorViolation);
         });
 
-        it('removes an existing violation when the vendor feature is disabled (QBO export type changed)', () => {
+        it('removes an existing violation when the vendor feature is disabled (no accounting connection)', () => {
             policy = createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
-                connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
-                        config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
-                        data: {vendors: [{id: 'vActive', name: 'Acme Co', currency: 'USD'}]},
-                    },
-                },
+                connections: {},
             });
             transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
             const result = ViolationsUtils.getViolationsOnyxData({
@@ -3978,7 +3973,7 @@ describe('getViolationsOnyxData', () => {
                 expect(result.value).not.toContainEqual(inactiveVendorViolation);
             });
 
-            it('removes an existing violation when the Intacct export switches to Vendor Bill with the beta disabled', () => {
+            it('keeps an existing violation when the Intacct export switches to Vendor Bill with the beta disabled', () => {
                 isBetaEnabledSpy.mockImplementation(() => false);
                 policy = policyWithIntacctVendorFeature(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL);
                 transaction.comment = {...transaction.comment, vendor: {externalID: 'iv-missing', wasManuallySet: true}};
@@ -3993,7 +3988,7 @@ describe('getViolationsOnyxData', () => {
                     hasDependentTags: false,
                     isInvoiceTransaction: false,
                 });
-                expect(result.value).not.toContainEqual(inactiveVendorViolation);
+                expect(result.value).toContainEqual(inactiveVendorViolation);
             });
         });
 
@@ -4198,17 +4193,19 @@ describe('getViolationsOnyxData', () => {
 
     // ViolationsUtils takes the resolved beta as a boolean from its caller. These tests go through
     // the real Permissions.isBetaEnabled so the override precedence that produces that boolean stays
-    // covered. Business Central is used because it is still gated behind the beta, unlike QBO which
-    // is generally available.
+    // covered. QuickBooks Desktop still requires the vendor matching beta.
     describe('vendorMatching beta overrides', () => {
-        const policyWithBusinessCentralVendorFeature = () =>
+        const policyWithQBDVendorFeature = () =>
             createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
                 connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
-                        config: {isConfigured: true},
-                        data: {vendors: [{id: 'bcActive', name: 'Contoso Supplies'}]},
+                    [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
+                        config: createMock({
+                            apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT,
+                            export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                        }),
+                        data: {vendors: [{id: 'qbdActive', name: 'Contoso Supplies', currency: 'USD', email: ''}]},
                     },
                 },
             });
@@ -4220,9 +4217,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations,
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4233,9 +4230,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations: [inactiveVendorViolation],
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4260,8 +4257,8 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
 
-        it('skips the violation when the beta is on for the account but pinned off locally', async () => {
-            // Given an account with the beta that pinned it off locally
+        it('applies the violation for Business Central even when the beta is pinned off locally', async () => {
+            // Given an account with the beta pinned off locally
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.VENDOR_MATCHING]);
             await Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.VENDOR_MATCHING]: false});
             await waitForBatchedUpdates();
@@ -4269,22 +4266,18 @@ describe('getViolationsOnyxData', () => {
             // When violations are recomputed for a transaction whose vendor is missing
             const result = getViolationsForMissingVendor(resolveVendorMatchingBeta([CONST.BETAS.VENDOR_MATCHING], {[CONST.BETAS.VENDOR_MATCHING]: false}));
 
-            // Then the override wins and the violation is left out
-            expect(result.value).not.toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.INACTIVE_VENDOR})]));
+            // Then the violation is still applied because workspace Vendors is available across accounting connections
+            expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
 
-        it('leaves an existing violation alone while the account betas have not loaded yet, and clears it once they load with the beta off', () => {
+        it('keeps an existing violation for Business Central while betas load and after they load with the beta off', () => {
             // Given a transaction that already carries a server-fired violation
-            // When violations are recomputed before the betas are known
+            // When violations are recomputed before and after betas load
             const beforeBetasLoad = getViolationsForExistingInactiveVendor(undefined);
-
-            // Then the violation survives, because treating an unknown beta as off would strip it
             expect(beforeBetasLoad.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
 
-            // And once the betas have loaded and the beta really is off, the same call clears it.
-            // Matching on the name alone, so that changing the violation's flags cannot pass for removing it
             const afterBetasLoad = getViolationsForExistingInactiveVendor(false);
-            expect(afterBetasLoad.value).not.toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.INACTIVE_VENDOR})]));
+            expect(afterBetasLoad.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
     });
 
@@ -5148,6 +5141,29 @@ describe('getRBRMessages', () => {
         // Then both the receipt failure message and the failed thread comment message are returned.
         expect(result).toBe(`${translateLocal('iou.error.receiptFailureMessageShort')} ${commentError}`);
     });
+
+    it('should prefer the latest error for a shared key and show numeric keys in order', () => {
+        // Given thread actions replace an expense error and the later action also adds a lower numeric key.
+        const sharedErrorKey = '10';
+        const receiptErrorKey = '20';
+        const attachmentErrorKey = '2';
+        const transaction: Transaction = {...mockTransaction, errors: {[sharedErrorKey]: 'Expense update failed.', [receiptErrorKey]: 'Receipt update failed.'}};
+        const firstAction = createMock<ReportAction>({errors: {[sharedErrorKey]: 'First comment failed.'}});
+        const laterAction = createMock<ReportAction>({errors: {[attachmentErrorKey]: 'Attachment failed.', [sharedErrorKey]: 'Latest comment failed.'}});
+
+        // When the report table builds its message from the expense and thread errors.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [firstAction, laterAction],
+        });
+
+        // Then users see the latest error for the shared key, with the lower key first even though it arrived later.
+        expect(result).toBe('Attachment failed. Latest comment failed. Receipt update failed.');
+    });
 });
 
 describe('hasVisibleViolationsForUser', () => {
@@ -5316,9 +5332,7 @@ describe('getIsViolationFixed', () => {
         policyCategories: undefined,
         policyTagLists: undefined,
         policyTaxRates: undefined,
-        iouAttendees: undefined,
-        ownerLogin: 'user@example.com',
-        isAttendeeTrackingEnabled: false,
+        isMissingAttendees: false,
     };
 
     const createPolicyTagList = (tagName: string, enabled: boolean) => ({
@@ -5328,12 +5342,6 @@ describe('getIsViolationFixed', () => {
             orderWeight: 1,
             tags: {[tagName]: {name: tagName, enabled}},
         },
-    });
-
-    const createAttendee = (email: string) => ({
-        email,
-        displayName: email.split('@')?.at(0) ?? '',
-        avatarUrl: '',
     });
 
     describe('violations.categoryOutOfPolicy', () => {
@@ -5507,73 +5515,25 @@ describe('getIsViolationFixed', () => {
     });
 
     describe('violations.missingAttendees', () => {
-        it('should return true when attendee tracking is disabled', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: false,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-            });
-            expect(result).toBe(true);
-        });
+        it('should return false while the expense still needs attendees', () => {
+            // Given an expense whose category still needs attendees it doesn't have
+            const params = {...defaultParams, isMissingAttendees: true};
 
-        it('should return true when category does not require attendees', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: false}},
-            });
-            expect(result).toBe(true);
-        });
+            // When checking whether the missing-attendees violation is fixed
+            const result = getIsViolationFixed('violations.missingAttendees', params);
 
-        it('should return false when no attendees are present and category requires them', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [],
-            });
+            // Then it stays, so the confirmation keeps saying why it is blocked
             expect(result).toBe(false);
         });
 
-        it('should return false when only the creator is an attendee', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [createAttendee('user@example.com')],
-            });
-            expect(result).toBe(false);
-        });
+        it('should return true once the expense no longer needs attendees', () => {
+            // Given an expense whose attendees were added or whose category no longer needs them
+            const params = {...defaultParams, isMissingAttendees: false};
 
-        it('should return true when there is a non-creator attendee', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [createAttendee('user@example.com'), createAttendee('other@example.com')],
-            });
-            expect(result).toBe(true);
-        });
+            // When checking whether the missing-attendees violation is fixed
+            const result = getIsViolationFixed('violations.missingAttendees', params);
 
-        it('should return true (violation fixed) when policy is not Control type, even if category requires attendees', () => {
-            // This covers the downgrade scenario: after downgrading from Control to Collect,
-            // the category may still have areAttendeesRequired: true but we should not enforce it
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: false,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [],
-            });
+            // Then it is fixed, so the confirmation clears the error
             expect(result).toBe(true);
         });
     });

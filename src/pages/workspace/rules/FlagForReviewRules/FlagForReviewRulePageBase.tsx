@@ -113,10 +113,9 @@ function FlagCategoryField({categoryName, icon, onPress}: FlagCategoryFieldProps
 }
 
 function useFlagRuleCategoryLimits(policyID: string, category: PolicyCategory | undefined, editRuleID: string | undefined) {
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded} = useCategoryFlagLimits(policyID);
-    // Cache the fallback lookup before the editor subscribes to the rule by ID.
-    const ruleID = editRuleID ?? getCategoryFlagLimit(category, categoryFlagLimits)?.ruleID;
-    return {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded, ruleID};
+    const limits = useCategoryFlagLimits(policyID);
+    const ruleID = editRuleID ?? getCategoryFlagLimit(category, limits.categoryFlagLimits)?.ruleID;
+    return {...limits, ruleID};
 }
 
 type CategoryValidationParams = {
@@ -171,15 +170,16 @@ function FlagForReviewRulePageBase({
     const category = scopedCategoryName
         ? (policyCategories?.[scopedCategoryName] ?? Object.values(policyCategories ?? {}).find((entry) => entry.previousCategoryName === scopedCategoryName))
         : undefined;
-    const shouldLoadPolicyCategories = !!policy?.areCategoriesEnabled && (!policyCategories || (!!scopedCategoryName && !category));
-    // A category read can fail without clearing its loading flag, so only wait on GetRules here.
-    useLoadPolicyCategories(shouldLoadPolicyCategories ? policyID : undefined);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded, ruleID} = useFlagRuleCategoryLimits(policyID, category, editRuleID);
+    const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, ruleID} = useFlagRuleCategoryLimits(policyID, category, editRuleID);
     const draftKey = getFlagForReviewDraftKey(policyID, ruleID, initialCategoryName);
     const form = storedDraft?.draftKey === draftKey ? storedDraft : undefined;
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`);
     const existingRule = rule?.scope === CONST.RULES.SCOPE.POLICY && rule.scopeID === policyID ? rule : undefined;
     const conditions = getFlagForReviewConditions(existingRule);
+    const ruleCategory = ruleID ? getFlagRuleCategory(policyCategories, conditions?.categoryName, ruleID) : undefined;
+    const isMissingScopedCategory = !!scopedCategoryName && !category;
+    const shouldLoadPolicyCategories = !!policy?.areCategoriesEnabled && (!policyCategories || isMissingScopedCategory || (!!conditions?.categoryName && !ruleCategory));
+    const {isLoadingCompletePolicyCategories, hasLoadedPolicyCategories} = useLoadPolicyCategories(shouldLoadPolicyCategories ? policyID : undefined);
     const [shouldShowError, setShouldShowError] = useState(false);
     const initializedDraftForRuleKeyRef = useRef<string | null>(null);
 
@@ -187,10 +187,10 @@ function FlagForReviewRulePageBase({
     const isCategoryLocked = isCategoryLockedProp ?? !!initialCategoryName;
     const currency = conditions?.limit?.currency ?? policyCurrency;
     const isRuleWritePending = !!existingRule?.pendingAction && !existingRule.errors;
-    const canSaveRule = canWriteRules && !isRuleWritePending && (!conditions?.categoryName || !!policyCategories);
+    const canSaveRule = canWriteRules && !isRuleWritePending && (!conditions?.categoryName || !!policyCategories || hasLoadedPolicyCategories);
     const canEditCategory = canSaveRule && !isCategoryLocked && !!policy?.areCategoriesEnabled;
     const shouldShowDescribeRule = !isEditing && !isCategoryLocked;
-    const originalCategoryName = (ruleID && getFlagRuleCategory(policyCategories, conditions?.categoryName, ruleID)?.name) || conditions?.categoryName || category?.name;
+    const originalCategoryName = ruleCategory?.name ?? conditions?.categoryName ?? category?.name;
     const selectedCategoryName = isCategoryLocked ? originalCategoryName : (form?.[INPUT_IDS.CATEGORY] ?? originalCategoryName);
     const merchant = form?.[INPUT_IDS.MERCHANT]?.trim();
     const enforcement = form?.enforcement ?? conditions?.enforcement ?? (isEditing ? LEGACY_ENFORCEMENT : WARNING);
@@ -204,7 +204,8 @@ function FlagForReviewRulePageBase({
     useEffect(() => () => clearDraftFlagForReviewRule(), []);
 
     useEffect(() => {
-        if ((scopedCategoryName && (!category || areCategoryFlagLimitsLoading)) || (isEditing && (!ruleID || !conditions))) {
+        // Seed once the workspace snapshot arrives so a stale cached amount can't become the draft.
+        if (areRulesLoading || hasRulesFetchFailed || isLoadingCompletePolicyCategories || isMissingScopedCategory || (isEditing && !conditions)) {
             return;
         }
         if (initializedDraftForRuleKeyRef.current === draftKey) {
@@ -215,7 +216,7 @@ function FlagForReviewRulePageBase({
         // A direct link to a subpage can return an edited field before this screen has mounted.
         setDraftFlagForReviewRule({...seededDraft, ...form, draftKey});
         initializedDraftForRuleKeyRef.current = draftKey;
-    }, [areCategoryFlagLimitsLoading, category, conditions, draftKey, form, getCurrencyDecimals, isEditing, originalCategoryName, ruleID, scopedCategoryName]);
+    }, [areRulesLoading, conditions, draftKey, form, getCurrencyDecimals, hasRulesFetchFailed, isEditing, isLoadingCompletePolicyCategories, isMissingScopedCategory, originalCategoryName]);
 
     const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;
     const categoryError = getCategoryValidationError({
@@ -225,7 +226,7 @@ function FlagForReviewRulePageBase({
         ruleID,
         hasMerchant: !!merchant,
         // An existing category-only rule can keep its category even if the list could not load.
-        shouldWaitForCategoryLimits: !haveCategoryFlagLimitsLoaded && (!existingRule || !!conditions?.merchant || selectedCategoryName !== originalCategoryName),
+        shouldWaitForCategoryLimits: !haveRulesLoaded && (!existingRule || !!conditions?.merchant || selectedCategoryName !== originalCategoryName),
         translate,
     });
     const amountError = !merchant || draftMaxExpenseAmount ? getFlagForReviewRuleAmountError(draftMaxExpenseAmount, translate, expenseLimitType) : undefined;
@@ -271,7 +272,7 @@ function FlagForReviewRulePageBase({
     };
 
     const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
-        canDelete: canSaveRule && !!existingRule,
+        canDelete: canWriteRules && !isRuleWritePending && !!existingRule,
         onDelete: () => {
             if (!ruleID || !existingRule) {
                 return false;
@@ -288,18 +289,25 @@ function FlagForReviewRulePageBase({
         backTo: initialCategoryName ? (categorySettingsBackPath ?? getWorkspaceCategorySettingsRoute(policyID, initialCategoryName)) : undefined,
     });
 
-    if (!conditions && areCategoryFlagLimitsLoading) {
+    if (areRulesLoading || isLoadingCompletePolicyCategories) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
     }
 
-    if (((scopedCategoryName || conditions?.categoryName) && shouldLoadPolicyCategories) || (!conditions && !haveCategoryFlagLimitsLoaded && (!isOffline || isEditing))) {
+    if (isMissingScopedCategory && hasLoadedPolicyCategories) {
+        return <NotFoundPage />;
+    }
+
+    if (hasRulesFetchFailed || isMissingScopedCategory || (!conditions && !haveRulesLoaded && (!isOffline || isEditing))) {
         return (
             <ScreenWrapper
                 testID={testID}
                 includeSafeAreaPaddingBottom
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.rules.flagForReviewRule.title')} />
-                <CategoryFlagLimitsLoadError missingCategoriesPolicyID={shouldLoadPolicyCategories ? policyID : undefined} />
+                <CategoryFlagLimitsLoadError
+                    policyID={policyID}
+                    shouldLoadCategories={shouldLoadPolicyCategories}
+                />
             </ScreenWrapper>
         );
     }

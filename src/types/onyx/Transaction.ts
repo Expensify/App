@@ -3,7 +3,7 @@ import type {ReplaceReceiptRetryParams} from '@libs/actions/IOU/Receipt';
 import type {StartSplitBilActionParams} from '@libs/actions/IOU/Split';
 import type {CreateTrackExpenseParams} from '@libs/actions/IOU/TrackExpense';
 
-import type {IOURequestType} from '@src/CONST';
+import type {IOURequestType, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -172,6 +172,9 @@ type TransactionCustomUnit = {
     customUnitID?: string;
     customUnitRateID?: string;
 
+    /** Selected per diem workspace, retained locally before its custom units have loaded */
+    customUnitPolicyID?: string;
+
     /** Custom unit amount */
     quantity?: number | null;
 
@@ -259,6 +262,21 @@ type Geometry = {
 /** Accepted receipt paths */
 type ReceiptSource = string | number;
 
+/** The in-app camera mode a receipt photo was taken in */
+type ReceiptCameraMode = ValueOf<typeof CONST.RECEIPT.CAMERA_MODE>;
+
+/** One photo of a receipt taken over several pages */
+type ReceiptPage = {
+    /** Local path of the photo */
+    source: string;
+
+    /** File name the camera gave the photo, used for the viewer title and file type checks */
+    filename: string;
+
+    /** MIME type of the photo */
+    type: string;
+};
+
 /** Model of receipt */
 type Receipt = {
     /** Name of receipt file */
@@ -298,6 +316,12 @@ type Receipt = {
 
     /** Correlation id created at capture, used to follow this receipt from capture to upload in the logs. */
     receiptTraceId?: string;
+
+    /** Every photo of a draft receipt taken over several pages, in capture order. The first one is also `source`. Null or absent for a one-photo receipt. */
+    pages?: ReceiptPage[] | null;
+
+    /** The in-app camera mode a draft receipt was taken in, so more pages are taken the same way. Null when the receipt came from files. */
+    cameraMode?: ReceiptCameraMode | null;
 
     /** Check-in date of a SmartScanned multi-day reservation, in YYYY-MM-DD. Null while a replacement receipt is pending. */
     hotelReservationStartDate?: string | null;
@@ -583,11 +607,17 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         isAmountSet?: boolean;
 
+        /** Prevents recipient defaults from overriding an explicit currency choice, even after the amount is cleared */
+        isCurrencySet?: boolean;
+
         /** Whether the merchant has been explicitly set by the user */
         isMerchantSet?: boolean;
 
         /** Whether the date has been explicitly picked by the user */
         isCreatedSet?: boolean;
+
+        /** Only on drafts. Set when the user changes a field that has no flag of its own above (category, tag, tax, billable, ...) */
+        hasUserEdits?: boolean;
 
         /** The original merchant name */
         merchant: string;
@@ -651,6 +681,21 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          * every selected transaction's own tag instead of overwriting all levels with one shared string.
          */
         bulkEditTagChanges?: Record<string, string>;
+
+        /**
+         * The workspace a bulk edit lists categories, tags and taxes from, when the caller already knows it.
+         * Expenses that are still being created aren't on a report yet, so the workspace can't be read from their reports.
+         */
+        bulkEditPolicyID?: string;
+
+        /** The kind of report the expenses of a bulk edit will be created on, while they are still being created. Undefined when they won't be on a report. */
+        bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>;
+
+        /** The kind of expense the expenses of a bulk edit are being created as, so a split keeps its shares in line with a new amount */
+        bulkEditIOUType?: IOUType;
+
+        /** Whether the expenses of a bulk edit may get a negative amount, decided by the confirmation page they are being created on */
+        bulkEditIsNegativeAmountAllowed?: boolean;
 
         /** The transaction tag */
         tag?: string;
@@ -795,6 +840,8 @@ export type {
     WaypointCollection,
     Comment,
     Receipt,
+    ReceiptCameraMode,
+    ReceiptPage,
     Waypoint,
     Routes,
     ReceiptError,

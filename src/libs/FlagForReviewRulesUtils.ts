@@ -4,6 +4,7 @@ import type {TableData} from '@components/Table';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import type {FlagForReviewRuleForm, FlagMerchantMatchType} from '@src/types/form/FlagForReviewRuleForm';
@@ -17,6 +18,7 @@ import type {FlagForReviewRules} from '@selectors/Rule';
 
 import {getDecodedCategoryName} from './CategoryUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from './CurrencyUtils';
+import {hasExplicitAmountLimit as hasExplicitFlagAmount} from './PolicyRulesUtils';
 import {fromIndexMap, isRuleFilterComparison, isRuleFilterNode, toIndexMap} from './RuleUtils';
 import {formatAmountFilterValue, parseAmountFilterValue} from './SearchAmountFilterUtils';
 
@@ -34,7 +36,10 @@ type FlagForReviewConditions = {
     enforcement?: FlagRuleEnforcement;
 };
 
-type CategoryFlagLimits = Partial<Record<string, FlagAmountLimit & {ruleID: string; pendingAction?: PendingAction}>>;
+type CategoryFlagLimits = {
+    byName: Partial<Record<string, string>>;
+    byRuleKey: Partial<Record<string, FlagAmountLimit & {ruleID: string; pendingAction?: PendingAction}>>;
+};
 
 type FlagForReviewTableItem = TableData & {
     ruleID: string;
@@ -52,10 +57,6 @@ const {AND, CONTAINS, EQUAL_TO, GREATER_THAN} = CONST.SEARCH.SYNTAX_OPERATORS;
 const {CATEGORY, AMOUNT, MERCHANT} = CONST.SEARCH.SYNTAX_FILTER_KEYS;
 const {DAILY, EXPENSE} = CONST.POLICY.EXPENSE_LIMIT_TYPES;
 
-function hasExplicitFlagAmount(maxExpenseAmount: number | null | undefined): maxExpenseAmount is number {
-    return maxExpenseAmount !== null && maxExpenseAmount !== undefined && maxExpenseAmount !== CONST.DISABLED_MAX_EXPENSE_VALUE;
-}
-
 function isFlagMerchantMatchType(operator: string): operator is FlagMerchantMatchType {
     return operator === CONTAINS || operator === EQUAL_TO;
 }
@@ -67,7 +68,7 @@ function getFlagForReviewRuleAmountError(
 ): string | undefined {
     const enteredAmount = Number(maxExpenseAmount);
     const amount = convertToBackendAmount(enteredAmount);
-    const isValidAmount = maxExpenseAmount?.trim() && Number.isSafeInteger(amount) && enteredAmount >= 0 && (expenseLimitType !== DAILY || amount > 0);
+    const isValidAmount = maxExpenseAmount?.trim() && Number.isSafeInteger(amount) && hasExplicitFlagAmount(amount) && enteredAmount >= 0 && (expenseLimitType !== DAILY || amount > 0);
     return isValidAmount ? undefined : translate('workspace.rules.flagForReviewRule.confirmErrorAmount');
 }
 
@@ -98,10 +99,10 @@ function getCategoryFlagLimit(category: PolicyCategory | undefined, limits: Cate
         if (!category.maxExpenseAmountMigrationID) {
             return undefined;
         }
-        return Object.values(limits).find((limit) => limit?.ruleID === String(category.maxExpenseAmountMigrationID));
+        return limits.byRuleKey[`${ONYXKEYS.COLLECTION.RULE}${category.maxExpenseAmountMigrationID}`];
     }
-
-    return Object.hasOwn(limits, category.name) ? limits[category.name] : undefined;
+    const ruleKey = Object.hasOwn(limits.byName, category.name) ? limits.byName[category.name] : undefined;
+    return ruleKey ? limits.byRuleKey[ruleKey] : undefined;
 }
 
 function getFlagComparisons(filters: RuleFilterNode | undefined): RuleFilterComparison[] | undefined {
@@ -160,7 +161,7 @@ function getFlagForReviewConditions(rule: Rule | undefined): FlagForReviewCondit
         } else if ((left === AMOUNT || left === DAILY_BUDGET_FILTER) && operator === GREATER_THAN && !limit) {
             const {amount, currency} = parseAmountFilterValue(right.trim());
             const amountInHundredths = convertToBackendAmount(Number(amount));
-            if (!currency || !Number.isSafeInteger(amountInHundredths) || amountInHundredths < 0) {
+            if (!currency || !Number.isSafeInteger(amountInHundredths) || !hasExplicitFlagAmount(amountInHundredths) || amountInHundredths < 0) {
                 return undefined;
             }
             limit = {amount: amountInHundredths, currency, expenseLimitType: left === DAILY_BUDGET_FILTER ? DAILY : EXPENSE};
@@ -202,7 +203,10 @@ function buildFlagForReviewRule(form: Partial<FlagForReviewRuleForm>, currency: 
     const threshold = formatAmountFilterValue(maxExpenseAmount ?? '', currency);
     const isDaily = expenseLimitType === DAILY;
     const amount = convertToBackendAmount(Number(maxExpenseAmount));
-    if ((maxExpenseAmount?.trim() && (!Number.isSafeInteger(amount) || Number(maxExpenseAmount) < 0)) || (isDaily && (!category || !!merchant || !(amount > 0)))) {
+    if (
+        (maxExpenseAmount?.trim() && (!Number.isSafeInteger(amount) || !hasExplicitFlagAmount(amount) || Number(maxExpenseAmount) < 0)) ||
+        (isDaily && (!category || !!merchant || !(amount > 0)))
+    ) {
         return undefined;
     }
 
@@ -236,7 +240,7 @@ function getFlagForReviewRulePriority(ruleID: string | undefined, categories: Po
     return CONST.RULES.FLAG_FOR_REVIEW.PRIORITY;
 }
 
-function getFlagRuleCategory(policyCategories: PolicyCategories | undefined, categoryName: string | undefined, ruleID: string) {
+function getFlagRuleCategory(policyCategories: PolicyCategories | undefined, categoryName: string | undefined, ruleID: string, renamesByRuleID?: Map<string, PolicyCategory>) {
     if (!categoryName || !policyCategories) {
         return undefined;
     }
@@ -246,7 +250,10 @@ function getFlagRuleCategory(policyCategories: PolicyCategories | undefined, cat
     if (category && !category.pendingFields?.name && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
         return category;
     }
-    return Object.values(policyCategories).find((entry) => entry.pendingFields?.name && String(entry.maxExpenseAmountMigrationID) === ruleID) ?? category;
+    const renamedCategory = renamesByRuleID
+        ? renamesByRuleID.get(ruleID)
+        : Object.values(policyCategories).find((entry) => entry.pendingFields?.name && String(entry.maxExpenseAmountMigrationID) === ruleID);
+    return renamedCategory ?? category;
 }
 
 function getFlagForReviewTableData({
@@ -266,10 +273,25 @@ function getFlagForReviewTableData({
     isOffline: boolean;
     onNavigate: (route: Route) => void;
 }): FlagForReviewTableItem[] {
+    const entries = Object.entries(flagRules ?? {});
+    if (entries.length === 0) {
+        return [];
+    }
+    const renamesByRuleID = new Map<string, PolicyCategory>();
+    for (const category of Object.values(policyCategories ?? {})) {
+        if (!category.pendingFields?.name || !category.maxExpenseAmountMigrationID) {
+            continue;
+        }
+        const ruleID = String(category.maxExpenseAmountMigrationID);
+        if (!renamesByRuleID.has(ruleID)) {
+            renamesByRuleID.set(ruleID, category);
+        }
+    }
+
     const typeLabel = translate('workspace.rules.flagForReviewTable.typeLabel');
     const rules: FlagForReviewTableItem[] = [];
-    for (const [ruleID, {categoryName, merchant, limit, enforcement, pendingAction, hasErrors}] of Object.entries(flagRules ?? {})) {
-        const category = getFlagRuleCategory(policyCategories, categoryName, ruleID);
+    for (const [ruleID, {categoryName, merchant, limit, enforcement, pendingAction, hasErrors}] of entries) {
+        const category = getFlagRuleCategory(policyCategories, categoryName, ruleID, renamesByRuleID);
         const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
         if (category?.enabled === false || (!isOffline && isPendingDelete)) {
             continue;

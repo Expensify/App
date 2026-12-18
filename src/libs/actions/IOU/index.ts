@@ -23,11 +23,11 @@ Onyx.connect({
     },
 });
 
-let allTransactionDrafts: NonNullable<OnyxCollection<OnyxTypes.Transaction>> = {};
+let deprecatedAllTransactionDrafts: NonNullable<OnyxCollection<OnyxTypes.Transaction>> = {};
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
     callback: (value) => {
-        allTransactionDrafts = value ?? {};
+        deprecatedAllTransactionDrafts = value ?? {};
     },
 });
 
@@ -125,15 +125,11 @@ function getAllReportNameValuePairs(): OnyxCollection<OnyxTypes.ReportNameValueP
 }
 
 function getAllTransactionDrafts(): NonNullable<OnyxCollection<OnyxTypes.Transaction>> {
-    return allTransactionDrafts;
+    return deprecatedAllTransactionDrafts;
 }
 
 function getCurrentUserPersonalDetails(): OnyxEntry<OnyxTypes.PersonalDetails> {
     return getPersonalDetail(deprecatedUserAccountID);
-}
-
-function getCurrentUserAccountIDFromSession(): number {
-    return deprecatedUserAccountID;
 }
 
 function getRecentAttendees(): OnyxEntry<Attendee[]> {
@@ -160,7 +156,6 @@ export {
     getAllReportNameValuePairs,
     getAllTransactionDrafts,
     getCurrentUserPersonalDetails,
-    getCurrentUserAccountIDFromSession,
     getRecentAttendees,
     getAllSnapshots,
     getIOUAndChatReportForIOUAction,

@@ -75,10 +75,9 @@ describe('mirrored category flag limits', () => {
         const limits = selectFlagLimits(rules);
 
         // Then the category names stay in stored form, and monetary operands keep their own currency and type.
-        expect(limits).toEqual({
-            [mealCategory.name]: {amount: 10025, currency: CONST.CURRENCY.USD, expenseLimitType: DAILY, ruleID: '2'},
-            Travel: {amount: 300000, currency: 'JPY', expenseLimitType: EXPENSE, ruleID: '3'},
-        });
+        expect(getCategoryFlagLimit(mealCategory, limits)).toMatchObject({amount: 10025, currency: CONST.CURRENCY.USD, expenseLimitType: DAILY, ruleID: '2'});
+        expect(getCategoryFlagLimit({name: 'Travel', enabled: true}, limits)).toMatchObject({amount: 300000, currency: 'JPY', expenseLimitType: EXPENSE, ruleID: '3'});
+        expect(Object.keys(limits.byRuleKey)).toEqual([ruleKey('2'), ruleKey('3')]);
     });
 
     it('uses the mirrored limit for the list and edit draft, not the settled category threshold', () => {

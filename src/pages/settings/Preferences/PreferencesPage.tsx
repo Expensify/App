@@ -1,4 +1,5 @@
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
+import LottieAnimations from '@components/LottieAnimations';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -15,6 +16,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSectionIllustrationWithMotion from '@hooks/useSectionIllustrationWithMotion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {togglePlatformMute, updateNewsletterSubscription} from '@libs/actions/User';
@@ -35,11 +37,8 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import React from 'react';
 import {View} from 'react-native';
 
-import usePreferencesSectionIllustration from './usePreferencesSectionIllustration';
-
 function PreferencesPage() {
     const {getCurrencySymbol} = useCurrencyListActions();
-    const preferencesIllustration = usePreferencesSectionIllustration();
     const [priorityMode] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
 
     const platform = getPlatform(true);
@@ -57,6 +56,8 @@ function PreferencesPage() {
     const paymentCurrency = personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD;
 
     const styles = useThemeStyles();
+
+    const preferencesIllustration = useSectionIllustrationWithMotion(LottieAnimations.PreferencesDJ, 'DjBoothReferenceHands', styles.preferencesStaticIllustration);
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     useDocumentTitle(translate('common.preferences'));
@@ -124,6 +125,7 @@ function PreferencesPage() {
                             </View>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_PRIORITY_MODE)}
+                                linkRoute={ROUTES.SETTINGS_PRIORITY_MODE}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.PRIORITY_MODE}
                             >
                                 <MenuItemField.Row
@@ -135,6 +137,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_LANGUAGE)}
+                                linkRoute={ROUTES.SETTINGS_LANGUAGE}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.LANGUAGE}
                             >
                                 <MenuItemField.Row
@@ -147,6 +150,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_PAYMENT_CURRENCY)}
+                                linkRoute={ROUTES.SETTINGS_PAYMENT_CURRENCY}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.PAYMENT_CURRENCY}
                             >
                                 <MenuItemField.Row
@@ -158,6 +162,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_THEME)}
+                                linkRoute={ROUTES.SETTINGS_THEME}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.THEME}
                             >
                                 <MenuItemField.Row
@@ -178,11 +183,13 @@ function PreferencesPage() {
                         >
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_HOME_ADDRESS)}
+                                linkRoute={ROUTES.SETTINGS_HOME_ADDRESS}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.HOME_ADDRESS}
                             >
                                 <MenuItemField.Row
                                     name={translate('privatePersonalDetails.address')}
                                     value={formattedHomeAddress}
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >
                                     <MenuItem.Chevron />
                                 </MenuItemField.Row>

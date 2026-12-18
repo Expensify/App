@@ -3,12 +3,15 @@ import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import CategoryFlagLimitsLoadError from '@components/Rule/CategoryFlagLimitsLoadError';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import WorkspaceFlagForReviewTable from '@components/Tables/WorkspaceFlagForReviewTable';
+import TextLink from '@components/TextLink';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -48,7 +51,8 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const StyleUtils = useStyleUtils();
     const {convertToDisplayString} = useCurrencyListActions();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const {areRulesLoading, haveRulesLoaded} = useRulesPrefetch();
+    const policy = usePolicy(policyID);
+    const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID);
     const [flagRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createFlagForReviewRulesSelector(policyID)});
 
     const flagForReviewTableData = getFlagForReviewTableData({
@@ -61,16 +65,23 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
         onNavigate: Navigation.navigate,
     });
 
-    if (!isOffline && !flagForReviewTableData.length && (areRulesLoading || !haveRulesLoaded)) {
+    // A lazy-loaded workspace can have only the categories already used on an expense.
+    const needsCategories = !!policy?.areCategoriesEnabled && Object.values(flagRules ?? {}).some(({categoryName}) => !!categoryName && !Object.hasOwn(policyCategories ?? {}, categoryName));
+    const {isLoadingCompletePolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
+    const isLoading = areRulesLoading || isLoadingCompletePolicyCategories;
+    if (!flagForReviewTableData.length && (isLoading || !haveRulesLoaded || hasFailedToLoadPolicyCategories)) {
         return (
             <>
                 {headerComponent}
-                {areRulesLoading ? (
+                {isLoading ? (
                     <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                         <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                     </View>
                 ) : (
-                    <CategoryFlagLimitsLoadError />
+                    <CategoryFlagLimitsLoadError
+                        policyID={policyID}
+                        shouldLoadCategories={hasFailedToLoadPolicyCategories}
+                    />
                 )}
             </>
         );
@@ -110,7 +121,26 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
             selectionEnabled={canWriteRules}
             selectedKeys={selectedKeys}
             onRowSelectionChange={onSelectionChange}
-            headerComponent={headerComponent}
+            headerComponent={
+                hasFailedToLoadPolicyCategories || hasRulesFetchFailed ? (
+                    <>
+                        {headerComponent}
+                        <View style={styles.mh5}>
+                            <TextLink
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.FLAG_FOR_REVIEW_RETRY_CATEGORIES}
+                                onPress={() => {
+                                    retryRulesFetch();
+                                    retryLoadPolicyCategories();
+                                }}
+                            >
+                                {translate('common.tryAgain')}
+                            </TextLink>
+                        </View>
+                    </>
+                ) : (
+                    headerComponent
+                )
+            }
             bulkActionOptions={bulkActionOptions}
             emptyState={flagForReviewEmptyState}
         />

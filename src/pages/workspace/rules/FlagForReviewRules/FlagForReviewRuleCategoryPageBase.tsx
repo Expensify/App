@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import CategoryFlagLimitsLoadError from '@components/Rule/CategoryFlagLimitsLoadError';
 import RuleCategoriesDisabledEmptyState from '@components/Rule/RuleCategoriesDisabledEmptyState';
 import RuleSelectionBase from '@components/Rule/RuleSelectionBase';
 
@@ -35,7 +36,7 @@ function FlagForReviewRuleCategoryPageBase({policyID, ruleID}: FlagForReviewRule
     const styles = useThemeStyles();
 
     const [storedDraft] = useOnyx(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading} = useCategoryFlagLimits(policyID);
+    const {categoryFlagLimits, areRulesLoading, hasRulesFetchFailed} = useCategoryFlagLimits(policyID);
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`);
     const conditions = rule?.scope === CONST.RULES.SCOPE.POLICY && rule.scopeID === policyID ? getFlagForReviewConditions(rule) : undefined;
     const draftKey = getFlagForReviewDraftKey(policyID, ruleID);
@@ -75,7 +76,9 @@ function FlagForReviewRuleCategoryPageBase({policyID, ruleID}: FlagForReviewRule
     let content: React.ReactNode;
     if (!areCategoriesEnabled) {
         content = <RuleCategoriesDisabledEmptyState policyID={policyID} />;
-    } else if (arePolicyCategoriesLoading || areCategoryFlagLimitsLoading) {
+    } else if (hasRulesFetchFailed) {
+        content = <CategoryFlagLimitsLoadError policyID={policyID} />;
+    } else if (arePolicyCategoriesLoading || areRulesLoading) {
         content = (
             <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                 <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
@@ -100,7 +103,7 @@ function FlagForReviewRuleCategoryPageBase({policyID, ruleID}: FlagForReviewRule
             featureName={CONST.POLICY.MORE_FEATURES.ARE_RULES_ENABLED}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyFeature={CONST.POLICY.POLICY_FEATURE.RULES}
-            shouldBeBlocked={!canWriteRules || (!!ruleID && !areCategoryFlagLimitsLoading && !conditions)}
+            shouldBeBlocked={!canWriteRules || (!!ruleID && !areRulesLoading && !hasRulesFetchFailed && !conditions)}
         >
             <RuleSelectionBase
                 titleKey="common.category"

@@ -14,7 +14,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -37,6 +36,9 @@ type ScanRouterProps = {
     transaction: OnyxEntry<Transaction>;
     backTo: Route | undefined;
     backToReport: string | undefined;
+
+    /** Page of a draft receipt taken over several photos that the new photo replaces, counted from 1 */
+    receiptPage?: string;
 };
 
 type NonGlobalCreateProps = {
@@ -131,10 +133,10 @@ ScanNewReceipt.displayName = 'ScanNewReceipt';
 function ScanLocationPrompt({gpsRequired}: {gpsRequired: boolean}) {
     // Hidden tabs stay mounted and remount on tab switches, so without this the prompt would open over other tabs
     const isFocused = useIsFocused();
-    const [shouldStartLocationPermissionFlow, shouldStartLocationPermissionFlowResult] = useOnyx(ONYXKEYS.NVP_LAST_LOCATION_PERMISSION_PROMPT, {
+    const [shouldStartLocationPermissionFlow] = useOnyx(ONYXKEYS.NVP_LAST_LOCATION_PERMISSION_PROMPT, {
         selector: shouldStartLocationPermissionFlowSelector,
     });
-    const isPromptCoolingDown = !isLoadingOnyxValue(shouldStartLocationPermissionFlowResult) && !shouldStartLocationPermissionFlow;
+    const isPromptCoolingDown = !shouldStartLocationPermissionFlow;
 
     // The prompt flow skips users inside the prompt window, so onGrant never caches a position for someone who granted it in OS settings
     useEffect(() => {
@@ -166,7 +168,7 @@ function ScanLocationPrompt({gpsRequired}: {gpsRequired: boolean}) {
  * and the layered ScanNewReceipt/ScanNonGlobalCreate components, which scope their subscriptions to the
  * narrowest variant that needs them.
  */
-function ScanRouter({report, action, iouType, reportID, transactionID, transaction, backTo, backToReport}: ScanRouterProps) {
+function ScanRouter({report, action, iouType, reportID, transactionID, transaction, backTo, backToReport, receiptPage}: ScanRouterProps) {
     const isEditing = action === CONST.IOU.ACTION.EDIT;
 
     if (backTo || isEditing) {
@@ -176,6 +178,7 @@ function ScanRouter({report, action, iouType, reportID, transactionID, transacti
                 transactionID={transactionID}
                 backTo={backTo}
                 isEditing={isEditing}
+                receiptPage={receiptPage}
             />
         );
     }

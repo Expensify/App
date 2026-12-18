@@ -1,0 +1,134 @@
+/** Protects report-level actions and selection when a one-expense report is displayed as a table. */
+import {render} from '@testing-library/react-native';
+
+import MoneyReportHeaderActions from '@components/MoneyReportHeaderActions';
+import MoneyReportHeaderSecondaryActions from '@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions';
+import MoneyReportHeaderSelectionDropdown from '@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown';
+import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimaryAction';
+
+import CONST from '@src/CONST';
+
+import React from 'react';
+
+const mockClearSelectedTransactions = jest.fn();
+let mockIsSingleExpenseTableView = true;
+let mockShouldUseNarrowLayout = false;
+let mockSelectedTransactionIDs = ['transaction1'];
+let mockTransactionThreadReportID: string | undefined = 'thread1';
+
+jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
+    useMoneyReportTransactionThread: () => ({transactionThreadReportID: mockTransactionThreadReportID, isSingleExpenseTableView: mockIsSingleExpenseTableView}),
+}));
+jest.mock('@components/Search/SearchContext', () => ({
+    useSearchSelectionContext: () => ({selectedTransactionIDs: mockSelectedTransactionIDs}),
+    useSearchSelectionActions: () => ({clearSelectedTransactions: mockClearSelectedTransactions}),
+}));
+jest.mock('@components/MoneyReportHeaderPrimaryAction', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown', () => jest.fn(() => null));
+jest.mock('@components/PaymentAnimationsContext', () => ({
+    usePaymentAnimationsContext: () => ({isApprovedAnimationRunning: false, isPaidAnimationRunning: false, isSubmittingAnimationRunning: false}),
+}));
+jest.mock('@hooks/useThemeStyles', () => () => ({}));
+jest.mock('@hooks/useLayoutSpacing', () => () => ({pageGutter: {}}));
+jest.mock('@hooks/useOnyx', () => () => [undefined]);
+jest.mock('@hooks/useExportAgainModal', () => () => ({triggerExportOrConfirm: jest.fn()}));
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
+jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
+
+function renderActions() {
+    return render(
+        <MoneyReportHeaderActions
+            reportID="report1"
+            primaryAction={CONST.REPORT.PRIMARY_ACTIONS.SUBMIT}
+        />,
+    );
+}
+
+describe('MoneyReportHeaderActions single-expense selection', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockIsSingleExpenseTableView = true;
+        mockShouldUseNarrowLayout = false;
+        mockSelectedTransactionIDs = ['transaction1'];
+        mockTransactionThreadReportID = 'thread1';
+    });
+
+    it('preserves table selection and disables both report action buttons on a wide layout', () => {
+        // Given a selected table row whose report still has a transaction thread ID
+        // When the normal report header mounts
+        renderActions();
+
+        // Then mounting does not clear the selection or leave report actions enabled
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        expect(jest.mocked(MoneyReportHeaderPrimaryAction).mock.calls.at(-1)?.[0].isDisabled).toBe(true);
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].isDisabled).toBe(true);
+    });
+
+    it('shows selection actions instead of report actions in a narrow pane', () => {
+        // Given a selected one-row table in a narrow RHP
+        mockShouldUseNarrowLayout = true;
+
+        // When its header renders
+        renderActions();
+
+        // Then the selected-count dropdown replaces the normal report buttons
+        expect(MoneyReportHeaderSelectionDropdown).toHaveBeenCalled();
+        expect(MoneyReportHeaderPrimaryAction).not.toHaveBeenCalled();
+        expect(MoneyReportHeaderSecondaryActions).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+    });
+
+    it('enables report actions when no table row is selected', () => {
+        // Given a one-row table without a selection
+        mockSelectedTransactionIDs = [];
+
+        // When its header renders
+        renderActions();
+
+        // Then the normal report actions remain usable
+        expect(jest.mocked(MoneyReportHeaderPrimaryAction).mock.calls.at(-1)?.[0].isDisabled).toBe(false);
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].isDisabled).toBe(false);
+    });
+
+    it('preserves selection when deleting down to one table expense creates a thread ID', () => {
+        // Given the selected expense is in a multi-expense table without a single thread ID
+        mockIsSingleExpenseTableView = false;
+        mockTransactionThreadReportID = undefined;
+        const {rerender} = renderActions();
+
+        // When deleting another expense exposes the remaining expense thread but keeps the table
+        mockIsSingleExpenseTableView = true;
+        mockTransactionThreadReportID = 'thread1';
+        rerender(
+            <MoneyReportHeaderActions
+                reportID="report1"
+                primaryAction={CONST.REPORT.PRIMARY_ACTIONS.SUBMIT}
+            />,
+        );
+
+        // Then the header does not clear the surviving selection or enable report-level actions
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        expect(jest.mocked(MoneyReportHeaderPrimaryAction).mock.calls.at(-1)?.[0].isDisabled).toBe(true);
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].isDisabled).toBe(true);
+    });
+
+    it('clears selection when switching from a table to an inline expense without changing thread ID', () => {
+        // Given a selected one-row table
+        const {rerender} = renderActions();
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+
+        // When the same report returns to inline expense view
+        mockIsSingleExpenseTableView = false;
+        rerender(
+            <MoneyReportHeaderActions
+                reportID="report1"
+                primaryAction={CONST.REPORT.PRIMARY_ACTIONS.SUBMIT}
+            />,
+        );
+
+        // Then legacy inline-expense cleanup still runs and its actions are not selection-disabled
+        expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
+        expect(jest.mocked(MoneyReportHeaderPrimaryAction).mock.calls.at(-1)?.[0].isDisabled).toBe(false);
+    });
+});

@@ -464,6 +464,39 @@ describe('SearchEditMultiplePage', () => {
         expect(dismissSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('passes the stored categories, tags, tag loading states and rules to the bulk update on save', async () => {
+        // Given stored categories, tags, a tag loading state and rules, which the bulk update uses to validate and recompute the edited expenses
+        const policyCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` as const;
+        const policyTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}` as const;
+        const policyTagsLoadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}otherPolicy` as const;
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+        const policyCategories = {Food: {name: 'Food', enabled: true}};
+        const policyTags = {Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}};
+        const policyTagsLoadingState = {isLoading: false, hasOnceLoaded: true};
+        const rule = {scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID};
+        await Onyx.set(policyCategoriesKey, policyCategories);
+        await Onyx.set(policyTagsKey, policyTags);
+        await Onyx.set(policyTagsLoadingStateKey, policyTagsLoadingState);
+        await Onyx.set(ruleKey, rule);
+        await selectTransactions([OPEN_TRANSACTION_ID], {merchant: 'New merchant'});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When Save is pressed
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored values reach the bulk update
+        expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(
+            expect.objectContaining({
+                policyCategories: expect.objectContaining({[policyCategoriesKey]: expect.objectContaining(policyCategories)}),
+                policyTags: expect.objectContaining({[policyTagsKey]: expect.objectContaining(policyTags)}),
+                policyTagsLoadingStates: expect.objectContaining({[policyTagsLoadingStateKey]: policyTagsLoadingState}),
+                rules: expect.objectContaining({[ruleKey]: expect.objectContaining(rule)}),
+            }),
+        );
+    });
+
     it('fetches policy categories and tags when they are enabled but not loaded yet', async () => {
         // Given a workspace with categories and tags enabled whose categories and tags were never loaded, as after a cache clear
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {areCategoriesEnabled: true, areTagsEnabled: true});
@@ -587,6 +620,38 @@ describe('SearchEditMultiplePage', () => {
         // Then the changes are saved, as they are from the expense form
         expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(expect.objectContaining({changes: {comment: 'Team lunch'}}));
     });
+
+    it.each(['é'.repeat(501), `${'line\n'.repeat(119)}${'a'.repeat(384)}`, `${'a'.repeat(998)}\u200B`])(
+        'blocks oversized description HTML and permits correction: case %#',
+        async (description) => {
+            // Given a bulk description below the raw character limit but above the submitted HTML byte limit
+            jest.mocked(canUseTouchScreen).mockReturnValue(false);
+            await selectTransactions([OPEN_TRANSACTION_ID], {comment: {comment: description}});
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // When either Save or hardware-keyboard Enter attempts submission
+            fireEvent.press(screen.getByText('Save'));
+            fireEvent(screen.getByLabelText('Description'), 'submitEditing');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then an actionable error is visible, the draft is retained, and no expenses are updated
+            expect(screen.getByText('This description is too long. Shorten it or remove some formatting.')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Description').props.value).toBe(description);
+            expect(updateMultipleMoneyRequests).not.toHaveBeenCalled();
+
+            // When the description is corrected to exactly 1,000 UTF-8 bytes
+            const correctedDescription = 'é'.repeat(500);
+            fireEvent.changeText(screen.getByLabelText('Description'), correctedDescription);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent(screen.getByLabelText('Description'), 'submitEditing');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the corrected description is submitted intact
+            expect(screen.queryByText('This description is too long. Shorten it or remove some formatting.')).toBeNull();
+            expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(expect.objectContaining({changes: {comment: correctedDescription}}));
+        },
+    );
 
     it('keeps Enter as a new line in the description on a touch device', async () => {
         // Given a touch device, where Enter is the only way to add a new line

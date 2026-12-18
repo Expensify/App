@@ -2,12 +2,10 @@ import type {CurrencyListActionsContextType} from '@components/CurrencyListConte
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {IOURequestType} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MergeTransaction, Policy, Report, ReportAction, SearchResults, Transaction} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
-import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
@@ -24,7 +22,7 @@ import {getAllNonDeletedTransactions} from './MoneyRequestReportUtils';
 import Parser from './Parser';
 import {getCommaSeparatedTagNameWithSanitizedColons} from './PolicyUtils';
 import {constructReceiptSourceFromFilename} from './ReceiptUtils';
-import {getIOUActionForReportID} from './ReportActionsUtils';
+import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isDeletedAction} from './ReportActionsUtils';
 import {getReportName} from './ReportNameUtils';
 import {findSelfDMReportID, getReportOrDraftReport, getTransactionDetails, isIOUReport} from './ReportUtils';
 import StringUtils from './StringUtils';
@@ -51,9 +49,6 @@ import {
 
 // Define the specific merge fields we want to handle
 const MERGE_FIELDS = ['amount', 'merchant', 'created', 'category', 'tag', 'description', 'taxValue', 'reimbursable', 'billable', 'attendees', 'reportID'] as const;
-const COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS = ['commuterExclusion', 'reimbursableDistance', 'commuterExclusionType', 'commuterExclusionMethod'] as const;
-/** The custom unit's commuter exclusion fields, where null clears the stored value through Onyx.merge */
-type CommuterExclusionCustomUnitUpdate = {[Key in TupleToUnion<typeof COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS>]?: TransactionCustomUnit[Key] | null};
 // Some fields are dependant on others. We need to automatically derive the correct field values depending on user selection.
 const DERIVED_MERGE_FIELDS = [...MERGE_FIELDS, 'taxCode', 'taxAmount'] as const;
 type MergeFieldKey = TupleToUnion<typeof MERGE_FIELDS>;
@@ -430,15 +425,25 @@ function willReportBecomeOneTransactionReportAfterMerge(
  * Build the merged transaction data for display by combining target transaction with merge transaction updates
  * @param targetTransaction - The target transaction to merge into
  * @param mergeTransaction - The merge transaction containing the updates
- * @returns The merged transaction data or null if required data is missing
+ * @returns The merged transaction data, or null if there is no merge transaction
  */
 function buildMergedTransactionData(targetTransaction: OnyxEntry<Transaction>, mergeTransaction: OnyxEntry<MergeTransaction>): Transaction | null {
-    if (!targetTransaction || !mergeTransaction) {
+    if (!mergeTransaction) {
         return null;
     }
 
+    // The kept expense can be deleted while the confirm page is open, we still want to show the chosen details
+    const baseTransaction: Transaction = targetTransaction ?? {
+        transactionID: mergeTransaction.targetTransactionID,
+        amount: mergeTransaction.amount,
+        currency: mergeTransaction.currency,
+        merchant: mergeTransaction.merchant,
+        created: mergeTransaction.created,
+        reportID: mergeTransaction.reportID,
+    };
+
     return {
-        ...targetTransaction,
+        ...baseTransaction,
         amount: mergeTransaction.amount,
         modifiedAmount: mergeTransaction.amount,
         modifiedCurrency: mergeTransaction.currency,
@@ -447,7 +452,7 @@ function buildMergedTransactionData(targetTransaction: OnyxEntry<Transaction>, m
         category: mergeTransaction.category,
         tag: mergeTransaction.tag,
         comment: {
-            ...targetTransaction.comment,
+            ...baseTransaction.comment,
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints,
@@ -531,6 +536,30 @@ function areTransactionsEligibleForMerge(transaction1: OnyxEntry<Transaction>, t
 }
 
 /**
+ * A transaction missing from Onyx doesn't count as deleted, because merge candidates can be on reports that were never
+ * loaded. A delete made elsewhere is caught through report actions instead: the IOU action is marked deleted until the
+ * delete is confirmed, and after that it is removed and a DELETED_TRANSACTION action names the transaction.
+ *
+ * @param isSourcePendingDelete - whether the live source transaction has a delete waiting to be sent
+ * @param sourceReportActions - actions of the source expense's report, and of the self DM for an unreported expense
+ */
+function isMergeSourceDeleted(sourceTransactionID: string, isSourcePendingDelete: boolean, sourceReportActions: ReportAction[]): boolean {
+    if (isSourcePendingDelete) {
+        return true;
+    }
+
+    // A live IOU action wins, so an expense that was deleted and then restored can still be merged
+    const sourceIOUAction = getIOUActionForTransactionID(sourceReportActions, sourceTransactionID, true);
+    if (sourceIOUAction) {
+        return isDeletedAction(sourceIOUAction);
+    }
+
+    return sourceReportActions.some(
+        (reportAction) => isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION) && getOriginalMessage(reportAction)?.transactionID === sourceTransactionID,
+    );
+}
+
+/**
  * Determines the correct target and source transactions for merging based on transaction types.
  *
  * Rules:
@@ -611,7 +640,8 @@ function getDisplayValue(
             return translate('common.none');
         }
 
-        return transaction?.reportName ?? getReportName(getReportOrDraftReport({reportID: SafeString(fieldValue), searchReports: reports}));
+        // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
+        return transaction?.reportName ?? getReportName(getReportOrDraftReport({reportID: SafeString(fieldValue), searchReports: reports, reportDraft: {}}));
     }
     if (field === 'attendees') {
         return Array.isArray(fieldValue) ? getAttendeesListDisplayString(fieldValue, formatPhoneNumber, localeCompare) : '';
@@ -742,52 +772,6 @@ type GetMergeFieldUpdatedValuesParams<K extends MergeFieldKey> = {
 };
 
 /**
- * Build the custom unit's commuter exclusion for a merge selection.
- *
- * A commuter exclusion belongs to the workspace the surviving expense ends up on, and always describes the distance
- * that is selected. Selections are stored with Onyx.merge, which deep merges the custom unit, so both the exclusion of
- * a workspace that is no longer the destination and the reimbursable distance of a previously selected merchant would
- * otherwise survive. The distance field then shows the reimbursable distance in place of the full distance.
- *
- * `iouRequestType` is the type the merged expense ends up with, so that merging reaches the same exclusion that
- * creating the expense on the destination workspace would.
- */
-function getCommuterExclusionCustomUnitUpdate(
-    selectedCustomUnit: TransactionCustomUnit | undefined,
-    previousCustomUnit: TransactionCustomUnit | undefined,
-    destinationPolicy: OnyxEntry<Policy>,
-    iouRequestType: IOURequestType | undefined,
-): CommuterExclusionCustomUnitUpdate {
-    const quantity = selectedCustomUnit?.quantity ?? previousCustomUnit?.quantity;
-    const distanceUnit = selectedCustomUnit?.distanceUnit ?? previousCustomUnit?.distanceUnit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
-    // The destination workspace's setting decides the exclusion, so it applies to an expense that arrives from a
-    // workspace excluding nothing, and stops applying to one that leaves a workspace that excludes a distance
-    const commuterExclusion =
-        typeof quantity === 'number' && DistanceRequestUtils.isCommuterExclusionApplicableToRequestType(iouRequestType)
-            ? DistanceRequestUtils.getPolicyCommuterExclusionForDistance(destinationPolicy, quantity, distanceUnit)
-            : 0;
-
-    if (commuterExclusion > 0 && typeof quantity === 'number') {
-        return {
-            commuterExclusion,
-            reimbursableDistance: Math.max(0, quantity - commuterExclusion),
-            commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
-        };
-    }
-
-    // Null the exclusion keys that hold a value so Onyx removes them, leaving the ones that were never set out of the update
-    const clearedUpdate: CommuterExclusionCustomUnitUpdate = {};
-    for (const key of COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS) {
-        if (selectedCustomUnit?.[key] === undefined && previousCustomUnit?.[key] === undefined) {
-            continue;
-        }
-        clearedUpdate[key] = null;
-    }
-
-    return clearedUpdate;
-}
-
-/**
  * Scales an amount that pays for `billedDistance` so that it pays for `newBilledDistance` instead, keeping a merged
  * distance expense's amount on the distance its workspace reimburses once a commuter exclusion is applied or dropped.
  */
@@ -838,7 +822,9 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
     }
 
     if (field === 'reportID') {
-        const reportName = transaction?.reportName?.length ? transaction?.reportName : getReportName(getReportOrDraftReport({reportID: getReportIDForExpense(transaction), searchReports}));
+        const reportName = transaction?.reportName?.length
+            ? transaction?.reportName
+            : getReportName(getReportOrDraftReport({reportID: getReportIDForExpense(transaction), searchReports, reportDraft: {}}));
         updatedValues.reportName = reportName.length ? reportName : null;
 
         // Moving the expense to another workspace changes whether that workspace excludes commuter distance from it,
@@ -847,7 +833,7 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
             const previousCustomUnit = mergeTransaction?.customUnit;
             // The merchant selection is what sets the merged expense's type, so it is preferred over the type of the
             // expense whose report was selected here
-            const commuterExclusionUpdate = getCommuterExclusionCustomUnitUpdate(
+            const commuterExclusionUpdate = DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(
                 undefined,
                 previousCustomUnit,
                 destinationPolicy,
@@ -870,7 +856,12 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
         const transactionDetails = getTransactionDetails(transaction);
         updatedValues.currency = getCurrency(transaction);
         const selectedCustomUnit = transaction?.comment?.customUnit;
-        const commuterExclusionUpdate = getCommuterExclusionCustomUnitUpdate(selectedCustomUnit, mergeTransaction?.customUnit, destinationPolicy, transaction?.iouRequestType);
+        const commuterExclusionUpdate = DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(
+            selectedCustomUnit,
+            mergeTransaction?.customUnit,
+            destinationPolicy,
+            transaction?.iouRequestType,
+        );
         updatedValues.customUnit = {
             ...selectedCustomUnit,
             ...commuterExclusionUpdate,
@@ -944,6 +935,7 @@ export {
     getMergeFieldUpdatedValues,
     getMergeFieldErrorText,
     areTransactionsEligibleForMerge,
+    isMergeSourceDeleted,
     DERIVED_MERGE_FIELDS,
     getRateFromMerchant,
     getTransactionsAndReportsFromSearch,

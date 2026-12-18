@@ -119,7 +119,7 @@ function computeSplitSaveErrorMessage({splitExpenses, transactionDetailsAmount, 
         return translate(errorKey, convertToDisplayString(Math.abs(lessThanDifference), currency));
     }
 
-    if (splitExpenses.find((item) => item.amount === 0)) {
+    if (splitExpenses.some((item) => item.amount === 0)) {
         return translate('iou.splitExpenseZeroAmount');
     }
 

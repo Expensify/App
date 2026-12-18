@@ -2,7 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
-import {convertAttendeesToArray, getAttendeesMinusOwnerCount, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
+import {convertAttendeesToArray, getAttendeesMinusOwnerCount} from '@libs/AttendeeUtils';
 import {isPersonalCard} from '@libs/CardUtils';
 import {getDecodedCategoryName, isCategoryMissing, isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
@@ -509,17 +509,18 @@ function buildRuleViolationMessage(
 function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: ReportAction[], translate: LocaleContextProps['translate']): string[] {
     const uniqueMessages = new Set<string>();
 
-    // Combine transaction and action errors
-    let allErrors: Record<string, string | Errors | ReceiptError | null | undefined> = {...errors};
+    const errorsByKey = new Map<string, string | Errors | ReceiptError | null | undefined>(Object.entries(errors));
     for (const action of errorActions) {
         if (!action.errors) {
             continue;
         }
-        allErrors = {...allErrors, ...action.errors};
+        for (const [key, error] of Object.entries<string | Errors | null | undefined>(action.errors)) {
+            errorsByKey.set(key, error);
+        }
     }
 
-    // Extract error messages
-    for (const errorValue of Object.values(allErrors)) {
+    // Use object key order so numeric index keys still appear in ascending order when actions add them later.
+    for (const errorValue of Object.values(Object.fromEntries(errorsByKey))) {
         if (!errorValue) {
             continue;
         }
@@ -547,21 +548,7 @@ function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: Repo
  * Returns true if the violation should be cleared, false if it should persist.
  */
 function getIsViolationFixed(violationError: string, params: ViolationFixParams): boolean {
-    const {
-        category,
-        tag,
-        taxCode,
-        taxValue,
-        policyCategories,
-        policyTagLists,
-        policyTaxRates,
-        iouAttendees,
-        ownerLogin,
-        isAttendeeTrackingEnabled,
-        isControlPolicy,
-        mileageRate,
-        expenseDate,
-    } = params;
+    const {category, tag, taxCode, taxValue, policyCategories, policyTagLists, policyTaxRates, isMissingAttendees, mileageRate, expenseDate} = params;
 
     const violationValidators: Record<string, () => boolean> = {
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY}`]: () => {
@@ -593,10 +580,7 @@ function getIsViolationFixed(violationError: string, params: ViolationFixParams)
             // If taxValue is provided, check that it matches the policy tax rate. If taxValue is not provided, just check that the tax code exists in the policy.
             return taxValue !== undefined ? matchingTaxRate.value === taxValue : true;
         },
-        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => {
-            // Attendees violation is fixed if getIsMissingAttendeesViolation returns false
-            return !getIsMissingAttendeesViolation(policyCategories, category, iouAttendees, ownerLogin, isAttendeeTrackingEnabled, isControlPolicy);
-        },
+        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => !isMissingAttendees,
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE}`]: () => {
             if (!expenseDate || !mileageRate) {
                 return true;
@@ -812,7 +796,7 @@ const ViolationsUtils = {
 
         // Calculate client-side category violations. Also run when the transaction has a category (not just
         // when the policy requires one) so disabling that category flags it optimistically. Mirrors tags below.
-        const policyRequiresCategories = (!!policy.requiresCategory || !!updatedTransaction.category) && !isSelfDM;
+        const policyRequiresCategories = (!!policy.requiresCategory || !isCategoryMissing(updatedTransaction.category)) && !isSelfDM;
         if (policyRequiresCategories) {
             const hasCategoryOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === 'categoryOutOfPolicy');
             const hasMissingCategoryViolation = transactionViolations.some((violation) => violation.name === 'missingCategory');

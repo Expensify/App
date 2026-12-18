@@ -1,4 +1,4 @@
-import {act, renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
@@ -42,11 +42,10 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     default: () => ({accountID: USER_ACCOUNT_ID, login: USER_EMAIL}),
 }));
 
-jest.mock('@hooks/useShouldShowEmptyReportConfirmation', () => jest.fn(() => false));
-
+const mockOpenCreateReportConfirmation = jest.fn();
 jest.mock('@hooks/useCreateEmptyReportConfirmation', () =>
     jest.fn(() => ({
-        openCreateReportConfirmation: jest.fn(),
+        openCreateReportConfirmation: mockOpenCreateReportConfirmation,
         CreateReportConfirmationModal: null,
     })),
 );
@@ -71,21 +70,10 @@ function makeTeamPolicy(id: string): Policy {
     });
 }
 
-type SecurityGroupFixture = {
-    /** Whether the membership entry uses the object form (sharedNVP key) or the legacy string form (securityGroup_ key) */
-    membershipShape: 'sharedNVP' | 'legacy';
-    isRestrictionEnabled: boolean;
-};
-
-async function setSecurityGroup({membershipShape, isRestrictionEnabled}: SecurityGroupFixture) {
+async function setSecurityGroup(isRestrictionEnabled: boolean) {
     const securityGroup = {enableRestrictedPrimaryPolicy: isRestrictionEnabled, restrictedPrimaryPolicyID: PREFERRED_POLICY_ID};
-    if (membershipShape === 'sharedNVP') {
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[USER_DOMAIN]: {securityGroupID: SECURITY_GROUP_ID, ownerAccountID: DOMAIN_ACCOUNT_ID}});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${SECURITY_GROUP_ID}_${DOMAIN_ACCOUNT_ID}`, securityGroup);
-        return;
-    }
-    await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[USER_DOMAIN]: SECURITY_GROUP_ID});
-    await Onyx.set(`${ONYXKEYS.COLLECTION.SECURITY_GROUP}${SECURITY_GROUP_ID}`, securityGroup);
+    await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[USER_DOMAIN]: {securityGroupID: SECURITY_GROUP_ID, ownerAccountID: DOMAIN_ACCOUNT_ID}});
+    await Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${SECURITY_GROUP_ID}_${DOMAIN_ACCOUNT_ID}`, securityGroup);
 }
 
 async function setWorkspaces(preferredPolicy: Policy) {
@@ -98,7 +86,22 @@ async function setWorkspaces(preferredPolicy: Policy) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PREFERRED_POLICY_ID}`, preferredPolicy);
 }
 
-/** Mirrors the Reports empty view, which renders the create flow inside SearchScopeProvider with an active search hash */
+const OPEN_REPORT_ID = 'open-1';
+
+/** Stores an open expense report on the active workspace, owned by the user, that the Search snapshot does not hold */
+async function storeLiveOpenReport() {
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OPEN_REPORT_ID}`, {
+        reportID: OPEN_REPORT_ID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        policyID: ACTIVE_POLICY_ID,
+        ownerAccountID: USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    });
+    await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {}});
+}
+
+/** Renders the hook inside a Search scope with an active search hash. No caller does that today. These tests check that the hook would still read live data there. */
 function SearchScopeWrapper({children}: PropsWithChildren) {
     return (
         <SearchScopeProvider>
@@ -110,10 +113,10 @@ function SearchScopeWrapper({children}: PropsWithChildren) {
 async function renderAndPress(wrapper?: (props: PropsWithChildren) => ReactNode) {
     const onCreateReport = jest.fn();
     const {result} = renderHook(() => useCreateReport({onCreateReport}), {wrapper});
-    await waitFor(() => expect(result.current.isVisible).toBe(true));
+    await waitForBatchedUpdates();
 
-    act(() => {
-        result.current.createReport();
+    await act(async () => {
+        await result.current();
     });
     return onCreateReport;
 }
@@ -129,12 +132,9 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         await Onyx.clear();
     });
 
-    it.each([
-        ['the security group lives under the sharedNVP key', 'sharedNVP'],
-        ['the security group lives under the legacy securityGroup_ key', 'legacy'],
-    ] as const)('creates on the preferred workspace instead of the active one when %s', async (_description, membershipShape) => {
+    it('creates on the preferred workspace instead of the active one', async () => {
         // Given a member of three workspaces whose domain security group locks them to a workspace that is not their active one
-        await setSecurityGroup({membershipShape, isRestrictionEnabled: true});
+        await setSecurityGroup(true);
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
 
         // When they press "Create report"
@@ -147,7 +147,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
 
     it('creates on the active workspace when the security group does not enable the restriction', async () => {
         // Given a security group that names a preferred workspace but has the restriction switched off
-        await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: false});
+        await setSecurityGroup(false);
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
 
         // When they press "Create report"
@@ -160,7 +160,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
 
     it('falls back to the active workspace when the user is not a member of the preferred workspace', async () => {
         // Given the restriction points at a workspace the user is not in, so Onyx only holds the backend's {id, name} stub for it
-        await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: true});
+        await setSecurityGroup(true);
         await setWorkspaces(createMock<Policy>({id: PREFERRED_POLICY_ID, name: 'Preferred'}));
 
         // When they press "Create report"
@@ -171,10 +171,23 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
+    it('falls back to the active workspace when the preferred workspace is archived', async () => {
+        // Given the restriction points at a workspace that has since been archived, so nothing can be created there
+        await setSecurityGroup(true);
+        await setWorkspaces({...makeTeamPolicy(PREFERRED_POLICY_ID), archivedDate: '2024-01-01'});
+
+        // When they press "Create report"
+        const onCreateReport = await renderAndPress();
+
+        // Then the lock cannot be honoured and the normal rules apply, the same as useDefaultExpensePolicy does
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
     it('creates on the preferred workspace when rendered inside the Search scope whose snapshot lacks it', async () => {
-        // Given a domain-locked user, and a Search snapshot (what the Reports empty view reads from) that only holds the active
-        // workspace, so a snapshot-backed read would miss the preferred workspace and silently drop the lock
-        await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: true});
+        // Given a domain-locked user, and a Search snapshot that only holds the active workspace,
+        // so a read from the snapshot would miss the preferred workspace and drop the lock
+        await setSecurityGroup(true);
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
         const activePolicySnapshotKey = `${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}` as const;
         await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[activePolicySnapshotKey]: makeTeamPolicy(ACTIVE_POLICY_ID)}});
@@ -185,5 +198,19 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         // Then the hook reads live policies and the report still goes to the preferred workspace
         expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('checks live reports for the empty-report confirmation when rendered inside a Search scope', async () => {
+        // Given an empty report on the active workspace that only live data holds, since the Search snapshot is empty
+        await setSecurityGroup(false);
+        await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
+        await storeLiveOpenReport();
+
+        // When they press "Create report" from inside the Search scope
+        const onCreateReport = await renderAndPress(SearchScopeWrapper);
+
+        // Then the empty-report confirmation opens, as it does outside Search, instead of creating another empty report
+        expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
+        expect(onCreateReport).not.toHaveBeenCalled();
     });
 });

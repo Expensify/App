@@ -6,12 +6,12 @@ import {DEFAULT_INSIGHTS_TAB_ROUTE} from '@components/Navigation/NavigationTabBa
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useAccountTabNavigation from '@components/Navigation/NavigationTabBar/useAccountTabNavigation';
+import useActiveInsightsDashboard from '@components/Navigation/NavigationTabBar/useActiveInsightsDashboard';
 import useHomeTabNavigation from '@components/Navigation/NavigationTabBar/useHomeTabNavigation';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
-import useSearchTabNavigation from '@components/Navigation/NavigationTabBar/useSearchTabNavigation';
 import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
-import useStoredSearchTabRoute from '@components/Navigation/NavigationTabBar/useStoredSearchTabRoute';
 import useWideInboxNavigation from '@components/Navigation/NavigationTabBar/useWideInboxNavigation';
+import PeekSurfaceContext from '@components/Navigation/PeekSurfaceContext';
 import {
     COLLAPSE_SURFACE,
     getCollapseFadeStyle,
@@ -38,6 +38,7 @@ import isHTMLElement from '@libs/isHTMLElement';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
+import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -54,33 +55,24 @@ import Animated from 'react-native-reanimated';
 import FlatNavAccountStatus from './FlatNavAccountStatus';
 import FlatNavCollapseToggle from './FlatNavCollapseToggle';
 import FlatNavCreateButton from './FlatNavCreateButton';
-import FlatNavDivider from './FlatNavDivider';
+import FlatNavInsightsSubnav from './FlatNavInsightsSubnav';
 import FlatNavItem from './FlatNavItem';
 import FlatNavLogo from './FlatNavLogo';
+import FlatNavSpendSections from './FlatNavSpendSections';
 import FlatNavSupportalItem from './FlatNavSupportalItem';
+import hasKeyboardFocusIn from './hasKeyboardFocusIn';
+import isFocusMovingWithin from './isFocusMovingWithin';
 
 type FlatNavigationBarProps = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
 };
-
-// Only keyboard focus counts: an item clicked with the mouse keeps focus too, and must not hold anything open after the pointer leaves.
-function hasKeyboardFocusIn(element: unknown) {
-    return isHTMLElement(element) && !!element.querySelector(':focus-visible');
-}
-
-// On web the native event is a DOM FocusEvent, whose relatedTarget is the element receiving focus.
-function isFocusMovingWithin(event: NativeSyntheticEvent<TargetedEvent>) {
-    const currentTarget = event.currentTarget;
-    const relatedTarget = 'relatedTarget' in event.nativeEvent ? event.nativeEvent.relatedTarget : null;
-    return isHTMLElement(currentTarget) && isHTMLElement(relatedTarget) && currentTarget.contains(relatedTarget);
-}
 
 /** Wide-layout left navigation that lists every top-level destination as a full-width row, with Account at the bottom. */
 function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
-    const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'ReceiptMultiple', 'PieChart', 'Buildings']);
+    const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'PieChart', 'Buildings']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isCollapsed, isPeeking, isVisuallyCollapsed, toggleSidebar, startPeek, endPeek} = useSearchSidebarCollapse(COLLAPSE_SURFACE.NAVIGATION_BAR);
 
@@ -92,10 +84,17 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const isAccountSelected = selectedTab === NAVIGATION_TABS.SETTINGS;
 
     const navigateToInbox = useWideInboxNavigation(selectedTab === NAVIGATION_TABS.INBOX);
-    const navigateToSearch = useSearchTabNavigation(selectedTab === NAVIGATION_TABS.SEARCH);
     const getSignedInLinkRoute = useSignedInLinkRoute();
-    const storedSearchTabRoute = useStoredSearchTabRoute();
-    const navigateToInsights = useInsightsTabNavigation(selectedTab === NAVIGATION_TABS.INSIGHTS);
+    const isInsightsSelected = selectedTab === NAVIGATION_TABS.INSIGHTS;
+    const [accessibleDashboards] = useAccessibleDashboards();
+    const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
+    const activeInsightsDashboardID = useActiveInsightsDashboard();
+    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen. From another dashboard it is a switch inside the tab.
+    const navigateToInsights = useInsightsTabNavigation(
+        isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND,
+        CONST.INSIGHTS.DASHBOARD.SPEND,
+        isInsightsSelected,
+    );
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
     const navigateToHome = useHomeTabNavigation(isHomeSelected);
@@ -112,6 +111,10 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     // A popover the bar opened holds the peek: its overlay ends the hover without the pointer ever leaving the bar.
     const isBarPopoverVisible = isCreateMenuVisible || isSupportalSwitcherVisible;
     const barContainerRef = useRef<ComponentRef<typeof View>>(null);
+    // A saved search's menu in the Spend subnav renders its backdrop outside the bar, which reads as the pointer leaving. The menu reports
+    // its visibility through PeekSurfaceContext so the bar keeps its peek until the menu is gone. Its modal layer allows only one menu at a time, so one flag is enough.
+    const isSubnavMenuOpenRef = useRef(false);
+    const getIsAnyPopoverVisible = () => isBarPopoverVisible || isSubnavMenuOpenRef.current;
 
     const hasKeyboardFocusInside = () => hasKeyboardFocusIn(barContainerRef.current);
 
@@ -128,21 +131,21 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const endPeekIfPointerAndFocusLeft = () => {
         const element = barContainerRef.current;
         const isHovered = isHTMLElement(element) && element.matches(':hover');
-        if (isBarPopoverVisible || isHovered || hasKeyboardFocusInside()) {
+        if (getIsAnyPopoverVisible() || isHovered || hasKeyboardFocusInside()) {
             return;
         }
         endPeek();
     };
 
     const endPeekIfIdle = () => {
-        if (isBarPopoverVisible || hasKeyboardFocusInside()) {
+        if (getIsAnyPopoverVisible() || hasKeyboardFocusInside()) {
             return;
         }
         endPeek();
     };
 
     const endPeekUnlessStaying = (event: NativeSyntheticEvent<TargetedEvent>) => {
-        if (isBarPopoverVisible) {
+        if (getIsAnyPopoverVisible()) {
             return;
         }
         // Tabbing between items inside the bar keeps the peek open.
@@ -170,10 +173,19 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
         setHasKeyboardFocusOnAccountArea(false);
     };
 
+    const holdPeekUntilMenuCloses = () => {
+        isSubnavMenuOpenRef.current = true;
+    };
+
+    const endPeekIfPointerLeft = () => {
+        isSubnavMenuOpenRef.current = false;
+        endPeekIfPointerAndFocusLeft();
+    };
+
     const accountLabel = currentUserPersonalDetails.displayName ? currentUserPersonalDetails.displayName : translate('initialSettingsPage.account');
 
     return (
-        <>
+        <PeekSurfaceContext.Provider value={{holdPeekUntilMenuCloses, endPeekIfPointerLeft}}>
             {!!isDebugModeEnabled && <DebugTabView selectedTab={selectedTab} />}
             {/* The layout box reserves the room the content is offset by. Peeking only widens the bar drawn over it. */}
             <Animated.View style={[styles.h100, getFlatNavigationBarLayoutWidthStyle(isCollapsed)]}>
@@ -250,28 +262,26 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             onPress={navigateToInbox}
                                             linkRoute={ROUTES.INBOX}
                                         />
-                                        <FlatNavDivider />
-                                        <FlatNavItem
-                                            isCollapsed={isVisuallyCollapsed}
-                                            label={translate('common.spend')}
-                                            icon={icons.ReceiptMultiple}
-                                            isSelected={selectedTab === NAVIGATION_TABS.SEARCH}
-                                            sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.REPORTS}
-                                            onPress={navigateToSearch}
-                                            linkRoute={getSignedInLinkRoute(storedSearchTabRoute)}
-                                            onHoverIn={() => setIsSearchTabHovered(true)}
-                                            onHoverOut={() => setIsSearchTabHovered(false)}
+                                        <FlatNavSpendSections
+                                            isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
+                                            isVisuallyCollapsed={isVisuallyCollapsed}
                                         />
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}
                                             icon={icons.PieChart}
-                                            isSelected={selectedTab === NAVIGATION_TABS.INSIGHTS}
+                                            isSelected={isInsightsSelected}
+                                            isExpanded={(shouldShowInsightsSubnav && !isVisuallyCollapsed) || undefined}
                                             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.INSIGHTS}
                                             onPress={navigateToInsights}
                                             linkRoute={getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE)}
                                         />
-                                        <FlatNavDivider />
+                                        {shouldShowInsightsSubnav && (
+                                            <FlatNavInsightsSubnav
+                                                activeDashboardID={activeInsightsDashboardID}
+                                                isVisible={!isVisuallyCollapsed}
+                                            />
+                                        )}
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.workspacesTabTitle')}
@@ -286,7 +296,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                     </ScrollView>
                                 </View>
                                 <View style={styles.pb3}>
-                                    <FlatNavDivider />
                                     {/* Hover covers Supportal too, so the pointer can move up from Account onto it without it disappearing.
                                         The switcher's portal is a React child of this area, so synthetic hover events would count its overlay as part of the area and never end the hover once it closes. */}
                                     <Hoverable shouldUseNativeHoverEvents>
@@ -318,7 +327,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                             />
                                                         </Animated.View>
                                                     )}
-                                                    rightElement={<FlatNavAccountStatus isCollapsed={isVisuallyCollapsed} />}
                                                     isSelected={isAccountSelected}
                                                     isTall
                                                     accessibilityLabel={getTabAccessibilityLabel(
@@ -329,7 +337,9 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                     sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.ACCOUNT}
                                                     onPress={navigateToAccount}
                                                     linkRoute={getSignedInLinkRoute(ROUTES.SETTINGS)}
-                                                />
+                                                >
+                                                    <FlatNavAccountStatus isCollapsed={isVisuallyCollapsed} />
+                                                </FlatNavItem>
                                             </View>
                                         )}
                                     </Hoverable>
@@ -339,7 +349,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                     </Animated.View>
                 </Hoverable>
             </Animated.View>
-        </>
+        </PeekSurfaceContext.Provider>
     );
 }
 

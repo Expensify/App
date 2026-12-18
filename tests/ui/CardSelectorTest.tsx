@@ -1,5 +1,6 @@
 import {render} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import CardSelector from '@components/Search/FilterComponents/CardSelector';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
@@ -13,13 +14,16 @@ import React from 'react';
 let mockCardCount = 0;
 let mockSearchTerm = '';
 let mockMatcher: ((key: string) => boolean) | undefined;
+let mockIsLoadingInitialCards = false;
 
 jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/CardListItem', () => jest.fn(() => null));
+jest.mock('@components/ActivityIndicator', () => jest.fn(() => null));
 jest.mock('@components/OnyxListItemProvider', () => ({usePersonalDetails: jest.fn(() => ({}))}));
 jest.mock('@components/Search/FilterComponents/ListFilterViewWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 
 jest.mock('@hooks/useOnyx', () => jest.fn(() => [undefined]));
+jest.mock('@hooks/useLoadSearchCardData', () => jest.fn(() => ({areCardsLoaded: !mockIsLoadingInitialCards, isLoadingInitialCards: mockIsLoadingInitialCards})));
 jest.mock('@hooks/useDebouncedState', () => jest.fn(() => [mockSearchTerm, mockSearchTerm, jest.fn()]));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: true})));
 jest.mock('@hooks/useCompanyCardIcons', () => ({useCompanyCardFeedIcons: jest.fn(() => ({}))}));
@@ -31,7 +35,6 @@ jest.mock('@hooks/useLocalize', () =>
         translate: (key: string) => key,
     })),
 );
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => jest.fn(() => false));
 jest.mock('@libs/actions/Search', () => ({openSearchCardFiltersPage: jest.fn()}));
 jest.mock('@libs/CardFeedUtils', () => ({
     // Build the individual-card section from `mockCardCount`; the closed-card section is always empty here.
@@ -62,8 +65,26 @@ describe('CardSelector', () => {
         mockedSelectionList.mockClear();
         mockSearchTerm = '';
         mockMatcher = undefined;
+        mockIsLoadingInitialCards = false;
         // A long list so the "move selected to top" behavior is enabled.
         mockCardCount = CONST.STANDARD_LIST_ITEM_LIMIT + 2;
+    });
+
+    it('shows the spinner while the initial cards load', () => {
+        // Given the cards are still being fetched for the first time
+        mockIsLoadingInitialCards = true;
+
+        // When the card filter opens
+        render(
+            <CardSelector
+                value={[]}
+                onChange={jest.fn()}
+            />,
+        );
+
+        // Then it shows the spinner instead of an empty list
+        expect(jest.mocked(ActivityIndicator)).toHaveBeenCalled();
+        expect(mockedSelectionList).not.toHaveBeenCalled();
     });
 
     it('floats the initially-selected card to the top of a long list', () => {
