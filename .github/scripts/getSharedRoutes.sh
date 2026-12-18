@@ -40,12 +40,11 @@ function isSharedRoutesList {
 
 function generateSharedRoutes {
   local runID conclusion
-  runID="$(gh api --method POST "repos/$CLASSIC_REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
+  if ! runID="$(gh api --method POST "repos/$CLASSIC_REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
     --header "X-GitHub-Api-Version: $GITHUB_API_VERSION" \
     --raw-field ref="$CLASSIC_REF" \
     --raw-field "inputs[routeFirstSegments]=$(cat "$ROUTE_FIRST_SEGMENTS_FILE")" \
-    --jq '.workflow_run_id')"
-  if [[ ! "$runID" =~ ^[0-9]+$ ]]; then
+    --jq '.workflow_run_id | select(type == "number")')" || [[ ! "$runID" =~ ^[0-9]+$ ]]; then
     echo "Could not start $WORKFLOW in $CLASSIC_REPOSITORY." >&2
     return 1
   fi
@@ -53,7 +52,10 @@ function generateSharedRoutes {
 
   conclusion=""
   for ((attempt = 0; attempt < MAX_ATTEMPTS; attempt++)); do
-    conclusion="$(gh run view "$runID" --repo "$CLASSIC_REPOSITORY" --json status,conclusion --jq 'select(.status == "completed") | .conclusion')" || return 1
+    if ! conclusion="$(gh run view "$runID" --repo "$CLASSIC_REPOSITORY" --json status,conclusion --jq 'select(.status == "completed") | .conclusion')"; then
+      echo "Could not read the status of run $runID." >&2
+      return 1
+    fi
     if [[ -n "$conclusion" ]]; then
       break
     fi
@@ -64,7 +66,10 @@ function generateSharedRoutes {
     return 1
   fi
 
-  gh run download "$runID" --repo "$CLASSIC_REPOSITORY" --name "$ARTIFACT" --dir "$TEMPORARY_DIRECTORY" || return 1
+  if ! gh run download "$runID" --repo "$CLASSIC_REPOSITORY" --name "$ARTIFACT" --dir "$TEMPORARY_DIRECTORY"; then
+    echo "Could not download $ARTIFACT from run $runID." >&2
+    return 1
+  fi
   if ! isSharedRoutesList "$TEMPORARY_DIRECTORY/$SHARED_ROUTES_FILE"; then
     echo "Run $runID gave a list that can't be used." >&2
     return 1

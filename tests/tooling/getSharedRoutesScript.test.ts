@@ -15,9 +15,9 @@ const SERVED_ROUTES = '["inbox"]';
 const FAKE_GH = `#!/bin/bash
 printf '%s\\n' "$@" >> "$FAKE_CALLS"
 case "$1 $2" in
-  "api --method") [[ "$FAKE_DISPATCH" == "fails" ]] && exit 1; echo "$FAKE_RUN_ID" ;;
-  "run view") echo "$FAKE_CONCLUSION" ;;
-  "run download") printf '%s' "$FAKE_ARTIFACT" > "\${@: -1}/sharedRoutes.json" ;;
+  "api --method") echo "$FAKE_RUN_ID"; [[ "$FAKE_DISPATCH" != "fails" ]] ;;
+  "run view") [[ "$FAKE_DISPATCH" == "view" ]] && exit 1; echo "$FAKE_CONCLUSION" ;;
+  "run download") [[ "$FAKE_DISPATCH" == "download" ]] && exit 1; printf '%s' "$FAKE_ARTIFACT" > "\${@: -1}/sharedRoutes.json" ;;
 esac
 `;
 
@@ -97,6 +97,8 @@ describe('getSharedRoutes.sh', () => {
 
     test.each([
         ['the run can not be started', {FAKE_DISPATCH: 'fails'}],
+        ['the run status is unavailable', {FAKE_DISPATCH: 'view'}],
+        ['the download fails', {FAKE_DISPATCH: 'download'}],
         ['the started run has no ID', {FAKE_RUN_ID: ''}],
         ['the run fails', {FAKE_CONCLUSION: 'failure'}],
         ['the run does not finish in time', {FAKE_CONCLUSION: ''}],
@@ -112,6 +114,7 @@ describe('getSharedRoutes.sh', () => {
         // Then the build gets the list of the previous deploy, and the run says so
         expect(result.status).toBe(0);
         expect(result.sharedRoutes).toBe(SERVED_ROUTES);
+        expect(result.stderr).not.toBe('');
         expect(result.calls).toContain('https://example.com/sharedRoutes.json');
         expect(result.stdout).toContain('::warning::');
     });
