@@ -1,4 +1,4 @@
-import createDownloadLink from '@libs/fileDownload/createDownloadLink';
+import createDownloadLink from '@libs/fileDownload/createDownloadLink.web';
 
 import type * as CopyInsightsChartImageModule from '@pages/Insights/copyInsightsChartImage/index.web';
 import exportInsightsDashboardNative from '@pages/Insights/exportInsightsDashboard/index.native';
@@ -25,7 +25,7 @@ const mockSurfaceDispose = jest.fn();
 const mockPaintDispose = jest.fn();
 const mockEncode = jest.fn(() => 'png-base64');
 
-jest.mock('@libs/fileDownload/createDownloadLink', () => jest.fn());
+jest.mock('@libs/fileDownload/createDownloadLink.web', () => jest.fn());
 jest.mock('modern-screenshot', () => ({domToCanvas: jest.fn()}));
 jest.mock('react-native-view-shot', () => ({captureRef: jest.fn(), releaseCapture: jest.fn()}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
