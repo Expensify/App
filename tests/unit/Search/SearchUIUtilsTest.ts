@@ -975,6 +975,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: emptyPersonalDetails,
         transactionID: '1',
         receipt: undefined,
@@ -1042,6 +1043,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 18439984,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1106,6 +1108,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1179,6 +1182,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1344,6 +1348,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: emptyPersonalDetails,
                 transactionID: '1',
                 receipt: undefined,
@@ -1492,6 +1497,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 18439984,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1631,6 +1637,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1703,6 +1710,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -3417,7 +3425,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 62;
+            const expectedPropertyCount = 63;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3460,7 +3468,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 61;
+            const expectedPropertyCount = 62;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -4711,7 +4719,7 @@ describe('SearchUIUtils', () => {
                 total: 100,
                 groupedBy: CONST.SEARCH.GROUP_BY.DAY,
                 formattedDay: 'September 15, 2026',
-                shortFormattedDay: 'Sep 15, ’26',
+                shortFormattedDay: 'Sep 15, 26',
                 lineChartFormattedDay: 'Sep 15',
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -4735,7 +4743,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'January 2026',
-                    shortFormattedMonth: 'Jan ’26',
+                    shortFormattedMonth: 'Jan 26',
                     sortKey: 202601,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4749,7 +4757,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'December 2025',
-                    shortFormattedMonth: 'Dec ’25',
+                    shortFormattedMonth: 'Dec 25',
                     sortKey: 202512,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -5019,7 +5027,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                 formattedMonth: 'January 2026',
-                shortFormattedMonth: 'Jan ’26',
+                shortFormattedMonth: 'Jan 26',
                 sortKey: 202601,
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -18540,6 +18548,15 @@ describe('getViolationFilterOptions', () => {
         // Then they're in alphabetical order, matching the autocomplete suggestions
         expect(labels).toEqual([...labels].sort(localeCompare));
         expect(labels.length).toBeGreaterThanOrEqual(CONST.STANDARD_LIST_ITEM_LIMIT);
+    });
+
+    it('lists a selected violation type the filter does not offer', () => {
+        // Given a violation type the picker leaves out, excluded from Insights Top violations
+        // When building the picker options with it selected
+        const values = SearchUIUtils.getViolationFilterOptions(translateLocal, localeCompare, [CONST.VIOLATIONS.CUSTOM_RULES]).map((option) => option.value);
+
+        // Then it is listed, so applying the picker keeps it instead of dropping it
+        expect(values).toContain(CONST.VIOLATIONS.CUSTOM_RULES);
     });
 
     it('leaves out the Classic-only and new rules engine violations', () => {

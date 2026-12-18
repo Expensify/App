@@ -54,6 +54,19 @@ const MONTH_DAYS = Object.freeze([...Array(28).keys()].map((i) => i + 1));
 const DEFAULT_NUMBER_ID = 0;
 const DEFAULT_MISSING_ID = -1;
 const DEFAULT_COUNTRY_CODE = 1;
+const DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: ResponsiveLayoutResult = {
+    shouldUseNarrowLayout: true,
+    isSmallScreenWidth: true,
+    isInNarrowPaneModal: false,
+    isExtraSmallScreenHeight: false,
+    isMediumScreenWidth: false,
+    isLargeScreenWidth: false,
+    isExtraLargeScreenWidth: false,
+    isExtraSmallScreenWidth: false,
+    isSmallScreen: false,
+    onboardingIsMediumOrLargerScreenWidth: false,
+    isInLandscapeMode: false,
+};
 const CLOUDFRONT_DOMAIN = 'cloudfront.net';
 const CLOUDFRONT_URL = `https://d2k5nsl2zxldvw.${CLOUDFRONT_DOMAIN}`;
 const ACTIVE_EXPENSIFY_URL = CONST_RUNTIME.NEW_EXPENSIFY_URL;
@@ -9908,6 +9921,7 @@ const CONST = {
             COMPARE: 'compare',
             TAG_LEVEL: 'tagLevel',
             TAG_PARENT: 'tagParent',
+            EXCLUDED_VIOLATIONS: 'excludedViolations',
         },
         VIEW: {
             TABLE: 'table',
@@ -11139,18 +11153,7 @@ const CONST = {
 
     NAVIGATION_TESTS: {
         DEFAULT_PARENT_ROUTE: {key: 'parentRouteKey', name: 'ParentNavigator'},
-        DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: {
-            shouldUseNarrowLayout: true,
-            isSmallScreenWidth: true,
-            isInNarrowPaneModal: false,
-            isExtraSmallScreenHeight: false,
-            isMediumScreenWidth: false,
-            isLargeScreenWidth: false,
-            isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
-            onboardingIsMediumOrLargerScreenWidth: false,
-            isInLandscapeMode: false,
-        } as ResponsiveLayoutResult,
+        DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE,
     },
 
     TRAVEL: {
@@ -11615,6 +11618,9 @@ const CONST = {
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
         EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',
 
+        /** Prefix of the saved filter keys that hold the violation stage a user picked for one graph, followed by the graph key */
+        VIOLATION_STAGE_SEARCH_KEY_PREFIX: 'insightsViolationStage_',
+
         /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
         RANKED_ITEMS: {
             SPENDERS: 'spenders',
@@ -11624,6 +11630,7 @@ const CONST = {
             SUBMITTERS: 'submitters',
             APPROVERS: 'approvers',
             PAYERS: 'payers',
+            VIOLATION_TYPES: 'violationTypes',
         },
 
         DETAILS_SECTION: {
