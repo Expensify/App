@@ -1995,17 +1995,9 @@ function verifyAddSecondaryLoginCode(validateCode: string) {
     API.write(WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE, parameters, {optimisticData, successData, failureData});
 }
 
-const WHATSAPP_INVALID_VALIDATE_CODE_JSON_CODES = new Set<number | string>([
-    CONST.JSON_CODE.INCORRECT_VALIDATE_CODE,
-    // Auth returns 402/404 when the ADD_CONTACT_METHOD validateCode is invalid, expired, or already consumed.
-    402,
-    404,
-]);
-
 type CreateWhatsAppConnectCodeResult =
     | {
           isSuccess: true;
-          connectCode: string;
           expiresAt: number;
           whatsAppURL: string;
       }
@@ -2033,11 +2025,11 @@ async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWh
     const parameters: CreateWhatsAppConnectCodeParams = {validateCode};
 
     try {
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- connectCode and whatsAppURL are single-use transient secrets returned directly by the server and not stored in Onyx
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- whatsAppURL carries a single-use transient token returned directly by the server and not stored in Onyx
         const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, parameters, {successData});
 
         if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-            const isCodeInvalid = response?.jsonCode !== undefined && WHATSAPP_INVALID_VALIDATE_CODE_JSON_CODES.has(response.jsonCode);
+            const isCodeInvalid = response?.jsonCode === CONST.JSON_CODE.INCORRECT_VALIDATE_CODE;
             if (isCodeInvalid) {
                 Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {
                     isVerifiedValidateActionCode: false,
@@ -2051,7 +2043,7 @@ async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWh
             };
         }
 
-        if (!response.connectCode || !response.whatsAppURL || typeof response.expiresAt !== 'number') {
+        if (!response.whatsAppURL || typeof response.expiresAt !== 'number') {
             return {
                 isSuccess: false,
                 isCodeInvalid: false,
@@ -2060,7 +2052,6 @@ async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWh
 
         return {
             isSuccess: true,
-            connectCode: response.connectCode,
             expiresAt: response.expiresAt,
             whatsAppURL: response.whatsAppURL,
         };

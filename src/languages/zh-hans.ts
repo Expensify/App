@@ -2613,8 +2613,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: '验证您的账户',
         helpText: ({email}: {email: string}) =>
             `添加更多登录方式并向 Expensify 发送收据。<br/><br/>添加一个电子邮箱地址，以便将收据转发到 <a href="mailto:${email}">${email}</a>，或者添加一个电话号码，以短信方式将收据发送到 47777（仅限美国号码）。`,
-        helpTextWithWhatsApp: ({email}: {email: string}) =>
-            `添加更多登录方式并向 Expensify 发送收据。<br/><br/>添加一个电子邮箱地址，以便将收据转发到 <a href="mailto:${email}">${email}</a>，或者添加一个电话号码，以短信方式将收据发送到 47777（仅限美国号码）。连接 WhatsApp 即可直接在应用内发送收据并与 Concierge 聊天。`,
+        helpTextWhatsAppAddition: '连接 WhatsApp 即可直接在应用内发送收据并与 Concierge 聊天。',
         pleaseVerify: '请验证此联系方法。',
         getInTouch: '我们将通过此方式联系你。',
         enterSecurityCode: (contactMethod: string) => `请输入发送到 ${contactMethod} 的安全代码。它应会在一两分钟内送达。`,

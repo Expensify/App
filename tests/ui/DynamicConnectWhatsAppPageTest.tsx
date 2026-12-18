@@ -99,13 +99,11 @@ describe('DynamicConnectWhatsAppPage', () => {
         await Onyx.merge(ONYXKEYS.NVP_PRIVATE_WHATSAPP_CONNECT_STATUS, {
             status: CONST.WHATSAPP_CONNECT_STATUS.CONNECTED,
             connectedAt: staleConnectedAt,
-            phone: '+15555550000',
         });
         await waitForBatchedUpdates();
 
         makeRequestWithSideEffectsSpy.mockResolvedValue({
             jsonCode: CONST.JSON_CODE.SUCCESS,
-            connectCode: 'ABC123',
             expiresAt: futureExpiresAt,
             whatsAppURL,
         });
@@ -140,7 +138,6 @@ describe('DynamicConnectWhatsAppPage', () => {
             await Onyx.merge(ONYXKEYS.NVP_PRIVATE_WHATSAPP_CONNECT_STATUS, {
                 status: CONST.WHATSAPP_CONNECT_STATUS.CONNECTED,
                 connectedAt: freshConnectedAt,
-                phone: '+15555551234',
             });
         });
         await waitForBatchedUpdatesWithAct();
@@ -164,7 +161,6 @@ describe('DynamicConnectWhatsAppPage', () => {
         const expiresAt = Math.floor(Date.now() / 1000) + 5;
         makeRequestWithSideEffectsSpy.mockResolvedValue({
             jsonCode: CONST.JSON_CODE.SUCCESS,
-            connectCode: 'EXP123',
             expiresAt,
             whatsAppURL: 'https://wa.me/14157797842?text=CONNECT%20EXP123',
         });
@@ -191,9 +187,9 @@ describe('DynamicConnectWhatsAppPage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(`${MOCK_LIST_PATH}/new/confirm-validate-code?shouldConnectWhatsApp=true`, {forceReplace: true});
     });
 
-    it('shows an inline error when CreateWhatsAppConnectCode fails and prompts re-verification when the validate code is missing', async () => {
-        // Given a server error from CreateWhatsAppConnectCode
-        makeRequestWithSideEffectsSpy.mockResolvedValue({
+    it('handles retryable errors, invalid validate codes, and deep-links without a validate code', async () => {
+        // Given a retryable server error from CreateWhatsAppConnectCode
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce({
             jsonCode: CONST.JSON_CODE.EXP_ERROR,
             message: 'Unable to mint code right now',
         });
@@ -204,19 +200,37 @@ describe('DynamicConnectWhatsAppPage', () => {
         // When the user taps Accept & continue
         fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
 
-        // Then the server error is displayed inline on Step 1
+        // Then the server error is displayed inline and Accept & continue remains available to retry
         await waitFor(() => {
             expect(screen.getByText('Unable to mint code right now')).toBeOnTheScreen();
         });
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue'))).toBeOnTheScreen();
 
-        // When the stored validateActionCode is cleared
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {validateActionCode: null});
+        // When the server rejects the magic code with INCORRECT_VALIDATE_CODE (451)
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce({
+            jsonCode: CONST.JSON_CODE.INCORRECT_VALIDATE_CODE,
         });
+        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
+
+        // Then the expired-code error is displayed and the footer switches to Create new code
+        await waitFor(() => {
+            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.missingValidateCodeError'))).toBeOnTheScreen();
+        });
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.createNewCode'))).toBeOnTheScreen();
+    });
+
+    it('renders a neutral Create new code action without an error when deep-linked without a validate code', async () => {
+        // Given a user who opens the WhatsApp connect route directly with no stored validateActionCode
+        await Onyx.set(ONYXKEYS.PENDING_CONTACT_ACTION, null);
+        await waitForBatchedUpdates();
+
+        // When the page renders
+        renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the footer switches to Create new code so the user can re-verify
+        // Then Create new code is shown without a premature expired-code error message
         expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.createNewCode'))).toBeOnTheScreen();
+        expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.missingValidateCodeError'))).toBeNull();
     });
 
     it('shows the not-found view when the smsCardAlerts beta is disabled', async () => {

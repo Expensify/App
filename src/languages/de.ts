@@ -2725,8 +2725,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Bestätige dein Konto',
         helpText: ({email}: {email: string}) =>
             `Füge weitere Möglichkeiten hinzu, dich anzumelden und Belege an Expensify zu senden.<br/><br/>Füge eine E‑Mail-Adresse hinzu, um Belege an <a href="mailto:${email}">${email}</a> weiterzuleiten, oder füge eine Telefonnummer hinzu, um Belege per SMS an 47777 zu senden (nur US-Nummern).`,
-        helpTextWithWhatsApp: ({email}: {email: string}) =>
-            `Füge weitere Möglichkeiten hinzu, dich anzumelden und Belege an Expensify zu senden.<br/><br/>Füge eine E‑Mail-Adresse hinzu, um Belege an <a href="mailto:${email}">${email}</a> weiterzuleiten, oder füge eine Telefonnummer hinzu, um Belege per SMS an 47777 zu senden (nur US-Nummern). Verbinde dich mit WhatsApp, um Belege zu senden und direkt in der App mit Concierge zu chatten.`,
+        helpTextWhatsAppAddition: 'Verbinde dich mit WhatsApp, um Belege zu senden und direkt in der App mit Concierge zu chatten.',
         pleaseVerify: 'Bitte bestätige diese Kontaktmethode.',
         getInTouch: 'Wir verwenden diese Methode, um Sie zu kontaktieren.',
         enterSecurityCode: (contactMethod: string) => `Bitte geben Sie den Sicherheitscode ein, der an ${contactMethod} gesendet wurde. Er sollte innerhalb ein bis zwei Minuten ankommen.`,

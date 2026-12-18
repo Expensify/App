@@ -7551,7 +7551,6 @@ const CONST = {
     // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
     CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON: 'change_alert_login',
     WHATSAPP_CONNECT_STATUS: {
-        PENDING: 'pending',
         CONNECTED: 'connected',
     },
     CATEGORY_NAME_LIMIT: 256,

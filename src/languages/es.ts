@@ -2696,8 +2696,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Valida tu cuenta',
         helpText: ({email}: {email: string}) =>
             `Agrega más formas de iniciar sesión y enviar recibos a Expensify.<br/><br/>Agrega una dirección de correo electrónico para reenviar recibos a <a href="mailto:${email}">${email}</a> o agrega un número de teléfono para enviar recibos por mensaje de texto al 47777 (solo números de EE. UU.).`,
-        helpTextWithWhatsApp: ({email}: {email: string}) =>
-            `Agrega más formas de iniciar sesión y enviar recibos a Expensify.<br/><br/>Agrega una dirección de correo electrónico para reenviar recibos a <a href="mailto:${email}">${email}</a> o agrega un número de teléfono para enviar recibos por mensaje de texto al 47777 (solo números de EE. UU.). Conéctate con WhatsApp para enviar recibos y chatear con Concierge directamente en la aplicación.`,
+        helpTextWhatsAppAddition: 'Conéctate con WhatsApp para enviar recibos y chatear con Concierge directamente en la aplicación.',
         pleaseVerify: 'Por favor, verifica este método de contacto.',
         getInTouch: 'Usaremos este método para comunicarnos contigo.',
         enterSecurityCode: (contactMethod: string) => `Introduce el código de seguridad enviado a ${contactMethod}. Debería llegar en uno o dos minutos.`,

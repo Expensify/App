@@ -185,9 +185,6 @@ type Response<TKey extends OnyxKey> = {
     /** Human-readable summary of the parsed filters returned by ParseExpenseFilters on success */
     humanReadableSummary?: string;
 
-    /** Single-use WhatsApp connection token returned by CreateWhatsAppConnectCode */
-    connectCode?: string;
-
     /** Epoch seconds when the WhatsApp connection token expires */
     expiresAt?: number;
 

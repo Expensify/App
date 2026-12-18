@@ -2803,8 +2803,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Zweryfikuj swoje konto',
         helpText: ({email}: {email: string}) =>
             `Dodaj więcej sposobów logowania i wysyłania paragonów do Expensify.<br/><br/>Dodaj adres e-mail, aby przekazywać paragony na <a href="mailto:${email}">${email}</a>, lub dodaj numer telefonu, aby wysyłać paragony SMS-em na 47777 (tylko numery z USA).`,
-        helpTextWithWhatsApp: ({email}: {email: string}) =>
-            `Dodaj więcej sposobów logowania i wysyłania paragonów do Expensify.<br/><br/>Dodaj adres e-mail, aby przekazywać paragony na <a href="mailto:${email}">${email}</a>, lub dodaj numer telefonu, aby wysyłać paragony SMS-em na 47777 (tylko numery z USA). Połącz się z WhatsApp, aby wysyłać paragony i rozmawiać z Concierge bezpośrednio w aplikacji.`,
+        helpTextWhatsAppAddition: 'Połącz się z WhatsApp, aby wysyłać paragony i rozmawiać z Concierge bezpośrednio w aplikacji.',
         pleaseVerify: 'Zweryfikuj tę metodę kontaktu.',
         getInTouch: 'Użyjemy tej metody, aby się z Tobą skontaktować.',
         enterSecurityCode: (contactMethod: string) => `Wpisz kod bezpieczeństwa wysłany na ${contactMethod}. Powinien dotrzeć w ciągu minuty lub dwóch.`,

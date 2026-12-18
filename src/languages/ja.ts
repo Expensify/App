@@ -2688,8 +2688,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'アカウントを認証する',
         helpText: ({email}: {email: string}) =>
             `Expensify へのログイン方法とレシート送信方法をさらに追加しましょう。<br/><br/>レシートを <a href="mailto:${email}">${email}</a> に転送するメールアドレスを追加するか、レシートを 47777（米国の電話番号のみ）宛てにテキスト送信する電話番号を追加してください。`,
-        helpTextWithWhatsApp: ({email}: {email: string}) =>
-            `Expensify へのログイン方法とレシート送信方法をさらに追加しましょう。<br/><br/>レシートを <a href="mailto:${email}">${email}</a> に転送するメールアドレスを追加するか、レシートを 47777（米国の電話番号のみ）宛てにテキスト送信する電話番号を追加してください。WhatsApp と連携すると、アプリ内で直接レシートを送信したり Concierge とチャットしたりできます。`,
+        helpTextWhatsAppAddition: 'WhatsApp と連携すると、アプリ内で直接レシートを送信したり Concierge とチャットしたりできます。',
         pleaseVerify: 'この連絡方法を確認してください。',
         getInTouch: '今後のご連絡にはこの方法を使用します。',
         enterSecurityCode: (contactMethod: string) => `${contactMethod} に送信されたセキュリティコードを入力してください。1～2分以内に届きます。`,

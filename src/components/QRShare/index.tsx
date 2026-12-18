@@ -38,6 +38,7 @@ function QRShare({
     additionalStyles,
     size,
     ref,
+    children,
 }: QRShareProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -116,6 +117,8 @@ function QRShare({
                     {formatPhoneNumber(subtitle)}
                 </Text>
             )}
+
+            {children}
         </View>
     );
 }

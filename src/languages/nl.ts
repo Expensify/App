@@ -2708,8 +2708,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Valideer je account',
         helpText: ({email}: {email: string}) =>
             `Voeg meer manieren toe om in te loggen en bonnetjes naar Expensify te sturen.<br/><br/>Voeg een e-mailadres toe om bonnetjes door te sturen naar <a href="mailto:${email}">${email}</a> of voeg een telefoonnummer toe om bonnetjes te sms'en naar 47777 (alleen voor Amerikaanse nummers).`,
-        helpTextWithWhatsApp: ({email}: {email: string}) =>
-            `Voeg meer manieren toe om in te loggen en bonnetjes naar Expensify te sturen.<br/><br/>Voeg een e-mailadres toe om bonnetjes door te sturen naar <a href="mailto:${email}">${email}</a> of voeg een telefoonnummer toe om bonnetjes te sms'en naar 47777 (alleen voor Amerikaanse nummers). Verbind met WhatsApp om bonnetjes te sturen en rechtstreeks in de app met Concierge te chatten.`,
+        helpTextWhatsAppAddition: 'Verbind met WhatsApp om bonnetjes te sturen en rechtstreeks in de app met Concierge te chatten.',
         pleaseVerify: 'Verifieer deze contactmethode.',
         getInTouch: 'We gebruiken deze methode om contact met je op te nemen.',
         enterSecurityCode: (contactMethod: string) => `Voer de beveiligingscode in die is verstuurd naar ${contactMethod}. Die zou binnen één à twee minuten moeten aankomen.`,

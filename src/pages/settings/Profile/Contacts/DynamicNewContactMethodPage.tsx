@@ -3,6 +3,7 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -42,6 +43,8 @@ function DynamicNewContactMethodPage() {
     const icons = useMemoizedLazyExpensifyIcons(['WhatsApp']);
     const {isBetaEnabled} = usePermissions();
     const isWhatsAppConnectEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const loginInputRef = useRef<AnimatedTextInputRef>(null);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -113,6 +116,10 @@ function DynamicNewContactMethodPage() {
     };
 
     const navigateToConnectWhatsApp = () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONNECT_WHATSAPP.path, listPath), {forceReplace: true});
     };
 

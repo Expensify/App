@@ -11,7 +11,7 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import Icon from '@components/Icon';
 import {useLockedAccountState} from '@components/LockedAccountModalProvider';
 import LottieAnimations from '@components/LottieAnimations';
-import QRCode from '@components/QRCode';
+import QRShare from '@components/QRShare';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -119,7 +119,7 @@ function DynamicConnectWhatsAppPage() {
 
         if (!result.isSuccess) {
             setIsCodeInvalid(result.isCodeInvalid);
-            setErrorMessage(result.errorMessage ?? translate('contacts.whatsApp.createCodeError'));
+            setErrorMessage(result.errorMessage ?? translate(result.isCodeInvalid ? 'contacts.whatsApp.missingValidateCodeError' : 'contacts.whatsApp.createCodeError'));
             return;
         }
 
@@ -154,7 +154,6 @@ function DynamicConnectWhatsAppPage() {
 
     const whatsAppSvgLogo = typeof icons.WhatsApp === 'function' ? icons.WhatsApp : undefined;
     const shouldRequireNewValidateCode = isCodeInvalid || !validateActionCode;
-    const displayErrorMessage = errorMessage || (!validateActionCode ? translate('contacts.whatsApp.missingValidateCodeError') : '');
 
     return (
         <ScreenWrapper
@@ -205,16 +204,15 @@ function DynamicConnectWhatsAppPage() {
                                             style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter, styles.mv5]}
                                             fsClass={CONST.FULLSTORY.CLASS.EXCLUDE}
                                         >
-                                            <View style={[styles.shareCodeContainer, styles.shareCodeContainerWideLayout]}>
-                                                <QRCode
-                                                    url={connectCodeData.whatsAppURL}
-                                                    svgLogo={whatsAppSvgLogo}
-                                                    svgLogoFillColor={theme.buttonSuccessText}
-                                                    logoBackgroundColor={theme.success}
-                                                    logoRatio={CONST.QR.EXPENSIFY_LOGO_SIZE_RATIO}
-                                                    logoMarginRatio={CONST.QR.EXPENSIFY_LOGO_MARGIN_RATIO}
-                                                    accessibilityLabel={translate('qrCodes.qrCode')}
-                                                />
+                                            <QRShare
+                                                url={connectCodeData.whatsAppURL}
+                                                shouldShowExpensifyLogo={false}
+                                                svgLogo={whatsAppSvgLogo}
+                                                svgLogoFillColor={theme.buttonSuccessText}
+                                                logoBackgroundColor={theme.success}
+                                                logoRatio={CONST.QR.EXPENSIFY_LOGO_SIZE_RATIO}
+                                                logoMarginRatio={CONST.QR.EXPENSIFY_LOGO_MARGIN_RATIO}
+                                            >
                                                 <TextLink
                                                     onPress={openWhatsAppLink}
                                                     style={[styles.mt4, styles.textAlignCenter]}
@@ -222,7 +220,7 @@ function DynamicConnectWhatsAppPage() {
                                                 >
                                                     {getShortWhatsAppDisplayURL(connectCodeData.whatsAppURL)}
                                                 </TextLink>
-                                            </View>
+                                            </QRShare>
                                         </View>
                                     )}
                                 </View>
@@ -276,9 +274,9 @@ function DynamicConnectWhatsAppPage() {
                                     <Text>{translate('contacts.whatsApp.disclosureBody')}</Text>
                                 </View>
                                 <FixedFooter style={styles.pt5}>
-                                    {!!displayErrorMessage && (
+                                    {!!errorMessage && (
                                         <FormHelpMessage
-                                            message={displayErrorMessage}
+                                            message={errorMessage}
                                             style={styles.mb3}
                                         />
                                     )}
