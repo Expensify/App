@@ -26,7 +26,7 @@ describe('ListItemPressable', () => {
         mockedUseHover.mockReturnValue({hovered: false, deviceHasHoverSupport: true, bind: {onMouseEnter: jest.fn(), onMouseLeave: jest.fn()}});
     });
 
-    it('should not hand browser focus back on recycle unless the row asks for it', () => {
+    it('should pass shouldHandBackFocusOnRecycle as false to useSyncFocus by default', () => {
         // Given a row that doesn't pass shouldHandBackFocusOnRecycle
         render(
             <ListItemComposed
@@ -53,7 +53,7 @@ describe('ListItemPressable', () => {
             />,
         );
 
-        // Then useSyncFocus gets the option, so a reused cell drops the focus ring
+        // Then useSyncFocus gets the option
         expect(mockedUseSyncFocus).toHaveBeenLastCalledWith(expect.anything(), true, {shouldSyncFocus: true, shouldHandBackFocusOnRecycle: true});
     });
 

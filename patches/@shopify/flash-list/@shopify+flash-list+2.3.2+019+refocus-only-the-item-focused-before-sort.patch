@@ -45,7 +45,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
 +    };
 +    // The element that last took focus in the list, the key of the item it showed when it took focus, and whether a
 +    // focusout from it was seen since
-+    const focusedItemRef = useRef(null);
++    const lastFocusInRef = useRef(null);
 +    // The element that lost focus in the current task, if any
 +    const blurredElementRef = useRef(null);
      const [sortVersion, bumpSortVersion] = useReducer((x) => x + 1, 0);
@@ -57,7 +57,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
              var _a, _b;
 +            // React's refocus of a moved element keeps the key it took focus with. Chromium fires focusout for the
 +            // move in the same task, while Firefox and Safari drop focus without any event. See details.md.
-+            const focusedItem = focusedItemRef.current;
++            const focusedItem = lastFocusInRef.current;
 +            const isRefocus = focusedItem !== null &&
 +                focusedItem.element === e.target &&
 +                (e.target === blurredElementRef.current || (!focusedItem.didLoseFocus && e.relatedTarget === null));
@@ -65,7 +65,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
 +                focusedItem.didLoseFocus = false;
 +            }
 +            else {
-+                focusedItemRef.current = { element: e.target, itemKey: getItemKey(e.target), didLoseFocus: false };
++                lastFocusInRef.current = { element: e.target, itemKey: getItemKey(e.target), didLoseFocus: false };
 +            }
              // Filter spurious focusins (recycle re-focus, mutation-phase
              // phantoms).
@@ -75,8 +75,8 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
              maybeDoSortOnFocus();
          };
 +        const onFocusOut = (e) => {
-+            if (focusedItemRef.current !== null && focusedItemRef.current.element === e.target) {
-+                focusedItemRef.current.didLoseFocus = true;
++            if (lastFocusInRef.current !== null && lastFocusInRef.current.element === e.target) {
++                lastFocusInRef.current.didLoseFocus = true;
 +            }
 +            blurredElementRef.current = e.target;
 +            queueMicrotask(() => {
@@ -97,7 +97,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
          if (Platform.OS !== "web" || !activeElement || !activeElement.isConnected || document.activeElement === activeElement) {
              return;
          }
-+        const focusedItem = focusedItemRef.current;
++        const focusedItem = lastFocusInRef.current;
 +        // Another element in the list took focus after this one was saved, so it keeps it.
 +        if (focusedItem !== null && focusedItem.element !== activeElement) {
 +            return;

@@ -29,7 +29,7 @@ type UseSyncFocusOptions = {
 const focusedElementRefs = new Set<FocusableRef>();
 
 // The opted-in elements that held browser focus when their item lost focus, checked again in the next frame
-const unfocusedItemRefs = new Set<FocusableRef>();
+const unfocusedElementRefs = new Set<FocusableRef>();
 let handBackFocusFrame: number | undefined;
 let isSyncingFocus = false;
 
@@ -54,15 +54,15 @@ function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | n
  * holds focus then: a plain arrow move has already focused the next row, and an element that took focus in the
  * meantime keeps it.
  */
-function scheduleHandBackFocus(unfocusedItemRef: FocusableRef) {
-    unfocusedItemRefs.add(unfocusedItemRef);
+function scheduleHandBackFocus(unfocusedElementRef: FocusableRef) {
+    unfocusedElementRefs.add(unfocusedElementRef);
     if (handBackFocusFrame !== undefined) {
         return;
     }
     handBackFocusFrame = requestAnimationFrame(() => {
         handBackFocusFrame = undefined;
-        const hasStaleFocus = [...unfocusedItemRefs].some((ref) => !focusedElementRefs.has(ref) && !!ref.current && ref.current === DomUtils.getActiveElement());
-        unfocusedItemRefs.clear();
+        const hasStaleFocus = [...unfocusedElementRefs].some((ref) => !focusedElementRefs.has(ref) && !!ref.current && ref.current === DomUtils.getActiveElement());
+        unfocusedElementRefs.clear();
         if (!hasStaleFocus) {
             return;
         }
