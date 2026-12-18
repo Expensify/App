@@ -1,11 +1,5 @@
 /**
  * Builds the query of the Insights chart on Home in a hook of its own, so React Compiler memoizes it.
- *
- * Inside `useInsightData` the compiler can't: the query is read again after other hooks run (for example
- * `snapshotHashes.join()`), the compiler treats those reads as possible mutations, and it drops the memoization of a
- * value that may change across a hook call. The query was then built on every render of Home, with new chart query
- * objects whenever the search query cache had dropped them, and the chart rebuilt all of its rows. A value a hook
- * returns is frozen for its caller, so `useInsightData` can read this one anywhere.
  */
 import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';

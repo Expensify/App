@@ -1,12 +1,6 @@
 /**
  * Builds the Insights dashboard's query, and the charts and Handled by stages it is built from, in a hook of its own, so
  * React Compiler memoizes them.
- *
- * Inside `InsightsDashboard` the compiler can't: the query is read again after other hooks run, the compiler treats
- * those reads as possible mutations, and it drops the memoization of a value that may change across a hook call. The
- * query was then built on every render of the dashboard. A value a hook returns is frozen for its caller, so the
- * dashboard can read this one anywhere. The eligible charts and the Handled by stages are built here too, because new
- * ones on every render would make the query look changed.
  */
 import type {InsightsExclusions, InsightsDashboardID, InsightsGraphKey} from '@src/types/onyx';
 

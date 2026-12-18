@@ -317,7 +317,7 @@ function buildChartQuery(
     filters: InsightsFilters,
     violationStages: InsightsViolationStages,
     exclusions: InsightsExclusions,
-    handledByStages: InsightsHandledByStages = {},
+    handledByStages: InsightsHandledByStages,
     lastDay?: string,
 ): InsightsChartQuery {
     const chart = applyHandledByStage(applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]), handledByStages[declaredChart.graphKey]);

@@ -1,5 +1,5 @@
 /** Keeps Insights navigation accessible while dashboard controls scroll away in either phone orientation. */
-import {render, screen, within} from '@testing-library/react-native';
+import {act, render, screen, within} from '@testing-library/react-native';
 
 import ScrollView from '@components/ScrollView';
 import MockText from '@components/Text';
@@ -10,8 +10,10 @@ import * as useNetworkModule from '@hooks/useNetwork';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
 import * as insightsActions from '@libs/actions/Insights';
+import * as insightsDashboardSpans from '@libs/telemetry/insightsDashboardSpans';
 
 import * as chartWidgetModule from '@pages/Insights/charts/InsightsChartWidget';
+import type {InsightsFilterControlsProps} from '@pages/Insights/controls/insightsControls';
 import InsightsDashboard from '@pages/Insights/InsightsDashboard';
 import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
 import buildInsightsJsonQuery from '@pages/Insights/insightsQueries';
@@ -40,6 +42,7 @@ jest.mock('@components/ScrollView', () => jest.requireActual<{ScrollView: React.
 let mockShouldUseFlatNavigationBar = false;
 let mockShouldUseChipControls = false;
 let mockTopBarLabel: string | undefined;
+let mockPageControlsProps: InsightsFilterControlsProps | undefined;
 jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => ({__esModule: true, default: () => mockShouldUseFlatNavigationBar}));
 jest.mock('@components/Navigation/TopBar', () => ({breadcrumbLabel}: {breadcrumbLabel: string}) => {
     mockTopBarLabel = breadcrumbLabel;
@@ -67,7 +70,10 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 jest.mock('@pages/Insights/charts/InsightsChartWidget', () => ({__esModule: true, default: () => <MockText>Chart</MockText>}));
-jest.mock('@pages/Insights/controls/InsightsPageControls', () => () => <MockText>Page controls</MockText>);
+jest.mock('@pages/Insights/controls/InsightsPageControls', () => (props: InsightsFilterControlsProps) => {
+    mockPageControlsProps = props;
+    return <MockText>Page controls</MockText>;
+});
 jest.mock('@pages/Insights/controls/InsightsFlatNavControls', () => () => <MockText>Flat nav controls</MockText>);
 jest.mock('@pages/Insights/controls/InsightsMobileControls', () => () => <MockText>Mobile controls</MockText>);
 jest.mock('@pages/Insights/useShouldUseInsightsChipControls', () => ({__esModule: true, default: () => mockShouldUseChipControls}));
@@ -338,5 +344,33 @@ describe('Insights Spend headline cache', () => {
 
         // Then the current total remains without a comparison against those rows
         expect(getHeadline()?.headlineSummary).toEqual({current: levelTwoSummary.current});
+    });
+});
+
+describe('Insights dashboard content load span', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+        mockOnyxValues = () => undefined;
+        mockPageControlsProps = undefined;
+    });
+
+    it('starts a span when a filter picked while the charts load needs a new request', () => {
+        // Given a Spend dashboard whose controls show while its charts are still loading, so the selection is checked against the query of the load still running
+        const filters = {...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: CONST.CURRENCY.USD};
+        const setFilters = jest.fn();
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        jest.spyOn(useInsightsFiltersModule, 'default').mockReturnValue(createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters, setFilters}));
+        jest.spyOn(insightsActions, 'getInsights').mockReturnValue(undefined);
+        const startSpan = jest.spyOn(insightsDashboardSpans, 'startInsightsDashboardContentLoadSpan').mockReturnValue(undefined);
+        mockOnyxValues = (key) => (key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined);
+        render(getDashboard());
+
+        // When the user narrows the dashboard to one workspace, which changes the query
+        act(() => mockPageControlsProps?.onChange({policyIDs: ['1']}));
+
+        // Then a span starts for the new request, and the filter is saved
+        expect(startSpan).toHaveBeenCalledTimes(1);
+        expect(setFilters).toHaveBeenCalledWith({policyIDs: ['1']});
     });
 });
