@@ -1,9 +1,9 @@
-import {hasOwnKey, isRecord} from '@libs/ObjectUtils';
-
 import CONST from '@src/CONST';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
 
 import type {ValueOf} from 'type-fest';
+
+import {hasOwnKey, isRecord} from './ObjectUtils';
 
 type ReimbursementAccountStepToOpen = ValueOf<typeof REIMBURSEMENT_ACCOUNT_ROUTE_NAMES> | '';
 
