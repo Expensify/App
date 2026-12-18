@@ -38,7 +38,9 @@ function LottieView({ref, source, speed, loop, webStyle, autoPlay, onAnimationLo
     const [dotLottie, setDotLottie] = useState<DotLottie | null>(null);
     // The pixel ratio changes with browser zoom or when the window moves to another display, so it's read on mount
     // rather than once per page load. <Lottie> unmounts the animation when the user leaves the page, so the next visit picks up the new ratio.
-    const [renderConfig] = useState(() => ({devicePixelRatio: Math.min(window.devicePixelRatio, MAX_DEVICE_PIXEL_RATIO)}));
+    const [devicePixelRatio] = useState(() => Math.min(window.devicePixelRatio, MAX_DEVICE_PIXEL_RATIO));
+    // Resizing the bitmap can make intrinsically sized wrappers grow. Only observe wrappers whose layout is independent of the bitmap.
+    const renderConfig = {devicePixelRatio, autoResize: webStyle?.contain === 'size'};
 
     useEffect(() => {
         if (!dotLottie) {
