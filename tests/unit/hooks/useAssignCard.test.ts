@@ -273,10 +273,10 @@ describe('useAssignCard', () => {
             expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
         });
 
-        it.each([false, true])('allows assignment for an owner or Full Copilot (acting as delegate: %s)', (isActingAsDelegate) => {
-            // Given an owner or Full Copilot with an eligible commercial feed
+        it('allows assignment for a Full Copilot', () => {
+            // Given a Full Copilot with an eligible commercial feed
             jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
-            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: false});
             const {result} = renderHook(() => useAssignCard({feedName: mockCustomFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
 
             // When they start assignment

@@ -1,6 +1,7 @@
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalDetails';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsList from '@hooks/useCardsList';
@@ -30,8 +31,6 @@ import type {AssignCardData} from '@src/types/onyx/AssignCard';
 
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
-
-import withAssignCardAccess from './withAssignCardAccess';
 
 type InviteeNewMemberStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER> &
     WithCurrentUserPersonalDetailsProps;
@@ -156,4 +155,4 @@ function InviteNewMemberStep({route, currentUserPersonalDetails}: InviteeNewMemb
     );
 }
 
-export default withAssignCardAccess(withCurrentUserPersonalDetails(InviteNewMemberStep));
+export default withLimitedCopilotNoAccess(withCurrentUserPersonalDetails(InviteNewMemberStep));

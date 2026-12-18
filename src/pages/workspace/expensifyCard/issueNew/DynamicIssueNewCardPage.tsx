@@ -1,13 +1,9 @@
-import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
-import ScreenWrapper from '@components/ScreenWrapper';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
-import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useOnyx from '@hooks/useOnyx';
 
 import {startIssueNewCardFlow} from '@libs/actions/Card';
 import {getIssueNewCardShippingStepCount, getIssueNewCardStartStepIndex} from '@libs/CardUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -39,8 +35,6 @@ function DynamicIssueNewCardPage({policy, route}: IssueNewCardPageProps) {
     const policyID = route.params.policyID;
     const [issueNewCard] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD}${policyID}`);
     const {currentStep} = issueNewCard ?? {};
-    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW.path);
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
 
     const baseStepNames = issueNewCard?.isChangeAssigneeDisabled ? CONST.EXPENSIFY_CARD.ASSIGNEE_EXCLUDED_STEP_NAMES : CONST.EXPENSIFY_CARD.STEP_NAMES;
     const shippingStepNames = Array.from({length: getIssueNewCardShippingStepCount(issueNewCard)}, (_, index) => String(baseStepNames.length + index + 1));
@@ -138,21 +132,6 @@ function DynamicIssueNewCardPage({policy, route}: IssueNewCardPageProps) {
         }
     };
 
-    if (isDelegateAccessRestricted) {
-        return (
-            <ScreenWrapper
-                testID="IssueNewCardPage"
-                enableEdgeToEdgeBottomSafeAreaPadding
-                shouldEnablePickerAvoiding={false}
-            >
-                <DelegateNoAccessWrapper
-                    accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.SUBMITTER]}
-                    onBackButtonPress={() => Navigation.goBack(backPath)}
-                />
-            </ScreenWrapper>
-        );
-    }
-
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -165,4 +144,4 @@ function DynamicIssueNewCardPage({policy, route}: IssueNewCardPageProps) {
     );
 }
 
-export default withPolicyAndFullscreenLoading(DynamicIssueNewCardPage);
+export default withLimitedCopilotNoAccess(withPolicyAndFullscreenLoading(DynamicIssueNewCardPage), DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW.path);

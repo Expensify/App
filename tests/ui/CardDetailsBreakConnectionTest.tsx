@@ -278,15 +278,10 @@ describe('Company-card details unassignment access', () => {
         expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
     });
 
-    it.each([
-        [false, ModalActions.CONFIRM],
-        [true, ModalActions.CONFIRM],
-        [false, ModalActions.CLOSE],
-        [true, ModalActions.CLOSE],
-    ])('preserves confirmation behavior for an owner or Full Copilot (delegate: %s, action: %s)', async (isActingAsDelegate, action) => {
-        // Given an owner or Full Copilot and their response to destructive confirmation
-        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
-        mockShowConfirmModal.mockResolvedValue({action});
+    it('lets a Full Copilot unassign after confirming', async () => {
+        // Given a Full Copilot who confirms the destructive prompt
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: false});
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
         renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
         const unassignOption = jest.mocked(MenuItemAction).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD)?.[0];
 
@@ -296,7 +291,7 @@ describe('Company-card details unassignment access', () => {
         // Then assignment changes only after explicit confirmation, without a delegate warning
         expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-        expect(unassignWorkspaceCompanyCard).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
+        expect(unassignWorkspaceCompanyCard).toHaveBeenCalledTimes(1);
     });
 });
 

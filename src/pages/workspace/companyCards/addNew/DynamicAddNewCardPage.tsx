@@ -1,8 +1,6 @@
-import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import ScreenWrapper from '@components/ScreenWrapper';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -58,8 +56,6 @@ function DynamicAddNewCardPage({policy}: WithPolicyAndFullscreenLoadingProps) {
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
-
     useEffect(() => {
         if (!policyID || !isBlockedToAddNewFeeds) {
             return;
@@ -84,18 +80,6 @@ function DynamicAddNewCardPage({policy}: WithPolicyAndFullscreenLoadingProps) {
 
     if (isAllFeedsResultLoading || isBlockedToAddNewFeeds) {
         return <FullScreenLoadingIndicator />;
-    }
-
-    if (isDelegateAccessRestricted) {
-        return (
-            <ScreenWrapper
-                testID="AddNewCardPage"
-                enableEdgeToEdgeBottomSafeAreaPadding
-                shouldEnablePickerAvoiding={false}
-            >
-                <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.SUBMITTER]} />
-            </ScreenWrapper>
-        );
     }
 
     const handlePlaidExit = () => {
@@ -183,4 +167,4 @@ function DynamicAddNewCardPage({policy}: WithPolicyAndFullscreenLoadingProps) {
     );
 }
 
-export default withPolicyAndFullscreenLoading(DynamicAddNewCardPage);
+export default withLimitedCopilotNoAccess(withPolicyAndFullscreenLoading(DynamicAddNewCardPage));

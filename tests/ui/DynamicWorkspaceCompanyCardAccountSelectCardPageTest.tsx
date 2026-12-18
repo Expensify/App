@@ -1,6 +1,12 @@
 import {render} from '@testing-library/react-native';
 
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import SelectionScreen from '@components/SelectionScreen';
+import type {SelectorType} from '@components/SelectionScreen';
+
+import {setCompanyCardExportAccount} from '@libs/actions/CompanyCards';
+
+import Navigation from '@navigation/Navigation';
 
 import DynamicWorkspaceCompanyCardAccountSelectCardPage from '@pages/workspace/companyCards/DynamicWorkspaceCompanyCardAccountSelectCardPage';
 import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
@@ -26,7 +32,14 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
+const mockShowDelegateNoAccessModal = jest.fn();
+
 jest.mock('@components/SelectionScreen', () => jest.fn(() => null));
+jest.mock('@components/DelegateNoAccessModalProvider', () => ({
+    useDelegateNoAccessState: jest.fn(() => ({isActingAsDelegate: false, isDelegateAccessRestricted: false})),
+    useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: mockShowDelegateNoAccessModal}),
+}));
+jest.mock('@libs/actions/CompanyCards', () => ({setCompanyCardExportAccount: jest.fn()}));
 jest.mock('@components/BlockingViews/BlockingView', () => jest.fn(() => null));
 jest.mock(
     '@pages/workspace/AccessOrNotFoundWrapper',
@@ -63,6 +76,7 @@ type MockSelectionScreenProps = {
     data: MockSelectorItem[];
     initiallyFocusedOptionKey?: string;
     shouldUpdateFocusedIndex?: boolean;
+    onSelectRow: (item: SelectorType) => void;
 };
 
 function pageElement() {
@@ -83,7 +97,7 @@ describe('DynamicWorkspaceCompanyCardAccountSelectCardPage', () => {
     const getScreenProps = () => mockedSelectionScreen.mock.lastCall?.[0] as MockSelectionScreenProps | undefined;
 
     beforeEach(() => {
-        mockedSelectionScreen.mockClear();
+        jest.clearAllMocks();
     });
 
     it('pins the initially selected export account to the top on open', () => {
@@ -109,5 +123,21 @@ describe('DynamicWorkspaceCompanyCardAccountSelectCardPage', () => {
         const props = getScreenProps();
         // Below the threshold moveInitialSelectionToTop is a no-op, so the natural order is kept.
         expect(props?.data.at(0)?.value).toBe('acct01');
+    });
+
+    it('blocks a Limited Copilot from changing the export account', () => {
+        // Given a Limited Copilot, whom Auth rejects on SetCardExportAccount, opening the picker from a deep link
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test builds only the fields this page reads
+        mockedGetExportMenuItem.mockReturnValue({data: buildExportData(5, 3), exportType: 'exportType'} as never);
+        render(pageElement());
+
+        // When they pick another export account
+        getScreenProps()?.onSelectRow({value: 'acct01', keyForList: 'acct01', text: 'acct01'});
+
+        // Then the no-access modal opens instead of a request that would fail, and the picker stays open
+        expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+        expect(setCompanyCardExportAccount).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 });
