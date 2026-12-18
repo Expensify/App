@@ -4,7 +4,7 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
-import MenuItem from '@components/MenuItem';
+import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -179,19 +179,12 @@ function DynamicNewContactMethodPage() {
                         <>
                             <Text style={styles.mb3}>{translate('contacts.whatsApp.orConnectDescription')}</Text>
                             <View style={styles.mhn5}>
-                                <MenuItem.Root
-                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONNECT_WHATSAPP}
+                                <MenuItemAction
+                                    title={translate('contacts.whatsApp.connectTitle')}
+                                    icon={icons.WhatsApp}
                                     onPress={navigateToConnectWhatsApp}
-                                >
-                                    <MenuItem.Row>
-                                        <MenuItem.Leading>
-                                            <MenuItem.Icon src={icons.WhatsApp} />
-                                        </MenuItem.Leading>
-                                        <MenuItem.Content>
-                                            <MenuItem.Title>{translate('contacts.whatsApp.connectTitle')}</MenuItem.Title>
-                                        </MenuItem.Content>
-                                    </MenuItem.Row>
-                                </MenuItem.Root>
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONNECT_WHATSAPP}
+                                />
                             </View>
                         </>
                     )}

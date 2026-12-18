@@ -6,7 +6,6 @@ import * as API from '@libs/API';
 import type {
     AddNewContactMethodParams,
     CloseAccountParams,
-    CreateWhatsAppConnectCodeParams,
     DeleteContactMethodParams,
     GetStatementPDFParams,
     RequestContactMethodValidateCodeParams,
@@ -2011,49 +2010,38 @@ type CreateWhatsAppConnectCodeResult =
  * Mints a single-use WhatsApp connection code using the already-verified ADD_CONTACT_METHOD validateCode.
  */
 async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWhatsAppConnectCodeResult> {
+    const clearPendingCode = {
+        isVerifiedValidateActionCode: false,
+        validateActionCode: null,
+    };
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.PENDING_CONTACT_ACTION>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.PENDING_CONTACT_ACTION,
-            value: {
-                isVerifiedValidateActionCode: false,
-                validateActionCode: null,
-            },
+            value: clearPendingCode,
         },
     ];
 
-    const parameters: CreateWhatsAppConnectCodeParams = {validateCode};
-
     try {
         // eslint-disable-next-line rulesdir/no-api-side-effects-method -- whatsAppURL carries a single-use transient token returned directly by the server and not stored in Onyx
-        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, parameters, {successData});
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, {validateCode}, {successData});
 
-        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-            const isCodeInvalid = response?.jsonCode === CONST.JSON_CODE.INCORRECT_VALIDATE_CODE;
-            if (isCodeInvalid) {
-                Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {
-                    isVerifiedValidateActionCode: false,
-                    validateActionCode: null,
-                });
-            }
+        if (response?.jsonCode === CONST.JSON_CODE.SUCCESS && response.whatsAppURL && typeof response.expiresAt === 'number') {
             return {
-                isSuccess: false,
-                errorMessage: response?.message,
-                isCodeInvalid,
+                isSuccess: true,
+                expiresAt: response.expiresAt,
+                whatsAppURL: response.whatsAppURL,
             };
         }
 
-        if (!response.whatsAppURL || typeof response.expiresAt !== 'number') {
-            return {
-                isSuccess: false,
-                isCodeInvalid: false,
-            };
+        const isCodeInvalid = response?.jsonCode === CONST.JSON_CODE.INCORRECT_VALIDATE_CODE;
+        if (isCodeInvalid) {
+            await Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, clearPendingCode);
         }
-
         return {
-            isSuccess: true,
-            expiresAt: response.expiresAt,
-            whatsAppURL: response.whatsAppURL,
+            isSuccess: false,
+            errorMessage: response?.message,
+            isCodeInvalid,
         };
     } catch {
         return {

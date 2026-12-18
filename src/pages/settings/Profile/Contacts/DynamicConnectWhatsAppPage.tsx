@@ -41,22 +41,11 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
-const MILLISECONDS_PER_SECOND = 1000;
-const HTTP_PROTOCOL_REGEX = /^https?:\/\//;
-
 type ConnectCodeState = {
     expiresAt: number;
     whatsAppURL: string;
     baselineConnectedAt: number;
 };
-
-/**
- * Strips the protocol and query string from a pre-filled wa.me link so the QR card shows a clean display URL.
- */
-function getShortWhatsAppDisplayURL(whatsAppURL: string): string {
-    const withoutQuery = whatsAppURL.split('?')[0] ?? whatsAppURL;
-    return withoutQuery.replace(HTTP_PROTOCOL_REGEX, '');
-}
 
 function DynamicConnectWhatsAppPage() {
     const styles = useThemeStyles();
@@ -72,21 +61,19 @@ function DynamicConnectWhatsAppPage() {
     const [connectCodeData, setConnectCodeData] = useState<ConnectCodeState>();
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
-    const [isCodeInvalid, setIsCodeInvalid] = useState(false);
     const [isExpired, setIsExpired] = useState(false);
 
     useEffect(() => {
         updateIsVerifiedValidateActionCode(false);
     }, []);
 
-    const isConnected =
-        !!connectCodeData && whatsAppConnectStatus?.status === CONST.WHATSAPP_CONNECT_STATUS.CONNECTED && (whatsAppConnectStatus.connectedAt ?? 0) > connectCodeData.baselineConnectedAt;
+    const isConnected = !!connectCodeData && whatsAppConnectStatus?.status === 'connected' && (whatsAppConnectStatus.connectedAt ?? 0) > connectCodeData.baselineConnectedAt;
 
     useEffect(() => {
         if (!connectCodeData || isConnected) {
             return;
         }
-        const remainingMs = Math.max(0, connectCodeData.expiresAt * MILLISECONDS_PER_SECOND - Date.now());
+        const remainingMs = Math.max(0, connectCodeData.expiresAt * CONST.MILLISECONDS_PER_SECOND - Date.now());
         const timeoutID = setTimeout(() => {
             setIsExpired(true);
         }, remainingMs);
@@ -104,21 +91,17 @@ function DynamicConnectWhatsAppPage() {
 
     const requestConnectCode = async () => {
         if (!validateActionCode) {
-            setIsCodeInvalid(true);
-            setErrorMessage(translate('contacts.whatsApp.missingValidateCodeError'));
             return;
         }
 
-        const baselineConnectedAt = whatsAppConnectStatus?.status === CONST.WHATSAPP_CONNECT_STATUS.CONNECTED ? (whatsAppConnectStatus.connectedAt ?? 0) : 0;
+        const baselineConnectedAt = whatsAppConnectStatus?.status === 'connected' ? (whatsAppConnectStatus.connectedAt ?? 0) : 0;
         setIsLoading(true);
         setErrorMessage('');
-        setIsCodeInvalid(false);
 
         const result = await createWhatsAppConnectCode(validateActionCode);
         setIsLoading(false);
 
         if (!result.isSuccess) {
-            setIsCodeInvalid(result.isCodeInvalid);
             setErrorMessage(result.errorMessage ?? translate(result.isCodeInvalid ? 'contacts.whatsApp.missingValidateCodeError' : 'contacts.whatsApp.createCodeError'));
             return;
         }
@@ -129,13 +112,6 @@ function DynamicConnectWhatsAppPage() {
             whatsAppURL: result.whatsAppURL,
             baselineConnectedAt,
         });
-    };
-
-    const openWhatsAppLink = () => {
-        if (!connectCodeData?.whatsAppURL) {
-            return;
-        }
-        openExternalLink(connectCodeData.whatsAppURL);
     };
 
     const canConnectWhatsApp = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) && !isAccountLocked;
@@ -153,7 +129,13 @@ function DynamicConnectWhatsAppPage() {
     }
 
     const whatsAppSvgLogo = typeof icons.WhatsApp === 'function' ? icons.WhatsApp : undefined;
-    const shouldRequireNewValidateCode = isCodeInvalid || !validateActionCode;
+    const shouldShowCreateNewCode = connectCodeData ? isExpired : !validateActionCode;
+    const heading = translate(connectCodeData ? 'contacts.whatsApp.continueHeading' : 'contacts.whatsApp.disclosureHeading');
+    let bodyKey: 'contacts.whatsApp.disclosureBody' | 'contacts.whatsApp.codeExpiredDescription' | 'contacts.whatsApp.continueDescription' = 'contacts.whatsApp.disclosureBody';
+    if (connectCodeData) {
+        bodyKey = isExpired ? 'contacts.whatsApp.codeExpiredDescription' : 'contacts.whatsApp.continueDescription';
+    }
+    const shortDisplayURL = connectCodeData ? (connectCodeData.whatsAppURL.split('?')[0] ?? connectCodeData.whatsAppURL).replace(/^https?:\/\//, '') : '';
 
     return (
         <ScreenWrapper
@@ -188,123 +170,95 @@ function DynamicConnectWhatsAppPage() {
                     </ConfirmationPage>
                 ) : (
                     <ScrollView contentContainerStyle={styles.flexGrow1}>
-                        {connectCodeData ? (
-                            <>
-                                <View style={[styles.ph5, styles.pt3, styles.flex1]}>
-                                    <Text
-                                        variant="h1"
-                                        style={styles.mb2}
-                                        accessibilityRole={CONST.ROLE.HEADER}
+                        <View style={[styles.ph5, styles.pt3, styles.flex1]}>
+                            <Text
+                                variant="h1"
+                                style={styles.mb2}
+                                accessibilityRole={CONST.ROLE.HEADER}
+                            >
+                                {heading}
+                            </Text>
+                            <Text>{translate(bodyKey)}</Text>
+                            {!!connectCodeData && !isExpired && (
+                                <View
+                                    style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter, styles.mv5]}
+                                    fsClass={CONST.FULLSTORY.CLASS.EXCLUDE}
+                                >
+                                    <QRShare
+                                        url={connectCodeData.whatsAppURL}
+                                        shouldShowExpensifyLogo={false}
+                                        svgLogo={whatsAppSvgLogo}
+                                        svgLogoFillColor={theme.buttonSuccessText}
+                                        logoBackgroundColor={theme.success}
+                                        logoRatio={CONST.QR.EXPENSIFY_LOGO_SIZE_RATIO}
+                                        logoMarginRatio={CONST.QR.EXPENSIFY_LOGO_MARGIN_RATIO}
                                     >
-                                        {translate('contacts.whatsApp.continueHeading')}
-                                    </Text>
-                                    <Text>{isExpired ? translate('contacts.whatsApp.codeExpiredDescription') : translate('contacts.whatsApp.continueDescription')}</Text>
-                                    {!isExpired && (
-                                        <View
-                                            style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter, styles.mv5]}
-                                            fsClass={CONST.FULLSTORY.CLASS.EXCLUDE}
+                                        <TextLink
+                                            onPress={() => openExternalLink(connectCodeData.whatsAppURL)}
+                                            style={[styles.mt4, styles.textAlignCenter]}
+                                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_OPEN_LINK}
                                         >
-                                            <QRShare
-                                                url={connectCodeData.whatsAppURL}
-                                                shouldShowExpensifyLogo={false}
-                                                svgLogo={whatsAppSvgLogo}
-                                                svgLogoFillColor={theme.buttonSuccessText}
-                                                logoBackgroundColor={theme.success}
-                                                logoRatio={CONST.QR.EXPENSIFY_LOGO_SIZE_RATIO}
-                                                logoMarginRatio={CONST.QR.EXPENSIFY_LOGO_MARGIN_RATIO}
-                                            >
-                                                <TextLink
-                                                    onPress={openWhatsAppLink}
-                                                    style={[styles.mt4, styles.textAlignCenter]}
-                                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_OPEN_LINK}
-                                                >
-                                                    {getShortWhatsAppDisplayURL(connectCodeData.whatsAppURL)}
-                                                </TextLink>
-                                            </QRShare>
-                                        </View>
-                                    )}
+                                            {shortDisplayURL}
+                                        </TextLink>
+                                    </QRShare>
                                 </View>
-                                <FixedFooter style={styles.pt5}>
-                                    {isExpired ? (
-                                        <Button
-                                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_CREATE_NEW_CODE}
-                                            size={CONST.BUTTON_SIZE.LARGE}
-                                            variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                            onPress={restartWithNewCode}
-                                        >
-                                            <Button.KeyboardShortcut />
-                                            <Button.Text>{translate('contacts.whatsApp.createNewCode')}</Button.Text>
-                                        </Button>
-                                    ) : (
-                                        <>
-                                            <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.gap2, styles.mb4]}>
-                                                <Icon
-                                                    src={icons.Lightbulb}
-                                                    width={variables.iconSizeSmall}
-                                                    height={variables.iconSizeSmall}
-                                                    fill={theme.icon}
-                                                />
-                                                <View style={styles.flexShrink1}>
-                                                    <RenderHTML html={`<muted-text-label>${translate('contacts.whatsApp.tapSendHint')}</muted-text-label>`} />
-                                                </View>
-                                            </View>
-                                            <Button
-                                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_OPEN_BUTTON}
-                                                size={CONST.BUTTON_SIZE.LARGE}
-                                                variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                                onPress={openWhatsAppLink}
-                                            >
-                                                <Button.KeyboardShortcut />
-                                                <Button.Text>{translate('contacts.whatsApp.openWhatsApp')}</Button.Text>
-                                            </Button>
-                                        </>
-                                    )}
-                                </FixedFooter>
-                            </>
-                        ) : (
-                            <>
-                                <View style={[styles.ph5, styles.pt3, styles.flex1]}>
-                                    <Text
-                                        variant="h1"
-                                        style={styles.mb2}
-                                        accessibilityRole={CONST.ROLE.HEADER}
-                                    >
-                                        {translate('contacts.whatsApp.disclosureHeading')}
-                                    </Text>
-                                    <Text>{translate('contacts.whatsApp.disclosureBody')}</Text>
-                                </View>
-                                <FixedFooter style={styles.pt5}>
-                                    {!!errorMessage && (
-                                        <FormHelpMessage
-                                            message={errorMessage}
-                                            style={styles.mb3}
+                            )}
+                        </View>
+                        <FixedFooter style={styles.pt5}>
+                            {!connectCodeData && !!errorMessage && (
+                                <FormHelpMessage
+                                    message={errorMessage}
+                                    style={styles.mb3}
+                                />
+                            )}
+                            {shouldShowCreateNewCode && (
+                                <Button
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_CREATE_NEW_CODE}
+                                    size={CONST.BUTTON_SIZE.LARGE}
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    onPress={restartWithNewCode}
+                                >
+                                    <Button.KeyboardShortcut />
+                                    <Button.Text>{translate('contacts.whatsApp.createNewCode')}</Button.Text>
+                                </Button>
+                            )}
+                            {!shouldShowCreateNewCode && !!connectCodeData && (
+                                <>
+                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.gap2, styles.mb4]}>
+                                        <Icon
+                                            src={icons.Lightbulb}
+                                            width={variables.iconSizeSmall}
+                                            height={variables.iconSizeSmall}
+                                            fill={theme.icon}
                                         />
-                                    )}
-                                    {shouldRequireNewValidateCode ? (
-                                        <Button
-                                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_CREATE_NEW_CODE}
-                                            size={CONST.BUTTON_SIZE.LARGE}
-                                            variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                            onPress={restartWithNewCode}
-                                        >
-                                            <Button.KeyboardShortcut />
-                                            <Button.Text>{translate('contacts.whatsApp.createNewCode')}</Button.Text>
-                                        </Button>
-                                    ) : (
-                                        <Button
-                                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_ACCEPT_AND_CONTINUE}
-                                            size={CONST.BUTTON_SIZE.LARGE}
-                                            variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                            isLoading={isLoading}
-                                            onPress={requestConnectCode}
-                                        >
-                                            <Button.KeyboardShortcut />
-                                            <Button.Text>{translate('contacts.whatsApp.acceptAndContinue')}</Button.Text>
-                                        </Button>
-                                    )}
-                                </FixedFooter>
-                            </>
-                        )}
+                                        <View style={styles.flexShrink1}>
+                                            <RenderHTML html={`<muted-text-label>${translate('contacts.whatsApp.tapSendHint')}</muted-text-label>`} />
+                                        </View>
+                                    </View>
+                                    <Button
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_OPEN_BUTTON}
+                                        size={CONST.BUTTON_SIZE.LARGE}
+                                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                        onPress={() => openExternalLink(connectCodeData.whatsAppURL)}
+                                    >
+                                        <Button.KeyboardShortcut />
+                                        <Button.Text>{translate('contacts.whatsApp.openWhatsApp')}</Button.Text>
+                                    </Button>
+                                </>
+                            )}
+                            {!shouldShowCreateNewCode && !connectCodeData && (
+                                <Button
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_ACCEPT_AND_CONTINUE}
+                                    size={CONST.BUTTON_SIZE.LARGE}
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    isLoading={isLoading}
+                                    onPress={requestConnectCode}
+                                >
+                                    <Button.KeyboardShortcut />
+                                    <Button.Text>{translate('contacts.whatsApp.acceptAndContinue')}</Button.Text>
+                                </Button>
+                            )}
+                        </FixedFooter>
                     </ScrollView>
                 )}
             </DelegateNoAccessWrapper>

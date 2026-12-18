@@ -273,7 +273,7 @@ describe('DynamicContactMethodsPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the beta help text includes the WhatsApp sentence and exactly one WhatsApp badge is shown
-        expect(screen.getByText(/Connect with WhatsApp to send receipts and chat with Concierge directly in the app\./)).toBeOnTheScreen();
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.helpTextWhatsAppAddition'), {exact: false})).toBeOnTheScreen();
         expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.badge'))).toHaveLength(1);
     });
 });

@@ -45,17 +45,8 @@ jest.mock('@components/QRCode', () => {
     return ({url}: {url: string}) => ReactMock.createElement(Text, {testID: 'whatsapp-qr-code'}, url);
 });
 
-jest.mock('@components/RenderHTML', () => {
-    const ReactMock = jest.requireActual<typeof React>('react');
-    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
-    return ({html}: {html: string}) => ReactMock.createElement(Text, null, html.replaceAll(/<[^>]*>/g, ''));
-});
-
-jest.mock('@components/ConfirmationPage/primitives/ConfirmationPageIllustration', () => {
-    const ReactMock = jest.requireActual<typeof React>('react');
-    const {View} = jest.requireActual<typeof ReactNative>('react-native');
-    return () => ReactMock.createElement(View, {testID: 'confirmation-illustration'});
-});
+jest.mock('@components/RenderHTML', () => () => null);
+jest.mock('@components/ConfirmationPage/primitives/ConfirmationPageIllustration', () => () => null);
 
 describe('DynamicConnectWhatsAppPage', () => {
     const makeRequestWithSideEffectsSpy = jest.spyOn(API, 'makeRequestWithSideEffects');
@@ -97,7 +88,7 @@ describe('DynamicConnectWhatsAppPage', () => {
         const whatsAppURL = 'https://wa.me/14157797842?text=CONNECT%20ABC123';
 
         await Onyx.merge(ONYXKEYS.NVP_PRIVATE_WHATSAPP_CONNECT_STATUS, {
-            status: CONST.WHATSAPP_CONNECT_STATUS.CONNECTED,
+            status: 'connected',
             connectedAt: staleConnectedAt,
         });
         await waitForBatchedUpdates();
@@ -120,9 +111,7 @@ describe('DynamicConnectWhatsAppPage', () => {
         await waitFor(() => {
             expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.continueHeading'))).toBeOnTheScreen();
         });
-        expect(makeRequestWithSideEffectsSpy).toHaveBeenCalledTimes(1);
-        expect(makeRequestWithSideEffectsSpy.mock.calls.at(0)?.[0]).toBe(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE);
-        expect(makeRequestWithSideEffectsSpy.mock.calls.at(0)?.[1]).toEqual({validateCode: '123456'});
+        expect(makeRequestWithSideEffectsSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, {validateCode: '123456'}, expect.anything());
         expect(screen.getByTestId('whatsapp-qr-code')).toHaveTextContent(whatsAppURL);
         expect(screen.getByText('wa.me/14157797842')).toBeOnTheScreen();
         expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.connectedHeading'))).toBeNull();
@@ -136,7 +125,7 @@ describe('DynamicConnectWhatsAppPage', () => {
         // When Auth pushes a new connected status over Pusher via Onyx
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_PRIVATE_WHATSAPP_CONNECT_STATUS, {
-                status: CONST.WHATSAPP_CONNECT_STATUS.CONNECTED,
+                status: 'connected',
                 connectedAt: freshConnectedAt,
             });
         });
@@ -187,7 +176,7 @@ describe('DynamicConnectWhatsAppPage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(`${MOCK_LIST_PATH}/new/confirm-validate-code?shouldConnectWhatsApp=true`, {forceReplace: true});
     });
 
-    it('handles retryable errors, invalid validate codes, and deep-links without a validate code', async () => {
+    it('handles retryable errors and invalid validate codes', async () => {
         // Given a retryable server error from CreateWhatsAppConnectCode
         makeRequestWithSideEffectsSpy.mockResolvedValueOnce({
             jsonCode: CONST.JSON_CODE.EXP_ERROR,
@@ -231,19 +220,5 @@ describe('DynamicConnectWhatsAppPage', () => {
         // Then Create new code is shown without a premature expired-code error message
         expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.createNewCode'))).toBeOnTheScreen();
         expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.missingValidateCodeError'))).toBeNull();
-    });
-
-    it('shows the not-found view when the smsCardAlerts beta is disabled', async () => {
-        // Given a user who is not on the smsCardAlerts beta
-        await Onyx.set(ONYXKEYS.BETAS, []);
-        await waitForBatchedUpdates();
-
-        // When the WhatsApp connect page is rendered
-        renderPage();
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the disclosure heading is hidden and the back-to-contact-methods fallback is shown
-        expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.disclosureHeading'))).toBeNull();
-        expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.goBackContactMethods'))).toBeOnTheScreen();
     });
 });
