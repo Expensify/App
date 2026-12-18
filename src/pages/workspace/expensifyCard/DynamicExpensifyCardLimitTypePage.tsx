@@ -32,6 +32,7 @@ import {
     getDefaultExpensifyCardLimitType,
     getExpensifyCardLimitTypeChangeWarningKey,
     getVisibleExpensifyCardLimitTypes,
+    isExpensifyCardLimitType,
     shouldConfirmExpensifyCardLimitTypeChange,
 } from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
@@ -258,8 +259,10 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                             defaultValue={initialLimitType}
                             items={data}
                             onValueChange={(value) => {
-                                // The picker only offers limit types, so the matching constant gives the typed value
-                                setTypeSelected(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).find((limitType) => limitType === value) ?? typeSelected);
+                                if (!isExpensifyCardLimitType(value)) {
+                                    return;
+                                }
+                                setTypeSelected(value);
                             }}
                             shouldShowModal={false}
                             addBottomSafeAreaPadding={false}

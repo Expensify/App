@@ -16,7 +16,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setIssueNewCardStepAndData} from '@libs/actions/Card';
-import {getDefaultExpensifyCardLimitType} from '@libs/CardUtils';
+import {getDefaultExpensifyCardLimitType, isExpensifyCardLimitType} from '@libs/CardUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {canMemberRead, getApprovalWorkflow, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
@@ -199,8 +199,10 @@ function LimitTypeStep({policy, stepNames, startStepIndex}: LimitTypeStepProps) 
                     defaultValue={defaultType}
                     items={data}
                     onValueChange={(value) => {
-                        // The picker only offers limit types, so the matching constant gives the typed value
-                        setTypeSelected(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).find((limitType) => limitType === value) ?? typeSelected);
+                        if (!isExpensifyCardLimitType(value)) {
+                            return;
+                        }
+                        setTypeSelected(value);
                     }}
                     shouldShowModal={false}
                     addBottomSafeAreaPadding={false}

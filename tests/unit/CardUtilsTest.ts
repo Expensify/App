@@ -92,6 +92,7 @@ import {
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardFullySetUp,
+    isExpensifyCardLimitType,
     isExpensifyCardPending,
     isExpiredCard,
     isMatchingCard,
@@ -2436,6 +2437,26 @@ describe('CardUtils', () => {
 
             // Then Monthly is shown, rather than the Smart limit that getTranslationKeyForLimitType falls back to for a missing type
             expect(displayedLimitType).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+        });
+    });
+
+    describe('isExpensifyCardLimitType', () => {
+        it('accepts every Expensify Card limit type', () => {
+            // Given each limit type a limit type picker can return
+            // When each one is checked
+            const results = Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).map((limitType) => isExpensifyCardLimitType(limitType));
+
+            // Then all are accepted, so the picker's choice is stored as before
+            expect(results).toEqual([true, true, true, true]);
+        });
+
+        it('rejects values that are not limit types', () => {
+            // Given values no limit type picker row has: other text, an empty value, a number and nothing
+            // When each one is checked
+            const results = ['annual', '', 1, undefined].map((value) => isExpensifyCardLimitType(value));
+
+            // Then none is accepted, so the page keeps the limit type it already shows
+            expect(results).toEqual([false, false, false, false]);
         });
     });
 
