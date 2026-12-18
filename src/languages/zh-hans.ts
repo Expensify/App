@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: '无法支付此账单。请重试。',
     },
     common: {
+        discard: '丢弃',
         dateSegments: {year: '年份', month: '月份', day: '天'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
@@ -13269,6 +13270,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右键点击即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `已更新 ${count} 笔报销`,
+            other: `已更新 ${count} 笔报销`,
+        }),
     },
     discardChangesConfirmation: {
         title: '放弃更改？',
