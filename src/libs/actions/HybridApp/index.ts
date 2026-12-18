@@ -1,4 +1,5 @@
 import Navigation from '@libs/Navigation/Navigation';
+import {isRecord} from '@libs/ObjectUtils';
 import {suspendFrameDropMonitor} from '@libs/telemetry/frameDrops/frameDropMonitor';
 import {isLockedToNewApp, isTryNewDotLoading, shouldBlockOldAppExit} from '@libs/TryNewDotUtils';
 
@@ -76,8 +77,13 @@ function parseHybridAppSettings(hybridAppSettings: string | null): HybridAppSett
         return null;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OldDot hands over these settings as a JSON string, and nothing checks the parsed object against HybridAppSettings at runtime
-    return JSON.parse(hybridAppSettings) as HybridAppSettings;
+    const parsedSettings: unknown = JSON.parse(hybridAppSettings);
+    if (!isRecord(parsedSettings)) {
+        return null;
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OldDot hands over these settings as a JSON string; the parsed value is an object, but nothing checks its fields against HybridAppSettings at runtime
+    return parsedSettings as HybridAppSettings;
 }
 
 function getHybridAppSettings(): Promise<HybridAppSettings | null> {
