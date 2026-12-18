@@ -453,6 +453,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
         });
 
         // A vacation delegate can approve before the policy chat is ever loaded, so chatReport is missing.
@@ -1338,6 +1339,7 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
         });
 
         optimisticData.push(...holdReportOnyxData.optimisticData);

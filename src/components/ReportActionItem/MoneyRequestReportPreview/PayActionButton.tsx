@@ -16,6 +16,7 @@ import usePayChatReportActions from '@hooks/usePayChatReportActions';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
@@ -59,6 +60,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const {iouReportID, chatReportID, chatReport, transactions} = useReportPreviewData();
     const {isPaidAnimationRunning, isApprovedAnimationRunning} = useReportPreviewAnimationState();
@@ -182,6 +184,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                     conciergeChat,
                     rules,
                     isChatIOUReportArchived: isChatReportArchived,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
                 });
             }
         }

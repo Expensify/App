@@ -437,6 +437,7 @@ function handleActionButtonPress({
                 conciergeChat,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 bankAccountList,
                 iouReportTransactions: allReportTransactions,
             });
@@ -728,6 +729,7 @@ type GetPayActionCallbackParams = {
     conciergeChat: OnyxEntry<Report>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     bankAccountList: OnyxEntry<BankAccountList>;
     iouReportTransactions: Transaction[];
 };
@@ -764,6 +766,7 @@ function getPayActionCallback({
     rules,
     bankAccountList,
     iouReportTransactions,
+    personalDetailsByLogins,
 }: GetPayActionCallbackParams) {
     if (!item.reportID) {
         Log.info('[SearchPay] Dropping row pay: item has no reportID');
@@ -839,6 +842,7 @@ function getPayActionCallback({
         conciergeChat,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
     });
 }
 
@@ -2360,6 +2364,7 @@ function rejectMoneyRequestInBulk(
     delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     rules: OnyxCollection<Rule>,
+    personalDetailsByLogins: PersonalDetailsByLogin,
     reportTransactionsCollection: Record<string, Transaction>,
     isChatReportArchived: boolean,
     allReports: OnyxCollection<Report>,
@@ -2393,6 +2398,7 @@ function rejectMoneyRequestInBulk(
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             shouldUseBulkAction: true,
             reportTransactionsCollection,
             isChatReportArchived,
@@ -2439,6 +2445,7 @@ function rejectMoneyRequestsOnSearch({
     getCurrencyDecimals,
     allReportsTransactionsAndViolations,
     rules,
+    personalDetailsByLogins,
 }: {
     hash: number;
     selectedTransactions: Record<string, TransactionReportInfo>;
@@ -2453,6 +2460,7 @@ function rejectMoneyRequestsOnSearch({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined;
     rules: OnyxCollection<Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
 }) {
     const transactionIDs = Object.keys(selectedTransactions);
 
@@ -2501,6 +2509,7 @@ function rejectMoneyRequestsOnSearch({
                 delegateAccountID,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 reportTransactionsCollection,
                 isChatReportArchived,
                 allReports,
@@ -2525,6 +2534,7 @@ function rejectMoneyRequestsOnSearch({
                     delegateAccountID,
                     getCurrencyDecimals,
                     rules,
+                    personalDetailsByLogins,
                     options: {
                         sharedRejectedToReportID,
                         existingRejectedReport,

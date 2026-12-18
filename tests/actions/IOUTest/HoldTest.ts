@@ -1466,6 +1466,7 @@ describe('actions/IOU/Hold', () => {
                 await waitForBatchedUpdates();
                 // When the actual report-move seam selects actions linked to held transactions.
                 const result = getReportFromHoldRequestsOnyxData({
+                    personalDetailsByLogins: {},
                     chatReport,
                     iouReport: report,
                     recipient: {accountID: 1},
@@ -1572,6 +1573,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1600,6 +1602,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1647,6 +1650,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, [threadKey]: threadReport, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1687,6 +1691,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1721,6 +1726,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1827,6 +1833,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1870,6 +1877,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1900,6 +1908,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1923,6 +1932,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -1945,6 +1955,7 @@ describe('actions/IOU/Hold', () => {
                 .then(() => Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection}))
                 .then(() => {
                     const result = getReportFromHoldRequestsOnyxData({
+                        personalDetailsByLogins: {},
                         chatReport,
                         iouReport,
                         recipient: {accountID: 1},
@@ -2003,6 +2014,7 @@ describe('actions/IOU/Hold', () => {
 
             // When the held expenses are moved onto their own report without a chat report
             const result = getReportFromHoldRequestsOnyxData({
+                personalDetailsByLogins: {},
                 chatReport: undefined,
                 iouReport,
                 recipient: {accountID: 1},

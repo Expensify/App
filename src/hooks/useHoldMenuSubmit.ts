@@ -190,6 +190,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 conciergeChat,
                 rules,
                 isChatIOUReportArchived: isChatReportArchived,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         };
     };

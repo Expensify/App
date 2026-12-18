@@ -18,6 +18,7 @@ import usePayChatReportActions from '@hooks/usePayChatReportActions';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
@@ -66,6 +67,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const {moneyRequestReport, chatReport, transaction} = useTransactionThreadData(reportID, chatReportID);
 
@@ -242,6 +244,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             conciergeChat,
             rules,
             isChatIOUReportArchived: isChatReportArchived,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };
 
