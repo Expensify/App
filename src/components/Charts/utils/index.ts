@@ -135,9 +135,13 @@ function canFontRenderText(text: string | undefined, fontManager: SkTypefaceFont
  */
 function measureTextWidth(text: string, fontManager: SkTypefaceFontProvider, fontSize: number): number {
     const para = buildChartParagraph(text, fontManager, fontSize);
-    // Unbounded width so text never wraps; a wrapped getLongestLine would underestimate long labels.
-    para.layout(Number.MAX_SAFE_INTEGER);
-    return para.getLongestLine();
+    try {
+        // Unbounded width so text never wraps; a wrapped getLongestLine would underestimate long labels.
+        para.layout(Number.MAX_SAFE_INTEGER);
+        return para.getLongestLine();
+    } finally {
+        para.dispose();
+    }
 }
 
 /**
@@ -146,12 +150,16 @@ function measureTextWidth(text: string, fontManager: SkTypefaceFontProvider, fon
  */
 function getFontLineMetrics(fontManager: SkTypefaceFontProvider, fontSize: number): {ascent: number; descent: number} {
     const para = buildChartParagraph('Ag', fontManager, fontSize);
-    para.layout(MAX_X_AXIS_LABEL_WIDTH);
-    const metrics = para.getLineMetrics().at(0);
-    return {
-        ascent: metrics ? Math.abs(metrics.ascent) : fontSize,
-        descent: metrics ? Math.abs(metrics.descent) : 0,
-    };
+    try {
+        para.layout(MAX_X_AXIS_LABEL_WIDTH);
+        const metrics = para.getLineMetrics().at(0);
+        return {
+            ascent: metrics ? Math.abs(metrics.ascent) : fontSize,
+            descent: metrics ? Math.abs(metrics.descent) : 0,
+        };
+    } finally {
+        para.dispose();
+    }
 }
 
 /**

@@ -557,7 +557,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                     previewSourceURL={pendingRulesDocumentFile.uri ?? ''}
                     onLoadSuccess={() => {
                         if (policyID) {
-                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile as File, policy?.rulesDocumentURL);
+                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile, policy?.rulesDocumentURL);
                         }
                         setPendingRulesDocumentFile(undefined);
                     }}
@@ -623,7 +623,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             if (!policyID) {
                                 return;
                             }
-                            updateWorkspaceAvatar(policyID, policy.avatarURL, file as File);
+                            updateWorkspaceAvatar(policyID, policy.avatarURL, file);
                         }}
                         onImageRemoved={() => {
                             if (!policyID || !policy.avatarURL) {
