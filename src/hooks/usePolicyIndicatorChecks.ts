@@ -14,7 +14,6 @@ import {
     shouldShowReimbursableExportDestinationAccountError,
     shouldShowSyncError,
 } from '@libs/PolicyUtils';
-import createPolicyCollectionMemo from '@libs/PolicyUtils/createPolicyCollectionMemo';
 import {getApprovalWorkflowRulesForPolicy, groupRulesByPolicyID} from '@libs/RuleUtils';
 import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
@@ -25,11 +24,12 @@ import type {CardFeedErrors} from '@src/types/onyx/DerivedValues';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {MappedCollection, OnyxCollection} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
 import {loadedMembersPolicyIDsSelector} from '@selectors/Policy';
 import {accountIDSelector, emailSelector} from '@selectors/Session';
+import {mapCollection, shared} from 'react-native-onyx';
 
 import useCardFeedErrors from './useCardFeedErrors';
 import useOnyx from './useOnyx';
@@ -64,6 +64,7 @@ const POLICY_ONLY_CHECKS = [
 type PolicyOnlyCheck = TupleToUnion<typeof POLICY_ONLY_CHECKS>['name'];
 
 type PolicyCheckResults = {
+    policy: Policy;
     failedChecks: readonly PolicyOnlyCheck[];
 
     /** Sync and HR connection errors also depend on sync progress, so they're checked each time the indicator selector runs, but only a connected policy where the user can write accounting can have one */
@@ -71,20 +72,17 @@ type PolicyCheckResults = {
 };
 
 const NO_FAILED_CHECKS: readonly PolicyOnlyCheck[] = [];
-const checkResultsByPolicy = new WeakMap<Policy, PolicyCheckResults>();
 
-function getPolicyCheckResults(policy: Policy): PolicyCheckResults {
-    const cachedResults = checkResultsByPolicy.get(policy);
-    if (cachedResults) {
-        return cachedResults;
+function getPolicyCheckResults(policy: Policy | undefined): PolicyCheckResults | undefined {
+    if (!shouldCheckPolicyForErrors(policy)) {
+        return undefined;
     }
     const failedChecks: PolicyOnlyCheck[] = POLICY_ONLY_CHECKS.filter(({check}) => check(policy)).map(({name}) => name);
-    const results = {
+    return {
+        policy,
         failedChecks: failedChecks.length > 0 ? failedChecks : NO_FAILED_CHECKS,
         canHaveConnectionError: canCurrentUserWriteAccounting(policy) && !isEmptyObject(policy.connections),
     };
-    checkResultsByPolicy.set(policy, results);
-    return results;
 }
 
 type PolicyIndicatorScan = {
@@ -92,23 +90,22 @@ type PolicyIndicatorScan = {
     policiesThatCanHaveConnectionErrors: Policy[];
 };
 
-const indicatorScanMemo = createPolicyCollectionMemo<PolicyIndicatorScan>();
-
-// A write re-runs the checks only for the policies it replaced, and every hook instance shares one scan per collection
-function scanPoliciesForIndicator(allPolicies: OnyxCollection<Policy>): PolicyIndicatorScan {
-    return indicatorScanMemo(allPolicies, '', () => {
-        const scan: PolicyIndicatorScan = {firstPolicyFailingCheck: {}, policiesThatCanHaveConnectionErrors: []};
-        for (const policy of getPoliciesToCheckForErrors(allPolicies)) {
-            const {failedChecks, canHaveConnectionError} = getPolicyCheckResults(policy);
-            for (const checkName of failedChecks) {
-                scan.firstPolicyFailingCheck[checkName] ??= policy;
-            }
-            if (canHaveConnectionError) {
-                scan.policiesThatCanHaveConnectionErrors.push(policy);
-            }
+function buildIndicatorScan(checkResultsByPolicyKey: MappedCollection<PolicyCheckResults>): PolicyIndicatorScan {
+    const scan: PolicyIndicatorScan = {firstPolicyFailingCheck: {}, policiesThatCanHaveConnectionErrors: []};
+    for (const {policy, failedChecks, canHaveConnectionError} of Object.values(checkResultsByPolicyKey)) {
+        for (const checkName of failedChecks) {
+            scan.firstPolicyFailingCheck[checkName] ??= policy;
         }
-        return scan;
-    });
+        if (canHaveConnectionError) {
+            scan.policiesThatCanHaveConnectionErrors.push(policy);
+        }
+    }
+    return scan;
+}
+
+// A write re-runs the checks only for the policies it replaced, and every hook instance shares one scan per set of results
+function scanPoliciesForIndicator(allPolicies: OnyxCollection<Policy>): PolicyIndicatorScan {
+    return shared(buildIndicatorScan, mapCollection(allPolicies, getPolicyCheckResults));
 }
 
 type PolicyIndicator = Pick<PolicyIndicatorChecksResult, 'policyErrorStatus' | 'policyInfoStatus' | 'indicatorPolicyID'>;
