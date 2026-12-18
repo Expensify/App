@@ -3721,9 +3721,16 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
-        checkboxBorder: {
-            borderWidth: 1,
-            borderColor: theme.checkboxBorder,
+        selectionButtonDisabled: {
+            backgroundColor: theme.highlightBG,
+            borderColor: theme.buttonHoveredBG,
+        },
+
+        radioButtonDot: {
+            width: variables.radioButtonDotSize,
+            height: variables.radioButtonDotSize,
+            borderRadius: variables.radioButtonDotSize / 2,
+            backgroundColor: theme.buttonSuccessText,
         },
 
         // Centered on the indicator and taking no space, so it widens what the pointer can hit without moving anything
