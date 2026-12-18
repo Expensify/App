@@ -117,9 +117,6 @@ const postDownloadFile = async (
 
     try {
         const response = await fetch(url, fetchOptions);
-        if (!response.ok) {
-            throw new Error('Failed to download file');
-        }
         await throwIfErrorResponseForFileDownload(response, fileName);
         const fileData = await readBlobAsBase64(await response.blob());
 

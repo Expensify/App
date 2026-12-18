@@ -209,11 +209,12 @@ function getDownloadErrorMetadata(error: unknown): DownloadError | undefined {
 
 /**
  * Throws a FileDownloadError when the response carries an API error instead of the requested file, so every
- * platform reports the same code to its failure handler. A body that is not valid JSON falls back to the status.
+ * platform reports the same code to its failure handler. This covers a failed HTTP status and an API error that
+ * comes back as JSON with HTTP 200. A body that is not valid JSON falls back to the status.
  */
 async function throwIfErrorResponseForFileDownload(response: Response, fileName?: string): Promise<void> {
     const contentType = response.headers.get('content-type');
-    if (!isErrorResponseForFileDownload(contentType, fileName)) {
+    if (response.ok && !isErrorResponseForFileDownload(contentType, fileName)) {
         return;
     }
     const body: unknown = await response.json().catch(() => undefined);
