@@ -15,7 +15,7 @@ const SCREEN_WIDTH = 800;
 // Jest resolves the native card styles, which are empty. The web ones carry the position: fixed workaround for Safari that these tests guard.
 jest.mock('@styles/utils/cardStyles', () => jest.requireActual<Record<string, unknown>>('@styles/utils/cardStyles/index.ts'));
 // The native side panel never docks, so its inset is always 0. The web one is the CSS inset these tests guard.
-jest.mock('@libs/Navigation/helpers/sidePanelWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/sidePanelWidth/index.ts'));
+jest.mock('@libs/Navigation/helpers/sidePanelWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/sidePanelWidth/index.web.ts'));
 
 jest.mock('@hooks/useSidePanelState', () => () => ({
     sidePanelNVP: undefined,

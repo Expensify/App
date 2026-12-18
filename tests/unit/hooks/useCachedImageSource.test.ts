@@ -1,6 +1,6 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
-import useCachedImageSource, {clearAuthImagesCache} from '@hooks/useCachedImageSource';
+import useCachedImageSource, {clearAuthImagesCache} from '@hooks/useCachedImageSource.web';
 
 import Log from '@libs/Log';
 

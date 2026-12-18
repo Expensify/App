@@ -2,7 +2,7 @@ import type {EventHandler} from '@libs/KeyboardShortcut';
 import type * as BindHandlerToKeydownEventWebModule from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index';
 
 // Jest resolves the native build, which has no notion of focused elements, so the web one is loaded by its file name.
-const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.ts');
+const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts');
 
 const getDisplayName = (key: string) => key;
 
