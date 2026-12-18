@@ -115,7 +115,7 @@ describe('MoneyRequestAttendeeSelector', () => {
         const view = renderSelector(
             [
                 {email: 'member@example.com', displayName: 'Jordan Kim', avatarUrl: ''},
-                {email, displayName: 'Jordan Kim', avatarUrl: getLetterAvatarURLForName('Jordan Kim')},
+                {email, displayName: 'Jordan Kim', avatarUrl: getLetterAvatarURLForName('Jordan Kim') ?? ''},
             ],
             onAttendeesAdded,
         );
