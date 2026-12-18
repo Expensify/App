@@ -120,7 +120,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                         feedback={feedback}
                         backTo={backTo}
                     >
-                        {primaryAction ? (
+                        {!!primaryAction && (
                             <MoneyReportHeaderPrimaryAction
                                 reportID={reportID}
                                 chatReportID={chatReport?.reportID}
@@ -130,7 +130,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                                 }}
                                 isDisabled={shouldDisableReportActions}
                             />
-                        ) : null}
+                        )}
                     </ReportHeaderPrimaryActionSlot>
                 </View>
             )}

@@ -19,7 +19,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 
-import type {ReactElement} from 'react';
+import type {ReactNode} from 'react';
 
 import React, {useEffect, useEffectEvent, useState} from 'react';
 import Animated, {css, useReducedMotion} from 'react-native-reanimated';
@@ -32,7 +32,7 @@ type ReportHeaderPrimaryActionSlotProps = {
     feedback: PaymentAnimation | undefined;
     /** Preserves the measured width of the action being replaced, in px. */
     minWidth: number;
-    children: ReactElement | null;
+    children: ReactNode;
 };
 
 type ActiveReportHeaderFeedbackSlotProps = ReportHeaderPrimaryActionSlotProps & {feedback: PaymentAnimation};
