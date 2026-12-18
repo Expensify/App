@@ -37,13 +37,16 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
 
     const [animationFile, setAnimationFile] = useState<LottieViewProps['source']>();
     const [isInteractionComplete, setIsInteractionComplete] = useState(false);
+    // Waiting for transitions only matters for the first load, so the prop is read once on mount. Section passes the narrow layout flag here,
+    // which flips when the window is resized, and reading it on every render would replace a playing animation with the empty placeholder.
+    const [shouldWaitForTransitions] = useState(shouldLoadAfterInteractions);
 
     useEffect(() => {
         setAnimationFile(source.file);
     }, [setAnimationFile, source.file]);
 
     useEffect(() => {
-        if (!shouldLoadAfterInteractions) {
+        if (!shouldWaitForTransitions) {
             return;
         }
 
@@ -54,8 +57,7 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
         return () => {
             handle.cancel();
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [shouldWaitForTransitions]);
 
     const aspectRatioStyle = styles.aspectRatioLottie(source);
 
@@ -110,7 +112,7 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
         !animationFile ||
         hasNavigatedAway ||
         splashScreenState !== CONST.BOOT_SPLASH_STATE.HIDDEN ||
-        (!isInteractionComplete && shouldLoadAfterInteractions)
+        (!isInteractionComplete && shouldWaitForTransitions)
     ) {
         return (
             <View
