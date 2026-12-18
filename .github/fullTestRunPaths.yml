@@ -19,7 +19,5 @@ any:
   - '.env.example'
   - 'tests/perf-test/setupAfterEnv.ts'
   # CI itself
-  - '.github/workflows/test.yml'
   - '.github/workflows/reassurePerformanceTests.yml'
   - '.github/actions/composite/setupNode/**'
-  - '.github/fullTestRunPaths.yml'
