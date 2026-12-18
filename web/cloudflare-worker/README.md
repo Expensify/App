@@ -195,7 +195,7 @@ Each Worker version only contains the files uploaded with it, but a tab still ru
 
 The buckets and their 60-day lifecycle rule are managed in Terraform. The upload uses `CLOUDFLARE_R2_WEB_ASSETS_ACCESS_KEY_ID` and `CLOUDFLARE_R2_WEB_ASSETS_SECRET_ACCESS_KEY`, an R2 token that can only read and write those buckets. `wrangler dev` uses an empty local bucket.
 
-Workers Logs and traces are sampled in `staging` and `production` (`head_sampling_rate`), because the Worker runs for every asset request. `test-staging` logs and traces every request.
+Workers Logs and traces are sampled in `staging` and `production` (`head_sampling_rate`), because the Worker runs for every asset request. `test-staging` logs and traces every request. The shared host environments turn off Cloudflare's invocation logs, which record each request's URL; the Worker's own log line there keeps only the first path segment.
 
 To check the config without credentials or uploading anything:
 

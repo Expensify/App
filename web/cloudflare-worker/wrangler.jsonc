@@ -83,6 +83,9 @@
             "observability": {
                 "enabled": true,
                 "head_sampling_rate": 0.1,
+                // Cloudflare's invocation logs record each request's URL, which on this host can hold credentials and email addresses.
+                // The Worker's own log line keeps only the first path segment.
+                "logs": {"enabled": true, "head_sampling_rate": 0.1, "invocation_logs": false},
                 "issues": {"enabled": true},
                 "traces": {"enabled": true, "head_sampling_rate": 0.1},
             },
@@ -99,6 +102,8 @@
             "observability": {
                 "enabled": true,
                 "head_sampling_rate": 0.01,
+                // See shared-staging
+                "logs": {"enabled": true, "head_sampling_rate": 0.01, "invocation_logs": false},
                 "issues": {"enabled": true},
                 "traces": {"enabled": true, "head_sampling_rate": 0.01},
             },
