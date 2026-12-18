@@ -7,6 +7,7 @@ import {getRulesDocumentSourceURL} from '@libs/PolicyUtils';
 import CONST from '@src/CONST';
 
 import {Alert} from 'react-native';
+import Share from 'react-native-share';
 
 import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
@@ -146,6 +147,25 @@ describe.each(NATIVE_ATTACHMENT_MODULES)('downloadAttachmentFile on %s', (_platf
         // Then the request has no header, so the token only goes to API commands
         expect(mockBlobFetch).toHaveBeenCalledTimes(1);
         expect(mockBlobFetch.mock.calls.at(0)?.[2]).toBeUndefined();
+    });
+});
+
+describe('downloadAttachmentFile on iOS', () => {
+    const iosDownloadAttachmentFile = jest.requireActual<{default: DownloadAttachmentFile}>('@libs/fileDownload/downloadAttachmentFile/index.ios.ts').default;
+
+    it('deletes the cached response and shows the download error when the rules document GET is rejected', async () => {
+        // Given Cloudflare rejects the rules document with a 403, which react-native-blob-util resolves like any response
+        mockBlobFetch.mockResolvedValue({ok: false});
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+        // When the workspace rules document is downloaded from the attachment modal
+        await iosDownloadAttachmentFile(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
+
+        // Then the error body is never shared and is deleted, and the user sees the download error
+        expect(Share.open).not.toHaveBeenCalled();
+        expect(mockUnlink).toHaveBeenCalledWith(expect.stringMatching(/^\/cache\//));
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('fileDownload.generalError.title'), translateLocal('fileDownload.generalError.message'), expect.anything());
+        alertSpy.mockRestore();
     });
 });
 

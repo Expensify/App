@@ -39,7 +39,7 @@ const downloadAttachmentFile: DownloadAttachmentFile = (translate, url, fileName
 
     return RNFetchBlob.config({fileCache: true, path: localPath})
         .fetch('GET', url, getAPIAuthorizationHeader(url, getAuthToken()))
-        .then(() => openShareSheet(`file://${localPath}`, growlNonce))
+        .then((attachment) => (attachment.ok ? openShareSheet(`file://${localPath}`, growlNonce) : Promise.reject()))
         .then(() => {})
         .catch(() => {
             hideDownloadingGrowl(growlNonce);
