@@ -60,8 +60,9 @@ type UseFilteringResult<DataType extends TableData, FilterKey extends string = s
 /**
  * Builds the initial filters state, defaulting every configured filter key to an empty selection.
  */
-function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>): Partial<Record<FilterKey, string[]>> & Record<string, string[]> {
+function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>) {
     const initialFilters: Partial<Record<FilterKey, string[]>> & Record<string, string[]> = {};
+    // Write through the string index because TypeScript rejects writes through the generic filter type.
     const entries: Record<string, string[]> = initialFilters;
 
     if (filters) {
