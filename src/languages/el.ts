@@ -1706,6 +1706,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Οι βελτιώσεις αποδείξεων ενεργοποιήθηκαν',
         processingReceipt: 'Επεξεργασία απόδειξης...',
         receiptCaptured: 'Η απόδειξη καταγράφηκε',
+        autoCaptureHoldStill: 'Κρατήστε σταθερά, γίνεται λήψη της απόδειξης',
         shutter: 'Τραβήξτε φωτογραφία',
         gallery: 'Συλλογή',
         deleteReceipt: 'Διαγραφή απόδειξης',
@@ -2216,7 +2217,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Δεν μπορέσαμε να ρυθμίσουμε αυτήν την πληρωμή. Ο συνεργάτης μας πληρωμών δεν μπορεί προς το παρόν να στείλει χρήματα σε τραπεζικό λογαριασμό σε ${currency}, και έχουμε ενημερωθεί σχετικά. Για να πληρώσετε τώρα, χρησιμοποιήστε άλλον τρόπο πληρωμής και σημειώστε την αναφορά ως πληρωμένη.`,
             downloadReceipt: 'Λήψη απόδειξης',
-            paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
+            paymentServicesProvidedByWise: 'Οι υπηρεσίες πληρωμών παρέχονται από τη Wise',
             companyPaid: 'Πληρωμή από την εταιρεία',
             vet: 'VET (πραγματική ισοτιμία)',
             floatingRateNote: ({currency}: {currency: string}) => `Η ισοτιμία ${currency} δεν είναι εγγυημένη, επομένως το ποσό που θα λάβει ο εργαζόμενος είναι εκτίμηση.`,
@@ -3367,7 +3368,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Ας ελέγξουμε ότι όλα είναι σωστά',
             representative: {
                 title: 'Χρειαζόμαστε μερικά στοιχεία σας',
-                description: 'Είμαστε υποχρεωμένοι να συλλέξουμε αυτές τις πληροφορίες για την επεξεργασία πληρωμών.',
+                description: 'Συλλέγουμε αυτές τις πληροφορίες ώστε ο πάροχος πληρωμών μας να μπορεί να επεξεργάζεται τις διεθνείς πληρωμές σας.',
                 legalFirstName: 'Επίσημο μικρό όνομα',
                 legalLastName: 'Νόμιμο επώνυμο',
                 ssn: 'Αριθμός κοινωνικής ασφάλισης ή ITIN',
@@ -3628,13 +3629,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Αποδοχή όρων',
-                subtitle: 'Αποδεχτείτε τους παρακάτω όρους.',
+                subtitle: 'Για να επεξεργαστούμε τις παγκόσμιες αποζημιώσεις σας, η Expensify συνεργάζεται με τη Wise. Παρακαλούμε αποδεχτείτε τους παρακάτω όρους.',
                 certify: 'Βεβαιώνω ότι οι πληροφορίες που έδωσα είναι αληθείς και ακριβείς.',
                 expensifyTerms: `Αποδέχομαι τους <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">όρους και προϋποθέσεις</a> και την <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">πολιτική απορρήτου</a> της Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Αποδέχομαι τους όρους και προϋποθέσεις και την πολιτική απορρήτου της Expensify.',
-                wiseTerms: `Κάνοντας κλικ στο Επιβεβαιώστε, αποδέχομαι τους <a href="${CONST.WISE.TERMS_URL}">Όρους χρήσης</a> της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Πολιτική ηλεκτρονικών επικοινωνιών</a> της Wise, και αποδέχομαι την <a href="${CONST.WISE.PRIVACY_URL}">Πολιτική απορρήτου</a>.`,
+                wiseTerms: `<strong>Κάνοντας κλικ στο Επιβεβαιώστε</strong>, εξουσιοδοτώ τη Wise να επεξεργαστεί τις μεταφορές μου και αποδέχομαι τους <a href="${CONST.WISE.TERMS_URL}">Όρους Χρήσης</a> της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Πολιτική Ηλεκτρονικών Επικοινωνιών</a> της Wise και στην <a href="${CONST.WISE.PRIVACY_URL}">Πολιτική Απορρήτου</a> της.`,
                 wiseTermsAccessibilityLabel:
-                    'Κάνοντας κλικ στο Επιβεβαιώστε, αποδέχομαι τους Όρους χρήσης της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην Πολιτική ηλεκτρονικών επικοινωνιών της Wise, και αποδέχομαι την Πολιτική απορρήτου.',
+                    'Κάνοντας κλικ στο Επιβεβαιώστε, εξουσιοδοτώ τη Wise να επεξεργαστεί τις μεταφορές μου και αποδέχομαι τους Όρους Χρήσης της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην Πολιτική Ηλεκτρονικών Επικοινωνιών της Wise και στην Πολιτική Απορρήτου της.',
                 error: 'Αποδεχτείτε όλους τους όρους για να συνεχίσετε.',
             },
             moreInfoNeeded: {
@@ -3654,6 +3655,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
                 description: 'Συνομιλήστε με το Concierge για περισσότερες πληροφορίες.',
             },
+            kycReviewError: {title: 'Πρόβλημα επαλήθευσης', description: 'Κάτι πήγε στραβά στην πλευρά του συνεργάτη μας πληρωμών. Παρακαλούμε προσπαθήστε ξανά.'},
             directDebitRequired: {
                 headerTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
                 title: 'Εξουσιοδοτήστε άμεση χρέωση',
@@ -6039,6 +6041,8 @@ ${amount} για ${merchant} - ${date}`,
                         return 'Επεξεργαστής';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Διαχείριση κάρτας';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Διαχείριση ενσωματώσεων';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Διαχείριση χρηστών';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -6085,7 +6089,6 @@ ${amount} για ${merchant} - ${date}`,
             deleteTravelBillingError: 'Η εταιρεία σας έχει ακόμα ενεργοποιημένη τη συγκεντρωτική χρέωση ταξιδιών.',
             vendors: 'Προμηθευτές',
             noVendorsFound: 'Δεν βρέθηκαν προμηθευτές',
-            noVendorsFoundDescription: 'Προσθέστε προμηθευτές στο λογιστικό σας λογισμικό και συγχρονίστε ξανά τη σύνδεση.',
             noAccessActionPrompt: 'Ο ρόλος σας σε αυτόν τον χώρο εργασίας δεν έχει πρόσβαση σε αυτές τις ρυθμίσεις. Ζητήστε από έναν διαχειριστή να σας δώσει πρόσβαση, αν τη χρειάζεστε.',
             connections: 'Συνδέσεις',
             newRoles: 'Νέοι ρόλοι',
@@ -8584,6 +8587,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             cardAdmins: 'Διαχειριστές κάρτας',
             peopleAdmins: 'Διαχειριστές προσωπικού',
             paymentsAdmins: 'Διαχειριστές πληρωμών',
+            integrationAdmins: 'Διαχειριστές ενσωματώσεων',
             approvers: 'Εγκρίνοντες',
             auditors: 'Ελεγκτές',
             approveOnly: 'Μόνο έγκριση',
@@ -8640,13 +8644,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Διαθέσιμοι νέοι ρόλοι',
                 subtitle:
                     '<label-text>Δώστε στα μέλη ακριβώς το επίπεδο πρόσβασης που χρειάζονται με τους νέους ρόλους <strong>μόνο έγκρισης</strong> και <strong>επισκέπτη</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Στοιχεία μέλους',
-                workflow: 'Ροή εργασιών',
-                expenseDetails: 'Λεπτομέρειες εξόδων',
-                addAName: 'Προσθέστε ένα όνομα',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Λήγει σε ${lastFour}`,
             },
         },
         card: {
@@ -8723,11 +8720,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 deactivateCard: 'Απενεργοποίηση κάρτας',
                 deactivateConfirmation: 'Απενεργοποιώντας αυτήν την κάρτα, όλες οι μελλοντικές συναλλαγές θα απορρίπτονται και η ενέργεια δεν μπορεί να αναιρεθεί.',
             },
-            deactivatedCard: {
-                title: 'Η κάρτα απενεργοποιήθηκε',
-                heading: 'Η κάρτα απενεργοποιήθηκε. Θέλετε να εκδώσετε νέα;',
-                description: 'Η κάρτα απενεργοποιήθηκε με επιτυχία. Θέλετε να εκδώσετε νέα κάρτα για αυτό το μέλος;',
-            },
         },
         accounting: {
             settings: 'ρυθμίσεις',
@@ -8777,6 +8769,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Προέκυψε σφάλμα με μια σύνδεση που έχει ρυθμιστεί στο Expensify Classic. [Μεταβείτε στο Expensify Classic για να διορθώσετε αυτό το ζήτημα.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Μεταβείτε στο Expensify Classic για να διαχειριστείτε τις ρυθμίσεις σας.',
+            errorODIntegrationNonAdmin:
+                'Παρουσιάστηκε σφάλμα με μια σύνδεση που έχει ρυθμιστεί στο Expensify Classic. Επικοινωνήστε με έναν διαχειριστή χώρου εργασίας για να επιλύσετε αυτό το πρόβλημα.',
+            goToODToSettingsNonAdmin:
+                'Η διαχείριση αυτής της σύνδεσης γίνεται στο Expensify Classic. Επικοινωνήστε με έναν διαχειριστή χώρου εργασίας για να διαχειριστείτε τις ρυθμίσεις της.',
             integrationWaitlist: {
                 comingSoon: 'Έρχεται σύντομα',
                 joinWaitlist: 'Εγγραφείτε στη λίστα αναμονής',
@@ -12582,6 +12578,18 @@ ${reportName}`,
             updateExisting: 'Ενημέρωση υπάρχοντος',
         },
         chartValueUnavailable: 'Μη διαθέσιμο',
+        mergeReportsSuggestion: {
+            title: 'Να συγχωνευθούν αυτές οι αναφορές αντί γι’ αυτό;',
+            description: 'Μετακινείτε όλες τις δαπάνες από αυτήν την αναφορά σε μια άλλη. Η συγχώνευση το κάνει σε ένα μόνο βήμα.',
+            findMergeReports: 'Την επόμενη φορά, μεταβείτε στις Δαπάνες > Αναφορές, επιλέξτε και τις δύο αναφορές και επιλέξτε «Συγχώνευση αναφορών».',
+            deletesEmptyReport: 'Η συγχώνευση διαγράφει επίσης την κενή αναφορά.',
+            justMove: 'Απλώς μετακινήστε',
+            mergeReports: 'Συγχώνευση αναφορών',
+            destinationUnavailableTitle: 'Η αναφορά δεν είναι διαθέσιμη',
+            destinationUnavailableDescription: 'Η επιλεγμένη αναφορά δεν είναι πλέον διαθέσιμη. Επιλέξτε άλλη αναφορά για να μετακινήσετε τις δαπάνες σας.',
+            mergeBlockedTitle: 'Δεν ήταν δυνατή η συγχώνευση των αναφορών',
+            mergeBlockedDescription: 'Οι αναφορές ή η επιλογή δαπανών άλλαξαν, επομένως οι αναφορές δεν μπορούν πλέον να συγχωνευτούν.',
+        },
     },
     genericErrorPage: {
         title: 'Ωχ, κάτι πήγε στραβά!',

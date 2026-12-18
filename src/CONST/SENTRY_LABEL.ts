@@ -201,6 +201,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_KYC_REVIEW_ERROR: {
+        TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
+    },
     WISE_DIRECT_DEBIT_REQUIRED: {
         CONTINUE: 'WiseDirectDebitRequired-Continue',
     },
@@ -1414,7 +1417,6 @@ const SENTRY_LABEL = {
         TAX_RATE_FIELD: 'RequestConfirmationList-TaxRateField',
         TAX_AMOUNT_FIELD: 'RequestConfirmationList-TaxAmountField',
         ATTENDEES_FIELD: 'RequestConfirmationList-AttendeesField',
-        VENDOR_FIELD: 'RequestConfirmationList-VendorField',
         REPORT_FIELD: 'RequestConfirmationList-ReportField',
         DESTINATION_FIELD: 'RequestConfirmationList-DestinationField',
         TIME_FIELD: 'RequestConfirmationList-TimeField',
@@ -1881,6 +1883,7 @@ const SENTRY_LABEL = {
             CHOOSE_FILE: 'Scan-ChooseFile',
             CHOOSE_FILES: 'Scan-ChooseFiles',
             SHUTTER: 'Scan-Shutter',
+            GO_BACK: 'Scan-GoBack',
             MULTI_SCAN_EDUCATIONAL_CONFIRM: 'Scan-MultiScanEducationalConfirm',
         },
         ODOMETER_IMAGE: {
@@ -2069,16 +2072,12 @@ const SENTRY_LABEL = {
             DETAILS_CUSTOM_FIELD_2: 'WorkspaceMemberDetails-CustomField2',
             DETAILS_DISPLAY_NAME: 'WorkspaceMemberDetails-DisplayName',
             DETAILS_MESSAGE: 'WorkspaceMemberDetails-Message',
-            DETAILS_MORE_DROPDOWN: 'WorkspaceMemberDetails-MoreDropdown',
             DETAILS_OFFICE_LOCATION: 'WorkspaceMemberDetails-OfficeLocation',
             DETAILS_OFFICE_LOCATION_CONFIRM: 'WorkspaceMemberDetails-OfficeLocationConfirm',
-            DETAILS_OFFICE_LOCATION_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-OfficeLocationDropdownBackButton',
             DETAILS_REMOVE: 'WorkspaceMemberDetails-Remove',
             DETAILS_ROLE: 'WorkspaceMemberDetails-Role',
-            DETAILS_ROLE_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-RoleDropdownBackButton',
             DETAILS_TRANSFER_OWNER: 'WorkspaceMemberDetails-TransferOwner',
             DETAILS_WORK_ARRANGEMENT: 'WorkspaceMemberDetails-WorkArrangement',
-            DETAILS_WORK_ARRANGEMENT_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-WorkArrangementDropdownBackButton',
             DETAILS_TRAVEL_ACCESS: 'WorkspaceMemberDetails-TravelAccess',
             DETAILS_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMemberDetails-WorkArrangementConfirm',
             IMPORTED_MEMBERS_ROLE: 'ImportedMembersConfirmation-Role',
@@ -3101,8 +3100,6 @@ const SENTRY_LABEL = {
             ADD_WORK_EMAIL: 'WorkspaceExpensifyCard-AddWorkEmail',
             BANK_ACCOUNT_ROW: 'WorkspaceExpensifyCard-BankAccountRow',
             DETAILS_CARD_NAME: 'WorkspaceExpensifyCard-DetailsCardName',
-            DEACTIVATED_ISSUE_NEW_CARD: 'WorkspaceExpensifyCard-DeactivatedIssueNewCard',
-            DEACTIVATED_NOT_NOW: 'WorkspaceExpensifyCard-DeactivatedNotNow',
             DETAILS_DEACTIVATE: 'WorkspaceExpensifyCard-DetailsDeactivate',
             DETAILS_EDIT_SPEND_RULES: 'WorkspaceExpensifyCard-DetailsEditSpendRules',
             DETAILS_FREEZE: 'WorkspaceExpensifyCard-DetailsFreeze',
@@ -4110,6 +4107,10 @@ const SENTRY_LABEL = {
     },
     HOLD_OR_REJECT_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldOrRejectEducationalModal-ConfirmButton',
+    },
+    MERGE_REPORTS_SUGGESTION: {
+        JUST_MOVE_BUTTON: 'MergeReportsSuggestion-JustMove',
+        MERGE_REPORTS_BUTTON: 'MergeReportsSuggestion-MergeReports',
     },
     HOLD_SUBMITTER_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldSubmitterEducationalModal-ConfirmButton',

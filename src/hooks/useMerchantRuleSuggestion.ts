@@ -12,6 +12,7 @@ import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSugg
 import useOnyx from './useOnyx';
 import usePolicyFeatureWriteAccess from './usePolicyFeatureWriteAccess';
 import useReportTransactions from './useReportTransactions';
+import useTransactionThreadReportID from './useTransactionThreadReportID';
 
 type MerchantRuleSuggestionResult = {
     /** The edits that can be turned into a merchant rule, or undefined when no callout should render */
@@ -49,10 +50,12 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
 
     // The callout belongs on a screen showing the expense itself: its transaction thread, or a report holding only
-    // that expense. A report listing several shows no expense detail. Asking the report what it holds beats trusting
-    // whichever report was in scope during the edit.
+    // that expense. A report listing several shows no expense detail, and neither does one holding a single expense
+    // that the user switched to the table view. Asking the report what it holds beats trusting whichever report was
+    // in scope during the edit.
     const reportTransactions = useReportTransactions(reportID);
-    const isOneExpenseReportForSuggestion = reportTransactions.length === 1 && reportTransactions.at(0)?.transactionID === offeringTransactionID;
+    const {isSingleExpenseTableView} = useTransactionThreadReportID(reportID);
+    const isOneExpenseReportForSuggestion = !isSingleExpenseTableView && reportTransactions.length === 1 && reportTransactions.at(0)?.transactionID === offeringTransactionID;
     const suggestionReportID = offeringTransactionID ? storedSuggestion?.reportIDs?.[offeringTransactionID] : undefined;
     const isHostingReport = !!reportID && (reportID === suggestionReportID || isOneExpenseReportForSuggestion);
     const isForThisExpenseView = isMerchantRuleSuggestionLive(storedSuggestion, confirmation) && isHostingReport;

@@ -1607,6 +1607,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: '已开启收据增强',
         processingReceipt: '正在处理收据...',
         receiptCaptured: '已拍摄收据',
+        autoCaptureHoldStill: '请保持不动，正在拍摄收据',
         shutter: '拍照',
         gallery: '图库',
         deleteReceipt: '删除收据',
@@ -3184,7 +3185,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: '请确认所有信息无误',
             representative: {
                 title: '我们需要您的一些信息',
-                description: '为处理付款，我们必须收集这些信息。',
+                description: '我们收集这些信息是为了让我们的支付服务提供商处理您的国际付款。',
                 legalFirstName: '法定名字',
                 legalLastName: '法定姓氏',
                 ssn: '社会安全号码或 ITIN',
@@ -3444,12 +3445,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: '接受条款',
-                subtitle: '请接受以下条款。',
+                subtitle: '为了处理您的全球报销，Expensify 与 Wise 合作。请接受以下条款。',
                 certify: '我确认所提供的信息真实准确。',
                 expensifyTerms: `我同意 Expensify 的<a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">条款和条件</a>以及<a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">隐私政策</a>。`,
                 expensifyTermsAccessibilityLabel: '我同意 Expensify 的条款和条件以及隐私政策。',
-                wiseTerms: `点击“确认”即表示我接受 Wise 的<a href="${CONST.WISE.TERMS_URL}">使用条款</a>，同意按照 Wise 的<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">电子通信政策</a>接收电子记录，并接受其<a href="${CONST.WISE.PRIVACY_URL}">隐私政策</a>。`,
-                wiseTermsAccessibilityLabel: '点击“确认”即表示我接受 Wise 的使用条款，同意按照 Wise 的电子通信政策接收电子记录，并接受其隐私政策。',
+                wiseTerms: `<strong>点击“确认”</strong>即表示我授权 Wise 处理我的转账，并同意 Wise 的<a href="${CONST.WISE.TERMS_URL}">使用条款</a>，同意按照 Wise 的<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">电子通信政策</a>接收电子记录，以及接受其<a href="${CONST.WISE.PRIVACY_URL}">隐私政策</a>。`,
+                wiseTermsAccessibilityLabel: '点击“确认”即表示我授权 Wise 处理我的转账，并同意 Wise 的《使用条款》，同意按照 Wise 的《电子通信政策》接收电子记录，以及《隐私政策》。',
                 error: '请接受所有条款以继续。',
             },
             moreInfoNeeded: {headerTitle: '需要更多信息', title: '验证其他信息', subtitle: '我们的支付合作伙伴需要直接向你获取更多信息。这只需要几分钟时间。'},
@@ -3461,6 +3462,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
+            kycReviewError: {title: '验证问题', description: '我们的支付合作方出现问题。请重试。'},
             directDebitRequired: {
                 headerTitle: '授权直接借记',
                 title: '授权直接借记',
@@ -5617,7 +5619,6 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             categories: '类别',
             vendors: '供应商',
             noVendorsFound: '未找到供应商',
-            noVendorsFoundDescription: '请在会计软件中添加供应商，然后重新同步连接。',
             tags: '标签',
             customField1: '自定义字段 1',
             customField2: '自定义字段 2',
@@ -5729,6 +5730,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                         return '编辑';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return '卡管理员';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return '集成管理员';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return '人员管理';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8113,6 +8116,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             cardAdmins: '卡片管理员',
             peopleAdmins: '人员管理员',
             paymentsAdmins: '付款管理员',
+            integrationAdmins: '集成管理员',
             members: '成员',
             workArrangement: '工作安排',
             officeBased: '以办公室为基地',
@@ -8139,13 +8143,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 `为 ${memberCount} 设置 ${categoryCount}。这将替换其当前的类别可见性。`,
             changeRole: '更改角色',
             newRolesBanner: {title: '新角色已可用', subtitle: '<label-text>使用全新的<strong>仅审批</strong>和<strong>来宾</strong>角色，仅授予成员所需的访问权限。</label-text>'},
-            memberDetailsPage: {
-                memberDetails: '成员详情',
-                workflow: '工作流程',
-                expenseDetails: '报销详情',
-                addAName: '添加名称',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `末尾为 ${lastFour}`,
-            },
         },
         card: {
             getStartedIssuing: '从发放您的第一张虚拟卡或实体卡开始使用。',
@@ -8221,7 +8218,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 deactivateConfirmation: '停用此卡将拒绝所有未来交易，且此操作无法撤销。',
             },
             searchRules: '查找支出规则',
-            deactivatedCard: {title: '卡已停用', heading: '卡已停用。要重新发一张吗？', description: '此卡已成功停用。您想为该成员开通一张新卡吗？'},
         },
         accounting: {
             settings: '设置',
@@ -8270,6 +8266,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) => `Expensify Classic 中已设置的某个连接出错。[前往 Expensify Classic 解决此问题](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: '前往 Expensify Classic 管理您的设置。',
+            errorODIntegrationNonAdmin: '在 Expensify Classic 中设置的连接出现错误。请联系工作区管理员以解决此问题。',
+            goToODToSettingsNonAdmin: '此连接在 Expensify Classic 中管理。请联系工作区管理员以管理其设置。',
             integrationWaitlist: {
                 comingSoon: '即将推出',
                 joinWaitlist: '加入候补名单',
@@ -11815,6 +11813,18 @@ ${reportName}`,
         weekOf: ({date}: {date: string}) => `${date} 当周`,
         saveEdits: {title: '保存编辑', prompt: ({name}: {name: string}) => `要更新对“${name}”的更改，还是创建一个新项？`, createNew: '新建', updateExisting: '更新现有内容'},
         chartValueUnavailable: '不可用',
+        mergeReportsSuggestion: {
+            title: '要改为合并这些报表吗？',
+            description: '您正在将此报表中的所有报销移动到另一份报表。合并功能可以一步完成。',
+            findMergeReports: '下次请前往“支出”>“报表”，选中这两个报表，然后选择“合并报表”。',
+            deletesEmptyReport: '合并操作还会删除空报销单。',
+            justMove: '只管移动',
+            mergeReports: '合并报表',
+            destinationUnavailableTitle: '报表不可用',
+            destinationUnavailableDescription: '所选报表已不可用。请选择其他报表来移动费用。',
+            mergeBlockedTitle: '无法合并报表',
+            mergeBlockedDescription: '报表或所选费用已发生变化，因此无法再合并这些报表。',
+        },
     },
     genericErrorPage: {
         title: '哎呀，出错了！',
