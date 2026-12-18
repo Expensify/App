@@ -24,6 +24,7 @@ import {fr} from 'date-fns/locale/fr';
 import {ja} from 'date-fns/locale/ja';
 import {nl} from 'date-fns/locale/nl';
 import {pl} from 'date-fns/locale/pl';
+import {zhCN} from 'date-fns/locale/zh-CN';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../utils/TestHelper';
@@ -1424,6 +1425,51 @@ describe('DateUtils', () => {
             expect(DateUtils.getShortFormattedQuarterForSearch(2026, 3, undefined, false)).toBe('Q3');
             expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-01', '2026-09-07', undefined, false)).toBe('Sep 1 - 7');
             expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-28', '2026-10-04', undefined, false)).toBe('Sep 28 - Oct 4');
+        });
+    });
+
+    // cspell:ignore septiembre
+    describe('Search month formatting', () => {
+        test.each([
+            {locale: enUS, expected: 'September 2026'},
+            {locale: de, expected: 'September 2026'},
+            {locale: es, expected: 'septiembre de 2026'},
+            {locale: ja, expected: '2026年9月'},
+            {locale: zhCN, expected: '2026年9月'},
+        ])('localizes full month and year labels in $locale.code', ({locale, expected}) => {
+            // Given a month whose year must precede it in some languages
+            // When the shared formatter and Search wrapper name the same calendar month
+            const label = DateUtils.formatToMonthYear(new Date(2026, 8, 1), locale);
+            const searchLabel = DateUtils.getFormattedMonthForSearch(2026, 9, locale);
+
+            // Then neither label imposes English ordering or drops the locale's connecting text
+            expect(label).toBe(expected);
+            expect(searchLabel).toBe(expected);
+        });
+
+        test.each([enUS, de, es, ja, zhCN])('uses locale-native compact years in $code', (locale) => {
+            // Given a compact month label with a year, whose punctuation is owned by the locale
+            const formatter = new Intl.DateTimeFormat(locale.code, {month: 'short', year: '2-digit', timeZone: 'UTC'});
+            const expected = formatter.format(new Date('2026-09-01T00:00:00Z'));
+
+            // When Search requests a compact month and year
+            const label = DateUtils.getShortFormattedMonthForSearch(2026, 9, locale);
+
+            // Then the requested short year is placed and punctuated by the locale
+            expect(label).toBe(expected);
+        });
+
+        test('keeps English defaults and caller-controlled year omission', () => {
+            // Given no explicit locale and a caller that can omit the year
+            // When full, compact, and month-only labels are requested
+            const full = DateUtils.getFormattedMonthForSearch(2026, 9, undefined);
+            const compact = DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined);
+            const monthOnly = DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined, false);
+
+            // Then English keeps its full month name and the compact year loses only the decorative apostrophe
+            expect(full).toBe('September 2026');
+            expect(compact).toBe('Sep 26');
+            expect(monthOnly).toBe('Sep');
         });
     });
 
