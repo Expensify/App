@@ -505,6 +505,7 @@ describe('shared host in production', () => {
             '/.well-known/assetlinks.json',
             '/apple-app-site-association',
             '/docs/index.html',
+            '/docs/a%0Ab',
         ]) {
             for (const cookie of ['', 'experience=new']) {
                 // When the Worker receives requests for those files

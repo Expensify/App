@@ -46,13 +46,16 @@ function isSharedHost(env: object): boolean {
     return getVariable(env, 'SHARED_HOST_ROLE') === 'shared';
 }
 
-// Static Assets decodes file names, so encoded spellings must keep the same owner.
+// Static Assets decodes file names, so an encoded spelling of a name must keep the same owner.
 function isClassicFile(pathname: string): boolean {
+    if (CLASSIC_FILES.test(pathname)) {
+        return true;
+    }
     try {
         return CLASSIC_FILES.test(decodeURIComponent(pathname));
     } catch {
-        // A malformed escape can still occur under a Classic directory.
-        return CLASSIC_FILES.test(pathname);
+        // A path with a malformed escape has no decoded spelling
+        return false;
     }
 }
 
