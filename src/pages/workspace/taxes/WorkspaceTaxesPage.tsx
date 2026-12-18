@@ -1,33 +1,29 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
+import BulkActionsDropdownButton from '@components/ButtonWithDropdownMenu/BulkActionsDropdownButton';
 import type {DropdownOption, WorkspaceTaxRatesBulkActionType} from '@components/ButtonWithDropdownMenu/types';
-import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
+import ListPageHeader from '@components/Header/composed/ListPageHeader';
 import ImportedFromAccountingSoftware from '@components/ImportedFromAccountingSoftware';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {WorkspaceTaxTableRowData} from '@components/Tables/WorkspaceTaxesTable';
 import WorkspaceTaxesTable from '@components/Tables/WorkspaceTaxesTable';
 import Text from '@components/Text';
 
-import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
-import useConfirmModal from '@hooks/useConfirmModal';
-import useLayoutSpacing from '@hooks/useLayoutSpacing';
+import useBulkDeleteOption from '@hooks/useBulkDeleteOption';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useListSelectionMode from '@hooks/useListSelectionMode';
 import useLocalize from '@hooks/useLocalize';
-import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
-import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
-import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {clearTaxRateError, deletePolicyTaxes, setPolicyTaxesEnabled} from '@libs/actions/TaxRate';
 import {getLatestErrorFieldForAnyField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -68,14 +64,12 @@ function WorkspaceTaxesPage({
 }: WorkspaceTaxesPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.taxes');
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {pageGutter} = useLayoutSpacing();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const [selectedTaxesIDs, setSelectedTaxesIDs] = useState<string[]>([]);
-    const {showConfirmModal} = useConfirmModal();
-    const isMobileSelectionModeEnabled = useMobileSelectionMode();
+    const selectionMode = useListSelectionMode({setSelectedKeys: setSelectedTaxesIDs});
     const {canWrite: canWriteTaxes, showReadOnlyModal, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAXES);
     const defaultExternalID = policy?.taxRates?.defaultExternalID;
     const foreignTaxDefault = policy?.taxRates?.foreignTaxDefault;
@@ -91,7 +85,7 @@ function WorkspaceTaxesPage({
 
     const enabledRatesCount = selectedTaxesIDs.filter((taxID) => !policy?.taxRates?.taxes[taxID]?.isDisabled).length;
     const disabledRatesCount = selectedTaxesIDs.length - enabledRatesCount;
-    const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Gear', 'Plus', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Gear', 'Plus']);
 
     const fetchTaxes = () => {
         openPolicyTaxesPage(policyID);
@@ -103,12 +97,6 @@ function WorkspaceTaxesPage({
         fetchTaxes();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    const clearTableSelection = () => {
-        setSelectedTaxesIDs((prevSelectedTaxesIDs) => (prevSelectedTaxesIDs.length > 0 ? [] : prevSelectedTaxesIDs));
-    };
-
-    useCleanupSelectedOptions(clearTableSelection);
 
     useEffect(() => {
         if (selectedTaxesIDs.length === 0) {
@@ -132,11 +120,6 @@ function WorkspaceTaxesPage({
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [policy?.taxRates?.taxes]);
-
-    useSearchBackPress({
-        onClearSelection: clearTableSelection,
-        onNavigationCallBack: () => Navigation.goBack(),
-    });
 
     const getDefaultLabel = (taxID: string): string => {
         if (taxID === defaultExternalID && taxID === foreignTaxDefault) {
@@ -209,8 +192,7 @@ function WorkspaceTaxesPage({
             return;
         }
         deletePolicyTaxes(policy, selectedTaxesIDs, localeCompare, getReviewWorkspaceSettingsTaskCompletion());
-
-        setSelectedTaxesIDs([]);
+        selectionMode.endSelection();
     };
 
     const toggleTaxes = (isEnabled: boolean) => {
@@ -218,34 +200,20 @@ function WorkspaceTaxesPage({
             return;
         }
         setPolicyTaxesEnabled(policy, selectedTaxesIDs, isEnabled);
-        setSelectedTaxesIDs([]);
+        selectionMode.endSelection();
     };
 
     const isMultiple = selectedTaxesIDs.length > 1;
+    const deleteOption = useBulkDeleteOption({
+        text: isMultiple ? translate('workspace.taxes.actions.deleteMultiple') : translate('workspace.taxes.actions.delete'),
+        title: translate('workspace.taxes.actions.delete'),
+        prompt: isMultiple ? translate('workspace.taxes.deleteMultipleTaxConfirmation', selectedTaxesIDs.length) : translate('workspace.taxes.deleteTaxConfirmation'),
+        onConfirm: deleteTaxes,
+        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS_DELETE,
+    });
     const options: Array<DropdownOption<WorkspaceTaxRatesBulkActionType>> = [];
     if (!hasAccountingConnections) {
-        options.push({
-            icon: icons.Trashcan,
-            text: isMultiple ? translate('workspace.taxes.actions.deleteMultiple') : translate('workspace.taxes.actions.delete'),
-            value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
-            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS_DELETE,
-            shouldSkipFocusRestore: true,
-            onSelected: async () => {
-                const {action} = await showConfirmModal({
-                    title: translate('workspace.taxes.actions.delete'),
-                    prompt:
-                        selectedTaxesIDs.length > 1
-                            ? translate('workspace.taxes.deleteMultipleTaxConfirmation', selectedTaxesIDs.length)
-                            : translate('workspace.taxes.deleteTaxConfirmation'),
-                    confirmText: translate('common.delete'),
-                    cancelText: translate('common.cancel'),
-                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                });
-                if (action === ModalActions.CONFIRM) {
-                    deleteTaxes();
-                }
-            },
-        });
+        options.push(deleteOption);
     }
 
     // `Disable rates` when at least one enabled rate is selected.
@@ -277,7 +245,7 @@ function WorkspaceTaxesPage({
 
     // The wide layout offers these actions in the floating bar over the table instead, so its header keeps the
     // page's own buttons no matter what is selected.
-    const shouldShowBulkActionsButton = canWriteTaxes && shouldUseNarrowLayout && isMobileSelectionModeEnabled;
+    const shouldShowBulkActionsButton = canWriteTaxes && selectionMode.isSelectingOnNarrowLayout;
 
     const secondaryActions = [
         {
@@ -322,24 +290,13 @@ function WorkspaceTaxesPage({
         }
 
         return (
-            <ButtonWithDropdownMenu<WorkspaceTaxRatesBulkActionType>
-                variant={CONST.BUTTON_VARIANT.SUCCESS}
-                onPress={() => {}}
+            <BulkActionsDropdownButton
                 options={dropdownMenuOptions}
-                size={CONST.BUTTON_SIZE.MEDIUM}
-                customText={translate('workspace.common.selected', {count: selectedTaxesIDs.length})}
-                shouldAlwaysShowDropdownMenu
-                isSplitButton={false}
-                style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
-                isDisabled={!selectedTaxesIDs.length}
+                selectedCount={selectedTaxesIDs.length}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS_DROPDOWN}
             />
         );
     };
-
-    const headerButtons = getHeaderButtons();
-
-    const selectionModeHeader = isMobileSelectionModeEnabled && shouldUseNarrowLayout;
 
     const headerContent = (
         <View style={[styles.ph5, styles.pb5, styles.pt3, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
@@ -371,21 +328,13 @@ function WorkspaceTaxesPage({
                 shouldShowOfflineIndicatorInWideScreen
                 offlineIndicatorStyle={styles.mtAuto}
             >
-                <HeaderCentralPane
-                    title={translate(selectionModeHeader ? 'common.selectMultiple' : 'workspace.common.taxes')}
-                    isHeadline={!selectionModeHeader}
-                    onBackButtonPress={() => {
-                        if (isMobileSelectionModeEnabled) {
-                            clearTableSelection();
-                            turnOffMobileSelectionMode();
-                            return;
-                        }
-                        Navigation.goBack();
-                    }}
+                <ListPageHeader
+                    title={translate('workspace.common.taxes')}
+                    isSelectingOnNarrowLayout={selectionMode.isSelectingOnNarrowLayout}
+                    onBackButtonPress={selectionMode.goBack}
                 >
-                    {!shouldDisplayButtonsInSeparateLine && headerButtons}
-                </HeaderCentralPane>
-                {shouldDisplayButtonsInSeparateLine && !!headerButtons && <View style={pageGutter}>{headerButtons}</View>}
+                    {getHeaderButtons()}
+                </ListPageHeader>
                 {(!hasVisibleTaxes || isLoading) && headerContent}
                 {isLoading && (
                     <ActivityIndicator
