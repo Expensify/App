@@ -6934,7 +6934,7 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
-        // Auth won't move a corporate liability card expense off a card statement report, so the move would only fail
+        // The server rejects moving a company-liability card expense off a card statement report, so don't offer the move
         const moneyRequestReportNameValuePairs = moneyRequestReport ? reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`] : undefined;
         if (isCardStatementReportSelector(moneyRequestReportNameValuePairs) && isCorporateLiabilityCardTransaction(transaction)) {
             return false;
