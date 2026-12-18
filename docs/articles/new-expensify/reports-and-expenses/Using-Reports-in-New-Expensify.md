@@ -59,7 +59,7 @@ Purpose: The previous screenshot showed a Columns control that no longer exists 
 
 ## How to customize the Spend column view 
 
-On the web, you can customize which columns appear when viewing **Reports** or **Expenses** under **Explore**. This helps surface key details and tailor the view to your workflow.
+On web, you can customize which columns appear when viewing **Reports** or **Expenses** under **Explore**. This helps surface key details and tailor the view to your workflow. In a wide browser window, drag the right edge of a resizable column heading, such as **Merchant**, to adjust its width.
 
 To customize columns:
 
