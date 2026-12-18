@@ -123,6 +123,7 @@ const SCREENS = {
             DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS: 'Dynamic_Settings_UseContactMethodForAlerts',
             DYNAMIC_NEW_CONTACT_METHOD: 'Dynamic_Settings_NewContactMethod',
             DYNAMIC_NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE: 'Dynamic_Settings_NewContactMethod_ConfirmValidateCode',
+            DYNAMIC_CONNECT_WHATSAPP: 'Dynamic_Settings_ConnectWhatsApp',
             CONTACT_METHOD_SET_DEFAULT_CONFIRM: 'Settings_ContactMethod_SetDefault_Confirm',
             STATUS_CLEAR_AFTER: 'Settings_Status_Clear_After',
             STATUS_CLEAR_AFTER_DATE: 'Settings_Status_Clear_After_Date',

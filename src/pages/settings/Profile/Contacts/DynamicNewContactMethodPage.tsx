@@ -3,14 +3,17 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItem from '@components/MenuItem';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addErrorMessage, getLatestErrorField} from '@libs/ErrorUtils';
@@ -36,6 +39,9 @@ import {View} from 'react-native';
 function DynamicNewContactMethodPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['WhatsApp']);
+    const {isBetaEnabled} = usePermissions();
+    const isWhatsAppConnectEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
     const loginInputRef = useRef<AnimatedTextInputRef>(null);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -106,6 +112,10 @@ function DynamicNewContactMethodPage() {
         Navigation.goBack(listPath);
     };
 
+    const navigateToConnectWhatsApp = () => {
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONNECT_WHATSAPP.path, listPath), {forceReplace: true});
+    };
+
     // Guards against firing twice: once this screen is replaced, useDynamicBackPath (reactive to
     // navigation state) recomputes listPath against the NEW screen, so a second effect run would
     // navigate forward again on top of an already-stale base path.
@@ -158,6 +168,26 @@ function DynamicNewContactMethodPage() {
                             enterKeyHint="done"
                         />
                     </View>
+                    {isWhatsAppConnectEnabled && (
+                        <>
+                            <Text style={styles.mb3}>{translate('contacts.whatsApp.orConnectDescription')}</Text>
+                            <View style={styles.mhn5}>
+                                <MenuItem.Root
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONNECT_WHATSAPP}
+                                    onPress={navigateToConnectWhatsApp}
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <MenuItem.Icon src={icons.WhatsApp} />
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title>{translate('contacts.whatsApp.connectTitle')}</MenuItem.Title>
+                                        </MenuItem.Content>
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
+                            </View>
+                        </>
+                    )}
                 </FormProvider>
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

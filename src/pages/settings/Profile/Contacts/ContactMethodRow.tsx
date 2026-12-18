@@ -48,12 +48,13 @@ type ContactMethodRowContentProps = {
     description: string;
     isDefault: boolean;
     isAlert: boolean;
+    isWhatsAppConnected: boolean;
 
     /** Whether the description's links can be pressed, which they can't inside a row that is pressable itself */
     shouldShowDescriptionLinks: boolean;
 };
 
-function ContactMethodRowContent({title, description, isDefault, isAlert, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
+function ContactMethodRowContent({title, description, isDefault, isAlert, isWhatsAppConnected, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -76,6 +77,13 @@ function ContactMethodRowContent({title, description, isDefault, isAlert, should
                 {isAlert && (
                     <Badge
                         text={translate('contacts.alerts')}
+                        isCondensed
+                        badgeStyles={[styles.ml0, styles.flexShrink0]}
+                    />
+                )}
+                {isWhatsAppConnected && (
+                    <Badge
+                        text={translate('contacts.whatsApp.badge')}
                         isCondensed
                         badgeStyles={[styles.ml0, styles.flexShrink0]}
                     />
@@ -107,7 +115,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
     const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
-    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
+    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated, isWhatsAppConnected} = contactMethod;
 
     const openDetails = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(partnerUserID)));
 
@@ -125,6 +133,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                             description={description}
                             isDefault={isDefault}
                             isAlert={isAlert}
+                            isWhatsAppConnected={isWhatsAppConnected}
                             shouldShowDescriptionLinks={false}
                         />
                         <MenuItem.Trailing>
@@ -223,6 +232,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                         description={description}
                         isDefault={isDefault}
                         isAlert={isAlert}
+                        isWhatsAppConnected={isWhatsAppConnected}
                         shouldShowDescriptionLinks
                     />
                     <MenuItem.Trailing>
