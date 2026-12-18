@@ -32,13 +32,6 @@ import formatBiggestChangePercentage from './formatBiggestChangePercentage';
 import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChangesGroupByOptions';
 import {getBiggestChangeItemKey, resolveInsightsDetailsItem} from './insightsDetailsItem';
 
-/** Members show their avatar instead */
-const ITEM_ICON_NAMES: Partial<Record<InsightsBiggestChangesGroupBy, 'Folder' | 'Basket' | 'Flag'>> = {
-    [CONST.SEARCH.GROUP_BY.CATEGORY]: 'Folder',
-    [CONST.SEARCH.GROUP_BY.MERCHANT]: 'Basket',
-    [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Flag',
-};
-
 type InsightsBiggestChangeRowProps = {
     dashboardID: InsightsDashboardID;
     change: InsightsDetailsBiggestChange;
@@ -55,7 +48,7 @@ function InsightsBiggestChangeRow({dashboardID, change, groupBy, asOfDate, perio
     const StyleUtils = useStyleUtils();
     const {translate, numberFormat, preferredLocale, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong', 'Folder', 'Basket', 'Flag']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong', 'Folder', 'Basket']);
 
     // The item's name, and for a spender the avatar
     const accountID = 'accountID' in change ? change.accountID : undefined;
@@ -105,28 +98,30 @@ function InsightsBiggestChangeRow({dashboardID, change, groupBy, asOfDate, perio
             style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3]}
             hoverStyle={styles.hoveredComponentBG}
         >
-            <View
-                style={[
-                    StyleUtils.getWidthAndHeightStyle(variables.insightsBiggestChangeIconFrameWidth, variables.insightsBiggestChangeIconFrameHeight),
-                    styles.alignItemsCenter,
-                    styles.justifyContentCenter,
-                ]}
-            >
-                {accountID === undefined ? (
-                    <Icon
-                        src={icons[ITEM_ICON_NAMES[groupBy] ?? 'Folder']}
-                        fill={theme.icon}
-                        width={variables.iconSizeNormal}
-                        height={variables.iconSizeNormal}
-                    />
-                ) : (
-                    <UserAvatar
-                        size={CONST.AVATAR_SIZE.SMALL}
-                        source={member?.avatar}
-                        accountID={accountID}
-                    />
-                )}
-            </View>
+            {groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION && (
+                <View
+                    style={[
+                        StyleUtils.getWidthAndHeightStyle(variables.insightsBiggestChangeIconFrameWidth, variables.insightsBiggestChangeIconFrameHeight),
+                        styles.alignItemsCenter,
+                        styles.justifyContentCenter,
+                    ]}
+                >
+                    {accountID === undefined ? (
+                        <Icon
+                            src={groupBy === CONST.SEARCH.GROUP_BY.MERCHANT ? icons.Basket : icons.Folder}
+                            fill={theme.icon}
+                            width={variables.iconSizeNormal}
+                            height={variables.iconSizeNormal}
+                        />
+                    ) : (
+                        <UserAvatar
+                            size={CONST.AVATAR_SIZE.SMALL}
+                            source={member?.avatar}
+                            accountID={accountID}
+                        />
+                    )}
+                </View>
+            )}
             <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
                 <TextWithTooltip
                     text={title ?? ''}
