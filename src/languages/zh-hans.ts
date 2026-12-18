@@ -8660,7 +8660,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 summaryHomeAndOffice: '使用家庭和办公地点',
                 optionHomeAndOfficeTitle: '排除日常通勤',
                 optionHomeAndOfficeHelp: '根据每位成员的家庭住址、工作安排和办公地点，扣除其日常通勤距离。',
-                weekdaysOnly: {title: '仅工作日', subtitle: '仅排除周一至周五的通勤。更改将应用于新的报销。'},
+                weekdaysOnly: {title: '仅限工作日', subtitle: '仅排除周一至周五的通勤。更改将应用于新报销。'},
                 workspaceAddressRequired: {
                     title: '别急……',
                     promptStart: '在您先添加一个办公地点之前，无法启用按家庭和办公室计算的设置，添加位置于',
@@ -11105,7 +11105,7 @@ ${reportName}`,
             changedFixedDistance: ({formattedOldDistance, formattedNewDistance}: {formattedOldDistance: string; formattedNewDistance: string}) =>
                 `已将固定距离免除调整为每笔报销 ${formattedNewDistance}（之前为 ${formattedOldDistance}）`,
             disabled: '已禁用按距离费率排除通勤',
-            updatedWeekdaysOnly: ({isWeekdaysOnly}: {isWeekdaysOnly: boolean}) => (isWeekdaysOnly ? '已为通勤排除启用“仅工作日”' : '已为通勤排除禁用“仅工作日”'),
+            updatedWeekdaysOnly: ({isWeekdaysOnly}: {isWeekdaysOnly: boolean}) => (isWeekdaysOnly ? '已为通勤排除启用“仅限工作日”' : '已为通勤排除禁用“仅限工作日”'),
         },
         updatedReimbursementChoice: (newReimbursementChoice: string, oldReimbursementChoice: string) => `将报销方式更改为“${newReimbursementChoice}”（原为“${oldReimbursementChoice}”）`,
         setAutoJoin: ({enabled}: {enabled: boolean}) => `${enabled ? '已启用' : '已禁用'} 预先批准加入工作区的请求`,

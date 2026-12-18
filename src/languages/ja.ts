@@ -8886,7 +8886,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 summaryHomeAndOffice: '自宅と勤務先の所在地を使用する',
                 optionHomeAndOfficeTitle: '通常の通勤を除外',
                 optionHomeAndOfficeHelp: '各メンバーの自宅、勤務形態、オフィスに基づいて通常の通勤分を差し引きます。',
-                weekdaysOnly: {title: '平日のみ', subtitle: '通勤の除外は月曜日から金曜日のみ対象にします。変更は新しい経費に適用されます。'},
+                weekdaysOnly: {title: '平日のみ', subtitle: '通勤の除外は月曜日から金曜日のみ適用します。変更は新しい経費に適用されます。'},
                 workspaceAddressRequired: {
                     title: 'ちょっとお待ちください…',
                     promptStart: '自宅とオフィスで計算する設定は、先にオフィスの所在地を追加しないと有効にできません',

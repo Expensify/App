@@ -8996,7 +8996,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 summaryHomeAndOffice: 'Usar endereços de casa e escritório',
                 optionHomeAndOfficeTitle: 'Excluir trajeto habitual',
                 optionHomeAndOfficeHelp: 'Subtrai o trajeto diário habitual de cada membro com base em sua casa, tipo de trabalho e escritório.',
-                weekdaysOnly: {title: 'Apenas dias de semana', subtitle: 'Exclua apenas os deslocamentos de segunda a sexta-feira. As alterações se aplicam a novas despesas.'},
+                weekdaysOnly: {title: 'Apenas dias de semana', subtitle: 'Excluir apenas deslocamentos de segunda a sexta-feira. As alterações se aplicam a novas despesas.'},
                 workspaceAddressRequired: {
                     title: 'Calma lá...',
                     promptStart: 'Você não pode ativar a configuração de cálculo por casa e escritório até primeiro adicionar um endereço de escritório em',
@@ -11558,7 +11558,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 `alterou a exclusão de distância fixa para ${formattedNewDistance} por reembolso (antes ${formattedOldDistance})`,
             disabled: 'desativado excluir trajetos de deslocamento para taxas por distância',
             updatedWeekdaysOnly: ({isWeekdaysOnly}: {isWeekdaysOnly: boolean}) =>
-                isWeekdaysOnly ? 'ativado apenas em dias de semana para exclusões de deslocamento' : 'desativou apenas dias de semana para exclusões de deslocamento',
+                isWeekdaysOnly ? 'ativou apenas dias de semana para exclusões de deslocamento' : 'desativou apenas dias de semana para exclusões de deslocamento',
         },
         updatedReimbursementChoice: (newReimbursementChoice: string, oldReimbursementChoice: string) =>
             `alterou o método de reembolso para "${newReimbursementChoice}" (antes "${oldReimbursementChoice}")`,

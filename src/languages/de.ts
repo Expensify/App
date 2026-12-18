@@ -9065,7 +9065,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 summaryHomeAndOffice: 'Standort für Zuhause und Büro verwenden',
                 optionHomeAndOfficeTitle: 'Übliche Pendelstrecke ausschließen',
                 optionHomeAndOfficeHelp: 'Zieht für jedes Mitglied den regulären Arbeitsweg auf Basis von Wohnort, Arbeitsmodell und Büro ab.',
-                weekdaysOnly: {title: 'Nur an Wochentagen', subtitle: 'Pendelfahrten nur von Montag bis Freitag ausschließen. Änderungen gelten für neue Ausgaben.'},
+                weekdaysOnly: {title: 'Nur an Wochentagen', subtitle: 'Pendelfahrten nur montags bis freitags ausschließen. Änderungen gelten für neue Ausgaben.'},
                 workspaceAddressRequired: {
                     title: 'Nicht so schnell …',
                     promptStart: 'Sie können die Einstellung „Nach Zuhause und Büro berechnen“ erst aktivieren, nachdem Sie zunächst einen Bürostandort hinzugefügt haben in',
