@@ -5,10 +5,12 @@ import {buildCannedSearchQuery, buildSearchQueryJSON, getSearchRootParamsFromRoo
 import CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 
 import type {LinkToOptions} from './linkTo/types';
 
 import createDynamicRoute from './dynamicRoutesUtils/createDynamicRoute';
+import getTopmostFullScreenRoute from './getTopmostFullScreenRoute';
 import isSearchTopmostFullScreenRoute from './isSearchTopmostFullScreenRoute';
 
 type GetCreateReportRouteParams = {
@@ -34,12 +36,22 @@ function navigateToCreateReportWorkspaceSelection(options?: LinkToOptions) {
 }
 
 /**
+ * Whether the Search page in focus is the Search root. Other pages of the Search navigator, like the Saved empty state, sit above a
+ * Search root that may still hold an earlier query, which getSearchRootParamsFromRootState would return.
+ */
+function isSearchRootFocused(): boolean {
+    const searchNavigatorState = getTopmostFullScreenRoute()?.state;
+    const focusedRoute = searchNavigatorState?.routes.at(searchNavigatorState.index ?? -1);
+    return focusedRoute?.name === SCREENS.SEARCH.ROOT;
+}
+
+/**
  * Returns the open Search page route when it is Reports or My reports, whose snapshot createNewReport adds the new report to.
  * A Search state kept from an earlier visit is skipped, so a report created outside Search always opens over Reports.
  * Other reports searches (e.g. Approve) may not list the new report, so they are skipped too.
  */
 function getOpenReportsSearchRoute(accountID: number): Route | undefined {
-    if (!isSearchTopmostFullScreenRoute()) {
+    if (!isSearchTopmostFullScreenRoute() || !isSearchRootFocused()) {
         return undefined;
     }
 

@@ -9,8 +9,11 @@ import getCreateReportRoute, {
     navigateToCreatedReportInReports,
     navigateToCreateReportWorkspaceSelection,
 } from '@src/libs/Navigation/helpers/getCreateReportRoute';
+import getTopmostFullScreenRoute from '@src/libs/Navigation/helpers/getTopmostFullScreenRoute';
 import isSearchTopmostFullScreenRoute from '@src/libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -30,12 +33,27 @@ jest.mock('@libs/SearchQueryUtils', () => ({
 
 jest.mock('@src/libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 
+jest.mock('@src/libs/Navigation/helpers/getTopmostFullScreenRoute', () => jest.fn());
+
 describe('getCreateReportRoute', () => {
     const mockNavigate = jest.mocked(Navigation.navigate);
     const mockGetActiveRoute = jest.mocked(Navigation.getActiveRoute);
     const mockSetNavigationActionToMicrotaskQueue = jest.mocked(Navigation.setNavigationActionToMicrotaskQueue);
     const mockIsSearchTopmostFullScreenRoute = jest.mocked(isSearchTopmostFullScreenRoute);
     const mockGetSearchRootParamsFromRootState = jest.mocked(getSearchRootParamsFromRootState);
+    const mockGetTopmostFullScreenRoute = jest.mocked(getTopmostFullScreenRoute);
+    const mockFocusedSearchScreen = (focusedScreen: string) =>
+        mockGetTopmostFullScreenRoute.mockReturnValue({
+            key: 'search-navigator',
+            name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+            state: {
+                routes: [
+                    {key: 'root', name: SCREENS.SEARCH.ROOT},
+                    {key: 'focused', name: focusedScreen},
+                ],
+                index: 1,
+            },
+        });
     const reportsRootQueryHash = buildSearchQueryJSON(buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}))?.hash;
 
     beforeEach(() => {
@@ -43,6 +61,7 @@ describe('getCreateReportRoute', () => {
         mockGetActiveRoute.mockReturnValue('workspace/123');
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
         mockGetSearchRootParamsFromRootState.mockReturnValue(undefined);
+        mockFocusedSearchScreen(SCREENS.SEARCH.ROOT);
     });
 
     it('returns the Reports search root route', () => {
@@ -199,5 +218,45 @@ describe('getCreateReportRoute', () => {
         expect(mockNavigate).toHaveBeenCalledTimes(2);
         expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), undefined);
         expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
+    });
+
+    it('navigates to Reports before opening the created report when the Saved empty page is in focus above a Reports search root', () => {
+        // Given the user visited Reports, then opened the Saved empty page, so the last Search root still holds the Reports query
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockFocusedSearchScreen(SCREENS.SEARCH.SAVED_EMPTY);
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}), searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
+
+        // When the created report is opened after the upgrade
+        const destination = getCreatedReportDestination(1);
+        navigateToCreatedReportInReports('42', destination);
+
+        // Then Reports opens first and its cached results get the report, since the page the user sees is not a reports search
+        expect(destination.additionalSnapshotHashes).toEqual([reportsRootQueryHash]);
+        expect(mockNavigate).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), undefined);
+        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
+    });
+
+    it('navigates to Reports before opening the created report when a partial Search state without an index ends with the Saved empty page', () => {
+        // Given a partial Search state, which has no index, whose last page is the Saved empty page above a Reports search root
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockGetTopmostFullScreenRoute.mockReturnValue({
+            key: 'search-navigator',
+            name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+            state: {
+                routes: [
+                    {key: 'root', name: SCREENS.SEARCH.ROOT},
+                    {key: 'saved-empty', name: SCREENS.SEARCH.SAVED_EMPTY},
+                ],
+            },
+        });
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}), searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
+
+        // When the destination of the created report is computed
+        const destination = getCreatedReportDestination(1);
+
+        // Then the last page counts as the focused one, so the Reports query under it is not reused
+        expect(destination.openReportsSearchRoute).toBeUndefined();
+        expect(destination.additionalSnapshotHashes).toEqual([reportsRootQueryHash]);
     });
 });
