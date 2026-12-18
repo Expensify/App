@@ -104,45 +104,44 @@ function handleDownload(
     });
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: OnDownloadFailed, appendTimestamp = true): Promise<void> => {
+const postDownloadFile = async (
+    translate: LocalizedTranslate,
+    url: string,
+    fileName?: string,
+    formData?: FormData,
+    onDownloadFailed?: OnDownloadFailed,
+    appendTimestamp = true,
+): Promise<void> => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
     };
 
-    return fetch(url, fetchOptions)
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error('Failed to download file');
-            }
-            const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return response
-                    .json()
-                    .catch(() => undefined)
-                    .then((body: unknown) => {
-                        throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
-                    });
-            }
-            return response.blob().then(readBlobAsBase64);
-        })
-        .then((fileData) => {
-            const resolvedFileName = fileName ?? 'Expensify';
-            const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-            const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-            return RNFS.writeFile(downloadPath, fileData, 'base64').then(() => downloadPath);
-        })
-        .then((downloadPath) => saveLocalFileToGallery(downloadPath, getFileName(downloadPath)).then(() => downloadPath))
-        .then((downloadPath) => {
-            RNFetchBlob.fs.unlink(downloadPath);
-            showSuccessAlert(translate);
-        })
-        .catch((error: unknown) => {
-            if (!onDownloadFailed) {
-                showGeneralErrorAlert(translate);
-            }
-            onDownloadFailed?.(getDownloadErrorMetadata(error));
-        });
+    try {
+        const response = await fetch(url, fetchOptions);
+        if (!response.ok) {
+            throw new Error('Failed to download file');
+        }
+        const contentType = response.headers.get('content-type');
+        if (isErrorResponseForFileDownload(contentType, fileName)) {
+            const body: unknown = await response.json().catch(() => undefined);
+            throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
+        }
+        const fileData = await readBlobAsBase64(await response.blob());
+
+        const resolvedFileName = fileName ?? 'Expensify';
+        const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+        const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
+        await RNFS.writeFile(downloadPath, fileData, 'base64');
+        await saveLocalFileToGallery(downloadPath, getFileName(downloadPath));
+        RNFetchBlob.fs.unlink(downloadPath);
+        showSuccessAlert(translate);
+    } catch (error) {
+        if (!onDownloadFailed) {
+            showGeneralErrorAlert(translate);
+        }
+        onDownloadFailed?.(getDownloadErrorMetadata(error));
+    }
 };
 
 /**

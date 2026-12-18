@@ -12,7 +12,7 @@ import {appendTimeToFileName, FileDownloadError, getDownloadErrorMetadata, getFi
 /**
  * The function downloads an attachment on web platforms.
  */
-const fetchFileDownload: FileDownload = (
+const fetchFileDownload: FileDownload = async (
     translate,
     url,
     fileName,
@@ -40,7 +40,7 @@ const fetchFileDownload: FileDownload = (
         // Different origin URLs might pose a CORS issue during direct downloads.
         // Opening in a new tab avoids this limitation, letting the browser handle the download.
         openExternalLink(url);
-        return Promise.resolve();
+        return;
     }
 
     const fetchOptions: RequestInit = {
@@ -49,34 +49,28 @@ const fetchFileDownload: FileDownload = (
         credentials: 'same-origin',
     };
 
-    return fetch(url, fetchOptions)
-        .then((response) => {
-            const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return response
-                    .json()
-                    .catch(() => undefined)
-                    .then((body: unknown) => {
-                        throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
-                    });
-            }
-            return response.blob();
-        })
-        .then((blob) => {
-            // Create blob link to download
-            const href = URL.createObjectURL(new Blob([blob]));
-            const resolvedFileName = fileName ?? getFileName(url);
-            const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-            createDownloadLink(href, completeFileName);
-        })
-        .catch((error: unknown) => {
-            if (onDownloadFailed) {
-                onDownloadFailed(getDownloadErrorMetadata(error));
-            } else {
-                // file could not be downloaded, open sourceURL in new tab
-                openExternalLink(url);
-            }
-        });
+    try {
+        const response = await fetch(url, fetchOptions);
+        const contentType = response.headers.get('content-type');
+        if (isErrorResponseForFileDownload(contentType, fileName)) {
+            const body: unknown = await response.json().catch(() => undefined);
+            throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
+        }
+        const blob = await response.blob();
+
+        // Create blob link to download
+        const href = URL.createObjectURL(new Blob([blob]));
+        const resolvedFileName = fileName ?? getFileName(url);
+        const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+        createDownloadLink(href, completeFileName);
+    } catch (error) {
+        if (onDownloadFailed) {
+            onDownloadFailed(getDownloadErrorMetadata(error));
+        } else {
+            // file could not be downloaded, open sourceURL in new tab
+            openExternalLink(url);
+        }
+    }
 };
 
 export default fetchFileDownload;
