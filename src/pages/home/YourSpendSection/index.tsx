@@ -17,7 +17,7 @@ import {buildCardsViewAllQuery} from './queries';
 import SpendSectionContainer from './SpendSectionContainer';
 import SpendStatGrid from './SpendStatGrid';
 import TotalStat from './TotalStat';
-import {useYourSpendData, YOUR_SPEND_CARD_KIND, YOUR_SPEND_ROW_STATE} from './useYourSpendData';
+import {useYourSpendData, YOUR_SPEND_ROW_STATE} from './useYourSpendData';
 
 function isTotalVisible(state: YourSpendRowState) {
     return state === YOUR_SPEND_ROW_STATE.LOADING || state === YOUR_SPEND_ROW_STATE.READY;
@@ -28,9 +28,8 @@ function YourSpendSection() {
     const {accountID} = useCurrentUserPersonalDetails();
     const {translate} = useLocalize();
 
-    // The member pays personal cards off themselves, so those count as reimbursements, never as company spend.
-    const personalCardRows = cardRows.filter((cardRow) => cardRow.kind !== YOUR_SPEND_CARD_KIND.EXPENSIFY && cardRow.isPersonal);
-    const companyCardRows = cardRows.filter((cardRow) => cardRow.kind === YOUR_SPEND_CARD_KIND.EXPENSIFY || !cardRow.isPersonal);
+    const personalCardRows = cardRows.filter((cardRow) => cardRow.isReimbursement);
+    const companyCardRows = cardRows.filter((cardRow) => !cardRow.isReimbursement);
 
     const isApprovalVisible = isTotalVisible(approvalRowState);
     const isPaymentVisible = isTotalVisible(paymentRowState);
@@ -85,6 +84,7 @@ function YourSpendSection() {
                             ? buildCardsViewAllQuery(
                                   accountID,
                                   personalCardRows.map((cardRow) => cardRow.cardID),
+                                  true,
                               )
                             : undefined
                     }
@@ -106,6 +106,7 @@ function YourSpendSection() {
                             ? buildCardsViewAllQuery(
                                   accountID,
                                   companyCardRows.map((cardRow) => cardRow.cardID),
+                                  false,
                               )
                             : undefined
                     }

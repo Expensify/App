@@ -1277,6 +1277,12 @@ const translations: TranslationDeepObject<typeof en> = {
         yourSpend: {
             awaitingApproval: 'In afwachting van goedkeuring',
             repaidLast30Days: 'Terugbetaald afgelopen 30 dagen',
+            reimbursementsTitle: 'Vergoedingen',
+            companySpendTitle: 'Uitgaven van het bedrijf',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Kaart • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Kaart • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Resterende limiet: ${amount}`,
+            viewAll: 'Alles bekijken',
         },
         seeMore: ({count}: {count: number}) => `Bekijk nog ${count}`,
         recentlyAddedSection: {

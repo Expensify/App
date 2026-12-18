@@ -169,7 +169,7 @@ describe('buildRecentCardTransactionsQuery', () => {
     let queryString: string;
 
     beforeEach(() => {
-        queryString = buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID);
+        queryString = buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID, false);
     });
 
     it('returns a non-empty query string', () => {
@@ -218,7 +218,7 @@ describe('buildRecentCardTransactionsQuery', () => {
 describe('buildCardGroupQuery', () => {
     it('groups by card, so one response carries a per-card total', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
 
         // When the query is parsed
         const queryJSON = buildSearchQueryJSON(queryString);
@@ -230,7 +230,7 @@ describe('buildCardGroupQuery', () => {
 
     it('carries no cardID filter, so the hash survives a card being added or deleted', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
 
         // When the cardID filter is read back
         const values = getRawFiltersForKey(queryString, CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID);
@@ -241,7 +241,7 @@ describe('buildCardGroupQuery', () => {
 
     it('resolves from to the numeric accountID (not literal [me])', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
 
         // When the from filter is read back
         const values = getRawFiltersForKey(queryString, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM).flatMap((f) => (Array.isArray(f.value) ? f.value : [f.value]));
@@ -253,7 +253,7 @@ describe('buildCardGroupQuery', () => {
 
     it('windows the query to the same 30 days as the per-card tap-through query', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
 
         // When its date bound is compared against 30 days before today
         const dateStr = queryString.match(/date>([0-9]{4}-[0-9]{2}-[0-9]{2})/)?.[1];
@@ -267,26 +267,60 @@ describe('buildCardGroupQuery', () => {
     });
 });
 
+describe('reimbursable-only card queries', () => {
+    it('filters the grouped and per-card queries to reimbursable spend', () => {
+        // Given the queries behind personal card stats
+        const groupJSON = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID, true));
+        const cardJSON = buildSearchQueryJSON(buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID, true));
+
+        // When their reimbursable filter is read back
+        // Then both keep only reimbursable spend, so a stat and its tap-through agree
+        expect(getFilterFromQuery(groupJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
+        expect(getFilterFromQuery(cardJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
+    });
+
+    it('gives the reimbursable grouped query its own snapshot', () => {
+        // Given the grouped query with and without the reimbursable filter
+        // When their hashes are compared
+        const companyHash = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID, false))?.hash;
+        const reimbursableHash = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID, true))?.hash;
+
+        // Then they differ, so company card totals never overwrite personal card totals
+        expect(reimbursableHash).not.toBe(companyHash);
+    });
+});
+
 describe('buildCardsViewAllQuery', () => {
     it('filters to every card passed in', () => {
         // Given two cards, one of which Home does not show
         const cardIDs = [CARD_ID, CARD_ID + 1];
 
         // When the "View all" query is built
-        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, cardIDs));
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, cardIDs, false));
 
         // Then it filters by both cards so the hidden one is still reachable
         expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID).value).toEqual(cardIDs.map(String));
         expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM).value).toEqual([String(ACCOUNT_ID)]);
     });
 
-    it('matches the card stats, so it never drops non-reimbursable card spend', () => {
-        // Given a personal card whose stat counts both reimbursable and non-reimbursable spend
-        // When the "View all" query is built for it
-        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID]));
+    it('keeps non-reimbursable spend for company cards, matching their stats', () => {
+        // Given company cards, whose stats count all spend
+        // When the "View all" query is built for them
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID], false));
 
         // Then it has no reimbursable filter that would hide part of that spend
         expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toBeUndefined();
-        expect(getRawFiltersForKey(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID]), CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE).at(0)?.operator).toBe(CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN);
+        expect(getRawFiltersForKey(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID], false), CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE).at(0)?.operator).toBe(
+            CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN,
+        );
+    });
+
+    it('drops non-reimbursable spend for personal cards, matching their stats', () => {
+        // Given personal cards, whose stats count only reimbursable spend
+        // When the "View all" query is built for them
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID], true));
+
+        // Then it filters to reimbursable spend
+        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
     });
 });

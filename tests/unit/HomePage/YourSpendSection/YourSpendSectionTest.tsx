@@ -168,6 +168,7 @@ function companyCardRow(overrides: Partial<MockCardRow> = {}): MockCardRow {
         bank: THIRD_PARTY_BANK,
         fundID: '767578',
         isPersonal: false,
+        isReimbursement: false,
         ...overrides,
     };
 }
@@ -186,6 +187,7 @@ function expensifyCardRow(overrides: Partial<MockCardRow> = {}): MockCardRow {
         bank: 'Expensify Card' as CardFeedWithNumber,
         fundID: '999',
         isPersonal: false,
+        isReimbursement: false,
         ...overrides,
     };
 }
@@ -204,6 +206,7 @@ function personalCardRow(overrides: Partial<MockCardRow> = {}): MockCardRow {
         bank: THIRD_PARTY_BANK,
         fundID: undefined,
         isPersonal: true,
+        isReimbursement: true,
         ...overrides,
     };
 }
@@ -312,12 +315,13 @@ describe('YourSpendSection - Reimbursements', () => {
         // When View all is picked from its menu
         fireEvent.press(within(screen.getByTestId('reimbursements-section-overflow-menu')).getByText('homePage.yourSpend.viewAll'));
 
-        // Then it opens a search over every personal card, including the one Home leaves out
+        // Then it opens a search over the reimbursable spend of every personal card, including the one Home leaves out
         expect(Navigation.navigate).toHaveBeenCalledWith(
             ROUTES.SEARCH_ROOT.getRoute({
                 query: buildCardsViewAllQuery(
                     12345,
                     rows.map((row) => row.cardID),
+                    true,
                 ),
                 searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
             }),
@@ -459,6 +463,7 @@ describe('YourSpendSection - Company spend', () => {
                 query: buildCardsViewAllQuery(
                     12345,
                     rows.map((row) => row.cardID),
+                    false,
                 ),
                 searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
             }),
