@@ -143,33 +143,24 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    // Denials this mounted page submitted and is still awaiting confirmation for, so a confirmation that lands while away never toasts out of context.
-    const submittedDenials = useRef(new Set<string>());
+    // A denial's successData writes this marker, and it is client-local to the submitter, so a marker here always means this client denied the request. On mount it may hold a denial confirmed while the page was away.
+    const hasConsumedInitialDenyMarkers = useRef(false);
 
-    // Consume every confirmed marker so it can't replay on a later visit, but only toast for a denial this page instance submitted and is still awaiting.
+    // Toast each confirmed denial once, then clear its marker so it can't replay. Markers already present on the first run are from a confirmation that landed while away, so consume them silently.
     useEffect(() => {
+        const shouldToast = hasConsumedInitialDenyMarkers.current;
+        hasConsumedInitialDenyMarkers.current = true;
         for (const [requestID, isConfirmed] of Object.entries(mergeRequestDenySuccess ?? {})) {
             if (!isConfirmed) {
                 continue;
             }
             clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
-            if (!submittedDenials.current.has(requestID)) {
+            if (!shouldToast) {
                 continue;
             }
-            submittedDenials.current.delete(requestID);
             Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
         }
     }, [mergeRequestDenySuccess, domainAccountID, translate, icons]);
-
-    const accountMergeRequestErrors = domainErrors?.accountMergeRequestErrors;
-    useEffect(() => {
-        for (const requestID of submittedDenials.current) {
-            if (!getLatestError(accountMergeRequestErrors?.[requestID]?.errors)) {
-                continue;
-            }
-            submittedDenials.current.delete(requestID);
-        }
-    }, [accountMergeRequestErrors]);
 
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
@@ -188,8 +179,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
-        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome; track the submission so only this live page toasts it.
-        submittedDenials.current.add(requestID);
+        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome.
         denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 
