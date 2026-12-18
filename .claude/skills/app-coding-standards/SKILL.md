@@ -22,6 +22,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 | Clean React Patterns | `CLEAN-REACT-PATTERNS-*` | Composition, component ownership, state structure, prop typing, function components |
 | UI | `UI-*` | Loading indicators, scrollable pages, styling conventions |
 | Privacy | `PRIVACY-*` | FullStory masking of sensitive data |
+| Testing | `TESTING-*` | Automated regression coverage for changed behavior |
 
 ## Quick Reference
 
@@ -99,3 +100,6 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 ### Onyx
 - [ONYX-1](rules/onyx-1-no-render-reachable-onyx-read.md) — Keep Onyx reads off the render path and out of a written tick
 - [ONYX-2](rules/onyx-2-use-onyx-vs-use-onyx-state.md) — useOnyx for single-key reads, useOnyxState for results derived from multiple keys
+
+### Testing
+- [TESTING-1](rules/testing-1-regression-coverage.md) — Cover concrete behavior changes with regression tests
