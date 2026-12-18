@@ -1,8 +1,7 @@
-import {forEachAssignedCard, getCardDescriptionForSearchTable} from '@libs/CardUtils';
+import {getCardDescriptionForSearchTable} from '@libs/CardUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 
 import CONST from '@src/CONST';
-import type {Card} from '@src/types/onyx';
 
 import useCardsLists from './useCardsLists';
 import useLoadSearchCardData from './useLoadSearchCardData';
@@ -22,26 +21,30 @@ function useExpenseDefaultCardNames(shouldLoadCards = true): Record<string, stri
     const {translate, formatPhoneNumber} = useLocalize();
     useLoadSearchCardData(shouldLoadCards);
     const [cardsLists] = useCardsLists();
-    // `cardList` sits alongside the cards as the feed's plan metadata rather than as a card of its own, so it is skipped.
-    const allCards: Card[] = [];
-    for (const cardsList of Object.values(cardsLists ?? {})) {
-        forEachAssignedCard(cardsList, (card) => allCards.push(card));
-    }
     // Only the owners of the cards of all feeds are read, so writes to anyone else's profile skip this hook
-    const [allPersonalDetails] = usePersonalDetailsByIDs(allCards.map((card) => card.accountID));
+    const [allPersonalDetails] = usePersonalDetailsByIDs(
+        Object.values(cardsLists ?? {}).flatMap((cardsList) => {
+            const {cardList, ...feedCards} = cardsList ?? {};
+            return Object.values(feedCards).map((card) => card.accountID);
+        }),
+    );
 
     const cards: Record<string, string> = {};
-    for (const card of allCards) {
-        // Two cards of the same feed read alike until the cardholder names them apart, which is how the spend
-        // rules name a card too.
-        const cardholderName = temporaryGetDisplayNameOrDefault({
-            passedPersonalDetails: allPersonalDetails?.[card.accountID ?? CONST.DEFAULT_NUMBER_ID],
-            defaultValue: '',
-            shouldFallbackToHidden: false,
-            translate,
-            formatPhoneNumber,
-        });
-        cards[String(card.cardID)] = getCardDescriptionForSearchTable(card, translate, cardholderName || undefined);
+    for (const cardsList of Object.values(cardsLists ?? {})) {
+        // `cardList` sits alongside the cards as the feed's plan metadata rather than as a card of its own.
+        const {cardList, ...feedCards} = cardsList ?? {};
+        for (const card of Object.values(feedCards)) {
+            // Two cards of the same feed read alike until the cardholder names them apart, which is how the spend
+            // rules name a card too.
+            const cardholderName = temporaryGetDisplayNameOrDefault({
+                passedPersonalDetails: allPersonalDetails?.[card.accountID ?? CONST.DEFAULT_NUMBER_ID],
+                defaultValue: '',
+                shouldFallbackToHidden: false,
+                translate,
+                formatPhoneNumber,
+            });
+            cards[String(card.cardID)] = getCardDescriptionForSearchTable(card, translate, cardholderName || undefined);
+        }
     }
 
     return cards;

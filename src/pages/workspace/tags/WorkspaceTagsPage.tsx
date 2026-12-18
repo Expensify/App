@@ -126,6 +126,8 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     const {environmentURL} = useEnvironment();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy?.id}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`);
+    // Only the approvers of the approval rules are read, so writes to other members' profiles skip this page
+    const employeePersonalDetails = usePersonalDetailsByLogins((policy?.rules?.approvalRules ?? []).map((rule) => rule.approver).filter((email) => !!policy?.employeeList?.[email]));
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Gear', 'Table', 'Download', 'Plus', 'Trashcan', 'Close', 'Trashcan', 'Checkmark']);
     const buildDynamicRoute = useScreenBoundDynamicRoute();
     const {canWrite: canWriteTags, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
@@ -256,8 +258,6 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     }
 
     const shouldShowApproverColumn = isControlPolicyWithWideLayout && !isMultiLevelTags && arePolicyRulesEnabled(policy, policyCategories) && Object.keys(tagApproverEmails).length > 0;
-    // Only the approvers shown in the column are read, so writes to other members' profiles skip this page
-    const employeePersonalDetails = usePersonalDetailsByLogins(shouldShowApproverColumn ? Object.values(tagApproverEmails).filter((email) => !!policy?.employeeList?.[email]) : []);
     const updateWorkspaceTagEnabled = (value: boolean, tagName: string) => {
         if (!canWriteTags) {
             showReadOnlyModal();
