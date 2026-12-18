@@ -1,8 +1,59 @@
-import {getDecodedTagName, getTagNameError, isTagMissing, trimTag} from '@libs/TagUtils';
+import {getDecodedTagName, getRuleTagRows, getTagNameError, isTagMissing, trimTag} from '@libs/TagUtils';
 
 import CONST from '@src/CONST';
+import type {PolicyTagLists} from '@src/types/onyx';
+
+import type {ValueOf} from 'type-fest';
 
 describe('TagUtils', () => {
+    describe('getRuleTagRows', () => {
+        it('keeps saved levels with escaped colons and gaps accessible without workspace lists', () => {
+            // Given a saved rule whose workspace no longer supplies any tag lists.
+            const tag = 'Sales\\:West::Project';
+
+            // When building its editable tag rows.
+            const rows = getRuleTagRows([], tag, 'Tag');
+
+            // Then only nonempty saved levels get rows, retaining their original navigation indexes.
+            expect(rows).toEqual([
+                {name: 'Tag', orderWeight: 0},
+                {name: 'Tag', orderWeight: 2},
+            ]);
+        });
+
+        it('merges saved levels with available lists without duplicates or empty disabled rows', () => {
+            // Given partially available workspace lists and saved values missing from their options.
+            const lists: Array<ValueOf<PolicyTagLists>> = [
+                {name: 'Department', orderWeight: 0, required: false, tags: {Support: {name: 'Support', enabled: true}}},
+                {name: 'Project', orderWeight: 2, required: false, tags: {}},
+                {name: 'Unused', orderWeight: 3, required: false, tags: {Disabled: {name: 'Disabled', enabled: false}}},
+            ];
+
+            // When building rows before and after the missing list is loaded.
+            const rows = getRuleTagRows(lists, 'Sales:Client:OldProject', 'Tag');
+            const loadedRows = getRuleTagRows([...lists, {name: 'Client', orderWeight: 1, required: false, tags: {}}], 'Sales:Client:OldProject', 'Tag');
+
+            // Then existing names survive, missing levels are visible, and hydration replaces the fallback.
+            expect(rows).toEqual([
+                {name: 'Department', orderWeight: 0},
+                {name: 'Tag', orderWeight: 1},
+                {name: 'Project', orderWeight: 2},
+            ]);
+            expect(loadedRows).toEqual([
+                {name: 'Department', orderWeight: 0},
+                {name: 'Client', orderWeight: 1},
+                {name: 'Project', orderWeight: 2},
+            ]);
+        });
+
+        it('does not invent tag rows for an empty rule without available choices', () => {
+            // Given a new rule and no workspace lists.
+            // When building its rows.
+            // Then no empty fallback is shown.
+            expect(getRuleTagRows([], '', 'Tag')).toEqual([]);
+        });
+    });
+
     describe('isTagMissing', () => {
         it('returns true if tag is undefined', () => {
             expect(isTagMissing(undefined)).toBe(true);

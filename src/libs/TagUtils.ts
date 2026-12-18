@@ -1,13 +1,35 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {PolicyTags} from '@src/types/onyx';
+import type {PolicyTagLists, PolicyTags} from '@src/types/onyx';
+
+import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
 
 import {escapeTagName} from './PolicyUtils';
 import StringUtils from './StringUtils';
+import {getEnabledTags} from './TagsOptionsListUtils';
+import getTagArrayFromName from './TransactionUtils/getTagArrayFromName';
 import {containsHtmlTag} from './ValidationUtils';
+
+/** Keeps saved rule tags editable even when their workspace tag lists are unavailable. */
+function getRuleTagRows(policyTags: Array<ValueOf<PolicyTagLists>>, tag: string, fallbackName: string): Array<Pick<ValueOf<PolicyTagLists>, 'name' | 'orderWeight'>> {
+    const formTags = getTagArrayFromName(tag);
+    const rows = policyTags
+        .filter(({orderWeight, tags}) => !!formTags.at(orderWeight) || getEnabledTags(tags, tag, orderWeight).length > 0)
+        .map(({name, orderWeight}) => ({name, orderWeight}));
+    const listIndexes = new Set(policyTags.map(({orderWeight}) => orderWeight));
+
+    for (const [orderWeight, formTag] of formTags.entries()) {
+        if (!formTag || listIndexes.has(orderWeight)) {
+            continue;
+        }
+        rows.push({name: fallbackName, orderWeight});
+    }
+
+    return rows.sort((left, right) => left.orderWeight - right.orderWeight);
+}
 
 /**
  * Checks if a tag value is missing/empty
@@ -101,4 +123,4 @@ function getTagNameErrorMessage(translate: LocaleContextProps['translate'], erro
     }
 }
 
-export {isTagMissing, trimTag, getDecodedTagName, getTagNameError, getTagNameErrorMessage};
+export {isTagMissing, trimTag, getDecodedTagName, getTagNameError, getTagNameErrorMessage, getRuleTagRows};

@@ -52,7 +52,7 @@ function AddTagPage({route}: AddTagPageProps) {
     }
     const tagItems = tags;
 
-    const selectedTagItem = tagItems.find(({value}) => value === formTag);
+    const selectedTagItem = formTag ? {name: getCleanedTagName(formTag), value: formTag} : undefined;
 
     const backToRoute = hash ? ROUTES.SETTINGS_RULES_EDIT.getRoute(hash) : ROUTES.SETTINGS_RULES_ADD.getRoute();
 
