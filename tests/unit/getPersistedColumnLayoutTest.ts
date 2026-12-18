@@ -130,7 +130,7 @@ describe('getPersistedColumnLayout with a capped column group', () => {
     const storedTableColumnWidths = {availableColumnsWidth: 600, columnWidths, resizedColumnKeys: ['a', 'b', 'c', 'd', 'e']};
     const cappedColumnGroup = {columnKeys: ['a', 'b', 'c'], maxWidth: 300};
 
-    function getLayout(stored: StoredTableColumnWidths, tableWidth = 600, maxWidth = cappedColumnGroup.maxWidth) {
+    function getLayout(stored: StoredTableColumnWidths | undefined, tableWidth = 600, maxWidth = cappedColumnGroup.maxWidth) {
         return getPersistedColumnLayout({
             columns,
             freshColumnWidths: columnWidths,
@@ -166,15 +166,18 @@ describe('getPersistedColumnLayout with a capped column group', () => {
         expect(widerLayout.resolvedColumnWidths).toMatchObject({a: 200, b: 130, c: 170});
     });
 
-    it('saves the column before the dragged one at the width it shows, so an older app that ignores its uncapped width paints it as the drag left it', () => {
+    it("saves the group's other columns at their width before the cap, with the narrower widths they show next to them", () => {
         // Given the group narrowed to 100px columns in a 600px table
         const layout = getLayout(storedTableColumnWidths);
 
         // When the middle column is dragged 30px wider
         const saved = settle(layout, 'b', 130, true);
 
-        // Then the first column is saved at the 100px it shows, with the 200px it had before the cap next to it
-        expect(saved).toMatchObject({columnWidths: {a: 100, b: 130, c: 200}, heldColumnKey: 'b', uncappedColumnWidths: {a: 200}});
+        // Then the other two are saved at their 200px, so the cap's narrowing stays temporary, next to the 100px and 70px they show
+        expect(saved).toMatchObject({columnWidths: {a: 200, b: 130, c: 200}, heldColumnKey: 'b', cappedColumnWidths: {a: 100, c: 70}});
+
+        // And nothing says the group is narrower than its cap asks, because the drag left it exactly at the cap
+        expect(saved).not.toHaveProperty('cappedSlackWidth');
     });
 
     it('widens the column before the dragged one back first as the table widens, and only then the one after it', () => {
@@ -213,22 +216,146 @@ describe('getPersistedColumnLayout with a capped column group', () => {
         expect(getLayout(resized).resolvedColumnWidths).toMatchObject({a: 100, b: 138, c: 62});
     });
 
-    it('paints the group as it was when a column outside it is resized while the cap narrows the dragged column too', () => {
-        // Given the middle column dragged 30px wider, and a cap tightened to 250px, which narrows the dragged column too
-        // because the last column is already at its floor and the first one at the width the drag left it
+    it('narrows the column before the dragged one no sooner than before, after the dragged column is resized again where the whole group fits', () => {
+        // Given the middle column dragged 30px wider, which left the first one at 100px and the last one at 70px
         const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
-        const squeezedLayout = getLayout(saved, 600, 250);
-        expect(squeezedLayout.resolvedColumnWidths.b).toBeLessThan(130);
+
+        // When the table widens to 1130px, where every column has its whole width, and the middle column is dragged 8px wider there
+        const fittingLayout = getLayout(saved, 1130);
+        expect(fittingLayout.resolvedColumnWidths).toMatchObject({a: 200, b: 130, c: 200});
+        const resized = settle(fittingLayout, 'b', 138, true) ?? saved;
+
+        // Then in a 1000px table the last column is down at its 70px before the first one gives up its first 8px
+        expect(getLayout(resized, 1000).resolvedColumnWidths).toMatchObject({a: 192, b: 138, c: 70});
+    });
+
+    it('keeps the widths saved for the two columns after the dragged one, after the dragged column is resized again in a wider table', () => {
+        // Given the middle column dragged 30px wider and then the first one 8px wider, which leaves the two after it at 125px and 67px
+        const middleSaved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+        const saved = settle(getLayout(middleSaved), 'a', 108, true) ?? middleSaved;
+        expect(getLayout(saved).resolvedColumnWidths).toMatchObject({a: 108, b: 125, c: 67});
+
+        // When the table widens to 1000px, where those two are back at 129px and 163px, and the first column is dragged 8px wider there
+        const widerLayout = getLayout(saved, 1000);
+        expect(widerLayout.resolvedColumnWidths).toMatchObject({a: 108, b: 129, c: 163});
+        const resized = settle(widerLayout, 'a', 116, true) ?? saved;
+
+        // Then the drag takes the 8px from them the way the cap would, so the save keeps their widths
+        expect(resized).toMatchObject({cappedColumnWidths: {b: 125, c: 67}});
+        expect(getLayout(resized, 1000).resolvedColumnWidths).toMatchObject({a: 116, b: 128, c: 156});
+
+        // And back in the 600px table only those 8px moved
+        expect(getLayout(resized).resolvedColumnWidths).toMatchObject({a: 116, b: 120, c: 64});
+    });
+
+    it('keeps the column before the dragged one at its narrowest width, after the dragged column is narrowed in a wider table', () => {
+        // Given the middle column dragged 30px wider, which left the first one at 100px and the last one at 70px
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+
+        // When the table widens to 950px, where the first column is back at 150px, and the middle column is dragged 20px narrower there
+        const widerLayout = getLayout(saved, 950);
+        expect(widerLayout.resolvedColumnWidths).toMatchObject({a: 150, b: 130, c: 70});
+        const resized = settle(widerLayout, 'b', 110, true) ?? saved;
+
+        // Then the last column takes the 20px, which the saved widths don't lead to, so it is saved as painted
+        expect(getLayout(resized, 950).resolvedColumnWidths).toMatchObject({a: 150, b: 110, c: 90});
+
+        // And back in the 600px table the first column is at its 100px again
+        expect(getLayout(resized).resolvedColumnWidths).toMatchObject({a: 100, b: 110, c: 90});
+    });
+
+    it('narrows the dragged column only once the others are at their floor, and paints that again after a column outside the group is resized', () => {
+        // Given the middle column dragged 30px wider, and a cap tightened to 200px, which leaves the other two at their floor
+        // and takes the last 26px from the dragged column
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+        const squeezedLayout = getLayout(saved, 600, 200);
+        expect(squeezedLayout.resolvedColumnWidths).toMatchObject({a: CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH, b: 104, c: CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH});
 
         // When a column outside the group is resized under that cap
         const resized = settle(squeezedLayout, 'd', 310, true) ?? saved;
 
         // Then nothing in the group moves when the save is painted
         const {a, b, c} = squeezedLayout.resolvedColumnWidths;
-        expect(getLayout(resized, 600, 250).resolvedColumnWidths).toMatchObject({a, b, c});
+        expect(getLayout(resized, 600, 200).resolvedColumnWidths).toMatchObject({a, b, c});
 
         // And the dragged column gets its 130px back once the cap eases
         expect(getLayout(resized).resolvedColumnWidths).toMatchObject({a: 100, b: 130, c: 70});
+    });
+
+    it('moves nothing when a drag starts on a column before the one the user resized last', () => {
+        // Given the middle column dragged 30px wider, which left the first one at 100px and the last one at 70px
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+        const savedLayout = getLayout(saved);
+
+        // When a drag starts on the first column, before the pointer moves
+        const draggedWidths = savedLayout.getResizedColumnWidths('a', savedLayout.resolvedColumnWidths.a ?? 0);
+
+        // Then the two columns after it keep the widths they show, instead of sharing their room again
+        expect(draggedWidths).toEqual({a: 100, b: 130, c: 70});
+    });
+
+    it("leaves the group's other columns where they are when its last column is dragged narrower, and keeps them there when the save is painted", () => {
+        // Given the group narrowed to 100px columns in a 600px table
+        const layout = getLayout(storedTableColumnWidths);
+
+        // When the last column is dragged 30px narrower, which no column after it can take
+        const saved = settle(layout, 'c', 70, true) ?? storedTableColumnWidths;
+
+        // Then the 30px the group is now inside its cap are saved, so the first two don't widen when the save is painted
+        expect(saved).toMatchObject({cappedColumnWidths: {a: 100, b: 100}, cappedSlackWidth: 30});
+        expect(getLayout(saved).resolvedColumnWidths).toMatchObject({a: 100, b: 100, c: 70});
+
+        // And in a 950px table, where the row overflows by 50px less than the cap takes, the first two get those 50px back
+        expect(getLayout(saved, 950).resolvedColumnWidths).toMatchObject({a: 125, b: 125, c: 70});
+    });
+
+    it("narrows the group only by what a resize outside it adds to the row, after the group's last column was dragged narrower", () => {
+        // Given the last group column dragged 30px narrower in a 600px table, which saves the group 30px narrower than its cap asks
+        const saved = settle(getLayout(storedTableColumnWidths), 'c', 70, true) ?? storedTableColumnWidths;
+
+        // When the table widens to 1100px, where every column fits, and a column outside the group is resized 8px wider there
+        const widerLayout = getLayout(saved, 1100);
+        expect(widerLayout.resolvedColumnWidths).toEqual({a: 200, b: 200, c: 70, d: 300, e: 330});
+        const resized = settle(widerLayout, 'd', 308, true) ?? saved;
+
+        // Then the group gives up the 8px the row now overflows by, and not the 30px on top of them
+        expect(resized).not.toHaveProperty('cappedSlackWidth');
+        expect(getLayout(resized, 1100).resolvedColumnWidths).toEqual({a: 196, b: 196, c: 70, d: 308, e: 330});
+    });
+
+    it("doesn't let the group's columns absorb the room the table loses", () => {
+        // Given a table where the user hasn't resized any column, whose middle group column is dragged 30px wider
+        const saved = settle(getLayout(undefined), 'b', 130, true) ?? undefined;
+
+        // When the table narrows by 100px
+        const narrowerLayout = getLayout(saved, 500);
+
+        // Then the two columns outside the group absorb the 100px, and the group paints what it did in the 600px table
+        expect(narrowerLayout.resolvedColumnWidths).toEqual({a: 100, b: 130, c: 70, d: 250, e: 250});
+    });
+
+    it('keeps the dragged column at its width after a column outside the group is resized in a wider table, when the user never resized the others', () => {
+        // Given a table where the user hasn't resized any column, whose last group column is dragged 30px narrower
+        const saved = settle(getLayout(undefined), 'c', 70, true) ?? undefined;
+
+        // When the table widens to 1100px and the last column of the row is dragged 30px wider there
+        const widerLayout = getLayout(saved, 1100);
+        const resized = settle(widerLayout, 'e', (widerLayout.resolvedColumnWidths.e ?? 0) + 30, true) ?? saved;
+
+        // Then the dragged group column still has its 70px there and in a narrower table
+        expect(getLayout(resized, 1100).resolvedColumnWidths.c).toBe(70);
+        expect(getLayout(resized, 1000).resolvedColumnWidths.c).toBe(70);
+    });
+
+    it('ends the row at the edge of a table wide enough for every column, after a drag in a narrow table where the cap narrowed the group', () => {
+        // Given a table where the user hasn't resized any column, whose middle group column is dragged 30px wider in a 600px table
+        const saved = settle(getLayout(undefined), 'b', 130, true) ?? undefined;
+
+        // When the table widens to 1200px, where the group fits its 600px cap
+        const widerLayout = getLayout(saved, 1200, 600);
+
+        // Then the two columns outside the group share only the 70px the row has left, so the table doesn't scroll sideways
+        expect(widerLayout.resolvedColumnWidths).toEqual({a: 200, b: 130, c: 200, d: 335, e: 335});
     });
 
     it('gives the column before the dragged one its whole width back once it leaves the group', () => {
@@ -267,6 +394,26 @@ describe('getPersistedColumnLayout with a capped column group', () => {
         expect(unpinnedLayout.resolvedColumnWidths).toMatchObject({a: 170, b: 130, c: 200});
     });
 
+    it('forgets the dragged column once it leaves the group and another column is resized', () => {
+        // Given the middle column dragged 30px wider, which saves it as the one the group narrows around
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+        expect(saved).toMatchObject({heldColumnKey: 'b', cappedColumnWidths: {a: 100, c: 70}});
+
+        // When it is unpinned with the column after it, and a column outside the group is resized
+        const unpinnedLayout = getPersistedColumnLayout({
+            columns,
+            freshColumnWidths: columnWidths,
+            storedTableColumnWidths: saved,
+            tableWidth: 600,
+            rowChromeWidths: NO_ROW_CHROME,
+            cappedColumnGroup: {...cappedColumnGroup, columnKeys: ['a']},
+        });
+        const resized = settle(unpinnedLayout, 'd', 310, true);
+
+        // Then the save no longer names it or the widths saved with it
+        expect(resized).toEqual({availableColumnsWidth: 600, columnWidths: {a: 200, b: 130, c: 200, d: 310, e: 300}, resizedColumnKeys: ['a', 'b', 'c', 'd', 'e']});
+    });
+
     it('gives a column the cap squeezed its room back when the column before it narrows later', () => {
         // Given the middle column dragged 30px wider, which narrowed the last one to 70px
         const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true);
@@ -299,6 +446,111 @@ describe('getPersistedColumnLayout with a capped column group', () => {
 
         // Then the other two are back from their floor, the three narrowing together to the cap again
         expect(reset).not.toHaveProperty('heldColumnKey');
+        expect(reset).not.toHaveProperty('cappedColumnWidths');
         expect(getLayout(reset ?? storedTableColumnWidths).resolvedColumnWidths).toMatchObject({a: 100, b: 100, c: 100});
+    });
+
+    it('lets the whole group narrow together again once another of its columns is reset', () => {
+        // Given the middle column dragged 30px wider, which left the first one at 100px and the last one at 70px
+        const saved = settle(getLayout(storedTableColumnWidths), 'b', 130, true) ?? storedTableColumnWidths;
+        const savedLayout = getLayout(saved);
+
+        // When the last column is reset
+        const resetWidth = savedLayout.getTargetColumnWidth('c', CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.RESET) ?? 0;
+        const reset = settle(savedLayout, 'c', resetWidth, false) ?? saved;
+
+        // Then no column is held anymore, so the three narrow by one factor
+        expect(reset).not.toHaveProperty('heldColumnKey');
+        expect(reset).not.toHaveProperty('cappedColumnWidths');
+        expect(getLayout(reset).resolvedColumnWidths).toMatchObject({a: 113, b: 74, c: 113});
+    });
+
+    it('saves a reset column at its fresh width, even when the cap lets it widen only part of the way', () => {
+        // Given the first column, whose fresh width is 260px, dragged down to 60px, which let the other two widen to 120px
+        const freshColumnWidths = {...columnWidths, a: 260};
+        const getWideFreshLayout = (stored: StoredTableColumnWidths, tableWidth = 600) =>
+            getPersistedColumnLayout({columns, freshColumnWidths, storedTableColumnWidths: stored, tableWidth, rowChromeWidths: NO_ROW_CHROME, cappedColumnGroup});
+        const narrowed = settle(getWideFreshLayout(storedTableColumnWidths), 'a', 60, true) ?? storedTableColumnWidths;
+        const narrowedLayout = getWideFreshLayout(narrowed);
+        expect(narrowedLayout.resolvedColumnWidths).toMatchObject({a: 60, b: 120, c: 120});
+
+        // When the first column is reset, which widens it only to 204px, because the other two stop at their floor
+        const resetWidth = narrowedLayout.getTargetColumnWidth('a', CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.RESET) ?? 0;
+        expect(narrowedLayout.getResizedColumnWidths('a', resetWidth)).toMatchObject({a: cappedColumnGroup.maxWidth - 2 * CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH});
+        const reset = settle(narrowedLayout, 'a', resetWidth, false) ?? storedTableColumnWidths;
+
+        // Then it is saved at its 260px, so the group narrows together again and a table with room shows the column at that width
+        expect(reset.columnWidths).toMatchObject({a: 260, b: 200, c: 200});
+        expect(getWideFreshLayout(reset).resolvedColumnWidths).toMatchObject({a: 118, b: 91, c: 91});
+        expect(getWideFreshLayout(reset, 1300).resolvedColumnWidths).toMatchObject({a: 260, b: 200, c: 200});
+    });
+});
+
+describe('getPersistedColumnLayout with every resizable column in the capped group', () => {
+    // Three 300px free-text columns, all in the group, followed by a fixed 100px column
+    const columns = [freeTextColumn('a'), freeTextColumn('b'), freeTextColumn('c'), getFixedColumn('amount', 100)];
+    const freshColumnWidths = {a: 300, b: 300, c: 300, amount: 100};
+
+    function getLayout(stored: StoredTableColumnWidths | undefined, tableWidth: number, maxWidth: number) {
+        return getPersistedColumnLayout({
+            columns,
+            freshColumnWidths,
+            storedTableColumnWidths: stored,
+            tableWidth,
+            rowChromeWidths: NO_ROW_CHROME,
+            cappedColumnGroup: {columnKeys: ['a', 'b', 'c'], maxWidth},
+        });
+    }
+
+    function settle(layout: PersistedColumnLayout, columnKey: string, width: number) {
+        return layout.getStoredTableColumnWidths({...layout.resolvedColumnWidths, ...layout.getResizedColumnWidths(columnKey, width)}, columnKey, true) ?? undefined;
+    }
+
+    it("takes the row's leftover from the group's last column before the row overflows", () => {
+        // Given a 1300px table, where the first column was dragged 100px narrower, so the last one paints the 400px the row has left
+        const saved = settle(getLayout(undefined, 1300, 800), 'a', 200);
+        const layout = getLayout(saved, 1300, 800);
+        expect(layout.resolvedColumnWidths).toEqual({a: 200, b: 300, c: 700, amount: 100});
+
+        // When the first column is dragged 50px wider
+        const draggedWidths = layout.getResizedColumnWidths('a', 250);
+
+        // Then the last column gives up 50px of the leftover, so the row still ends at the table's edge
+        expect(draggedWidths).toEqual({a: 250, b: 300, c: 650});
+
+        // And the save paints the same widths
+        expect(getLayout(settle(layout, 'a', 250), 1300, 800).resolvedColumnWidths).toEqual({a: 250, b: 300, c: 650, amount: 100});
+    });
+
+    it('narrows the columns after a dragged column only once the leftover is used up', () => {
+        // Given the same table, with 400px of leftover in the last column
+        const saved = settle(getLayout(undefined, 1300, 800), 'a', 200);
+        const layout = getLayout(saved, 1300, 800);
+
+        // When the first column is dragged 500px wider, 100px more than the leftover
+        const draggedWidths = layout.getResizedColumnWidths('a', 700);
+
+        // Then the two columns after it give up those 100px by one factor, and the row ends at the table's edge
+        expect(draggedWidths).toEqual({a: 700, b: 250, c: 250});
+
+        // And the save paints the same widths
+        expect(getLayout(settle(layout, 'a', 700), 1300, 800).resolvedColumnWidths).toEqual({a: 700, b: 250, c: 250, amount: 100});
+    });
+
+    it('keeps the widths saved with the dragged column after it is resized again where the last column paints the leftover', () => {
+        // Given a 700px table with a 400px cap, where the middle column was dragged 8px wider, which the last column made room for
+        const saved = settle(getLayout(undefined, 700, 400), 'b', 208);
+        expect(saved).toMatchObject({heldColumnKey: 'b', cappedColumnWidths: {a: 200, c: 192}});
+
+        // When the table widens to 1300px, where the last column paints 392px of leftover, and the middle column is dragged 8px narrower there
+        const widerLayout = getLayout(saved, 1300, 800);
+        expect(widerLayout.resolvedColumnWidths).toEqual({a: 300, b: 208, c: 692, amount: 100});
+        const resized = settle(widerLayout, 'b', 200);
+
+        // Then the leftover doesn't count as the last column's own width, so the saved widths stay
+        expect(resized).toMatchObject({cappedColumnWidths: {a: 200, c: 192}});
+
+        // And back in the 700px table only those 8px moved
+        expect(getLayout(resized, 700, 400).resolvedColumnWidths).toEqual({a: 208, b: 200, c: 192, amount: 100});
     });
 });

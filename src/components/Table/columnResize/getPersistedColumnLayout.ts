@@ -1,15 +1,16 @@
 /** Lays resizable columns out from the saved layout when there is one, and from the fresh widths otherwise. */
+import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
-import type {CappedColumnGroup} from './getCappedColumnGroupWidths';
+import type {CappedColumnGroup, CappedGroupLayout} from './getCappedColumnGroupWidths';
 import type {ResizableColumnLayout, RowChromeWidths} from './getResizableColumnLayout';
 import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
-import {getGroupExcessWidth} from './getCappedColumnGroupWidths';
+import {getCappedGroupLayout, getCappedSlackWidth} from './getCappedColumnGroupWidths';
 import getFrozenColumnWidths from './getFrozenColumnWidths';
 import getResizableColumnLayout, {getAvailableColumnsWidth} from './getResizableColumnLayout';
 
-type PersistedColumnLayout = Omit<ResizableColumnLayout, 'uncappedColumnWidths' | 'preSqueezeColumnWidths'> & {
+type PersistedColumnLayout = Omit<ResizableColumnLayout, 'uncappedColumnWidths'> & {
     /** Layout to save after `columnKey` is dragged or reset. `null` when no resized column is left. */
     getStoredTableColumnWidths: (columnWidths: Record<string, number>, columnKey: string, isResized: boolean) => StoredTableColumnWidths | null;
 };
@@ -43,35 +44,21 @@ function getPersistedColumnLayout({
 }: GetPersistedColumnLayoutParams): PersistedColumnLayout {
     const availableColumnsWidth = getAvailableColumnsWidth(tableWidth, rowChromeWidths);
 
-    // After the first drag, only room changes move the columns, so new content never shifts them.
-    const frozenColumnWidths = storedTableColumnWidths ? getFrozenColumnWidths({columns, storedTableColumnWidths, availableColumnsWidth}) : freshColumnWidths;
     const resizedColumnKeys = storedTableColumnWidths?.resizedColumnKeys ?? [];
     const heldColumnKey = storedTableColumnWidths?.heldColumnKey;
     const groupColumnKeys = cappedColumnGroup?.columnKeys ?? [];
 
-    // Columns saved narrower start from their uncapped width. Only those still before the held column narrow back.
-    const heldIndex = heldColumnKey ? groupColumnKeys.indexOf(heldColumnKey) : -1;
-    const resolvedColumnWidths = {...frozenColumnWidths};
-    const earlierColumnDeficits: Record<string, number> = {};
-    for (const [columnKey, uncappedWidth] of Object.entries(storedTableColumnWidths?.uncappedColumnWidths ?? {})) {
-        const frozenWidth = frozenColumnWidths[columnKey];
-        const deficit = uncappedWidth - (storedTableColumnWidths?.columnWidths[columnKey] ?? uncappedWidth);
-        if (frozenWidth === undefined || deficit <= 0) {
-            continue;
-        }
+    // After the first drag, only room changes move the columns, so new content never shifts them. The capped group's
+    // columns don't move with the room either, because only their cap narrows them.
+    const frozenColumnWidths = storedTableColumnWidths
+        ? getFrozenColumnWidths({columns, storedTableColumnWidths, availableColumnsWidth, cappedColumnKeys: groupColumnKeys})
+        : freshColumnWidths;
 
-        resolvedColumnWidths[columnKey] = frozenWidth + deficit;
-        const groupIndex = groupColumnKeys.indexOf(columnKey);
-        if (groupIndex !== -1 && groupIndex < heldIndex) {
-            earlierColumnDeficits[columnKey] = deficit;
-        }
-    }
-
-    const {uncappedColumnWidths, preSqueezeColumnWidths, ...layout} = getResizableColumnLayout({
+    const {uncappedColumnWidths, ...layout} = getResizableColumnLayout({
         columns,
-        resolvedColumnWidths,
-        earlierColumnDeficits,
-        heldNarrowingWidth: storedTableColumnWidths?.heldNarrowingWidth,
+        resolvedColumnWidths: frozenColumnWidths,
+        cappedColumnWidths: storedTableColumnWidths?.cappedColumnWidths,
+        cappedSlackWidth: storedTableColumnWidths?.cappedSlackWidth,
         resizedColumnKeys,
         tableWidth,
         rowChromeWidths,
@@ -95,64 +82,52 @@ function getPersistedColumnLayout({
                 nextHeldColumnKey = isResized ? columnKey : undefined;
             }
 
-            // Group columns are saved uncapped. Those before the held one are saved narrower, plus uncapped, to widen back later.
-            const nextHeldIndex = nextHeldColumnKey ? groupColumnKeys.indexOf(nextHeldColumnKey) : -1;
+            // Group columns are saved at their uncapped width, so the cap's narrowing stays temporary.
             const uncappedGroupWidths: Record<string, number> = {};
-            const earlierUncappedWidths: Record<string, number> = {};
-            const earlierSavedWidths: Record<string, number> = {};
-            let earlierNarrowingWidth = 0;
-            let hasNewEarlierColumn = false;
-            for (const [index, groupColumnKey] of groupColumnKeys.entries()) {
+            for (const groupColumnKey of groupColumnKeys) {
                 const uncappedWidth = uncappedColumnWidths[groupColumnKey];
-                if (groupColumnKey === columnKey || uncappedWidth === undefined) {
-                    continue;
-                }
-
-                if (index >= nextHeldIndex) {
+                if (groupColumnKey !== columnKey && uncappedWidth !== undefined) {
                     uncappedGroupWidths[groupColumnKey] = uncappedWidth;
-                    continue;
-                }
-
-                // A save that resizes no group column uses the widths from before the cap squeezed the group, so the next render squeezes it the same way.
-                const shownWidth = (isGroupColumnResized ? columnWidths[groupColumnKey] : preSqueezeColumnWidths[groupColumnKey]) ?? uncappedWidth;
-
-                // While the held column stays the same, a column keeps its saved width, so a save in a wider table doesn't raise it.
-                const frozenWidth = frozenColumnWidths[groupColumnKey];
-                const isSavedBefore = nextHeldColumnKey === heldColumnKey && earlierColumnDeficits[groupColumnKey] !== undefined && frozenWidth !== undefined;
-                const savedWidth = isSavedBefore ? Math.min(frozenWidth, shownWidth) : shownWidth;
-                earlierSavedWidths[groupColumnKey] = savedWidth;
-                if (uncappedWidth > savedWidth) {
-                    earlierUncappedWidths[groupColumnKey] = uncappedWidth;
-
-                    // The saved width is only how far the column may narrow back. How narrow it is now comes from the shown width.
-                    earlierNarrowingWidth += uncappedWidth - shownWidth;
-                    hasNewEarlierColumn ||= !isSavedBefore;
                 }
             }
 
-            const nextColumnWidths = {...columnWidths, ...earlierSavedWidths, ...uncappedGroupWidths};
-            const previousHeldNarrowingWidth = storedTableColumnWidths?.heldNarrowingWidth;
-            let heldNarrowingWidth: number | undefined;
-            if (cappedColumnGroup && Object.keys(earlierUncappedWidths).length > 0) {
-                const excessWidth = getGroupExcessWidth(columns, {...nextColumnWidths, ...earlierUncappedWidths}, cappedColumnGroup, availableColumnsWidth);
+            // A reset group column is saved at its fresh width, even when the cap let it widen only part of the way.
+            const resetWidth = isGroupColumnResized && !isResized ? layout.getTargetColumnWidth(columnKey, CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.RESET) : undefined;
+            if (resetWidth !== undefined) {
+                uncappedGroupWidths[columnKey] = resetWidth;
+            }
 
-                // Saving another column doesn't change how much the held column and the ones after it gave, so that amount is kept.
-                // It only grows or shrinks with the overflow the save adds. A column saved narrower for the first time has no
-                // earlier amount, so then it is worked out from the shown widths.
-                if (!isGroupColumnResized && !hasNewEarlierColumn && previousHeldNarrowingWidth !== undefined) {
-                    const paintedExcessWidth = getGroupExcessWidth(columns, uncappedColumnWidths, cappedColumnGroup, availableColumnsWidth);
-                    heldNarrowingWidth = previousHeldNarrowingWidth + Math.max(excessWidth, 0) - Math.max(paintedExcessWidth, 0);
-                } else {
-                    heldNarrowingWidth = excessWidth - earlierNarrowingWidth;
-                }
+            const nextColumnWidths = {...columnWidths, ...uncappedGroupWidths};
+
+            // A held column that left the group, unpinned or hidden, is forgotten with what was saved for it.
+            if (!cappedColumnGroup || !nextHeldColumnKey || !groupColumnKeys.includes(nextHeldColumnKey)) {
+                return {availableColumnsWidth, columnWidths: nextColumnWidths, resizedColumnKeys: nextResizedColumnKeys};
+            }
+
+            const cappedGroupParams = {
+                columns,
+                columnWidths: nextColumnWidths,
+                paintedColumnWidths: columnWidths,
+                cappedColumnGroup,
+                availableColumnsWidth,
+                heldColumnKey: nextHeldColumnKey,
+            };
+            let cappedGroupLayout: CappedGroupLayout = {};
+            if (isGroupColumnResized) {
+                cappedGroupLayout = getCappedGroupLayout({...cappedGroupParams, savedCappedGroupLayout: nextHeldColumnKey === heldColumnKey ? storedTableColumnWidths : undefined});
+            } else if (storedTableColumnWidths?.cappedColumnWidths) {
+                // Resizing a column outside the group keeps the widths saved with the held column. The group stays narrower
+                // than its cap asks only as far as it is on screen, so this save can't narrow it.
+                const slackWidth = Math.min(storedTableColumnWidths.cappedSlackWidth ?? 0, getCappedSlackWidth(cappedGroupParams));
+                cappedGroupLayout = {cappedColumnWidths: storedTableColumnWidths.cappedColumnWidths, ...(slackWidth > 0 ? {cappedSlackWidth: slackWidth} : {})};
             }
 
             return {
                 availableColumnsWidth,
                 columnWidths: nextColumnWidths,
                 resizedColumnKeys: nextResizedColumnKeys,
-                ...(nextHeldColumnKey ? {heldColumnKey: nextHeldColumnKey} : {}),
-                ...(heldNarrowingWidth === undefined ? {} : {uncappedColumnWidths: earlierUncappedWidths, heldNarrowingWidth}),
+                heldColumnKey: nextHeldColumnKey,
+                ...cappedGroupLayout,
             };
         },
     };

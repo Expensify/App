@@ -6,13 +6,13 @@ import CONST from '@src/CONST';
 
 import type {ValueOf} from 'type-fest';
 
-import type {CappedColumnGroup} from './getCappedColumnGroupWidths';
+import type {CappedColumnGroup, CappedGroupLayout} from './getCappedColumnGroupWidths';
 import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
 import {SCROLL_EXTENT_FLOOR_VARIABLE, getColumnWidthValue, getColumnsWidthExpression, getGrowableColumnTrack} from './columnWidthExpressions';
 import getAbsorbedColumnWidths from './getAbsorbedColumnWidths';
-import getCappedColumnGroupWidths, {getDraggedGroupColumnWidths, getEarlierColumnWidths} from './getCappedColumnGroupWidths';
-import getColumnsWidthSum from './getColumnsWidthSum';
+import getCappedColumnGroupWidths, {getDraggedGroupColumnWidths} from './getCappedColumnGroupWidths';
+import getColumnsWidthSum, {getLeftoverWidth} from './getColumnsWidthSum';
 import resolveDraggedColumnWidths, {getColumnAbsorbers, isColumnResizable} from './resolveDraggedColumnWidths';
 
 type ColumnWidthTarget = ValueOf<typeof CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET>;
@@ -32,7 +32,7 @@ type RowChromeWidths = {
     rowPaddingWidth: number;
 };
 
-type GetResizableColumnLayoutParams = {
+type GetResizableColumnLayoutParams = CappedGroupLayout & {
     /** Every column, in render order. */
     columns: ResizableColumn[];
 
@@ -55,12 +55,6 @@ type GetResizableColumnLayoutParams = {
 
     /** The capped group's column the user resized last. Omitted when the user hasn't resized one. */
     heldColumnKey?: string;
-
-    /** How much narrower than in `resolvedColumnWidths` the capped group's columns before `heldColumnKey` were saved, in px. */
-    earlierColumnDeficits?: Record<string, number>;
-
-    /** Width the capped group's columns from `heldColumnKey` on gave up to the cap when saved. Defaults to 0. */
-    heldNarrowingWidth?: number;
 };
 
 type ResizableColumnLayout = {
@@ -84,9 +78,6 @@ type ResizableColumnLayout = {
 
     /** `resolvedColumnWidths` before the capped group narrowed, so a save can keep that narrowing temporary. */
     uncappedColumnWidths: Record<string, number>;
-
-    /** `resolvedColumnWidths` before the cap narrowed the group, with the columns before the held one already at their saved width. */
-    preSqueezeColumnWidths: Record<string, number>;
 
     /** The narrowest width a drag may take a column to, for columns tighter than the default drag bound. */
     dragMinWidths: Record<string, number>;
@@ -124,8 +115,8 @@ function getResizableColumnLayout({
     freshColumnWidths,
     cappedColumnGroup,
     heldColumnKey,
-    earlierColumnDeficits,
-    heldNarrowingWidth = 0,
+    cappedColumnWidths,
+    cappedSlackWidth,
 }: GetResizableColumnLayoutParams): ResizableColumnLayout {
     const {selectionColumnWidth, totalGapWidth, rowMarginWidth, rowPaddingWidth} = rowChromeWidths;
     // Absorbs leftover width, so trailing headless columns like an arrow, menu or icon keep their size and stay at the right edge.
@@ -151,19 +142,10 @@ function getResizableColumnLayout({
     }
 
     const uncappedColumnWidths = {...columnWidths};
-    let preSqueezeColumnWidths = uncappedColumnWidths;
 
     // Before the leftover goes to the growable column, so the room the group gives up stays with the columns after it.
     if (cappedColumnGroup) {
-        // First, so the columns before the held one paint what the drag that saved them showed.
-        if (heldColumnKey && earlierColumnDeficits) {
-            Object.assign(
-                columnWidths,
-                getEarlierColumnWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey, deficits: earlierColumnDeficits, heldNarrowingWidth}),
-            );
-        }
-        preSqueezeColumnWidths = {...columnWidths};
-        Object.assign(columnWidths, getCappedColumnGroupWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}));
+        Object.assign(columnWidths, getCappedColumnGroupWidths({columns, columnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey, cappedColumnWidths, cappedSlackWidth}));
     }
 
     const resizableColumnKeys = columns.filter(isColumnResizable).map((column) => column.key);
@@ -171,11 +153,10 @@ function getResizableColumnLayout({
 
     // Absorbs wider columns to its left from the room it paints, leftover included, so the first pixels of a drag on it aren't dead.
     // A fixed-width column only fills the leftover through its track, so a drag takes that room before the row overflows.
-    // Floored so the row never overflows the table by a fraction of a pixel.
+    // From the raised widths, so a column lifted to its drag floor gives that space back instead of overflowing the row.
+    const leftoverWidth = isGrowableColumnResizable ? getLeftoverWidth(columns, columnWidths, availableColumnsWidth) : 0;
     if (growableColumnKey && isGrowableColumnResizable) {
-        // From the raised widths, so a column lifted to its drag floor gives that space back instead of overflowing the row.
-        const leftoverWidth = Math.floor(availableColumnsWidth - getColumnsWidthSum(columns, columnWidths));
-        columnWidths[growableColumnKey] = (columnWidths[growableColumnKey] ?? 0) + Math.max(leftoverWidth, 0);
+        columnWidths[growableColumnKey] = (columnWidths[growableColumnKey] ?? 0) + leftoverWidth;
     }
 
     const columnWidthValues = columns.map((column) => getColumnWidthValue(column.key, columnWidths[column.key] ?? 0));
@@ -213,11 +194,33 @@ function getResizableColumnLayout({
     const getDragBoundedWidth = (columnKey: string, width: number) => Math.max(Math.round(width), dragMinWidths[columnKey] ?? CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH);
 
     const getResizedColumnWidths = (columnKey: string, width: number) => {
-        const resizedGroupWidths = cappedColumnGroup?.columnKeys.includes(columnKey)
-            ? getDraggedGroupColumnWidths({columns, startWidths: columnWidths, uncappedWidths: uncappedColumnWidths, cappedColumnGroup, availableColumnsWidth, columnKey, width})
-            : undefined;
+        if (!cappedColumnGroup?.columnKeys.includes(columnKey)) {
+            return resolveDraggedColumnWidths({columns, startWidths: columnWidths, resizedColumnKeys, availableColumnsWidth, columnKey, width});
+        }
 
-        return resolveDraggedColumnWidths({columns, startWidths: columnWidths, resizedColumnKeys, availableColumnsWidth, columnKey, width, resizedGroupWidths});
+        // When the group holds every resizable column, its last one paints the leftover. That is the row's room and not the
+        // column's width, so a drag in the group starts without it, uses it up first, and gives back what it leaves.
+        const isLeftoverInGroup = !!growableColumnKey && isGrowableColumnResizable && cappedColumnGroup.columnKeys.includes(growableColumnKey);
+        const startWidths = growableColumnKey && isLeftoverInGroup ? {...columnWidths, [growableColumnKey]: (columnWidths[growableColumnKey] ?? 0) - leftoverWidth} : columnWidths;
+        const resizedGroupWidths = getDraggedGroupColumnWidths({
+            columns,
+            startWidths,
+            uncappedWidths: uncappedColumnWidths,
+            cappedColumnGroup,
+            availableColumnsWidth,
+            columnKey,
+            width,
+            heldColumnKey,
+            cappedColumnWidths,
+        });
+        const resizedWidths = resolveDraggedColumnWidths({columns, startWidths, resizedColumnKeys, availableColumnsWidth, columnKey, width, resizedGroupWidths});
+
+        if (!growableColumnKey || !isLeftoverInGroup) {
+            return resizedWidths;
+        }
+
+        const growableWidth = resizedWidths[growableColumnKey] ?? startWidths[growableColumnKey] ?? 0;
+        return {...resizedWidths, [growableColumnKey]: growableWidth + getLeftoverWidth(columns, {...startWidths, ...resizedWidths}, availableColumnsWidth)};
     };
 
     const getTargetColumnWidth = (columnKey: string, target: ColumnWidthTarget) => {
@@ -254,7 +257,6 @@ function getResizableColumnLayout({
         getResizedColumnWidths,
         resolvedColumnWidths: columnWidths,
         uncappedColumnWidths,
-        preSqueezeColumnWidths,
         dragMinWidths,
         getTargetColumnWidth,
     };
