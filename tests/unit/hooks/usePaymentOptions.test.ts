@@ -186,9 +186,10 @@ describe('usePaymentOptions', () => {
             ['offers', true],
             ['does not offer', false],
         ])('%s paying with an open EUR Corpay account on an AUD workspace that can pay via ABA when the beta is %s', async (_label, isBetaOn) => {
-            // Given an AUD workspace that can pay via ABA, whose admin has an open non-US Corpay business account in EUR
+            // Given an AUD workspace that can pay via ABA and pays conversion fees, whose admin has an open non-US Corpay business account in EUR
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.BETAS, isBetaOn ? [CONST.BETAS.PAY_VIA_ABA, CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY] : [CONST.BETAS.PAY_VIA_ABA]);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {globalReimbursementFXPreferCompany: true});
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
                     [CORPAY_BANK_ACCOUNT_ID]: {
                         methodID: CORPAY_BANK_ACCOUNT_ID,

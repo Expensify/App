@@ -957,8 +957,8 @@ describe('SettlementButton', () => {
             ['lists', true],
             ['does not list', false],
         ])('%s an EUR Corpay account for a NOK expense report when the beta is %s', async (_label, isBetaOn) => {
-            // Given a NOK expense report and an open EUR business account outside the US that Corpay manages
-            const nokPolicy = createTestPolicy({outputCurrency: 'NOK', achAccount: workspaceBankAccount});
+            // Given a NOK expense report on a workspace that pays conversion fees and an open EUR business account outside the US that Corpay manages
+            const nokPolicy = createTestPolicy({outputCurrency: 'NOK', achAccount: workspaceBankAccount, globalReimbursementFXPreferCompany: true});
             const nokReport = createExpenseReport({currency: 'NOK'});
             const bankAccountList = createBankAccountList('5678');
             bankAccountList[BANK_ACCOUNT_ID].bankCurrency = CONST.CURRENCY.EUR;
