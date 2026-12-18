@@ -109,7 +109,8 @@ jest.mock('@libs/actions/IOU/TrackExpense', () => {
         ...actual,
         planRequestMoney: jest.fn(),
         commitRequestMoney: jest.fn(),
-        trackExpense: jest.fn(),
+        planTrackExpense: jest.fn(),
+        commitTrackExpense: jest.fn(),
     };
 });
 jest.mock('@components/ProductTrainingContext', () => ({
@@ -1773,7 +1774,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 // And it still resolved the destination as a self-DM one, so confirming tracks the expense
                 fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-                await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+                await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             } finally {
                 getChatByParticipantsSpy.mockRestore();
             }
@@ -2391,7 +2392,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(await screen.findByText(/^Create .*expense/i));
 
             await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
-            expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
+            expect(TrackExpense.planTrackExpense).not.toHaveBeenCalled();
         });
 
         it('should route unreported distance expense to the self DM through trackExpense and never plan a distance request', async () => {
@@ -2470,7 +2471,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then it is tracked in the self DM, since CreateDistanceRequest has no self DM target
-            await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+            await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
     });

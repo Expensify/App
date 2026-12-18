@@ -74,7 +74,6 @@ function useConfirmationListDataWithPolicy({
     onSendMoney,
     onOpenParticipantPicker,
     onSwitchToTransaction,
-    showRemoveExpenseConfirmModal,
     isPerDiemRequest = false,
     isTimeRequest = false,
     isDistanceRequest = false,
@@ -82,6 +81,7 @@ function useConfirmationListDataWithPolicy({
     distanceState,
     onUnsavedAmountInputChange,
     isDiscardModalVisible,
+    onActiveFieldChange,
 }: UseConfirmationListDataParams): ConfirmationListData {
     // Every distance branch below goes inert for the variants that pass no distance state.
     const {
@@ -166,6 +166,13 @@ function useConfirmationListDataWithPolicy({
     }
     const isTaxAmountEmpty = !!transactionID && emptyTaxAmountTransactionID === transactionID;
 
+    // The date input is remounted when a multi-scan swaps the receipt, so an entry it couldn't read is gone with it.
+    const [dateValidationErrorTransactionID, setDateValidationErrorTransactionID] = useState<string | undefined>();
+    if (dateValidationErrorTransactionID && dateValidationErrorTransactionID !== transactionID) {
+        setDateValidationErrorTransactionID(undefined);
+    }
+    const hasDateValidationError = !!transactionID && dateValidationErrorTransactionID === transactionID;
+
     const routeError = Object.values(transaction?.errorFields?.route ?? {}).at(0);
     const isTypeSplit = iouType === CONST.IOU.TYPE.SPLIT;
     const shouldShowReadOnlySplits = isPolicyExpenseChat || isReadOnly || isScanRequest;
@@ -223,6 +230,7 @@ function useConfirmationListDataWithPolicy({
         shouldHideToSection,
         shouldShowReadOnlySplits,
         isDiscardModalVisible,
+        onActiveFieldChange,
         selectedParticipantsProp,
         payeePersonalDetailsProp,
         formError,
@@ -264,6 +272,7 @@ function useConfirmationListDataWithPolicy({
         isReadOnly,
         shouldShowDate,
         isTaxAmountEmpty,
+        hasDateValidationError,
         shouldShowAttendees,
     });
 
@@ -326,7 +335,6 @@ function useConfirmationListDataWithPolicy({
                 receiptOptions,
                 errorMessage,
                 expensesNumber,
-                showRemoveExpenseConfirmModal,
                 transaction,
                 policy,
                 iouAmount,
@@ -356,6 +364,8 @@ function useConfirmationListDataWithPolicy({
                 onSubmitForm: confirm,
                 setEmptyTaxAmountTransactionID,
                 onUnsavedAmountInputChange,
+                setDateValidationErrorTransactionID,
+                onActiveFieldChange,
             },
         },
 

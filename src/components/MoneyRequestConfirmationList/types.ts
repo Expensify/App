@@ -1,3 +1,4 @@
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import type {ReceiptOptions} from '@components/MoneyRequestConfirmationListFooter/fieldGroupTypes';
 
 import type {OptionData} from '@libs/ReportUtils';
@@ -101,14 +102,14 @@ type MoneyRequestConfirmationListProps = {
     /** Writes the reimbursable flag from the settings-fields toggle */
     onToggleReimbursable?: (isOn: boolean) => void;
 
-    /** Opens the modal that drops this receipt out of a multi-receipt confirmation */
-    showRemoveExpenseConfirmModal?: () => void;
-
     /** When true, hide the "To:" section */
     shouldHideToSection?: boolean;
 
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
     isDiscardModalVisible: boolean;

@@ -579,8 +579,14 @@ function getBackgroundColorStyle(backgroundColor: ColorValue): ViewStyle {
  *
  * When `shouldFillPortraitViewport` is true (the default), a portrait viewfinder with a known aspect ratio overflows the
  * container so the preview fills the screen and is cropped. Pass false to keep the preview fully visible instead.
+ *
+ * When `shouldFitInside` is true, the viewfinder keeps the aspect ratio and fits inside the container along its longer
+ * side. This is for a photo shaped across the window, as on a display mounted a quarter turn from the camera.
  */
-function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true): ViewStyle {
+function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true, shouldFitInside = false): ViewStyle {
+    if (shouldFitInside && aspectRatio) {
+        return aspectRatio > 1 ? {aspectRatio, width: '100%', maxHeight: '100%'} : {aspectRatio, height: '100%', maxWidth: '100%'};
+    }
     if (isInLandscapeMode && aspectRatio) {
         return {aspectRatio, height: '100%', maxWidth: '100%'};
     }
@@ -747,6 +753,9 @@ type ModalPaddingStylesParams = {
     modalContainerStyle: ViewStyle;
     insets: EdgeInsets;
 
+    /** Whether the modal reaches the sides of the window, from getModalStyles. Defaults to true. */
+    shouldAddSideSafeAreaPadding?: boolean;
+
     /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
     hasVerticalBar: boolean;
 };
@@ -758,6 +767,7 @@ function getModalPaddingStyles({
     shouldAddTopSafeAreaPadding,
     modalContainerStyle,
     insets,
+    shouldAddSideSafeAreaPadding = true,
     hasVerticalBar,
 }: ModalPaddingStylesParams): ViewStyle {
     const {
@@ -775,8 +785,8 @@ function getModalPaddingStyles({
         marginBottom: getCombinedSpacing(modalContainerStyle.marginBottom, safeAreaPaddingBottomWithFallback, shouldAddBottomSafeAreaMargin),
         paddingTop: getCombinedSpacing(modalContainerStyle.paddingTop, safeAreaPaddingTop, shouldAddTopSafeAreaPadding),
         paddingBottom: getCombinedSpacing(modalContainerStyle.paddingBottom, safeAreaPaddingBottom, shouldAddBottomSafeAreaPadding),
-        paddingLeft: safeAreaPaddingLeft ?? 0,
-        paddingRight: safeAreaPaddingRight ?? 0,
+        paddingLeft: shouldAddSideSafeAreaPadding ? (safeAreaPaddingLeft ?? 0) : 0,
+        paddingRight: shouldAddSideSafeAreaPadding ? (safeAreaPaddingRight ?? 0) : 0,
     };
 }
 
@@ -956,6 +966,21 @@ function hasSafeAreas(windowWidth: number, windowHeight: number): boolean {
 function getHeight(height: number): ViewStyle {
     return {
         height,
+    };
+}
+
+/**
+ * Pins a scroll view to the bottom of its container, raised by the given distance. The scroll view keeps the given
+ * height, or fills the container without one, and draws its content outside its bounds.
+ */
+function getBottomPinnedScrollViewStyle(height: number | undefined, raisedBy: number): ViewStyle {
+    return {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: raisedBy,
+        height: height ?? '100%',
+        overflow: 'visible',
     };
 }
 
@@ -1540,6 +1565,7 @@ const staticStyleUtils = {
     getHorizontalInsetsFromStyle,
     getAutoGrowHeightInputVerticalInset,
     hasSafeAreas,
+    getBottomPinnedScrollViewStyle,
     getHeight,
     getMinimumHeight,
     getMinimumWidth,
@@ -2234,7 +2260,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getSearchTableRowBorderStyle: (isLastItem?: boolean, isSelected?: boolean): ViewStyle => ({
         borderRadius: 0,
         borderBottomWidth: isLastItem ? 0 : 1,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
         ...(isLastItem ? styles.tableBottomRadius : {}),
     }),
 
@@ -2242,7 +2268,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderRadius: 0,
         borderWidth: isFirstItem ? 0 : 1,
         borderColor: theme.transparent,
-        borderTopColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderTopColor: isSelected ? theme.borderSelected : theme.border,
 
         ...(isLastItem ? styles.tableBottomRadius : {}),
     }),
@@ -2254,7 +2280,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderBottomLeftRadius: 0,
         borderBottomRightRadius: 0,
         borderBottomWidth: isLastItem ? 0 : 1,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
         ...(isLastItem ? styles.tableBottomRadius : {}),
         ...(padding?.vertical !== undefined && {
             paddingVertical: padding.vertical,
@@ -2266,7 +2292,12 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
 
     getSelectedBorderBottomStyle: (isSelected?: boolean): ViewStyle => ({
         ...styles.borderBottom,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
+    }),
+
+    getSelectedBorderRightStyle: (isSelected?: boolean): ViewStyle => ({
+        ...styles.borderRight,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
     }),
 
     getSearchRowBackgroundStyle: (isSelected?: boolean): ViewStyle => ({
