@@ -3556,7 +3556,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Concierge とチャットする',
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
-            industryNotSupported: {
+            unsupportedIndustry: {
                 heading: 'この業種はサポートされていません',
                 description: '当社の決済パートナーは通常、この業種をサポートしていません。Conciergeにチャットでご連絡いただければ、例外が可能かどうかを確認します。',
             },

@@ -15,7 +15,7 @@ import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 
-function WiseIndustryNotSupportedContent() {
+function WiseUnsupportedIndustryContent() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['MagnifyingGlassSpyNewspaper']);
@@ -24,13 +24,13 @@ function WiseIndustryNotSupportedContent() {
         <ConfirmationPage>
             <ConfirmationPage.Content style={styles.ph5}>
                 <ConfirmationPage.Illustration illustration={illustrations.MagnifyingGlassSpyNewspaper} />
-                <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.industryNotSupported.heading')}</ConfirmationPage.Heading>
-                <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.industryNotSupported.description')}</ConfirmationPage.Description>
+                <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.unsupportedIndustry.heading')}</ConfirmationPage.Heading>
+                <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.unsupportedIndustry.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
             <FixedFooter>
                 <ConfirmationPage.PrimaryButton
                     text={translate('walletPage.wiseOnboarding.inReview.chatWithConcierge')}
-                    sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_INDUSTRY_NOT_SUPPORTED.CHAT_WITH_CONCIERGE}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_UNSUPPORTED_INDUSTRY.CHAT_WITH_CONCIERGE}
                     onPress={() => Navigation.navigate(ROUTES.CONCIERGE)}
                 />
             </FixedFooter>
@@ -38,4 +38,4 @@ function WiseIndustryNotSupportedContent() {
     );
 }
 
-export default WiseIndustryNotSupportedContent;
+export default WiseUnsupportedIndustryContent;

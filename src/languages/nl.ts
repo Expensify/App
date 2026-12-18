@@ -3588,7 +3588,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatten met Concierge',
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
-            industryNotSupported: {
+            unsupportedIndustry: {
                 heading: 'Deze branche wordt niet ondersteund',
                 description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge, dan vragen wij of een uitzondering mogelijk is.',
             },

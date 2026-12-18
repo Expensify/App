@@ -1177,7 +1177,7 @@ describe('WiseBusinessOnboardingPage', () => {
 
         // Then the explanation stands in for the confirmation page, so the business cannot be submitted
         expect(screen.queryByTestId(FLOW_TEST_ID)).not.toBeOnTheScreen();
-        expect(screen.getByText('walletPage.wiseOnboarding.industryNotSupported.heading')).toBeOnTheScreen();
+        expect(screen.getByText('walletPage.wiseOnboarding.unsupportedIndustry.heading')).toBeOnTheScreen();
 
         // When the user asks Concierge for help
         fireEvent.press(screen.getByText('walletPage.wiseOnboarding.inReview.chatWithConcierge'));

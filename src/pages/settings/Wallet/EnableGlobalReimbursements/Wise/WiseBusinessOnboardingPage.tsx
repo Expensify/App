@@ -47,7 +47,7 @@ import {getKeptSourceOfFunds, SOURCE_OF_FUNDS_PAGE_KEY} from './forms/requiremen
 import getWiseBusinessOnboardingPrefill, {getMissingPrefill, WISE_BUSINESS_ACCOUNT_KEYS} from './getWiseBusinessOnboardingPrefill';
 import getWiseOnboardingForm, {getFieldOverNewFileLimit, getFirstUnansweredRequirementPageKey, getOnboardingStep, getRoutePageKey} from './getWiseOnboardingForm';
 import {getStringList} from './kycRequirementAttributes';
-import WiseIndustryNotSupportedContent from './WiseIndustryNotSupportedContent';
+import WiseUnsupportedIndustryContent from './WiseUnsupportedIndustryContent';
 
 type WiseBusinessOnboardingPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_BUSINESS_ONBOARDING>;
 
@@ -281,7 +281,7 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
         isAfterBusinessPage && ((isSaving && unsavedPageKeys.includes(CONST.WISE.ONBOARDING_STEP.BUSINESS)) || !!unansweredRequirementPageKey || isConfirmationPageReadingRequirements);
 
     // The business page's save says whether its industry can be onboarded, so the pages after it give way to the explanation once that save has returned
-    const isIndustryNotSupported = isAfterBusinessPage && !isWaitingForRequirements && isBusinessAccountForThisBank && !!businessAccount?.data?.wise?.hasRestrictedIndustry;
+    const shouldShowUnsupportedIndustry = isAfterBusinessPage && !isWaitingForRequirements && isBusinessAccountForThisBank && !!businessAccount?.data?.wise?.hasRestrictedIndustry;
 
     // A step whose pages left the form, such as a requirement a new industry drops, is never saved again, so only the steps the form still asks for count.
     // Until this bank account's requirements are on the device the form lacks their pages, so every unsaved step counts.
@@ -313,7 +313,7 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
         return <NotFoundPage onBackButtonPress={goBackToIntro} />;
     }
 
-    if (isIndustryNotSupported) {
+    if (shouldShowUnsupportedIndustry) {
         return (
             <ScreenWrapper
                 testID="WiseBusinessOnboardingPage"
@@ -323,7 +323,7 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
                     <Header.BackButton onPress={() => Navigation.navigate(buildRoute(CONST.WISE.ONBOARDING_STEP.BUSINESS), {forceReplace: true})} />
                     <Header.Title title={translate('walletPage.wiseGlobalReimbursementsIntro.headerTitle')} />
                 </Header>
-                <WiseIndustryNotSupportedContent />
+                <WiseUnsupportedIndustryContent />
             </ScreenWrapper>
         );
     }

@@ -3676,7 +3676,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Czat z Concierge',
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
-            industryNotSupported: {
+            unsupportedIndustry: {
                 heading: 'Ta branża nie jest obsługiwana',
                 description: 'Nasz partner płatniczy zazwyczaj nie obsługuje tej branży. Napisz do Concierge, a zapytamy, czy możliwy jest wyjątek.',
             },
