@@ -387,6 +387,15 @@ function getCardFeedsForDisplayPerPolicy(
     policies: OnyxCollection<Policy>,
 ): Record<string, CardFeedForDisplay[]> {
     const cardFeedsForDisplayPerPolicy: Record<string, CardFeedForDisplay[]> = {};
+    const policiesByFundID = new Map<number, Policy[]>();
+    for (const policy of Object.values(policies ?? {})) {
+        if (typeof policy?.policyAccountID !== 'number') {
+            continue;
+        }
+        const matchingPolicies = policiesByFundID.get(policy.policyAccountID) ?? [];
+        matchingPolicies.push(policy);
+        policiesByFundID.set(policy.policyAccountID, matchingPolicies);
+    }
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
         // sharedNVP_private_domain_member_123456 -> 123456
@@ -421,11 +430,10 @@ function getCardFeedsForDisplayPerPolicy(
                 // Orphan feed: no linkedPolicyIDs and no preferredPolicy.
                 // Find policies whose policyAccountID matches the fundID so the feed
                 // still appears under the correct workspace.
-                const numericFundID = Number(fundID);
-                const matchingPolicies = Object.values(policies ?? {}).filter((policy) => policy?.policyAccountID === numericFundID);
-                if (matchingPolicies.length) {
+                const matchingPolicies = policiesByFundID.get(Number(fundID));
+                if (matchingPolicies) {
                     for (const policy of matchingPolicies) {
-                        if (policy?.id) {
+                        if (policy.id) {
                             (cardFeedsForDisplayPerPolicy[policy.id] ||= []).push(feedEntry);
                         }
                     }
