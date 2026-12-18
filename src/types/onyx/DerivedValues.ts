@@ -4,7 +4,6 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {Card, ReportAction} from '.';
-import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Report from './Report';
@@ -197,11 +196,6 @@ type SortedReportActionsDerivedValue = {
 };
 
 /**
- * The derived value for merged personal and workspace card feeds.
- */
-type PersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * The derived value mapping each user's login (lowercased) to their accountID.
  *
  * Replaces the imperative `emailToPersonalDetailsCache` login lookup that was built via `Onyx.connect`
@@ -236,7 +230,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
