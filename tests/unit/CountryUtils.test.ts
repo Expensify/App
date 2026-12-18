@@ -206,11 +206,11 @@ describe('CountryUtils', () => {
             return waitForBatchedUpdates();
         });
 
-        it('builds translated options in caller order with the selected flag set and keeps unknown codes unchanged', () => {
-            // Given a list of valid ISO codes in caller order plus an unknown code, with one country selected
+        it('builds translated options in caller order with the selected flag set', () => {
+            // Given valid ISO country codes in caller order with one country selected
             // When getCountryOptions builds the selection list items
-            // Then order is preserved, valid codes use translated names, unknown codes keep their raw value, and only the selected item has isSelected true
-            expect(getCountryOptions(['CA', 'US', 'XX'], 'US', translateLocal)).toEqual([
+            // Then caller order is preserved, valid codes use translated names, and only the selected item has isSelected true
+            expect(getCountryOptions(['CA', 'US'], 'US', translateLocal)).toEqual([
                 {
                     value: 'CA',
                     keyForList: 'CA',
@@ -225,6 +225,14 @@ describe('CountryUtils', () => {
                     isSelected: true,
                     searchValue: ['us', 'united', 'states'].join(''),
                 },
+            ]);
+        });
+
+        it('falls back to the raw code for unknown country codes', () => {
+            // Given a country code that is not present in CONST.ALL_COUNTRIES
+            // When getCountryOptions builds the selection list item
+            // Then the item keeps the raw code as its text and search value without calling translate on a missing key
+            expect(getCountryOptions(['XX'], undefined, translateLocal)).toEqual([
                 {
                     value: 'XX',
                     keyForList: 'XX',
