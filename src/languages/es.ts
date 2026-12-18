@@ -2151,7 +2151,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `No pudimos configurar este pago. Nuestro socio de pagos no puede enviar dinero a una cuenta bancaria en ${currency} en este momento, y ya se nos ha notificado. Para pagar ahora, paga de otra forma y marca el informe como pagado.`,
             downloadReceipt: 'Descargar recibo',
-            paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
+            paymentServicesProvidedByWise: 'Los servicios de pago son proporcionados por Wise',
             companyPaid: 'Pagado por la empresa',
             vet: 'VET (tipo de cambio efectivo)',
             floatingRateNote: ({currency}: {currency: string}) =>
@@ -3293,7 +3293,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Comprobemos que todo esté correcto',
             representative: {
                 title: 'Necesitamos algunos datos tuyos',
-                description: 'Debemos recopilar esta información para procesar pagos.',
+                description: 'Recopilamos esta información para que nuestro proveedor de pagos pueda procesar tus pagos internacionales.',
                 legalFirstName: 'Nombre legal',
                 legalLastName: 'Apellidos legales',
                 ssn: 'Número de seguro social o ITIN',
@@ -3553,13 +3553,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Aceptar términos',
-                subtitle: 'Acepta los términos a continuación.',
+                subtitle: 'Para procesar tus reembolsos globales, Expensify se asocia con Wise. Acepta los términos a continuación.',
                 certify: 'Certifico que la información que he proporcionado es verdadera y exacta.',
                 expensifyTerms: `Acepto los <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">términos y condiciones</a> y la <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">política de privacidad</a> de Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Acepto los términos y condiciones y la política de privacidad de Expensify.',
-                wiseTerms: `Al hacer clic en Confirmar, acepto los <a href="${CONST.WISE.TERMS_URL}">Términos de uso</a> de Wise, doy mi consentimiento para recibir registros electrónicos según lo indicado en la <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Política de comunicaciones electrónicas</a> de Wise, y acepto su <a href="${CONST.WISE.PRIVACY_URL}">Política de privacidad</a>.`,
+                wiseTerms: `<strong>Al hacer clic en Confirmar</strong>, autorizo a Wise a procesar mis transferencias y acepto las <a href="${CONST.WISE.TERMS_URL}">Condiciones de uso</a> de Wise, doy mi consentimiento para recibir registros electrónicos según lo establecido en la <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Política de comunicaciones electrónicas</a> de Wise y en la <a href="${CONST.WISE.PRIVACY_URL}">Política de privacidad</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Al hacer clic en Confirmar, acepto los Términos de uso de Wise, doy mi consentimiento para recibir registros electrónicos según lo indicado en la Política de comunicaciones electrónicas de Wise, y acepto su Política de privacidad.',
+                    'Al hacer clic en Confirmar, autorizo a Wise a procesar mis transferencias y acepto las Condiciones de uso de Wise, doy mi consentimiento para recibir registros electrónicos según lo establecido en la Política de comunicaciones electrónicas de Wise y en la Política de privacidad.',
                 error: 'Acepta todos los términos para continuar.',
             },
             moreInfoNeeded: {
@@ -5823,7 +5823,6 @@ ${amount} para ${merchant} - ${date}`,
             categories: 'Categorías',
             vendors: 'Proveedores',
             noVendorsFound: 'No se encontraron proveedores',
-            noVendorsFoundDescription: 'Agrega proveedores en tu software de contabilidad y vuelve a sincronizar la conexión.',
             tags: 'Etiquetas',
             customField1: 'Campo personalizado 1',
             customField2: 'Campo personalizado 2',
@@ -8916,11 +8915,6 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 deactivate: 'Desactivar',
                 deactivateCard: 'Desactivar tarjeta',
                 deactivateConfirmation: 'Al desactivar esta tarjeta, se rechazarán todas las transacciones futuras y no se podrá deshacer.',
-            },
-            deactivatedCard: {
-                title: 'Tarjeta desactivada',
-                heading: 'Tarjeta desactivada. ¿Emitir una nueva?',
-                description: 'La tarjeta se ha desactivado correctamente. ¿Quieres emitir una nueva tarjeta a este miembro?',
             },
         },
         hr: {
