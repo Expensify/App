@@ -1,5 +1,8 @@
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+import DomUtils from '@libs/DomUtils';
+
 import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
@@ -58,20 +61,20 @@ function scheduleHandBackFocus(unfocusedItemRef: FocusableRef) {
     }
     handBackFocusFrame = requestAnimationFrame(() => {
         handBackFocusFrame = undefined;
-        const staleElement = [...unfocusedItemRefs].find((ref) => !focusedElementRefs.has(ref) && !!ref.current && ref.current === document.activeElement)?.current;
+        const hasStaleFocus = [...unfocusedItemRefs].some((ref) => !focusedElementRefs.has(ref) && !!ref.current && ref.current === DomUtils.getActiveElement());
         unfocusedItemRefs.clear();
-        if (!staleElement) {
+        if (!hasStaleFocus) {
             return;
         }
         // The set also holds the focused rows of lists on screens kept mounted underneath, where focus() does nothing,
         // so only an element that actually took focus ends the search
         for (const focusedRef of focusedElementRefs) {
             focusWithSyncGuard(focusedRef.current);
-            if (!!focusedRef.current && focusedRef.current === document.activeElement) {
+            if (!!focusedRef.current && focusedRef.current === DomUtils.getActiveElement()) {
                 return;
             }
         }
-        staleElement.blur();
+        blurActiveElement();
     });
 }
 
@@ -93,7 +96,7 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
         }
 
         // A recycled cell would otherwise carry its focus ring onto the next item it shows
-        if (!isFocused && shouldHandBackFocusOnRecycle && ref.current && ref.current === document.activeElement) {
+        if (!isFocused && shouldHandBackFocusOnRecycle && ref.current && ref.current === DomUtils.getActiveElement()) {
             scheduleHandBackFocus(ref);
         }
 

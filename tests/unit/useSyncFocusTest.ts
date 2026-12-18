@@ -7,6 +7,15 @@ import type {View} from 'react-native';
 
 import createMock from '../utils/createMock';
 
+// Jest resolves the native no-ops of these helpers, but the hand-back logic needs the browser's real focus
+jest.mock('@libs/DomUtils', () => ({
+    __esModule: true,
+    default: {
+        getActiveElement: () => global.document.activeElement,
+    },
+}));
+jest.mock('@libs/Accessibility/blurActiveElement', () => jest.requireActual<{default: unknown}>('../../src/libs/Accessibility/blurActiveElement/index.ts'));
+
 describe('useSyncFocus', () => {
     it('marks focus synchronization only while calling focus', () => {
         // Given a row whose focus handler needs to distinguish synchronization from user focus.
