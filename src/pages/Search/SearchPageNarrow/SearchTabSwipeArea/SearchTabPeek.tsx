@@ -4,6 +4,7 @@ import {DEFAULT_SCROLL_OFFSET_CONTEXT, ScrollOffsetContext} from '@components/Sc
 import Search from '@components/Search';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
+import SearchFiltersBarNarrow from '@components/Search/SearchPageHeader/SearchFiltersBarNarrow';
 import SearchResultsProvider from '@components/Search/SearchResultsProvider';
 import {SearchSelectionProvider} from '@components/Search/SearchSelectionProvider';
 import type {SearchQueryJSON} from '@components/Search/types';
@@ -19,7 +20,11 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getQueryJSONWithoutTripGroupBy, hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
+import FloatingFiltersBar from '@pages/Search/SearchPageNarrow/FloatingFiltersBar';
+
 import {hasVisibleFilterChipsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
+
+import type {SharedValue} from 'react-native-reanimated';
 
 import React, {useState} from 'react';
 
@@ -27,6 +32,9 @@ import {useSearchTypeMenuTabsActions} from './SearchTypeMenuTabsContext';
 
 type SearchTabPeekProps = {
     searchKey: SearchKey;
+
+    /** How far the header is scrolled away */
+    topBarOffset: SharedValue<number>;
 };
 
 type SearchTabPeekResultsProps = {
@@ -60,7 +68,7 @@ function SearchTabPeekResults({queryJSON, hasFilterBars}: SearchTabPeekResultsPr
     );
 }
 
-function SearchTabPeek({searchKey}: SearchTabPeekProps) {
+function SearchTabPeek({searchKey, topBarOffset}: SearchTabPeekProps) {
     const {getTabs} = useSearchTypeMenuTabsActions();
     const pageQueryContext = useSearchQueryContext();
 
@@ -76,7 +84,7 @@ function SearchTabPeek({searchKey}: SearchTabPeekProps) {
     const shouldReturnTripRooms = useShouldReturnTripRooms(parsedQueryJSON?.type);
     const queryJSON = getQueryJSONWithoutTripGroupBy(parsedQueryJSON, shouldReturnTripRooms);
 
-    // The header shows the filter bar of a tab only once the tab is open. The list leaves room for it from the start, or it would jump down then.
+    // The stored filters are the ones of the tab the page is on, so this tab's are read from its query.
     const filterFormValues = useFilterFormValues(queryJSON);
     const hasFilterBars =
         hasVisibleFilterChipsSelector(filterFormValues) ||
@@ -107,6 +115,12 @@ function SearchTabPeek({searchKey}: SearchTabPeekProps) {
                                 queryJSON={queryJSON}
                                 hasFilterBars={hasFilterBars}
                             />
+                            <FloatingFiltersBar topBarOffset={topBarOffset}>
+                                <SearchFiltersBarNarrow
+                                    queryJSON={queryJSON}
+                                    filtersForm={filterFormValues}
+                                />
+                            </FloatingFiltersBar>
                         </ScrollOffsetContext>
                     </IsInPreloadedTabContext>
                 </SearchSelectionProvider>

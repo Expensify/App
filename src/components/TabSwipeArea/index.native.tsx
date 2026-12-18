@@ -6,10 +6,12 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import CONST from '@src/CONST';
 
+import type {PanGestureConfig} from 'react-native-gesture-handler';
+
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
-import {cancelAnimation, clamp, Easing, useAnimatedReaction, useSharedValue, withTiming} from 'react-native-reanimated';
+import {cancelAnimation, clamp, Easing, useAnimatedReaction, useDerivedValue, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 import type {TabSwipeAreaProps, TabSwipeDirection} from './types';
@@ -32,7 +34,7 @@ type Panes<TTab> = {
     lastActiveTab: TTab;
 };
 
-function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, nextTab, isEnabled, renderTab, openTab, onSwipeStart, swipeProgress}: TabSwipeAreaProps<TTab>) {
+function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, nextTab, isEnabled, topInset, renderTab, openTab, onSwipeStart, swipeProgress}: TabSwipeAreaProps<TTab>) {
     const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
 
@@ -146,6 +148,9 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
     };
 
     const edgeZoneWidth = windowWidth * CONST.TAB_SWIPE.EDGE_ZONE_RATIO;
+    // The swipe only starts in the middle of the screen. The left edge belongs to the iOS back swipe,
+    // and both edges stay free for a swipe on a single row.
+    const hitSlop = useDerivedValue(() => ({left: -edgeZoneWidth, right: -edgeZoneWidth, top: -(topInset?.get() ?? 0)}));
     const settleConfig = {duration: CONST.TAB_SWIPE.SETTLE_DURATION, easing: Easing.out(Easing.cubic)};
 
     const swipeGesture = usePanGesture({
@@ -153,9 +158,9 @@ function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, 
         // A scroll that drifts sideways has to stay a scroll, so the swipe gives up on a small vertical move.
         activeOffsetX: [-CONST.TAB_SWIPE.ACTIVATION_DISTANCE, CONST.TAB_SWIPE.ACTIVATION_DISTANCE],
         failOffsetY: [-CONST.TAB_SWIPE.VERTICAL_TOLERANCE, CONST.TAB_SWIPE.VERTICAL_TOLERANCE],
-        // The swipe only starts in the middle of the screen. The left edge belongs to the iOS back swipe,
-        // and both edges stay free for a swipe on a single row.
-        hitSlop: {left: -edgeZoneWidth, right: -edgeZoneWidth},
+        // The types only take a shared value per edge, but the gesture follows a shared value only when it is the whole hitSlop.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see above
+        hitSlop: hitSlop as unknown as PanGestureConfig['hitSlop'],
         onActivate: (event) => {
             if (isLandingOnUI.get()) {
                 return;

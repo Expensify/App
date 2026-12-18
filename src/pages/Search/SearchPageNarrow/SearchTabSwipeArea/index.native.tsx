@@ -12,7 +12,7 @@ import SearchTabPane from './SearchTabPane';
 import SearchTabPeek from './SearchTabPeek';
 import {useSearchTabKeys, useSearchTypeMenuTabsActions} from './SearchTypeMenuTabsContext';
 
-function SearchTabSwipeArea({isEnabled, resultsHash, isShowingSkeleton, onSwipeStart, swipeProgress, renderResults}: SearchTabSwipeAreaProps) {
+function SearchTabSwipeArea({isEnabled, resultsHash, isShowingSkeleton, onSwipeStart, swipeProgress, topInset, topBarOffset, renderResults}: SearchTabSwipeAreaProps) {
     const {currentSearchKey} = useSearchQueryContext();
     const tabKeys = useSearchTabKeys();
     const {getTabs} = useSearchTypeMenuTabsActions();
@@ -27,6 +27,7 @@ function SearchTabSwipeArea({isEnabled, resultsHash, isShowingSkeleton, onSwipeS
             isEnabled={isEnabled}
             onSwipeStart={onSwipeStart}
             swipeProgress={swipeProgress}
+            topInset={topInset}
             openTab={(tab) => {
                 if (!tab) {
                     return;
@@ -39,7 +40,14 @@ function SearchTabSwipeArea({isEnabled, resultsHash, isShowingSkeleton, onSwipeS
                     resultsHash={resultsHash}
                     isShowingSkeleton={isShowingSkeleton}
                     renderResults={renderResults}
-                    peek={!!tab && <SearchTabPeek searchKey={tab} />}
+                    peek={
+                        !!tab && (
+                            <SearchTabPeek
+                                searchKey={tab}
+                                topBarOffset={topBarOffset}
+                            />
+                        )
+                    }
                 />
             )}
         />

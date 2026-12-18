@@ -26,6 +26,9 @@ type TabSwipeAreaProps<TTab extends string | undefined> = {
 
     isEnabled: boolean;
 
+    /** Height of a strip at the top of the content where no swipe starts, for content there that scrolls sideways itself */
+    topInset?: SharedValue<number>;
+
     /**
      * Renders the content of a tab. `isActive` is false while the tab only shows next to the active one during a swipe,
      * and from the end of the swipe until `activeTab` changes to it.
