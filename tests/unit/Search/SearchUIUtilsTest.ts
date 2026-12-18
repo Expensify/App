@@ -18542,6 +18542,15 @@ describe('getViolationFilterOptions', () => {
         expect(labels.length).toBeGreaterThanOrEqual(CONST.STANDARD_LIST_ITEM_LIMIT);
     });
 
+    it('lists a selected violation type the filter does not offer', () => {
+        // Given a violation type the picker leaves out, excluded from Insights Top violations
+        // When building the picker options with it selected
+        const values = SearchUIUtils.getViolationFilterOptions(translateLocal, localeCompare, [CONST.VIOLATIONS.CUSTOM_RULES]).map((option) => option.value);
+
+        // Then it is listed, so applying the picker keeps it instead of dropping it
+        expect(values).toContain(CONST.VIOLATIONS.CUSTOM_RULES);
+    });
+
     it('leaves out the Classic-only and new rules engine violations', () => {
         // Given the Classic-only cash expense notice and the new rules engine violations, which have no clear filter names yet
         // When building the violation picker options

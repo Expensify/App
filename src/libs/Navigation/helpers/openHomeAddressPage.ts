@@ -11,9 +11,6 @@ import swapBackgroundTabForRHPTarget from './swapBackgroundTabForRHPTarget';
  */
 function openHomeAddressPage() {
     swapBackgroundTabForRHPTarget(navigationRef.getRootState(), ROUTES.SETTINGS_HOME_ADDRESS);
-
-    // The swap can start its own tab transition. Opening the RHP during it is safe only because the address form
-    // focuses no field on open, so the tab change has no focus to take away.
     Navigation.navigate(ROUTES.SETTINGS_HOME_ADDRESS);
 }
 
