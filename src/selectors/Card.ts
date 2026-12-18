@@ -151,6 +151,33 @@ const personalAndWorkspaceCardListSelector = createMergedCardListSelector(false)
  */
 const nonPersonalAndWorkspaceCardListSelector = createMergedCardListSelector(true);
 
+type CardListSelector<TReturn> = (cardList: CardList) => TReturn;
+
+// Each hook instance runs its own selector on every card write, so a selector's output is kept per merged list and
+// shared by every consumer that passes the same selector
+const selectedValuesByCardList = new WeakMap<CardList, WeakMap<CardListSelector<unknown>, unknown>>();
+
+/**
+ * Runs a consumer's selector on a merged card list, reusing its earlier output for the same list.
+ */
+function selectFromMergedCardList<TReturn>(selector: CardListSelector<TReturn>, cardList: CardList): TReturn {
+    let selectedValues = selectedValuesByCardList.get(cardList);
+    if (!selectedValues) {
+        selectedValues = new WeakMap();
+        selectedValuesByCardList.set(cardList, selectedValues);
+    }
+    if (selectedValues.has(selector)) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the value was stored by this selector
+        return selectedValues.get(selector) as TReturn;
+    }
+    const value = selector(cardList);
+    selectedValues.set(selector, value);
+    return value;
+}
+
+// The merge selectors already return the previous list for a merge with the same content, so a new reference is a real change
+const isSameMergedCardList = (a: unknown, b: unknown) => a === b;
+
 /**
  * Returns a selector that picks a single card from the card list by card ID.
  */
@@ -196,4 +223,7 @@ export {
     personalAndWorkspaceCardListSelector,
     selectNoCardList,
     selectNoWorkspaceCardsLists,
+    selectFromMergedCardList,
+    isSameMergedCardList,
 };
+export type {CardListSelector};
