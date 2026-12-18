@@ -28,6 +28,7 @@ import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
+import {reviewableMergeRequestIDsByDomainSelector} from '@selectors/Domain';
 import {loadedMembersPolicyIDsSelector} from '@selectors/Policy';
 import {accountIDSelector, emailSelector} from '@selectors/Session';
 
@@ -197,6 +198,8 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const {isBetaEnabled} = usePermissions();
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
+    const [reviewableMergeRequestIDsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, {selector: reviewableMergeRequestIDsByDomainSelector});
     const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const rulesByPolicyID = groupRulesByPolicyID(allRules);
     const [loadedMembersPolicyIDs] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE, {selector: loadedMembersPolicyIDsSelector});
@@ -232,7 +235,9 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
             getPolicyIndicator(policies, {allConnectionSyncProgresses, shouldShowRbrForWorkspaceAccountID, currentUserLogin, nonMemberApproverPolicyID}),
     });
 
-    const domainChecks: Array<[IndicatorStatus, boolean]> = [[CONST.INDICATOR_STATUS.HAS_DOMAIN_ERRORS, getDomainsWithErrors(allDomainErrors, allDomains).length > 0]];
+    const domainChecks: Array<[IndicatorStatus, boolean]> = [
+        [CONST.INDICATOR_STATUS.HAS_DOMAIN_ERRORS, getDomainsWithErrors(allDomainErrors, allDomains, canUseMergeDomainAccounts ? reviewableMergeRequestIDsByDomain : undefined).length > 0],
+    ];
     const domainInfoChecks: Array<[IndicatorStatus, boolean]> = [[CONST.INDICATOR_STATUS.HAS_PENDING_DOMAIN_ADMIN_REQUESTS, hasPendingDomainAdminRequests]];
 
     const activeDomainCheck = domainChecks.find(([, value]) => value);

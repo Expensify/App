@@ -143,17 +143,20 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    // Request IDs whose confirmation toast has already shown, so clearing the marker can't make it fire twice.
-    const toastedDenials = useRef(new Set<string>());
+    // Denials this mounted page submitted and is still awaiting confirmation for, so a confirmation that lands while away never toasts out of context.
+    const submittedDenials = useRef(new Set<string>());
 
-    // Toast once the denial's successData marks it confirmed; failures stay silent here and surface through the row's red brick road instead.
+    // Consume every confirmed marker so it can't replay on a later visit, but only toast for a denial this page instance submitted and is still awaiting.
     useEffect(() => {
         for (const [requestID, isConfirmed] of Object.entries(mergeRequestDenySuccess ?? {})) {
-            if (!isConfirmed || toastedDenials.current.has(requestID)) {
+            if (!isConfirmed) {
                 continue;
             }
-            toastedDenials.current.add(requestID);
             clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
+            if (!submittedDenials.current.has(requestID)) {
+                continue;
+            }
+            submittedDenials.current.delete(requestID);
             Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
         }
     }, [mergeRequestDenySuccess, domainAccountID, translate, icons]);
@@ -175,7 +178,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
-        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome.
+        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome; track the submission so only this live page toasts it.
+        submittedDenials.current.add(requestID);
         denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 

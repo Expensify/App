@@ -1,7 +1,9 @@
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 
 import {getDomainsWithErrors} from '@libs/DomainUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {reviewableMergeRequestIDsByDomainSelector} from '@selectors/Domain';
@@ -19,10 +21,12 @@ type DomainsTabBadge = {
 /** Drives the Domains tab badge: counts the domain rows needing attention (a pending admin request or an error, deduped). */
 function useDomainsTabBadge(): DomainsTabBadge {
     const {domainAccountIDs: pendingDomainAdminRequestAccountIDs} = useReviewDomainAdminRequests();
+    const {isBetaEnabled} = usePermissions();
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
     const [allDomainErrors] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ERRORS);
     const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
     const [reviewableMergeRequestIDsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, {selector: reviewableMergeRequestIDsByDomainSelector});
-    const errorDomainAccountIDs = getDomainsWithErrors(allDomainErrors, allDomains, reviewableMergeRequestIDsByDomain).map(([key]) =>
+    const errorDomainAccountIDs = getDomainsWithErrors(allDomainErrors, allDomains, canUseMergeDomainAccounts ? reviewableMergeRequestIDsByDomain : undefined).map(([key]) =>
         Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '')),
     );
 
