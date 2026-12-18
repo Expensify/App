@@ -1,5 +1,3 @@
-import Hands from '@assets/images/product-illustrations/home-illustration-hands.svg';
-
 import ImageSVG from '@components/ImageSVG';
 import Lottie from '@components/Lottie';
 import LottieAnimations from '@components/LottieAnimations';
@@ -14,6 +12,9 @@ import {isAnonymousUser} from '@libs/actions/Session';
 import variables from '@styles/variables';
 
 import React from 'react';
+import {View} from 'react-native';
+
+import SignInHands from './SignInHands';
 
 function SignInHeroImage() {
     const styles = useThemeStyles();
@@ -35,10 +36,9 @@ function SignInHeroImage() {
 
     if (isReduceMotionEnabled) {
         return (
-            <ImageSVG
-                src={Hands}
-                style={{...styles.alignSelfCenter, ...imageSize}}
-            />
+            <View style={[styles.alignSelfCenter, imageSize]}>
+                <ImageSVG src={SignInHands} />
+            </View>
         );
     }
 
