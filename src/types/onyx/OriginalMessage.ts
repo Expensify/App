@@ -128,6 +128,12 @@ type OriginalMessageIOU = {
     /** Wise payment: the workspace the payment went through, whose admins and payments admins may download the receipt. Missing on payments made before the backend recorded it */
     paymentPolicyID?: string;
 
+    /** Wise payment: true when the payment went from a Wise sandbox bank account, so testers can simulate the transfer's events */
+    isWiseSandbox?: boolean;
+
+    /** Wise payment, sandbox only: Wise's latest transfer state, missing until the first transfer webhook while Wise waits for the money */
+    wiseTransferState?: string;
+
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
 };

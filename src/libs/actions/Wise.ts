@@ -1,6 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {read, write} from '@libs/API';
+import type {SimulateWiseEventParams, SimulateWiseOnboardingEventParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
@@ -22,7 +23,16 @@ function buildWiseEmbeddedLinkOnyxData(key: WiseEmbeddedLinkKey): OnyxData<WiseE
     return {
         optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {isLoading: true}}],
         successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false}}],
-        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}}],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key,
+                value: {
+                    isLoading: false,
+                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                },
+            },
+        ],
     };
 }
 
@@ -48,7 +58,13 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+                value: {
+                    [bankAccountID]: {
+                        pendingFields: {
+                            [CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                        },
+                    },
+                },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -60,7 +76,11 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
+                value: {
+                    [bankAccountID]: {
+                        pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
+                    },
+                },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -72,12 +92,20 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
+                value: {
+                    [bankAccountID]: {
+                        pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
+                    },
+                },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
-                value: {[bankAccountID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')}},
+                value: {
+                    [bankAccountID]: {
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed'),
+                    },
+                },
             },
         ],
     };
@@ -101,7 +129,12 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {wiseQuote: null, wiseQuoteError: null, wiseQuoteRequest: {...request, hasResponse: false}, errorFields: {wiseQuote: null}},
+                value: {
+                    wiseQuote: null,
+                    wiseQuoteError: null,
+                    wiseQuoteRequest: {...request, hasResponse: false},
+                    errorFields: {wiseQuote: null},
+                },
             },
         ],
         successData: [
@@ -115,7 +148,11 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {errorFields: {wiseQuote: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}},
+                value: {
+                    errorFields: {
+                        wiseQuote: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    },
+                },
             },
         ],
     };
@@ -156,16 +193,99 @@ function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
  * Wise sends the form's real result only to our server, through a webhook, so the bank account the server sends next replaces this status with the real one.
  */
 function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
-    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        [bankAccountID]: {
+            accountData: {
+                additionalData: {
+                    wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW},
+                },
+            },
+        },
+    });
+}
+
+/** The new transfer state reaches the report later, through Wise's webhooks */
+function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventParams['simulationEvent']) {
+    const parameters: SimulateWiseEventParams = {reportID, simulationEvent};
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {
+                    errorFields: {
+                        [CONST.WISE.SIMULATION_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('iou.wiseSandboxPanel.simulationError'),
+                    },
+                },
+            },
+        ],
+    };
+
+    write(WRITE_COMMANDS.SIMULATE_WISE_EVENT, parameters, onyxData);
+}
+
+/** The new onboarding status reaches the bank account later, through Wise's webhooks */
+function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: SimulateWiseOnboardingEventParams['simulationEvent']) {
+    const parameters: SimulateWiseOnboardingEventParams = {
+        bankAccountID,
+        simulationEvent,
+    };
+    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null},
+                    },
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        errorFields: {
+                            [CONST.WISE.SIMULATION_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('iou.wiseSandboxPanel.simulationError'),
+                        },
+                    },
+                },
+            },
+        ],
+    };
+
+    write(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, parameters, onyxData);
+}
+
+function clearWiseOnboardingSimulationError(bankAccountID: number) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        [bankAccountID]: {
+            errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null},
+        },
+    });
 }
 
 export {
     clearWiseEmbeddedLink,
+    clearWiseOnboardingSimulationError,
     downloadWiseTransferReceipt,
     getWiseKYCReviewEmbeddedLink,
     getWisePaymentInstrumentEmbeddedLink,
     getWiseQuote,
     setOptimisticWiseOnboardingInReview,
     setWisePaymentInstrument,
+    simulateWiseEvent,
+    simulateWiseOnboardingEvent,
 };
 export type {WiseEmbeddedLinkKey};

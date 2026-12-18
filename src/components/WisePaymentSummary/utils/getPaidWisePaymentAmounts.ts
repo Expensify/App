@@ -53,5 +53,14 @@ function getLatestWisePaymentPolicyID(reportActions: OnyxEntry<ReportActions>): 
     return getOriginalMessage(getLatestPaidWiseAction(reportActions))?.paymentPolicyID;
 }
 
+/** Wise's transfer state of the report's latest payment when it went through the Wise sandbox, and undefined for any other payment */
+function getLatestWiseSandboxTransferState(reportActions: OnyxEntry<ReportActions>): string | undefined {
+    const originalMessage = getOriginalMessage(getLatestPaidWiseAction(reportActions));
+    if (!originalMessage?.isWiseSandbox) {
+        return undefined;
+    }
+    return originalMessage.wiseTransferState ?? CONST.WISE.TRANSFER_STATE.INCOMING_PAYMENT_WAITING;
+}
+
 export default getPaidWisePaymentAmounts;
-export {getLatestPaidWisePaymentAmounts, getLatestWisePayerAccountID, getLatestWisePaymentPolicyID, isLatestWiseReceiptAvailable};
+export {getLatestPaidWisePaymentAmounts, getLatestWisePayerAccountID, getLatestWisePaymentPolicyID, getLatestWiseSandboxTransferState, isLatestWiseReceiptAvailable};
