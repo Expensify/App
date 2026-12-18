@@ -21,7 +21,7 @@ type NavigationTabBarAvatarProps = {
     isSelected?: boolean;
 
     /** Function to call when the avatar is pressed */
-    onPress: () => void | Promise<void>;
+    onPress: () => Promise<void>;
 
     /** Additional styles to add to the button */
     style?: StyleProp<ViewStyle>;
