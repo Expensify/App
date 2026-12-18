@@ -50,6 +50,7 @@ function TypeBusiness({onNext, isEditing}: SubPageProps) {
     });
 
     return (
+        // Trimming a restored draft value could let validation accept a padded key that BusinessTypePicker displays as blank.
         <FormProvider
             formID={ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM}
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
