@@ -23,7 +23,7 @@ import type {Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {areInvoicesEnabledSelector, policyDefaultBankAccountIDSelector} from '@selectors/Policy';
+import {areInvoicesEnabledSelector, policyDefaultBankAccountIDSelector, policyGlobalReimbursementFXPreferCompanySelector} from '@selectors/Policy';
 import truncate from 'lodash/truncate';
 
 import useActiveAdminPolicies from './useActiveAdminPolicies';
@@ -92,6 +92,7 @@ function useBulkPayOptions({
     const invoiceReceiverPolicyID = getInvoiceReceiverPolicyID(chatReport);
     const [areInvoicesEnabled] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`, {selector: areInvoicesEnabledSelector});
     const [defaultBankAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`, {selector: policyDefaultBankAccountIDSelector});
+    const [isCompanyPaidFXEnabled] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`, {selector: policyGlobalReimbursementFXPreferCompanySelector});
     const {isBetaEnabled} = usePermissions();
     const isPayInvoiceViaExpensifyBetaEnabled = isBetaEnabled(CONST.BETAS.PAY_INVOICE_VIA_EXPENSIFY);
     const activeAdminPolicies = useActiveAdminPolicies();
@@ -139,6 +140,7 @@ function useBulkPayOptions({
         currency,
         defaultBankAccountID,
         isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY),
+        isCompanyPaidFXEnabled,
     );
     const businessBankAccountOptions =
         shouldShowBusinessBankAccountOptions && businessBankAccountOptionList.length

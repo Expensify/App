@@ -157,8 +157,13 @@ function usePaymentOptions({
             isExpenseReport &&
             shouldShowPayWithExpensifyOption &&
             (!shouldShowPayViaABAOption ||
-                getBusinessBankAccountOptions(formatPaymentMethods(bankAccountList, fundList, styles, translate), currency, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length >
-                    0)
+                getBusinessBankAccountOptions(
+                    formatPaymentMethods(bankAccountList, fundList, styles, translate),
+                    currency,
+                    undefined,
+                    isMismatchedReimbursementCurrencyBetaEnabled,
+                    !!policy?.globalReimbursementFXPreferCompany,
+                ).length > 0)
         ) {
             buttonOptions.push(paymentMethods[CONST.IOU.PAYMENT_TYPE.VBBA]);
         }

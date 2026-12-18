@@ -248,14 +248,17 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     // only once the policy has loaded and positively grants access. When it has not, this page falls through to its
     // normal render, which shows the loader while the policy is loading and the not-found screen once it is not.
     const isAuthorizedToValidateBankAccount = !isLoadingPolicy && !isEmptyObject(policy) && canManageWorkspaceBankAccount && !isPendingDeletePolicy(policy);
-    // For a pending USD account this page only redirects, so it must never paint the entry point. Derived during render
-    // because effects run after paint. Not latched on the redirect ref: that flips mid-transition and the next render
+    // For a pending USD account that can still validate, this page only redirects, so it must never paint the entry point.
+    // Derived during render because effects run after paint. Not latched on the redirect ref: that flips mid-transition and the next render
     // would fall through to the entry point. policyID must match because REIMBURSEMENT_ACCOUNT is persisted, so on a
     // cold load achData can still describe another policy's account. Entry points that pass no policyID at all (the
     // Wallet ones) are excluded outright, since there is nothing to match them against.
+    // Exclude accounts that have exhausted their validation attempts so the bank account options remain accessible
+    // instead of redirecting to a validation form they can no longer use.
     const shouldRedirectToPendingValidation =
         policyCurrency === CONST.CURRENCY.USD &&
         achData?.state === CONST.BANK_ACCOUNT.STATE.PENDING &&
+        !reimbursementAccount?.maxAttemptsReached &&
         !!hasLoadedData &&
         !isChangingBankAccount &&
         !!policyIDParam &&

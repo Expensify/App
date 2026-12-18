@@ -11,6 +11,7 @@ import type {
     AddPaymentCardParams,
     ChangePolicyUberBillingAccountPageParams,
     CreateWorkspaceFromIOUPaymentParams,
+    QueueBulkArchivePolicyParams,
     ArchivePolicyParams,
     UnarchivePolicyParams,
     CreateWorkspaceParams,
@@ -36,6 +37,7 @@ import type {
     EnablePolicyTaxesParams,
     EnablePolicyWorkflowsParams,
     InviteWorkspaceEmployeesToUberParams,
+    QueueBulkLeavePolicyParams,
     LeavePolicyParams,
     OpenDraftWorkspaceRequestParams,
     OpenDuplicatePolicyPageParams,
@@ -180,6 +182,7 @@ import type {
 import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 import type {NotificationPreference} from '@src/types/onyx/Report';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -814,6 +817,45 @@ function archivePolicy(params: ArchivePolicyActionParams) {
     Log.info(`[ArchivePolicy] Archived policy ${policyName} (${policyID})`);
 }
 
+function queueBulkArchivePolicy(policyIDs: string[]) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+
+    for (const policyID of policyIDs) {
+        const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                archivedDate: DateUtils.getDBTime(),
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                errors: null,
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                archivedDate: null,
+                pendingAction: null,
+                errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                pendingAction: null,
+            },
+        });
+    }
+
+    const apiParams: QueueBulkArchivePolicyParams = {policyIDList: policyIDs.join(',')};
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, apiParams, {optimisticData, failureData, successData});
+}
+
 type UnarchivePolicyActionParams = {
     policyID: string;
     policyName?: string;
@@ -928,13 +970,10 @@ function setWorkspaceAutoHarvesting(policy: Policy, enabled: boolean, reviewWork
 function setWorkspaceAutoReportingFrequency(
     policyID: string,
     frequency: ValueOf<typeof CONST.POLICY.AUTO_REPORTING_FREQUENCIES>,
-    currentAutoReportingFrequency: Policy['autoReportingFrequency'],
-    currentHarvesting: Policy['harvesting'],
+    policy: OnyxEntry<Policy>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
-    const wasPolicyOnManualReporting =
-        PolicyUtils.getCorrectedAutoReportingFrequency({autoReportingFrequency: currentAutoReportingFrequency, harvesting: currentHarvesting} as Policy) ===
-        CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
+    const wasPolicyOnManualReporting = PolicyUtils.getCorrectedAutoReportingFrequency(policy) === CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -969,8 +1008,8 @@ function setWorkspaceAutoReportingFrequency(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                autoReportingFrequency: currentAutoReportingFrequency ?? null,
-                harvesting: currentHarvesting ?? null,
+                autoReportingFrequency: policy?.autoReportingFrequency ?? null,
+                harvesting: policy?.harvesting ?? null,
                 pendingFields: {autoReportingFrequency: null},
                 errorFields: {autoReportingFrequency: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workflowsDelayedSubmissionPage.autoReportingFrequencyErrorMessage')},
             },
@@ -1945,6 +1984,44 @@ function leaveWorkspace(currentUserAccountID: number, currentUserEmail: string, 
     API.write(WRITE_COMMANDS.LEAVE_POLICY, params, {optimisticData, successData, failureData});
 }
 
+function queueBulkLeavePolicy(currentUserEmail: string, policies: Array<Pick<Policy, 'id' | 'pendingAction'>>) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+
+    for (const policy of policies) {
+        const key = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                employeeList: {
+                    [currentUserEmail]: {
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    },
+                },
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                pendingAction: policy.pendingAction ?? null,
+                employeeList: {
+                    [currentUserEmail]: {
+                        errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericRemove'),
+                    },
+                },
+            },
+        });
+    }
+
+    const params: QueueBulkLeavePolicyParams = {policyIDList: policies.map((policy) => policy.id).join(',')};
+
+    // No successData, because the backend removes the workspaces that were left once the queued job runs.
+    API.write(WRITE_COMMANDS.QUEUE_BULK_LEAVE_POLICY, params, {optimisticData, failureData});
+}
+
 function addBillingCardAndRequestPolicyOwnerChange(
     policy: OnyxEntry<Policy>,
     currentUserAccountID: number,
@@ -1956,7 +2033,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
         cardCVV: string;
         addressName: string;
         addressZip: string;
-        currency: string;
+        currency: ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>;
     },
     source?: string,
 ) {
@@ -2015,7 +2092,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
             isP2PDebitCard: false,
         };
         PaymentMethods.addPaymentCardSCA(params, source);
@@ -2028,7 +2105,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
         };
 
         API.write(WRITE_COMMANDS.ADD_BILLING_CARD_AND_REQUEST_WORKSPACE_OWNER_CHANGE, params, {optimisticData, successData, failureData});
@@ -2059,7 +2136,7 @@ function verifySetupIntentAndRequestPolicyOwnerChange(policy: OnyxEntry<Policy>,
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE>> = [
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -2280,7 +2357,7 @@ function createPolicyExpenseChats({
 /**
  * Updates a workspace avatar image
  */
-function updateWorkspaceAvatar(policyID: string, currentAvatarURL: string | undefined, file: File) {
+function updateWorkspaceAvatar(policyID: string, currentAvatarURL: string | undefined, file: File | CustomRNImageManipulatorResult) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2376,7 +2453,7 @@ function deleteWorkspaceAvatar(policyID: string, currentAvatarURL: string, curre
     API.write(WRITE_COMMANDS.DELETE_WORKSPACE_AVATAR, params, {optimisticData, finallyData, failureData});
 }
 
-function updatePolicyRulesDocument(policyID: string, file: File, currentDocumentURL: string | undefined) {
+function updatePolicyRulesDocument(policyID: string, file: FileObject, currentDocumentURL: string | undefined) {
     const isPDF = file.type === 'application/pdf' || splitExtensionFromFileName(file.name ?? '').fileExtension.toLowerCase() === 'pdf';
     if (!isPDF) {
         Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
@@ -2878,6 +2955,7 @@ function clearDuplicateWorkspace() {
 }
 
 type BuildPolicyDataKeys =
+    | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
     | typeof ONYXKEYS.COLLECTION.POLICY
     | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
     | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
@@ -3077,7 +3155,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
         expenseReportActionData,
         expenseCreatedReportActionID,
         pendingChatMembers,
-    } = ReportUtils.buildOptimisticWorkspaceChats(policyID, policyName, currentUserAccountIDParam, currentUserEmailParam, expenseReportId, hasOwnedPaidPolicy, engagementChoice);
+    } = ReportUtils.buildOptimisticWorkspaceChats(policyID, policyName, currentUserAccountIDParam, currentUserEmailParam, expenseReportId, hasOwnedPaidPolicy, engagementChoice, type);
 
     // When creating a workspace for a different owner without keeping admin, the caller is not added to the workspace.
     // Skip writing the admins/expense chat reports into the caller's Onyx so they don't appear in the LHN.
@@ -3140,6 +3218,8 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
                 owner: policyOwnerEmail || currentUserEmailParam,
                 ownerAccountID,
                 outputCurrency,
+                // Match the backend's persisted default for USD Control workspaces so offline creation uses the same eReceipt setting.
+                ...(workspaceType === CONST.POLICY.TYPE.CORPORATE && outputCurrency === CONST.CURRENCY.USD ? {eReceipts: true} : {}),
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                 approver: currentUserEmailParam,
                 autoReportingFrequency: shouldEnableWorkflowsByDefault ? CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE : CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
@@ -3300,6 +3380,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
             | typeof ONYXKEYS.NVP_ONBOARDING
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
+            | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
             | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
         >
@@ -3816,6 +3897,7 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
     };
     const policyCategories = buildDuplicateSettingCollection(sourceCategories);
 
+    const isMemberOptionSelected = parts.includes('members');
     const {
         adminsChatReportID,
         adminsChatData,
@@ -3826,8 +3908,17 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
         expenseReportActionData,
         expenseCreatedReportActionID,
         pendingChatMembers,
-    } = ReportUtils.buildOptimisticWorkspaceChats(targetPolicyID, policyName, currentUserAccountID, currentUserEmail);
-    const isMemberOptionSelected = parts.includes('members');
+    } = ReportUtils.buildOptimisticWorkspaceChats(
+        targetPolicyID,
+        policyName,
+        currentUserAccountID,
+        currentUserEmail,
+        undefined,
+        undefined,
+        undefined,
+        // Without copied members the duplicate has a single admin, so a Submit duplicate starts with #admins hidden and unpinned, as Auth does.
+        isMemberOptionSelected ? undefined : sourcePolicy.type,
+    );
 
     const policyMemberAccountIDs = isMemberOptionSelected ? Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, personalDetailsByLogins, false, false)) : [];
     const distanceCustomUnitID = generateCustomUnitID();
@@ -4150,7 +4241,7 @@ function openPolicyWorkflowsPage(policyID: string, includeAllBankAccounts?: bool
         return;
     }
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -4167,6 +4258,11 @@ function openPolicyWorkflowsPage(policyID: string, includeAllBankAccounts?: bool
                 value: {
                     isLoading: false,
                 },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`,
+                value: {hasOnceLoaded: true},
             },
         ],
         failureData: [
@@ -4467,7 +4563,9 @@ function openWorkspace(policyID: string, clientMemberAccountIDs: number[]) {
         clientMemberAccountIDs: JSON.stringify(clientMemberAccountIDs),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openPolicyTaxesPage(policyID: string) {
@@ -4576,7 +4674,9 @@ function openWorkspaceInvitePage(policyID: string, clientMemberEmails: string[])
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openDraftWorkspaceRequest(policyID: string) {
@@ -6302,7 +6402,9 @@ function openDuplicatePolicyPage(policyID: string) {
 function openPolicyInitialPage(policyID: string) {
     const params: OpenPolicyInitialPageParams = {policyID};
 
-    API.read(READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function setPolicyCustomTaxName(policyID: string, customTaxName: string, currentCustomTaxName: string | undefined) {
@@ -7677,6 +7779,53 @@ function setPolicyReceiptVisibilityPublic(policyID: string, isReceiptVisibilityP
     API.write(WRITE_COMMANDS.SET_POLICY_PUBLIC_RECEIPT_VISIBILITY_ENABLED, parameters, onyxData);
 }
 
+function setPolicyAutomaticJoiningEnabled(policyID: string, automaticJoiningEnabled: boolean, currentAutomaticJoiningEnabled: boolean | undefined) {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    automaticJoiningEnabled,
+                    pendingFields: {
+                        automaticJoiningEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    },
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    pendingFields: {
+                        automaticJoiningEnabled: null,
+                    },
+                    errorFields: {automaticJoiningEnabled: null},
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    automaticJoiningEnabled: currentAutomaticJoiningEnabled ?? null,
+                    pendingFields: {automaticJoiningEnabled: null},
+                    errorFields: {automaticJoiningEnabled: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                },
+            },
+        ],
+    };
+
+    const parameters = {
+        policyID,
+        enabled: automaticJoiningEnabled,
+    };
+
+    API.write(WRITE_COMMANDS.POLICY_SET_AUTO_JOINING, parameters, onyxData);
+}
+
 /**
  * Call the API to set default report title pattern for the given policy
  * @param policyID - id of the policy to apply the naming pattern to
@@ -8606,6 +8755,7 @@ function payAndDowngrade() {
             key: ONYXKEYS.BILLING_RECEIPT_DETAILS,
             value: {
                 errors: null,
+                hasPaymentFailed: null,
                 isLoading: true,
             },
         },
@@ -8620,11 +8770,13 @@ function payAndDowngrade() {
         },
     ];
 
+    // Failure data is applied after the server's response, so writing a fallback message to errors here would replace a decline reason the server sent.
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_RECEIPT_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.BILLING_RECEIPT_DETAILS,
             value: {
+                hasPaymentFailed: true,
                 isLoading: false,
             },
         },
@@ -8633,7 +8785,7 @@ function payAndDowngrade() {
 }
 
 function clearBillingReceiptDetailsErrors() {
-    Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {errors: null});
+    Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {errors: null, hasPaymentFailed: null});
 }
 
 function setIsComingFromGlobalReimbursementsFlow(value: boolean) {
@@ -8662,9 +8814,11 @@ function setWorkspaceConfirmationCurrency(currency: string) {
 
 export {
     leaveWorkspace,
+    queueBulkLeavePolicy,
     addBillingCardAndRequestPolicyOwnerChange,
     deleteWorkspace,
     archivePolicy,
+    queueBulkArchivePolicy,
     unarchivePolicy,
     updateAddress,
     updateLastAccessedWorkspace,
@@ -8793,6 +8947,7 @@ export {
     setIsComingFromGlobalReimbursementsFlow,
     setPolicyAttendeeTrackingEnabled,
     setPolicyReceiptVisibilityPublic,
+    setPolicyAutomaticJoiningEnabled,
     setPolicyReimbursableMode,
     getCashExpenseReimbursableMode,
     clearPolicyTitleFieldError,

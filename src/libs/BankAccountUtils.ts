@@ -18,6 +18,10 @@ import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
 
+import {isCorpayCurrency} from './BankAccountFields';
+
+const DIRECT_BANK_ACCOUNT_CURRENCIES = new Set<string>([CONST.CURRENCY.USD, CONST.CURRENCY.AUD, CONST.CURRENCY.CAD]);
+
 /** Responses of the additional KYB verification checks, hinting at which documents the user still needs to upload */
 type KYBVerificationResponses = NonNullable<ACHData['verifications']>['externalApiResponses'];
 
@@ -276,11 +280,68 @@ function isCorpayNonUSBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount |
     return bankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY && bankAccount.bankCountry !== CONST.COUNTRY.US;
 }
 
+/**
+ * Whether this bank account can pay a workspace whose currency is different from the account currency.
+ * Only an OPEN non-US Corpay account qualifies, and only when the mismatched reimbursement currency beta is on.
+ */
 function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>, isMismatchedReimbursementCurrencyBetaEnabled: boolean): boolean {
     if (!isMismatchedReimbursementCurrencyBetaEnabled || !bankAccount || !('bankCountry' in bankAccount)) {
         return false;
     }
     return isCorpayNonUSBankAccount(bankAccount) && bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
+}
+
+/**
+ * Returns the currency of the bank account linked to the workspace.
+ * Uses `achAccount.bankCurrency` first, then the linked account in `bankAccountList`. Returns undefined when neither has a currency.
+ */
+function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): string | undefined {
+    if (achAccount?.bankCurrency) {
+        return achAccount.bankCurrency;
+    }
+    if (!achAccount?.bankAccountID) {
+        return undefined;
+    }
+    return bankAccountList?.[achAccount.bankAccountID]?.bankCurrency ?? undefined;
+}
+
+/**
+ * Whether the bank account linked to the workspace can pay a workspace in a different currency.
+ * `achAccount` has no provider or country, so when the user has a copy of the linked account in `bankAccountList`, the copy must also be a non-US Corpay account.
+ * Without a copy, only the state and `bankCurrency` of `achAccount` can be checked.
+ */
+function canUseMismatchedCurrencyPolicyBankAccount(
+    achAccount: OnyxEntry<ACHAccount>,
+    isMismatchedReimbursementCurrencyBetaEnabled: boolean,
+    shouldAllowLockedAccount = false,
+    bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>,
+): boolean {
+    const isStateAllowed = achAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount?.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList) || !isStateAllowed) {
+        return false;
+    }
+    const linkedBankAccount = achAccount.bankAccountID ? bankAccountList?.[achAccount.bankAccountID] : undefined;
+    const bankCurrency = getPolicyBankAccountCurrency(achAccount, bankAccountList) ?? '';
+    if (linkedBankAccount) {
+        return isCorpayNonUSBankAccount(linkedBankAccount) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
+    }
+    return isCorpayCurrency(bankCurrency) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
+}
+
+/**
+ * Whether the bank account linked to the workspace can pay a workspace in `currency` although the account is in a different currency.
+ * Returns false when the account currency is the same as `currency`, because no mismatch exists.
+ */
+function isPolicyBankAccountCurrencyMismatched(
+    achAccount: OnyxEntry<ACHAccount>,
+    currency: string | undefined,
+    isMismatchedReimbursementCurrencyBetaEnabled: boolean,
+    bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
+): boolean {
+    return (
+        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
+        getPolicyBankAccountCurrency(achAccount, bankAccountList) !== currency
+    );
 }
 
 /**
@@ -295,39 +356,6 @@ function isNonUSDBankAccountData(achData: OnyxEntry<Pick<ACHData, 'currency' | '
         return achData.currency !== CONST.CURRENCY.USD;
     }
     return fallback;
-}
-
-/**
- * Whether the bank account linked to the workspace can pay a workspace in a different currency.
- * `achAccount` has no provider or country, so when the user has a copy of the linked account in `bankAccountList`, the copy must also be a non-US Corpay account.
- * Without a copy, only the state and `bankCurrency` of `achAccount` can be checked.
- */
-function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>): string | undefined {
-    if (achAccount?.bankCurrency) {
-        return achAccount.bankCurrency;
-    }
-    if (!achAccount?.bankAccountID) {
-        return undefined;
-    }
-    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount.bankAccountID);
-    return linkedBankAccount?.bankCurrency ?? undefined;
-}
-
-function canUseMismatchedCurrencyPolicyBankAccount(
-    achAccount: OnyxEntry<ACHAccount>,
-    isMismatchedReimbursementCurrencyBetaEnabled: boolean,
-    shouldAllowLockedAccount = false,
-    bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>,
-): boolean {
-    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList)) {
-        return false;
-    }
-    const isStateAllowed = achAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount?.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
-    if (!isStateAllowed) {
-        return false;
-    }
-    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount?.bankAccountID);
-    return !linkedBankAccount || isCorpayNonUSBankAccount(linkedBankAccount);
 }
 
 type WiseQuotePaymentParams = {
@@ -486,16 +514,34 @@ function isWiseOnboardingPendingSubmit(bankAccount: OnyxEntry<OnyxTypes.BankAcco
     );
 }
 
-/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
-function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
-    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+/** Whether the Wise onboarding status waits on the admin on one of Wise's own pages, for more info on the submitted business or for the authorization to debit the bank account */
+function isWiseOnboardingStatusWaitingOnAdmin(status: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> | undefined): boolean {
+    return status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED || status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
 }
 
-/** Whether Wise needs more info from the admin on its own form before it can decide on the submitted business */
-function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction'>>): boolean {
-    return (
-        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED
-    );
+/**
+ * The account's Wise onboarding status as the app shows it. While the instrument from Wise's redirect is being recorded, a status waiting on the admin shows in review,
+ * since on web the redirect reloads the app and the updates it missed replay before the server answers.
+ */
+function getDisplayedWiseOnboardingStatus(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingFields'>>): ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> | undefined {
+    const status = bankAccount?.accountData?.additionalData?.wise?.status;
+    const isRecordingPaymentInstrument = !!bankAccount?.pendingFields?.[CONST.WISE.PAYMENT_INSTRUMENT_FIELD];
+    return isRecordingPaymentInstrument && isWiseOnboardingStatusWaitingOnAdmin(status) ? CONST.WISE.ONBOARDING_STATUS.IN_REVIEW : status;
+}
+
+/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
+function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && getDisplayedWiseOnboardingStatus(bankAccount) === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+}
+
+/** Whether Wise waits on the admin on one of its own pages */
+function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction' | 'pendingFields'>>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isWiseOnboardingStatusWaitingOnAdmin(getDisplayedWiseOnboardingStatus(bankAccount));
+}
+
+/** Whether Wise waits on the admin to authorize it to debit the bank account, rather than for more info on the business */
+function isWiseDirectDebitRequired(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingFields'>>): boolean {
+    return getDisplayedWiseOnboardingStatus(bankAccount) === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
 }
 
 /** Whether the account pays cross-border reports through Wise, or will once its Wise onboarding finishes */
@@ -568,8 +614,7 @@ function isPersonalBankAccountMissingInfo(accountData: AccountData | undefined):
     return !hasOwnerName(additionalData) || !hasOwnerAddress(additionalData) || !hasOwnerPhone(additionalData);
 }
 
-function getCompletedStepsForBankAccount(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>, bankAccountID: number): number[] {
-    const bankAccount = bankAccountList?.[String(bankAccountID)];
+function getCompletedStepsForBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): number[] {
     if (!bankAccount) {
         return [];
     }
@@ -685,6 +730,8 @@ export {
     isWiseOnboardingPendingSubmit,
     isWiseOnboardingAwaitingDecision,
     isWiseOnboardingMoreInfoNeeded,
+    isWiseDirectDebitRequired,
+    getDisplayedWiseOnboardingStatus,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,
@@ -710,6 +757,7 @@ export {
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
+    isPolicyBankAccountCurrencyMismatched,
     isNonUSDBankAccountData,
     PERSONAL_INFO_STEP,
 };

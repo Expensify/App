@@ -163,6 +163,7 @@ function SettlementButton({
     const delegateAccountID = useDelegateAccountID();
     const isPayInvoiceViaExpensifyBetaEnabled = isBetaEnabled(CONST.BETAS.PAY_INVOICE_VIA_EXPENSIFY);
     const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
+    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
 
     const isInvoiceReport = (!isEmptyObject(iouReport) && isInvoiceReportUtil(iouReport)) || false;
 
@@ -279,7 +280,8 @@ function SettlementButton({
         formattedPaymentMethods,
         currency,
         policy?.achAccount?.bankAccountID,
-        isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY),
+        isMismatchedReimbursementCurrencyBetaEnabled,
+        !!policy?.globalReimbursementFXPreferCompany,
     );
     const businessBankAccountOptions =
         isExpenseReport && businessBankAccountOptionList.length
