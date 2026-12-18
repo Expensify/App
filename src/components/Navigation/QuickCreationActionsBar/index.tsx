@@ -28,9 +28,8 @@ import {primaryLoginSelector} from '@src/selectors/Account';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {emailSelector} from '@selectors/Session';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {Str} from 'expensify-common';
@@ -58,8 +57,6 @@ function QuickCreationActionsBar() {
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(email);
     const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
@@ -72,7 +69,12 @@ function QuickCreationActionsBar() {
         !(!!isBlockedFromSpotnanaTravel || !primaryContactMethod || Str.isSMSLogin(primaryContactMethod) || !isPaidGroupPolicy(activePolicy)) &&
         hasAcceptedTravelTerms(activePolicy, travelSettings);
 
-    const handleCreateWorkspaceReport = (policy: OnyxEntry<OnyxTypes.Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const handleCreateWorkspaceReport = (
+        policy: OnyxEntry<OnyxTypes.Policy>,
+        isTrackIntentUser: boolean,
+        rules: OnyxCollection<OnyxTypes.Rule>,
+        shouldDismissEmptyReportsConfirmation?: boolean,
+    ) => {
         if (!policy?.id) {
             return;
         }

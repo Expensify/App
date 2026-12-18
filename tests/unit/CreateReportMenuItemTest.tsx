@@ -122,11 +122,11 @@ describe('CreateReportMenuItem', () => {
         const policy = makePolicy(policyID, CONST.POLICY.TYPE.TEAM);
 
         // When useCreateReport asks the item to create the report
-        mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport(policy, false);
+        mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport(policy, true, undefined, false);
 
-        // Then the report is created on exactly that workspace, not on one the item looked up itself
+        // Then the report is created on exactly that workspace, not on one the item looked up itself, with the onboarding choice the hook read
         expect(mockCreateNewReport).toHaveBeenCalledTimes(1);
-        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({policy}));
+        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({policy, isTrackIntentUser: true}));
         expect(mockCreateNewReport.mock.calls.at(0)?.at(0)).toHaveProperty('personalDetailsByLogins', expect.any(Object));
     });
 });

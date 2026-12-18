@@ -27,9 +27,8 @@ import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -53,10 +52,13 @@ function SearchActionsBarCreateButton() {
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const handleCreateWorkspaceReport = (policy: OnyxEntry<OnyxTypes.Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const handleCreateWorkspaceReport = (
+        policy: OnyxEntry<OnyxTypes.Policy>,
+        isTrackIntentUser: boolean,
+        rules: OnyxCollection<OnyxTypes.Rule>,
+        shouldDismissEmptyReportsConfirmation?: boolean,
+    ) => {
         if (!policy?.id) {
             return;
         }
