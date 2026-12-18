@@ -1554,9 +1554,11 @@ function isDateStringInMonth(dateString: string, year: number, month: number): b
     return datePart >= monthRange.start && datePart <= monthRange.end;
 }
 
-/** Returns a compact date label, e.g. "Sep 15, ’26", or "Sep 15" when the year is left out. */
+/** Returns a localized compact date label, e.g. "Sep 15, 26", or "Sep 15" when the year is left out. */
 function getShortFormattedDayForSearch(day: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(parse(day, 'yyyy-MM-dd', new Date()), shouldShowYear ? 'MMM d, ’yy' : 'MMM d', {locale: dateFnsLocale});
+    const date = parse(day, CONST.DATE.FNS_FORMAT_STRING, new Date());
+    // Let the locale place and punctuate the compact year rather than imposing the English apostrophe.
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldShowYear ? '2-digit' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /** Formats a calendar date as a full month and year in the language's order, e.g. September 2025. */
