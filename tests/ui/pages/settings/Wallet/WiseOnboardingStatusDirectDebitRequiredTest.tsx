@@ -11,6 +11,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import openWiseEmbeddedFlow from '@libs/openWiseEmbeddedFlow';
 
+import DirectDebitRequiredContent from '@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatus/DirectDebitRequiredContent';
 import WiseOnboardingStatusPage from '@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatusPage';
 
 import CONST from '@src/CONST';
@@ -19,7 +20,7 @@ import SCREENS from '@src/SCREENS';
 
 import type {ValueOf} from 'type-fest';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {CommonActions, NavigationContainer} from '@react-navigation/native';
 import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -37,6 +38,11 @@ type OnboardingStatus = ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>;
 
 jest.mock('@libs/openWiseEmbeddedFlow', () => ({...jest.requireActual<Record<string, unknown>>('@libs/openWiseEmbeddedFlow'), __esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/global-reimbursements/9053192'));
+// Wrapped in a mock to tell whether the prompt rendered at all, even for one render that a later one replaced
+jest.mock('@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatus/DirectDebitRequiredContent', () => {
+    const actual = jest.requireActual<{default: React.FunctionComponent<unknown>}>('@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatus/DirectDebitRequiredContent');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
@@ -203,6 +209,37 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 0, {bankAccountID: BANK_ACCOUNT_ID, paymentInstrumentID: PAYMENT_INSTRUMENT_ID});
         expect(await getDisplayedOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+    });
+
+    it('never asks for the authorization again when Wise returns after a finished authorization', async () => {
+        // Given Wise waits for the authorization, and the server is slow to answer
+        mockFetch.pause();
+
+        // When Wise sends the admin back here with the instrument it created
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+
+        // Then the page shows the review from its first render, since the prompt for the authorization the admin just gave would flash before the instrument is recorded
+        expect(DirectDebitRequiredContent).not.toHaveBeenCalled();
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+    });
+
+    it('never asks for the authorization again when Wise returns to the page while it is still open', async () => {
+        // Given the page open on a bank account Wise waits to be authorized on, and a server that is slow to answer
+        mockFetch.pause();
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+
+        // When Wise sends the admin back to that page with the instrument it created, as a link back into the open app does
+        act(() => {
+            navigationRef.dispatch(CommonActions.setParams({status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID}));
+        });
+
+        // Then the page shows the review before the pending save reaches the account, without asking again for the authorization the admin just gave
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.title')).not.toBeOnTheScreen();
+
+        // And it stays in review once the save is pending
+        await waitForBatchedUpdatesWithAct();
         expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
     });
 
