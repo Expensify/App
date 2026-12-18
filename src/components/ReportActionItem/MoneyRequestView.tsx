@@ -924,6 +924,9 @@ function MoneyRequestView({
 
     const dateError = getErrorForField('date');
     const categoryError = getErrorForField('category');
+    // Once a report is approved or paid, the submitter can no longer change the category, so an empty Category row is only
+    // offered to a viewer who can still edit it. A saved category or a category error is always shown, so the submitter
+    // still sees a missing-category violation.
     const shouldShowCategory =
         (isPolicyExpenseChat && (categoryForDisplay || categoryError || (canEdit && hasEnabledOptions(policyCategories ?? {})))) ||
         (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
