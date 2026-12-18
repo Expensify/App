@@ -137,6 +137,11 @@ function DynamicConfirmationPage() {
             allReportsList: allReports,
             allReportNameValuePairsList: allReportNameValuePairs,
         });
+        // From the violation fixer, go back to it so the user keeps their place in its queue.
+        if (Navigation.getActiveRouteWithoutParams().replace(/^\//, '').startsWith(`${ROUTES.VIOLATION_FIXER}/`)) {
+            Navigation.goBack(ROUTES.VIOLATION_FIXER);
+            return;
+        }
         // Discarding the last expense of the report in the super wide RHP deletes that report, so going back to it would
         // show the "Not here" page.
         const isDeletedReportInSuperWideRHP =

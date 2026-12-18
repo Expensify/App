@@ -1491,3 +1491,4 @@ const ViolationsUtils = {
 export {getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation};
 export default ViolationsUtils;
 export {filterReceiptViolations};
+export type {ViolationTranslationParams};

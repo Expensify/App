@@ -887,6 +887,73 @@ describe('actions/IOU/BulkEdit', () => {
             canEditFieldSpy.mockRestore();
         });
 
+        it('removes the edited expense from the duplicate violation of the expense it duplicated', async () => {
+            // Given two expenses flagged as duplicates of each other, where only the first one is edited
+            const transactionID = 'edited-duplicate';
+            const duplicateTransactionID = 'other-duplicate';
+            // The duplicate check reads this report from Onyx, so it must not be one an earlier test left there
+            const iouReportID = 'duplicates-report';
+            const policy = createRandomPolicy(1, CONST.POLICY.TYPE.TEAM);
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {...createRandomTransaction(1), transactionID, reportID: iouReportID, created: '2026-01-01'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${duplicateTransactionID}`]: {
+                    ...createRandomTransaction(2),
+                    transactionID: duplicateTransactionID,
+                    reportID: iouReportID,
+                    created: '2026-01-01',
+                },
+            };
+            const violations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: [
+                    {name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.VIOLATION, data: {duplicates: [duplicateTransactionID]}},
+                ],
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}`]: [
+                    {name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.VIOLATION, data: {duplicates: [transactionID]}},
+                ],
+            };
+            const duplicateViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}` as const;
+            await Onyx.set(duplicateViolationsKey, violations[duplicateViolationsKey]);
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            try {
+                // When the first expense's date changes, so the two no longer match
+                updateMultipleMoneyRequests({
+                    translate: translateLocal,
+                    isVendorMatchingBetaEnabled: false,
+                    personalDetailsList: undefined,
+                    transactionIDs: [transactionID],
+                    changes: {created: '2026-02-01'},
+                    policy,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                    transactions,
+                    reportActions: {},
+                    policyCategories: undefined,
+                    policyTags: {},
+                    violations,
+                    hash: undefined,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    delegateAccountID: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    rules: undefined,
+                });
+
+                await waitForBatchedUpdates();
+
+                // Then the other expense loses its duplicate violation too, as the single-field date update does
+                const duplicateViolations = await getOnyxValue(duplicateViolationsKey);
+                expect(duplicateViolations?.map((violation) => violation.name) ?? []).not.toContain(CONST.VIOLATIONS.DUPLICATED_TRANSACTION);
+            } finally {
+                canEditFieldSpy.mockRestore();
+                await Onyx.set(duplicateViolationsKey, null);
+            }
+        });
+
         it('removes CATEGORY_OUT_OF_POLICY violation optimistically when category is cleared', async () => {
             const transactionID = 'transaction-1';
             const transactionThreadReportID = 'thread-1';

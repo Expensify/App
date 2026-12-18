@@ -734,6 +734,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT,
             SCREENS.MONEY_REQUEST.DYNAMIC_SPLIT_EXPENSE_EDIT,
             SCREENS.SPLIT_DETAILS.DYNAMIC_ROOT,
+            SCREENS.RIGHT_MODAL.VIOLATION_FIXER,
         ],
         getRoute: (action: IOUAction, iouType: IOUType, transactionID: string | undefined, reportID: string | undefined, receiptPage?: number) => {
             if (!transactionID || !reportID) {
@@ -2198,6 +2199,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_TAX_CODE,
             SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_BILLABLE,
             SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REIMBURSABLE,
+            SCREENS.RIGHT_MODAL.VIOLATION_FIXER,
         ],
         getRoute: (reportID: string) => `duplicates/review/${reportID}` as const,
     },
@@ -2593,6 +2595,7 @@ const ROUTES = {
     // This route renders the list of reports.
     INBOX: 'inbox',
     HOME: 'home',
+    VIOLATION_FIXER: 'review-expenses',
 
     WORKSPACES_LIST: {
         route: 'workspaces',

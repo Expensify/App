@@ -13,17 +13,8 @@ import Onyx from 'react-native-onyx';
 import {createMockReport} from '../../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
-const mockNavigateToTransactionThread = jest.fn();
-jest.mock('@hooks/useNavigateToTransactionThread', () => jest.fn(() => mockNavigateToTransactionThread));
-
 const mockNavigate = jest.fn<void, [string]>();
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: (route: string) => mockNavigate(route)}}));
-
-const mockSetActiveTransactionIDs = jest.fn<Promise<void>, [string[], {source?: string} | undefined]>(() => Promise.resolve());
-jest.mock('@libs/actions/TransactionThreadNavigation', () => ({
-    setActiveTransactionIDs: (ids: string[], options?: {source?: string}) => mockSetActiveTransactionIDs(ids, options),
-    CAROUSEL_SOURCE: {homeReviewFlagged: 'home:reviewFlagged'},
-}));
 
 // The hook gates its O(n) scan on useIsFocused(). Mock it with a toggleable flag so tests can exercise the
 // focused (live scan) and blurred (scan skipped, last count retained) paths.
@@ -35,14 +26,6 @@ jest.mock('@react-navigation/native', () => {
         useIsFocused: () => mockIsFocused,
     };
 });
-
-// The one-transaction-report branch opens full-screen on narrow layout and in the RHP on wide, and only the RHP
-// renders the carousel, so tests have to drive this deliberately rather than inherit the test env's default.
-let mockShouldUseNarrowLayout = false;
-jest.mock('@hooks/useResponsiveLayout', () => ({
-    __esModule: true,
-    default: () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}),
-}));
 
 const ACCOUNT_ID = 1;
 
@@ -76,7 +59,6 @@ describe('useReviewFlaggedExpenses', () => {
 
     beforeEach(async () => {
         mockIsFocused = true;
-        mockShouldUseNarrowLayout = false;
         await act(async () => {
             await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'test@example.com'});
         });
@@ -91,17 +73,14 @@ describe('useReviewFlaggedExpenses', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('returns count 0 and a no-op handler when nothing is flagged', async () => {
+    it('returns count 0 when nothing is flagged', async () => {
+        // Given no flagged expenses
+        // When the hook scans
         const {result} = renderHook(() => useReviewFlaggedExpenses());
         await waitForBatchedUpdatesWithAct();
 
+        // Then the row has nothing to count, so Home hides it
         expect(result.current.count).toBe(0);
-
-        act(() => {
-            result.current.reviewExpenses();
-        });
-
-        expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
     });
 
     it('returns the aggregated count across multiple flagged expenses', async () => {
@@ -116,156 +95,24 @@ describe('useReviewFlaggedExpenses', () => {
         expect(result.current.count).toBe(3);
     });
 
-    it('navigates to the first flagged expense thread with every flagged transaction ID as siblings', async () => {
+    it('opens the violation fixer', async () => {
+        // Given two flagged expenses
         await act(async () => {
             await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}r1`, {
-                action1: {
-                    reportActionID: 'action1',
-                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                    childReportID: 'thread-r1',
-                    message: {IOUTransactionID: 't1'},
-                },
-            });
         });
         await waitForBatchedUpdatesWithAct();
 
         const {result} = renderHook(() => useReviewFlaggedExpenses());
         await waitForBatchedUpdatesWithAct();
 
-        expect(result.current.count).toBe(2);
-
+        // When the user reviews them
         act(() => {
             result.current.reviewExpenses();
         });
 
-        expect(mockNavigateToTransactionThread).toHaveBeenCalledTimes(1);
-        expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
-            expect.objectContaining({
-                transactionID: 't1',
-                report: expect.objectContaining({reportID: 'r1'}),
-                transaction: expect.objectContaining({transactionID: 't1'}),
-                reportActions: expect.arrayContaining([expect.objectContaining({reportActionID: 'action1', childReportID: 'thread-r1'})]),
-                siblingTransactionIDs: ['t1', 't2'],
-                carouselSource: 'home:reviewFlagged',
-                backTo: ROUTES.HOME,
-            }),
-        );
-    });
-
-    it('opens the flagged transaction thread when a lone flagged expense sits inside a multi-transaction report', async () => {
-        // A single OPEN expense report holding two transactions, but only one is flagged. The report's
-        // transactionCount is 2, so the "open the report directly" shortcut (reserved for one-transaction
-        // reports) must NOT apply — pressing the row should open the flagged expense's thread instead.
-        await act(async () => {
-            await Onyx.set(
-                `${ONYXKEYS.COLLECTION.REPORT}r1`,
-                createMockReport({
-                    reportID: 'r1',
-                    type: CONST.REPORT.TYPE.EXPENSE,
-                    ownerAccountID: ACCOUNT_ID,
-                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
-                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                    transactionCount: 2,
-                }),
-            );
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}t1`, {transactionID: 't1', reportID: 'r1', amount: 100, currency: 'USD', created: '2024-01-01', merchant: 'Test Merchant'});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}t2`, {transactionID: 't2', reportID: 'r1', amount: 200, currency: 'USD', created: '2024-01-01', merchant: 'Test Merchant'});
-            // Only t1 is flagged; t2 has no violations.
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}t1`, [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.MISSING_CATEGORY}]);
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        const {result} = renderHook(() => useReviewFlaggedExpenses());
-        await waitForBatchedUpdatesWithAct();
-
-        expect(result.current.count).toBe(1);
-
-        act(() => {
-            result.current.reviewExpenses();
-        });
-
-        expect(mockNavigateToTransactionThread).toHaveBeenCalledTimes(1);
-        expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
-            expect.objectContaining({
-                transactionID: 't1',
-                report: expect.objectContaining({reportID: 'r1'}),
-                siblingTransactionIDs: ['t1'],
-                backTo: ROUTES.HOME,
-            }),
-        );
-    });
-
-    /**
-     * Regression guard for https://github.com/Expensify/App/issues/99621: the prev/next carousel opens a
-     * one-transaction report directly rather than its (redundant) transaction thread. This entry point has to agree,
-     * or stepping forward and back drops the user on the report when they started on the thread.
-     */
-    it('opens the report and seeds the carousel when the flagged expenses sit in one-transaction reports', async () => {
-        mockShouldUseNarrowLayout = false;
-        await act(async () => {
-            await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r1`, {transactionCount: 1});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r2`, {transactionCount: 1});
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        const {result} = renderHook(() => useReviewFlaggedExpenses());
-        await waitForBatchedUpdatesWithAct();
-
-        expect(result.current.count).toBe(2);
-
-        await act(async () => {
-            result.current.reviewExpenses();
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
-        expect(mockSetActiveTransactionIDs).toHaveBeenCalledWith(['t1', 't2'], {source: 'home:reviewFlagged'});
+        // Then the fixer opens; it reads the queue itself, so the route carries no IDs
         expect(mockNavigate).toHaveBeenCalledTimes(1);
-        expect(mockNavigate.mock.calls.at(0)?.at(0)).toContain('r1');
-    });
-
-    it('keeps the thread route for a multi-expense review on narrow layout', async () => {
-        mockShouldUseNarrowLayout = true;
-        await act(async () => {
-            await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r1`, {transactionCount: 1});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r2`, {transactionCount: 1});
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        const {result} = renderHook(() => useReviewFlaggedExpenses());
-        await waitForBatchedUpdatesWithAct();
-
-        await act(async () => {
-            result.current.reviewExpenses();
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        expect(mockNavigate).not.toHaveBeenCalled();
-        expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
-            expect.objectContaining({transactionID: 't1', siblingTransactionIDs: ['t1', 't2'], carouselSource: 'home:reviewFlagged'}),
-        );
-    });
-
-    it('does not seed a carousel for a lone flagged expense in a one-transaction report', async () => {
-        await act(async () => {
-            await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r1`, {transactionCount: 1});
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        const {result} = renderHook(() => useReviewFlaggedExpenses());
-        await waitForBatchedUpdatesWithAct();
-
-        await act(async () => {
-            result.current.reviewExpenses();
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        expect(mockSetActiveTransactionIDs).not.toHaveBeenCalled();
-        expect(mockNavigate).toHaveBeenCalledTimes(1);
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.VIOLATION_FIXER);
     });
 
     it('updates the count live while the Home tab stays focused', async () => {
@@ -327,12 +174,6 @@ describe('useReviewFlaggedExpenses', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(result.current.count).toBe(0);
-
-        act(() => {
-            result.current.reviewExpenses();
-        });
-
-        expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
     });
 
     it('retains the last focused count after the Home tab is blurred', async () => {

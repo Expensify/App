@@ -27,7 +27,7 @@ import {
     isSelfDM,
     shouldEnableNegative,
 } from '@libs/ReportUtils';
-import {getUpdatedTransactionTag} from '@libs/TagsOptionsListUtils';
+import {applyTagChanges} from '@libs/TagsOptionsListUtils';
 import {
     calculateTaxAmount,
     getAmount,
@@ -43,6 +43,7 @@ import {
     isSplitChildTransaction,
     shouldShowAttendees,
 } from '@libs/TransactionUtils';
+import {removeTransactionFromDuplicateTransactionViolation} from '@libs/TransactionUtils/duplicates';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
@@ -227,6 +228,7 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
+    const editedTransactionIDs = new Set(transactionIDs);
     for (const transactionID of transactionIDs) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
         if (!transaction) {
@@ -356,7 +358,7 @@ function updateMultipleMoneyRequests({
         // Use bulkEditTagChanges to save tag changes. changes.tag is only for display.
         const editedTagIndexes = bulkEditTagChanges ? Object.keys(bulkEditTagChanges) : [];
         if (editedTagIndexes.length > 0 && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.TAG)) {
-            // Rebuild from each transaction's own tag to keep the unchanged levels. Apply each edited level in order.
+            // Rebuild from each transaction's own tag to keep the unchanged levels.
             const transactionPolicyTagList = policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${transactionPolicy?.id}`];
             const transactionHasDependentTags = hasDependentTags(transactionPolicy, transactionPolicyTagList);
             const transactionHasMultipleTagLists = transactionPolicy?.hasMultipleTagLists ?? false;
@@ -364,19 +366,12 @@ function updateMultipleMoneyRequests({
             // tag lists once this policy's tags have fully loaded
             const hasLoadedTransactionPolicyTags = !!policyTagsLoadingStates?.[`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${transactionPolicy?.id}`]?.hasOnceLoaded;
             const transactionTagListCount = hasLoadedTransactionPolicyTags ? getTagLists(transactionPolicyTagList).length : undefined;
-            let reconstructedTag = transaction.tag ?? '';
-            for (const editedIndex of editedTagIndexes.map(Number).sort((first, second) => first - second)) {
-                reconstructedTag = getUpdatedTransactionTag({
-                    transactionTag: reconstructedTag,
-                    selectedTagName: bulkEditTagChanges?.[editedIndex] ?? '',
-                    currentTag: '',
-                    tagListIndex: editedIndex,
-                    policyTags: transactionPolicyTagList,
-                    hasDependentTags: transactionHasDependentTags,
-                    hasMultipleTagLists: transactionHasMultipleTagLists,
-                    tagListCount: transactionTagListCount,
-                });
-            }
+            const reconstructedTag = applyTagChanges(transaction.tag ?? '', bulkEditTagChanges ?? {}, {
+                policyTags: transactionPolicyTagList,
+                hasDependentTags: transactionHasDependentTags,
+                hasMultipleTagLists: transactionHasMultipleTagLists,
+                tagListCount: transactionTagListCount,
+            });
             addChangedField('tag', reconstructedTag);
         }
         if (changes.comment && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
@@ -578,10 +573,11 @@ function updateMultipleMoneyRequests({
         let currentTransactionViolations: OnyxTypes.TransactionViolation[] | undefined;
         if (transactionPolicy && !isUnreportedExpense) {
             currentTransactionViolations = violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? [];
-            let optimisticViolations =
-                transactionChanges.amount !== undefined || transactionChanges.created || transactionChanges.currency
-                    ? currentTransactionViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION)
-                    : currentTransactionViolations;
+            // The fields a duplicate match is based on
+            const hasDuplicateMatchFieldChange = transactionChanges.amount !== undefined || !!transactionChanges.created || !!transactionChanges.currency;
+            let optimisticViolations = hasDuplicateMatchFieldChange
+                ? currentTransactionViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION)
+                : currentTransactionViolations;
             optimisticViolations =
                 transactionChanges.category !== undefined && transactionChanges.category === ''
                     ? optimisticViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY)
@@ -612,6 +608,22 @@ function updateMultipleMoneyRequests({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
                 value: currentTransactionViolations,
             });
+
+            // As the single-field amount and date updates do, the expenses this one duplicated stop pointing at it. An
+            // expense edited in the same batch writes its own violations, so it is left out.
+            if (hasDuplicateMatchFieldChange) {
+                const duplicateTransactionIDs = currentTransactionViolations.find((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)?.data?.duplicates ?? [];
+                const violationsToClean: OnyxCollection<OnyxTypes.TransactionViolations> = {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: currentTransactionViolations,
+                };
+                for (const duplicateTransactionID of duplicateTransactionIDs) {
+                    if (!editedTransactionIDs.has(duplicateTransactionID)) {
+                        violationsToClean[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}`] =
+                            violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}`];
+                    }
+                }
+                removeTransactionFromDuplicateTransactionViolation({optimisticData, successData, failureData}, transactionID, transactions, violationsToClean);
+            }
         }
 
         // The patches the attendees command owns, shared between the transaction and the search snapshot.
@@ -1080,9 +1092,7 @@ function updateMultipleDraftMoneyRequests({
     currentUserAccountID,
     getCurrencyDecimals,
 }: UpdateMultipleDraftMoneyRequestsParams) {
-    const editedTagIndexes = Object.keys(bulkEditTagChanges ?? {})
-        .map(Number)
-        .sort((first, second) => first - second);
+    const hasTagChanges = Object.keys(bulkEditTagChanges ?? {}).length > 0;
     const policyHasDependentTags = hasDependentTags(policy, policyTags);
 
     for (const transaction of transactions) {
@@ -1109,20 +1119,13 @@ function updateMultipleDraftMoneyRequests({
         if (changes.category) {
             setMoneyRequestCategory(transactionID, changes.category, policy);
         }
-        if (editedTagIndexes.length > 0) {
+        if (hasTagChanges) {
             // Rebuild from each expense's own tag so the levels the user didn't edit keep their values
-            let tag = transaction.tag ?? '';
-            for (const editedIndex of editedTagIndexes) {
-                tag = getUpdatedTransactionTag({
-                    transactionTag: tag,
-                    selectedTagName: bulkEditTagChanges?.[editedIndex] ?? '',
-                    currentTag: '',
-                    tagListIndex: editedIndex,
-                    policyTags,
-                    hasDependentTags: policyHasDependentTags,
-                    hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
-                });
-            }
+            const tag = applyTagChanges(transaction.tag ?? '', bulkEditTagChanges ?? {}, {
+                policyTags,
+                hasDependentTags: policyHasDependentTags,
+                hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
+            });
             setMoneyRequestTag(transactionID, tag);
         }
 
