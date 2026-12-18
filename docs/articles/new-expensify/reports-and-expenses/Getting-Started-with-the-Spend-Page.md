@@ -1,7 +1,8 @@
 ---
 title: Getting Started with the Spend Page
-description: Learn how to use the Spend page in New Expensify to view, filter, and manage your expense data using report previews, tables, filters, and smart suggestions.
+description: Learn how to search expenses and reports in New Expensify using keywords, filters, and Describe your search, then manage your results on the Spend page.
 keywords: [New Expensify, Spend page, report preview, report table, filters, advanced filters, smart suggestions, expense management, add expenses, bulk actions, date range, search, expenses missing, Spend navigation, inline editing, edit expense inline, filter popover, apply filters, reset filters, total spend, total spend currency, change currency, currency converter, multi-currency total, sort by amount, Amount column, sort amount column, negative amount, credit, refund, negative expense sorting, selected total, total spend negative, shift click, select range of expenses, shift+click, select a range, select multiple expenses at once]
+internalScope: Audience is all members. Covers general expense and report search on the Spend page, keyword search, Describe your search, applying and resetting filters, report previews, tables, and bulk actions. Links to dedicated missing-item troubleshooting and export guides. Does not cover receipt recovery, report access troubleshooting, or detailed export instructions.
 ---
 
 # Getting Started with the Spend Page
@@ -9,8 +10,6 @@ keywords: [New Expensify, Spend page, report preview, report table, filters, adv
 The **Spend** page in New Expensify gives you a full list of your reports and related expenses. From the **Spend** page you can explore, filter, and export your expense data.
 
 ---
-
-<a id="report-previews"></a>
 
 ## How to use report previews
 
@@ -39,13 +38,9 @@ Report previews are summaries shown directly in your workspace chat in the **Inb
 
 ---
 
-<a id="report-tables"></a>
-
 ## How to use report tables
 
 The report table is the list view inside a report. It works like a built-in spreadsheet for all expenses on that report.
-
-<a id="table-structure-and-fields"></a>
 
 ## What fields appear in the report table
 Each row represents an expense and includes:
@@ -154,8 +149,6 @@ On mobile, or in a narrow browser window, the column headers aren't shown, so so
 
 The **Amount** column is only sortable when your results are shown as a table. When you group your results, this column reads **Total** instead of **Amount**.
 
-<a id="how-to-select-a-range-of-expenses-with-shiftclick-on-the-spend-page"></a>
-
 ## How to select a range of expenses while holding Shift on the Spend page
 
 Web:
@@ -187,9 +180,25 @@ A -$4,000 credit therefore sorts below a $10 expense rather than next to a $4,00
 
 ---
 
-<a id="filters"></a>
+## How to search expenses and reports
 
-## How to filter expenses and reports
+1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Spend**.
+2. Choose **Expenses** to find individual expenses, or **Reports** to find expense reports.
+3. Enter a keyword in the search field to narrow the current list, or select **Filters** to search by specific criteria.
+4. Open a matching expense or report to view its details.
+
+The search field on the **Spend** page matches keywords. To search for a merchant within a date range, combine the merchant keyword with a **Date** filter rather than typing a phrase such as “Uber in March” into that field.
+
+### How to describe your search
+
+If you’re not sure which filters to use, let Concierge apply them from a description:
+
+1. Open **Spend > Expenses** or **Spend > Reports**, then select **Filters**.
+2. In **Describe your search**, enter details you remember, such as the merchant or report name, amount, submitter, or approximate date.
+3. Select **Apply**.
+4. Review the results and adjust the filters if needed.
+
+For example, enter “Uber expenses from March” in **Describe your search** to have Concierge apply search filters.
 
 ## How to apply filters in New Expensify
 
@@ -212,7 +221,7 @@ On mobile:
 6. Select **Save** after selecting each filter.
 7. Select **View results**. 
 
-For more advanced filtering, you can enter search operators directly into the search field on the **Spend** page. [Learn how to use search operators to filter and analyze](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
+For more advanced filtering, select the **Search** icon in the top-right corner and enter search operators in the search bar that opens. Operators entered in the **Spend** page’s keyword field are treated as keywords, not filters. [Learn how to use search operators to filter and analyze](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
 
 ## How filtering works on the Spend page
 
@@ -221,9 +230,22 @@ For more advanced filtering, you can enter search operators directly into the se
    - The list updates in realtime
    - The **Select all** option applies *only* to the filtered results—not everything
 
-You can also combine filters with a keyword search for even more precision. For example, searching **"Uber in March"** will show only Uber rides from March.
+Combine filters with a keyword search to narrow the results further. For example, use **Workspace**, **Status**, and **Date** to find expenses or reports for a particular workspace and period. Your results only include items you have permission to view.
 
-**Note**: If no filters are applied, the page defaults to showing all your unreported expenses.
+### How to clear a search and reset filters
+
+1. Select **X** in the search field to clear the keyword text.
+2. Select **Reset** to clear filters on web. On mobile, select **Filters**, then **Reset**.
+3. Review the results before adding new filters.
+
+In a saved search, **Reset** restores the filters originally saved with that search. To start from the main list instead, open **Spend > Expenses** or **Spend > Reports**, then clear the keyword text and reset filters there.
+
+### What to check if an expense, receipt, or report is missing
+
+If clearing your search and filters doesn't reveal the item, use the relevant troubleshooting guide:
+
+- [Find a Missing Receipt or Expense](/articles/new-expensify/reports-and-expenses/Find-a-Missing-Receipt-or-Expense) covers wrong accounts, receipt attachments, and failed receipt scans.
+- [Find a Missing Report](/articles/new-expensify/reports-and-expenses/Find-a-Missing-Report) covers report permissions, deleted reports, and unexpected filters.
 
 ## How to filter by archived workspaces on the Spend page
 
@@ -240,8 +262,6 @@ Reports from archived workspaces export with the archived workspace name, not a 
 For more detail on every export method, see [how to export from the Spend page](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses).
 
 ---
-
-<a id="smart-suggestions"></a>
 
 ## How to use smart suggestions
 

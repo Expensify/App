@@ -22,8 +22,8 @@ If you added the receipt recently, open **Home** and check **Recently added** fo
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses**.
 2. Select **Filters**.
 3. In **Describe your search**, enter any details you remember, such as the merchant, amount, or approximate date. Concierge uses your description to apply search filters.
-4. Select **Apply**.
-5. In the search results, select a thumbnail in the **Receipt** column to open the primary receipt.
+4. Select **Apply** and review the matching expenses.
+5. Open the expense or select its thumbnail in the **Receipt** column to view the primary receipt.
 
 To narrow your results, select **Filters** and add more criteria. To start over, select **Reset**. [Learn how to use search operators to filter expenses](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
 
