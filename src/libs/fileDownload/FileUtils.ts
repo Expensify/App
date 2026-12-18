@@ -18,7 +18,7 @@ import {Alert, Linking, Platform} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import ImageSize from 'react-native-image-size';
 
-import type {ReadFileAsync, SplitExtensionFromFileName} from './types';
+import type {DownloadError, ReadFileAsync, SplitExtensionFromFileName} from './types';
 
 import getImageManipulator from './getImageManipulator';
 import getImageResolution from './getImageResolution';
@@ -175,6 +175,50 @@ function getDownloadFileName(displayName: string, source: string): string {
  */
 function isErrorResponseForFileDownload(contentType: string | null, fileName?: string): boolean {
     return contentType === 'application/json' && ['.csv', '.pdf'].some((extension) => fileName?.endsWith(extension));
+}
+
+/**
+ * Reads the error code off a failed download. Auth failures arrive as a jsonCode in the body with HTTP 200,
+ * and we prefer the body over the X-JsonCode header because that header is not exposed cross-origin.
+ */
+function getFileDownloadErrorMetadata(response: Response, body?: unknown): DownloadError {
+    const jsonCodeFromBody = typeof body === 'object' && body !== null && 'jsonCode' in body ? Number((body as {jsonCode?: unknown}).jsonCode) : undefined;
+    const jsonCodeHeader = response.headers.get('X-JsonCode');
+    const jsonCodeFromHeader = jsonCodeHeader !== null && jsonCodeHeader !== '' ? Number(jsonCodeHeader) : undefined;
+    const jsonCode = jsonCodeFromBody ?? jsonCodeFromHeader;
+    return {
+        jsonCode: jsonCode !== undefined && !Number.isNaN(jsonCode) ? jsonCode : undefined,
+        httpStatus: response.status,
+    };
+}
+
+/** Thrown when a download response is an API error, carrying the code the failure handler needs. */
+class FileDownloadError extends Error {
+    metadata: DownloadError;
+
+    constructor(metadata: DownloadError) {
+        super('File download failed');
+        this.metadata = metadata;
+    }
+}
+
+/** Returns the error code off a caught error, or undefined for a generic or network failure. */
+function getDownloadErrorMetadata(error: unknown): DownloadError | undefined {
+    return error instanceof FileDownloadError ? error.metadata : undefined;
+}
+
+/**
+ * Throws a FileDownloadError when the response carries an API error instead of the requested file, so every
+ * platform reports the same code to its failure handler. This covers a failed HTTP status and an API error that
+ * comes back as JSON with HTTP 200. A body that is not valid JSON falls back to the status.
+ */
+async function throwIfErrorResponseForFileDownload(response: Response, fileName?: string): Promise<void> {
+    const contentType = response.headers.get('content-type');
+    if (response.ok && !isErrorResponseForFileDownload(contentType, fileName)) {
+        return;
+    }
+    const body: unknown = await response.json().catch(() => undefined);
+    throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
 }
 
 /**
@@ -962,6 +1006,8 @@ function cleanFileObjectName(fileObject: FileObject | null): FileObject | null {
 export {
     showGeneralErrorAlert,
     isErrorResponseForFileDownload,
+    throwIfErrorResponseForFileDownload,
+    getDownloadErrorMetadata,
     readBlobAsBase64,
     showSuccessAlert,
     showPermissionErrorAlert,
