@@ -89,15 +89,15 @@ On mobile:
 
 ---
 
-## Contact Concierge if the Error Persists
+## Request human support if the error persists
 
 If authentication continues to fail:
 
-- Reach out to **Concierge**.
+- Select **Account > Help > Talk to a human**.
 - Include the full NS0109 error message.
 - Confirm whether credentials or tokens were recently changed.
 
-Concierge can review the connection logs and help restore the integration.
+The support team can review the connection logs and advise on next steps. Never share passwords or token secrets in your support request.
 
 ---
 

@@ -32,16 +32,16 @@ This is a Sage Intacct connection issue, not a Workspace configuration issue.
 
 ## How to Fix the INT176 Export Error
 
-This issue requires review by Concierge.
+This issue requires human support to investigate the integration logs.
 
-1. Open **Concierge** in Expensify.
+1. Select **Support > Talk to a human** in Expensify.
 2. Reference the **INT176 Export Error**.
 3. Provide the report ID (if applicable).
 4. Include the approximate time the export was attempted.
 
-Concierge will review the integration logs and help restore the Sage Intacct connection.
+The support team can review the integration logs and advise on next steps for the Sage Intacct connection.
 
-You may retry the export in case the issue was temporary. If the error persists, contact Concierge.
+You may retry the export in case the issue was temporary. If the error persists, select **Talk to a human**.
 
 ---
 
@@ -49,7 +49,7 @@ You may retry the export in case the issue was temporary. If the error persists,
 
 ## Can I Retry the Export?
 
-Yes. If the issue was temporary, retrying may resolve it. If the error continues, contact Concierge.
+Yes. If the issue was temporary, retrying may resolve it. If the error continues, select **Talk to a human**.
 
 ## Does INT176 Affect All Exports?
 
@@ -57,4 +57,4 @@ It can. If the Sage Intacct session cannot initialize, multiple exports may fail
 
 ## Do I Need to Reconnect the Integration?
 
-Not typically. Concierge will determine whether reconnection or backend adjustments are required.
+Not typically. Select **Talk to a human** to request a review of whether reconnection or backend adjustments are required.
