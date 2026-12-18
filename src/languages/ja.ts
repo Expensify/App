@@ -8402,6 +8402,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 shippingAddress: '配送先住所',
                 enterPhoneNumber: '電話番号を入力してください',
                 phoneNumberDescription: 'カード名義人にはまだ電話番号がなく、カードを発送するには電話番号が必要です。',
+                randomPINNotice: '新しいカードにはランダムな4桁のPINが設定されます',
             },
             deactivateCardModal: {
                 deactivate: '無効化',

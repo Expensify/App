@@ -8510,6 +8510,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 shippingAddress: 'Endereço de entrega',
                 enterPhoneNumber: 'Insira o número de telefone',
                 phoneNumberDescription: 'O titular do cartão ainda não tem um número de telefone e precisamos de um para enviar o cartão.',
+                randomPINNotice: 'Um PIN aleatório de 4 dígitos será definido no novo cartão',
             },
             deactivateCardModal: {
                 deactivate: 'Desativar',

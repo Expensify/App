@@ -8590,6 +8590,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 shippingAddress: 'Adresse de livraison',
                 enterPhoneNumber: 'Saisissez le numéro de téléphone',
                 phoneNumberDescription: 'Le titulaire de la carte n’a pas encore de numéro de téléphone, et nous en avons besoin pour expédier la carte.',
+                randomPINNotice: 'Un code PIN aléatoire à 4 chiffres sera défini sur la nouvelle carte',
             },
             deactivateCardModal: {
                 deactivate: 'Désactiver',

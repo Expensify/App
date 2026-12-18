@@ -8588,6 +8588,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 shippingAddress: 'Adres dostawy',
                 enterPhoneNumber: 'Wpisz numer telefonu',
                 phoneNumberDescription: 'Posiadacz karty nie ma jeszcze numeru telefonu, a potrzebujemy go, żeby wysłać kartę.',
+                randomPINNotice: 'Na nowej karcie zostanie ustawiony losowy 4-cyfrowy kod PIN',
             },
             deactivateCardModal: {
                 deactivate: 'Dezaktywuj',

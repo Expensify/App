@@ -8880,6 +8880,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 shippingAddress: 'Dirección de envío',
                 enterPhoneNumber: 'Introduce el número de teléfono',
                 phoneNumberDescription: 'La persona titular de la tarjeta aún no tiene un número de teléfono y necesitamos uno para enviar la tarjeta.',
+                randomPINNotice: 'Se establecerá un PIN aleatorio de 4 dígitos en la nueva tarjeta',
             },
             deactivateCardModal: {
                 deactivate: 'Desactivar',

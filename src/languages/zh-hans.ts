@@ -8182,6 +8182,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 shippingAddress: '收货地址',
                 enterPhoneNumber: '输入电话号码',
                 phoneNumberDescription: '持卡人还没有电话号码，我们需要电话号码才能寄送卡片。',
+                randomPINNotice: '新卡将随机设置一个4位数字的PIN码',
             },
             deactivateCardModal: {
                 deactivate: '停用',

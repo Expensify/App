@@ -8501,6 +8501,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 shippingAddress: 'Bezorgadres',
                 enterPhoneNumber: 'Voer telefoonnummer in',
                 phoneNumberDescription: 'De kaarthouder heeft nog geen telefoonnummer, en we hebben er een nodig om de kaart te versturen.',
+                randomPINNotice: 'Er wordt een willekeurige 4-cijferige pincode ingesteld voor de nieuwe kaart',
             },
             deactivateCardModal: {
                 deactivate: 'Deactiveren',

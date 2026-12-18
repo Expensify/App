@@ -8574,6 +8574,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 shippingAddress: 'Lieferadresse',
                 enterPhoneNumber: 'Telefonnummer eingeben',
                 phoneNumberDescription: 'Der*die Karteninhaber*in hat noch keine Telefonnummer, und wir benötigen eine, um die Karte zu versenden.',
+                randomPINNotice: 'Eine zufällige 4-stellige PIN wird für die neue Karte festgelegt',
             },
             deactivateCardModal: {
                 deactivate: 'Deaktivieren',

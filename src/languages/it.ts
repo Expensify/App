@@ -8511,6 +8511,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 shippingAddress: 'Indirizzo di spedizione',
                 enterPhoneNumber: 'Inserisci il numero di telefono',
                 phoneNumberDescription: 'Il titolare della carta non ha ancora un numero di telefono e ne abbiamo bisogno per spedire la carta.',
+                randomPINNotice: 'Sulla nuova carta verrà impostato un PIN casuale di 4 cifre',
             },
             deactivateCardModal: {
                 deactivate: 'Disattiva',
