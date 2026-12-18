@@ -292,6 +292,7 @@ import type WalletOnfido from './WalletOnfido';
 import type WalletStatement from './WalletStatement';
 import type WalletTerms from './WalletTerms';
 import type WalletTransfer from './WalletTransfer';
+import type WhatsAppConnectStatus from './WhatsAppConnectStatus';
 import type WiseBankAccountFields from './WiseBankAccountFields';
 import type {WiseEmbeddedLink} from './WiseKYCReview';
 import type WiseOnboardingUnsavedPages from './WiseOnboardingUnsavedPages';
@@ -497,6 +498,7 @@ export type {
     WalletStatement,
     WalletTerms,
     WalletTransfer,
+    WhatsAppConnectStatus,
     WorkspaceMembersSelectedForRoleChange,
     SupportalPermissionDenied,
     PurchaseList,

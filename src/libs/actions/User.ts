@@ -6,6 +6,7 @@ import * as API from '@libs/API';
 import type {
     AddNewContactMethodParams,
     CloseAccountParams,
+    CreateWhatsAppConnectCodeParams,
     DeleteContactMethodParams,
     GetStatementPDFParams,
     RequestContactMethodValidateCodeParams,
@@ -1994,6 +1995,83 @@ function verifyAddSecondaryLoginCode(validateCode: string) {
     API.write(WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE, parameters, {optimisticData, successData, failureData});
 }
 
+const WHATSAPP_INVALID_VALIDATE_CODE_JSON_CODES = new Set<number | string>([
+    CONST.JSON_CODE.INCORRECT_VALIDATE_CODE,
+    // Auth returns 402/404 when the ADD_CONTACT_METHOD validateCode is invalid, expired, or already consumed.
+    402,
+    404,
+]);
+
+type CreateWhatsAppConnectCodeResult =
+    | {
+          isSuccess: true;
+          connectCode: string;
+          expiresAt: number;
+          whatsAppURL: string;
+      }
+    | {
+          isSuccess: false;
+          errorMessage?: string;
+          isCodeInvalid: boolean;
+      };
+
+/**
+ * Mints a single-use WhatsApp connection code using the already-verified ADD_CONTACT_METHOD validateCode.
+ */
+async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWhatsAppConnectCodeResult> {
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.PENDING_CONTACT_ACTION>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.PENDING_CONTACT_ACTION,
+            value: {
+                isVerifiedValidateActionCode: false,
+                validateActionCode: null,
+            },
+        },
+    ];
+
+    const parameters: CreateWhatsAppConnectCodeParams = {validateCode};
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- connectCode and whatsAppURL are single-use transient secrets returned directly by the server and not stored in Onyx
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, parameters, {successData});
+
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            const isCodeInvalid = response?.jsonCode !== undefined && WHATSAPP_INVALID_VALIDATE_CODE_JSON_CODES.has(response.jsonCode);
+            if (isCodeInvalid) {
+                Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {
+                    isVerifiedValidateActionCode: false,
+                    validateActionCode: null,
+                });
+            }
+            return {
+                isSuccess: false,
+                errorMessage: response?.message,
+                isCodeInvalid,
+            };
+        }
+
+        if (!response.connectCode || !response.whatsAppURL || typeof response.expiresAt !== 'number') {
+            return {
+                isSuccess: false,
+                isCodeInvalid: false,
+            };
+        }
+
+        return {
+            isSuccess: true,
+            connectCode: response.connectCode,
+            expiresAt: response.expiresAt,
+            whatsAppURL: response.whatsAppURL,
+        };
+    } catch {
+        return {
+            isSuccess: false,
+            isCodeInvalid: false,
+        };
+    }
+}
+
 function setServerErrorsOnForm(errors: Errors) {
     Onyx.set(ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM, {
         errors,
@@ -2330,6 +2408,7 @@ export {
     clearUnlockAccountError,
     respondToProactiveAppReview,
     verifyAddSecondaryLoginCode,
+    createWhatsAppConnectCode,
     updateIsVerifiedValidateActionCode,
     setDraftRule,
     updateDraftRule,
@@ -2357,4 +2436,4 @@ export {
     dismissMarketingWindow,
 };
 
-export {type LockAccountOnyxKey};
+export {type CreateWhatsAppConnectCodeResult, type LockAccountOnyxKey};

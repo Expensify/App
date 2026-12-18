@@ -960,6 +960,9 @@ const ONYXKEYS = {
     /** Information about vacation delegate */
     NVP_PRIVATE_VACATION_DELEGATE: 'nvp_private_vacationDelegate',
 
+    /** Real-time status of the user's WhatsApp onboarding connection */
+    NVP_PRIVATE_WHATSAPP_CONNECT_STATUS: 'nvp_private_whatsAppConnectStatus',
+
     /** Stores draft information while user is scheduling the call. */
     SCHEDULE_CALL_DRAFT: 'scheduleCallDraft',
 
@@ -2260,6 +2263,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT]: OnyxTypes.OnboardingRHPVariant;
     [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: boolean;
     [ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE]: OnyxTypes.VacationDelegate;
+    [ONYXKEYS.NVP_PRIVATE_WHATSAPP_CONNECT_STATUS]: OnyxTypes.WhatsAppConnectStatus;
     [ONYXKEYS.SCHEDULE_CALL_DRAFT]: OnyxTypes.ScheduleCallDraft;
     [ONYXKEYS.IS_COMING_FROM_GLOBAL_REIMBURSEMENTS_FLOW]: boolean | undefined;
     [ONYXKEYS.HAS_MORE_UNREPORTED_TRANSACTIONS_RESULTS]: boolean | undefined;
