@@ -653,6 +653,7 @@ describe('shared host in emergency mode', () => {
 describe('shared host without a usable list of route segments', () => {
     for (const [description, options] of Object.entries({
         missing: {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE]},
+        empty: {files: {[ROUTE_FIRST_SEGMENTS_FILE]: '[]'}},
         'with a value that is not a path segment': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: JSON.stringify(['r', '.*'])}},
     })) {
         describe(description, () => {

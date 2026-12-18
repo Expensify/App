@@ -116,13 +116,13 @@ async function serveAppFile(request: Request, url: URL, serveApp: ServeApp): Pro
 
 /**
  * The app-only paths of the build this Worker serves, read from the build once per isolate.
- * A missing or malformed list throws, so the request moves on to the next mode, and a later request reads the list again.
+ * A missing, empty or malformed list throws, so the request moves on to the next mode, and a later request reads the list again.
  */
 async function getAppOnlyNavigationPaths(serveApp: ServeApp): Promise<RegExp[]> {
     if (!appOnlyNavigationPaths) {
         // A missing file is answered with the app shell or a 404, which isn't JSON
         const segments: unknown = await (await serveApp(`/${ROUTE_FIRST_SEGMENTS_FILE}`)).json();
-        if (!Array.isArray(segments) || !segments.every((segment): segment is string => typeof segment === 'string' && ROUTE_FIRST_SEGMENT.test(segment))) {
+        if (!Array.isArray(segments) || segments.length === 0 || !segments.every((segment): segment is string => typeof segment === 'string' && ROUTE_FIRST_SEGMENT.test(segment))) {
             throw new Error(`${ROUTE_FIRST_SEGMENTS_FILE} is not a list of path segments`);
         }
         appOnlyNavigationPaths = createAppOnlyNavigationPaths(segments);
