@@ -2441,22 +2441,22 @@ describe('CardUtils', () => {
     });
 
     describe('isExpensifyCardLimitType', () => {
-        it('accepts every Expensify Card limit type', () => {
-            // Given each limit type a limit type picker can return
-            // When each one is checked
-            const results = Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).map((limitType) => isExpensifyCardLimitType(limitType));
+        it.each(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES))('accepts the limit type %s', (limitType) => {
+            // Given a limit type that a row of the card limit type picker can hold
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(limitType);
 
-            // Then all are accepted, so the picker's choice is stored as before
-            expect(results).toEqual([true, true, true, true]);
+            // Then the value is accepted, so the page stores the picked limit type
+            expect(isLimitType).toBe(true);
         });
 
-        it('rejects values that are not limit types', () => {
-            // Given values no limit type picker row has: other text, an empty value, a number and nothing
-            // When each one is checked
-            const results = ['annual', '', 1, undefined].map((value) => isExpensifyCardLimitType(value));
+        it.each(['annual', '', 1, undefined])('rejects %p, which is not a limit type', (value) => {
+            // Given a value that no row of the card limit type picker holds
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(value);
 
-            // Then none is accepted, so the page keeps the limit type it already shows
-            expect(results).toEqual([false, false, false, false]);
+            // Then the value is rejected, so the page keeps the limit type it already shows
+            expect(isLimitType).toBe(false);
         });
     });
 

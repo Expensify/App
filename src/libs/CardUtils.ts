@@ -544,7 +544,7 @@ function getDisplayedExpensifyCardLimitType(limitType: CardLimitType | undefined
     return limitType ?? defaultLimitType;
 }
 
-/** Whether a value, such as the one a limit type picker returns, is one of the Expensify Card limit types */
+/** Form pickers pass any value to `onValueChange`, so the card limit pages check it before storing it as a limit type */
 function isExpensifyCardLimitType(value: unknown): value is CardLimitType {
     return Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).some((limitType) => limitType === value);
 }
