@@ -99,8 +99,11 @@ jest.mock('@hooks/useCurrencyList', () => ({
 
 TestHelper.setupGlobalFetchMock();
 
-/** Matches the accessibility label a compound field row builds from its name, followed by its value when it has one */
-const fieldLabel = (name: string) => new RegExp(`^${escapeRegExp(name)}(,|$)`);
+/**
+ * Matches the accessibility label a compound field row builds from its name, followed by its value when it has one.
+ * A row with an error is announced as needing review instead, e.g. `common.category. common.yourReviewIsRequired`.
+ */
+const fieldLabel = (name: string) => new RegExp(`^${escapeRegExp(name)}(,|\\. |$)`);
 
 /** Matches the Amount row, whose name also carries the expense type, e.g. `iou.amount • iou.cash • Iou.reimbursable` */
 const amountLabel = /^iou\.amount/;
