@@ -3339,6 +3339,35 @@ function shouldShowAddExpenseAction({
 }
 
 /**
+ * Whether the LHN should label a chat's green dot with Add for this empty open report.
+ * The badge only labels a dot the chat already has, so it never creates one.
+ */
+function isEmptyOpenReportAwaitingExpense({
+    iouReport,
+    chatReport,
+    policy,
+    reportTransactions,
+    isChatReportArchived,
+    currentUserAccountID,
+}: {
+    iouReport: OnyxEntry<Report>;
+    chatReport: OnyxEntry<Report>;
+    policy: OnyxEntry<Policy>;
+    reportTransactions: Transaction[];
+    isChatReportArchived: boolean;
+    currentUserAccountID: number;
+}): boolean {
+    return (
+        chatReport?.hasOutstandingChildRequest === true &&
+        // With harvesting on, an empty report never sets that flag, so any dot was caused by another report.
+        !policy?.harvesting?.enabled &&
+        isOpenExpenseReport(iouReport) &&
+        // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
+        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+    );
+}
+
+/**
  * Checks whether the supplied report supports deleting more transactions from it.
  * Return true if:
  * - report is a non-settled IOU
@@ -3764,15 +3793,15 @@ function getBadgeFromIOUReport({
     if (isWaitingSubmitFromCurrentUser) {
         return CONST.REPORT.ACTION_BADGE.SUBMIT;
     }
-    // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's "Add expense" button.
-    // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
-    // With harvesting on, an empty report never sets that flag (see getOutstandingChildRequest), so any dot was caused by another report.
-    // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
-        chatReport?.hasOutstandingChildRequest === true &&
-        !policy?.harvesting?.enabled &&
-        isOpenExpenseReport(iouReport) &&
-        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+        isEmptyOpenReportAwaitingExpense({
+            iouReport,
+            chatReport,
+            policy,
+            reportTransactions,
+            isChatReportArchived,
+            currentUserAccountID,
+        })
     ) {
         return CONST.REPORT.ACTION_BADGE.ADD;
     }
@@ -4000,7 +4029,15 @@ function hasOutstandingChildRequest(
                 currentUserEmailParam,
                 currentUserAccountIDParam,
                 getAllReportActions(iouReportID),
-            )
+            ) ||
+            isEmptyOpenReportAwaitingExpense({
+                iouReport,
+                chatReport,
+                policy,
+                reportTransactions: transactions,
+                isChatReportArchived,
+                currentUserAccountID: currentUserAccountIDParam,
+            })
         );
     });
 }
