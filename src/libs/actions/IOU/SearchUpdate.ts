@@ -1,6 +1,7 @@
 import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
-import {getTransactionDisplayAmount, isDoneReportStatus, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
+import {isDoneReportStatus} from '@libs/ReportTypeAndStatus';
+import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
 import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';

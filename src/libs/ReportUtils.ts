@@ -262,6 +262,7 @@ import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportNa
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
 import {getReportTransactions} from './ReportTransactions';
 import {
+    isDoneReportStatus,
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
     isOpenExpenseReport as isOpenExpenseReportState,
@@ -16363,14 +16364,6 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-/**
- * Canceling or bouncing a payment on a policy with optional approval leaves the report Submitted and Closed. Like
- * Approved and Closed, the report is closed without an approval step and can still be paid.
- */
-function isDoneReportStatus(stateNum: number | undefined, statusNum: number | undefined): boolean {
-    return (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED) && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
-}
-
 function getReportStatusTranslation({stateNum, statusNum, isDeleted, translate}: GetReportStatusParams): string {
     if (isDeleted) {
         return translate('iou.deleted');
@@ -17093,7 +17086,6 @@ export {
     isTripRoom,
     isChatThread,
     isClosedExpenseReportWithNoExpenses,
-    isDoneReportStatus,
     isCompletedTaskReport,
     isConciergeChatReport,
     isCurrentUserSubmitter,

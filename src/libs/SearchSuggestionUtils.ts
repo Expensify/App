@@ -16,7 +16,7 @@ import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import type {SearchKey} from './SearchKeyUtils';
 
-import {isDoneReportStatus} from './ReportUtils';
+import {isDoneReportStatus} from './ReportTypeAndStatus';
 import {buildCannedSearchQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON, getFilterFromQuery} from './SearchQueryUtils';
 
 type ExpenseStatusPredicate = (expenseReport?: OnyxTypes.Report, transactionReportID?: string) => boolean;
