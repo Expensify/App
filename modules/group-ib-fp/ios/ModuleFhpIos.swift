@@ -1,7 +1,8 @@
 import GIBMobileSdk
+import React
 
 @objc(ModuleFhpIos)
-class ModuleFhpIos: NSObject {
+public class ModuleFhpIos: NSObject {
     enum ModuleFhpIosError: Error {
         case logUrlError
         case targetUrlError

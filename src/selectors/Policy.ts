@@ -9,6 +9,7 @@ import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
     getActiveEmployeeWorkspaces,
@@ -24,6 +25,7 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
@@ -38,7 +40,7 @@ import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
+import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyDataLoadingState, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -124,6 +126,14 @@ const createCopySettingsEligibleTargetsSelector =
     (policies: OnyxCollection<Policy>): string[] =>
         Object.values(policies ?? {})
             .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isPendingDeletePolicy(policy))
+            .map((policy) => policy.id);
+
+/** IDs of the workspaces whose reimburser is the current user, who can't leave them */
+const createReimburserPolicyIDsSelector =
+    (currentUserLogin: string | undefined) =>
+    (policies: OnyxCollection<Policy>): string[] =>
+        Object.values(policies ?? {})
+            .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
             .map((policy) => policy.id);
 
 type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
@@ -250,6 +260,11 @@ const createTimeSensitiveAdminPoliciesSelector =
                 achAccount: policy.achAccount,
                 policyAccountID: policy.policyAccountID,
             });
+        }
+        for (const policy of getActivePolicies(policies, currentUserLogin)) {
+            if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+                continue;
+            }
 
             const policyConnections = policy.connections;
             if (!policyConnections) {
@@ -640,7 +655,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>
@@ -787,6 +802,8 @@ const areInvoicesEnabledSelector = (policy: OnyxEntry<Policy>) => policy?.areInv
 
 const policyDefaultBankAccountIDSelector = (policy: OnyxEntry<Policy>) => policy?.achAccount?.bankAccountID;
 
+const policyGlobalReimbursementFXPreferCompanySelector = (policy: OnyxEntry<Policy>) => !!policy?.globalReimbursementFXPreferCompany;
+
 /** The policy fields that attribute a payment to a bank account (see `getBankAccountLastFourDigits`). */
 const policyPaymentAttributionSelector = (policy: OnyxEntry<Policy>): PolicyPaymentAttribution | undefined =>
     policy ? {achAccount: policy.achAccount, reimburser: policy.reimburser} : undefined;
@@ -822,6 +839,19 @@ const createAdminPoliciesSelector =
         }, {});
     };
 
+const hasLoadedPolicyMembersSelector = (loadingState: OnyxEntry<PolicyDataLoadingState>) => !!loadingState?.hasOnceLoaded;
+
+/** The IDs of the policies whose full member list has loaded, for checks that run across every workspace. */
+const loadedMembersPolicyIDsSelector = (loadingStates: OnyxCollection<PolicyDataLoadingState>): Record<string, true> => {
+    const loadedPolicyIDs: Record<string, true> = {};
+    for (const [key, loadingState] of Object.entries(loadingStates ?? {})) {
+        if (loadingState?.hasOnceLoaded) {
+            loadedPolicyIDs[key.slice(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE.length)] = true;
+        }
+    }
+    return loadedPolicyIDs;
+};
+
 const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).reduce((m, policy) => {
         if (policy?.policyAccountID) {
@@ -841,6 +871,7 @@ export {
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
     createWorkspaceListPoliciesSelector,
+    createReimburserPolicyIDsSelector,
     activeAdminPoliciesSelector,
     hasActiveAdminPoliciesSelector,
     productTrainingPolicyFlagsSelector,
@@ -865,10 +896,13 @@ export {
     policyNameSelector,
     fullPolicySnapshotLastModifiedSelector,
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
+    hasLoadedPolicyMembersSelector,
+    loadedMembersPolicyIDsSelector,
     policyRoleSelector,
     policyTypeSelector,
     areInvoicesEnabledSelector,
     policyDefaultBankAccountIDSelector,
+    policyGlobalReimbursementFXPreferCompanySelector,
     policyPaymentAttributionSelector,
     createAdminPoliciesSelector,
     isAdminForPolicyByIDSelector,

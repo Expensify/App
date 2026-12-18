@@ -17,6 +17,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
+import {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
 import {getQBORefreshTokenExpiryDate, getQBORefreshTokenExpiryStatus} from '@libs/AccountingUtils';
 import {isAuthenticationError, isConnectionInProgress, isConnectionUnverified, removePolicyConnection, syncConnection} from '@libs/actions/connections';
 import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
@@ -95,23 +96,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const workspaceAccountID = useWorkspaceAccountID(policyID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
     const icons = useMemoizedLazyExpensifyIcons(['CircularArrowBackwards', 'ExpensifyCard', 'Gear', 'Key', 'NewWindow', 'Pencil', 'Send', 'Sync', 'Trashcan']);
-    const accountingIcons = useMemoizedLazyExpensifyIcons([
-        'IntacctSquare',
-        'IntuitSquare',
-        'QBOSquare',
-        'XeroSquare',
-        'NetSuiteSquare',
-        'QBDSquare',
-        'CertiniaSquare',
-        'RilletSquare',
-        'DualEntrySquare',
-        'CampfireSquare',
-        'DigitsSquare',
-        'BusinessCentralSquare',
-        'ZohoBooksSquare',
-        'OdooSquare',
-        'CountSquare',
-    ]);
+    const accountingIcons = useMemoizedLazyExpensifyIcons(accountingConnectionIconNames);
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
     const {canWrite: canWriteAccounting, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
@@ -279,6 +264,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         const zohoBooksOrganizationList = policy?.connections?.zohoBooks?.data?.organizations;
         const currentZohoBooksOrganization = zohoBooksOrganizationList?.find((organization) => organization.id === policy?.connections?.zohoBooks?.config?.subsidiaryID);
         const digitsCompanyName = policy?.connections?.digits?.data?.company?.name;
+        const countWorkspaceName = policy?.connections?.count?.data?.workspace?.name;
         const certiniaConfig = policy?.connections?.financialforce?.config;
         const certiniaCompanies = policy?.connections?.financialforce?.data?.companies ?? [];
         const certiniaCompanyID = getCertiniaSelectedCompanyID(certiniaConfig);
@@ -451,6 +437,14 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                           description: translate('workspace.digits.entity'),
                           title: digitsCompanyName,
                       };
+            case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                // A COUNT sign-in covers exactly one COUNT workspace, so there is nothing to pick here. Another workspace needs a new sign-in.
+                return !countWorkspaceName
+                    ? undefined
+                    : {
+                          description: translate('workspace.count.workspace'),
+                          title: countWorkspaceName,
+                      };
 
             default:
                 return undefined;
@@ -482,9 +476,8 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo and COUNT Advanced pages and the COUNT Export page are added in later releases, so their rows stay hidden until then.
+        // The Odoo and COUNT Advanced pages are added in later releases, so their rows stay hidden until then.
         const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
-        const shouldShowExportOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
             canWriteAccounting && hasAccountingConnection && isConnectionVerified
                 ? [
@@ -498,25 +491,21 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                               : undefined,
                           pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
                       },
-                      ...(shouldShowExportOptions
-                          ? [
-                                {
-                                    icon: icons.Send,
-                                    title: translate('workspace.accounting.export'),
-                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                                    onPress: integrationData?.onExportPagePress,
-                                    brickRoadIndicator:
-                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
-                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
-                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                            : undefined,
-                                    pendingAction:
-                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                                        integrationData?.externalSubscribedExportSettingsPendingAction,
-                                },
-                            ]
-                          : []),
+                      {
+                          icon: icons.Send,
+                          title: translate('workspace.accounting.export'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                          onPress: integrationData?.onExportPagePress,
+                          brickRoadIndicator:
+                              areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                              shouldShowReimbursableExportDestinationAccountError(policy) ||
+                              integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                  ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                  : undefined,
+                          pendingAction:
+                              settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                              integrationData?.externalSubscribedExportSettingsPendingAction,
+                      },
                       ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
                           ? [
                                 {
