@@ -45,7 +45,7 @@ function DynamicPayAndDowngradePage() {
     const [billingDetails] = useOnyx(ONYXKEYS.BILLING_RECEIPT_DETAILS);
     const prevIsLoading = usePrevious(billingDetails?.isLoading);
 
-    const errorMessage = billingDetails?.errors;
+    const errorMessage = billingDetails?.errors ?? (billingDetails?.hasPaymentFailed ? translate('workspace.payAndDowngrade.genericFailureMessage') : undefined);
 
     let items: BillingItem[];
     if (isEmptyObject(billingDetails)) {
@@ -67,7 +67,7 @@ function DynamicPayAndDowngradePage() {
     }
 
     useEffect(() => {
-        if (billingDetails?.isLoading || !prevIsLoading || billingDetails?.errors) {
+        if (billingDetails?.isLoading || !prevIsLoading || errorMessage) {
             return;
         }
         if (isClosingAccount) {
@@ -75,7 +75,7 @@ function DynamicPayAndDowngradePage() {
             return;
         }
         Navigation.dismissModal();
-    }, [billingDetails?.isLoading, prevIsLoading, billingDetails?.errors, isClosingAccount]);
+    }, [billingDetails?.isLoading, prevIsLoading, errorMessage, isClosingAccount]);
 
     useEffect(() => {
         clearBillingReceiptDetailsErrors();

@@ -2,6 +2,7 @@ import Checkbox from '@components/Checkbox';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSearchSelectionContext} from '@components/Search/SearchContext';
 import type {SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from '@components/Search/types';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -93,6 +94,8 @@ function MoneyRequestReportTableHeaderRow({
 
     const isDesktopTableLayout = !shouldUseNarrowLayout;
 
+    const SelectAllCheckbox = isDesktopTableLayout ? TableCheckbox : Checkbox;
+
     return (
         <OfflineWithFeedback pendingAction={pendingAction}>
             <View
@@ -111,20 +114,19 @@ function MoneyRequestReportTableHeaderRow({
                         styles.dFlex,
                         styles.flexRow,
                         styles.alignItemsCenter,
-                        styles.pv2,
-                        !isDesktopTableLayout && styles.pr4,
+                        !isDesktopTableLayout && [styles.pv2, styles.pr4],
                         StyleUtils.getPaddingLeft(variables.w12),
-                        isDesktopTableLayout && {minHeight: variables.tableGroupRowHeight},
+                        isDesktopTableLayout && [styles.alignSelfStretch, StyleUtils.getMinimumHeight(variables.tableGroupRowHeight)],
                     ]}
                 >
-                    <Checkbox
+                    <SelectAllCheckbox
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.TABLE_HEADER_SELECT_ALL}
                         onPress={onToggleAll}
                         accessibilityLabel={translate('accessibilityHints.selectAllTransactions')}
                         isIndeterminate={selectedTransactionIDs.length > 0 && !isSelectAllChecked}
                         isChecked={isSelectAllChecked}
-                        containerStyle={isDesktopTableLayout && styles.m0}
-                        style={isDesktopTableLayout && styles.mr3}
+                        // In the table, the click area's right padding keeps the 12px gap before the first heading
+                        style={isDesktopTableLayout && styles.mr0}
                     />
                     {isMediumScreenWidth && !shouldShowTableAtMediumWidth && <Text style={[styles.labelStrong]}>{translate('workspace.people.selectAll')}</Text>}
                 </View>

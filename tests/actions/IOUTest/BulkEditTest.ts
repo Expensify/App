@@ -1,4 +1,10 @@
-import {clearBulkEditDraftTransaction, initBulkEditDraftTransaction, updateBulkEditDraftTransaction, updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
+import {
+    clearBulkEditDraftTransaction,
+    initBulkEditDraftTransaction,
+    updateBulkEditDraftTransaction,
+    updateMultipleDraftMoneyRequests,
+    updateMultipleMoneyRequests,
+} from '@libs/actions/IOU/BulkEdit';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import CONST from '@src/CONST';
@@ -3268,7 +3274,8 @@ describe('actions/IOU/BulkEdit', () => {
             await Onyx.clear();
         });
 
-        it('writes attendees via UpdateMoneyRequestAttendees and updates the optimistic transaction', () => {
+        it.each([undefined, ''])('writes guest attendees with email %p via UpdateMoneyRequestAttendees and updates the optimistic transaction', (email) => {
+            // Given an expense whose bulk edit includes both a member and a same-name external guest
             const transactionID = 'transaction-attendees-1';
             const transactionThreadReportID = 'thread-attendees-1';
             const iouReportID = 'iou-attendees-1';
@@ -3312,13 +3319,14 @@ describe('actions/IOU/BulkEdit', () => {
 
             const nextAttendees = [
                 {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+                {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email},
             ];
 
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the attendees command and optimistic data.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
+            // When applying the new attendees through bulk edit
             updateMultipleMoneyRequests({
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
@@ -3343,6 +3351,7 @@ describe('actions/IOU/BulkEdit', () => {
                 rules: undefined,
             });
 
+            // Then both identities are preserved and the guest has the required empty email in the request only
             expect(writeSpy).toHaveBeenCalledTimes(1);
             expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequestAttendees');
             expect(writeSpy.mock.calls.at(0)?.[1]).toEqual(
@@ -3351,7 +3360,7 @@ describe('actions/IOU/BulkEdit', () => {
                     reportID: iouReportID,
                     attendees: JSON.stringify([
                         {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                        {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+                        {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email: ''},
                     ]),
                 }),
             );
@@ -3369,6 +3378,7 @@ describe('actions/IOU/BulkEdit', () => {
                 }),
             );
 
+            expect(nextAttendees.at(1)?.email).toBe(email);
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });
@@ -3973,6 +3983,19 @@ describe('actions/IOU/BulkEdit', () => {
             });
         });
 
+        it('stores the workspace the caller passes so the pickers can list its categories', async () => {
+            // Given expenses that are still being created, so their workspace can't be read from a report
+            const testTransactionIDs = ['transaction1', 'transaction2'];
+
+            // When the bulk edit starts with the workspace the confirmation page is sending them to
+            initBulkEditDraftTransaction(testTransactionIDs, 'policy1');
+            await waitForBatchedUpdates();
+
+            // Then the draft keeps that workspace for the category, tag and tax pickers
+            const draftTransaction = await getOnyxValue(draftKey);
+            expect(draftTransaction?.bulkEditPolicyID).toBe('policy1');
+        });
+
         it('clears the bulk edit draft transaction', async () => {
             await Onyx.set(draftKey, {transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID, amount: 1000});
             await waitForBatchedUpdates();
@@ -3982,6 +4005,190 @@ describe('actions/IOU/BulkEdit', () => {
 
             const draftTransaction = await getOnyxValue(draftKey);
             expect(draftTransaction).toBeUndefined();
+        });
+    });
+
+    describe('updateMultipleDraftMoneyRequests', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const OTHER_ACCOUNT_ID = 2;
+        const getDraft = (transactionID: string) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
+
+        const createScanDraft = (transactionID: string, merchant: string): Transaction => ({
+            ...createRandomTransaction(Number(transactionID)),
+            transactionID,
+            merchant,
+            category: '',
+            comment: {},
+            receipt: {source: `${transactionID}.jpg`, state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+        });
+
+        it('applies only the fields the user set to every expense', async () => {
+            // Given two scanned expenses waiting on the confirmation page, each with its own merchant
+            const cafeTransaction = createScanDraft('1', 'Cafe');
+            const taxiTransaction = createScanDraft('2', 'Taxi');
+            const transactions = [cafeTransaction, taxiTransaction];
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}1`, cafeTransaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}2`, taxiTransaction);
+
+            // When the user bulk sets only a category and a description
+            updateMultipleDraftMoneyRequests({
+                transactions,
+                changes: {category: 'Meals', comment: 'Client trip'},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then both expenses get the two values and keep their own merchant
+            const [firstDraft, secondDraft] = await Promise.all([getDraft('1'), getDraft('2')]);
+            expect(firstDraft).toMatchObject({category: 'Meals', comment: {comment: 'Client trip'}, merchant: 'Cafe', hasUserEdits: true});
+            expect(secondDraft).toMatchObject({category: 'Meals', comment: {comment: 'Client trip'}, merchant: 'Taxi', hasUserEdits: true});
+        });
+
+        it('keeps a bulk merchant from being replaced by SmartScan', async () => {
+            // Given a scanned expense whose receipt hasn't been read yet
+            const transaction = createScanDraft('3', '');
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}3`, transaction);
+
+            // When the user bulk sets a merchant
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {merchant: 'Hotel'},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the merchant is marked as the user's and the receipt is no longer waiting on SmartScan to fill it
+            const draft = await getDraft('3');
+            expect(draft).toMatchObject({merchant: 'Hotel', isMerchantSet: true, receipt: {state: CONST.IOU.RECEIPT_STATE.OPEN}});
+        });
+
+        const taxPolicy = {
+            ...createRandomPolicy(1),
+            outputCurrency: CONST.CURRENCY.USD,
+            taxRates: {
+                name: 'Tax',
+                defaultExternalID: 'DOMESTIC',
+                foreignTaxDefault: 'FOREIGN',
+                defaultValue: '10%',
+                foreignTaxDefaultValue: '20%',
+                taxes: {
+                    DOMESTIC: {name: 'Domestic', value: '10%'},
+                    FOREIGN: {name: 'Foreign', value: '20%'},
+                    REDUCED: {name: 'Reduced', value: '5%'},
+                },
+            },
+        } as Policy;
+
+        it('moves a draft on the default tax rate to the default for the new currency when only the currency changes', async () => {
+            // Given a $100 expense on the workspace's default rate, which holds the tax for USD
+            const transaction: Transaction = {...createScanDraft('4', 'Cafe'), amount: 10000, currency: CONST.CURRENCY.USD, taxCode: 'DOMESTIC', taxValue: '10%', taxAmount: 909};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}4`, transaction);
+
+            // When the user bulk sets only the currency to EUR
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: CONST.CURRENCY.EUR},
+                policy: taxPolicy,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the expense takes the workspace's foreign currency default and its tax is worked out at that rate
+            const draft = await getDraft('4');
+            expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'FOREIGN', taxValue: '20%', taxAmount: 1667});
+        });
+
+        it('keeps a tax rate the user picked when only the currency changes', async () => {
+            // Given a $100 expense on a rate the user chose, not the workspace default
+            const transaction: Transaction = {...createScanDraft('5', 'Cafe'), amount: 10000, currency: CONST.CURRENCY.USD, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}5`, transaction);
+
+            // When the user bulk sets only the currency to EUR
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: CONST.CURRENCY.EUR},
+                policy: taxPolicy,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the chosen rate stays
+            const draft = await getDraft('5');
+            expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476});
+        });
+
+        it('splits a bulk amount between the participants of a split', async () => {
+            // Given a scanned split with another member whose shares were zeroed when the user cleared its amount
+            const transaction: Transaction = {
+                ...createScanDraft('6', 'Cafe'),
+                amount: 0,
+                currency: CONST.CURRENCY.USD,
+                participants: [{accountID: CURRENT_USER_ACCOUNT_ID}, {accountID: OTHER_ACCOUNT_ID}],
+                splitShares: {[CURRENT_USER_ACCOUNT_ID]: {amount: 0, isModified: false}, [OTHER_ACCOUNT_ID]: {amount: 0, isModified: false}},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}6`, transaction);
+
+            // When the user bulk sets a $50 amount
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {amount: 5000, currency: CONST.CURRENCY.USD},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then each participant's share adds up to the new total, so the confirmation page has no split error
+            const draft = await getDraft('6');
+            expect(draft?.amount).toBe(5000);
+            expect(draft?.splitShares).toEqual({
+                [CURRENT_USER_ACCOUNT_ID]: {amount: 2500, isModified: false},
+                [OTHER_ACCOUNT_ID]: {amount: 2500, isModified: false},
+            });
+        });
+
+        it('gives no split shares to a scanned split without an amount when only the currency changes', async () => {
+            // Given a scanned split whose amount is still empty, so it has no shares yet
+            const transaction: Transaction = {
+                ...createScanDraft('7', 'Cafe'),
+                amount: 0,
+                currency: CONST.CURRENCY.USD,
+                participants: [{accountID: CURRENT_USER_ACCOUNT_ID}, {accountID: OTHER_ACCOUNT_ID}],
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}7`, transaction);
+
+            // When the user bulk changes only the currency
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: 'EUR'},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the currency changes but no zero shares are added, because zero shares would block creating the split
+            const draft = await getDraft('7');
+            expect(draft?.currency).toBe('EUR');
+            expect(draft?.splitShares).toBeUndefined();
         });
     });
 });

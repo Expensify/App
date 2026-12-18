@@ -24,6 +24,7 @@ import {fr} from 'date-fns/locale/fr';
 import {ja} from 'date-fns/locale/ja';
 import {nl} from 'date-fns/locale/nl';
 import {pl} from 'date-fns/locale/pl';
+import {zhCN} from 'date-fns/locale/zh-CN';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../utils/TestHelper';
@@ -1412,7 +1413,31 @@ describe('DateUtils', () => {
 
     describe('Search day formatting', () => {
         test('formats a compact day label', () => {
-            expect(DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined)).toBe('Sep 15, ’26');
+            // Given no locale, which falls back to en-US
+            // When the compact date includes a year by default
+            const label = DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined);
+
+            // Then the year stays compact and uses the locale's punctuation
+            expect(label).toBe('Sep 15, 26');
+        });
+
+        // cspell:ignore Juni
+        test.each([
+            {locale: enUS, withoutYear: 'Jun 20', withYear: 'Jun 20, 26'},
+            {locale: de, withoutYear: '20. Juni', withYear: '20. Juni 26'},
+            {locale: es, withoutYear: '20 jun', withYear: '20 jun 26'},
+            {locale: ja, withoutYear: '6月20日', withYear: '26年6月20日'},
+        ])('localizes compact day labels for $locale.code', ({locale, withoutYear, withYear}) => {
+            // Given the same calendar date in languages with different date ordering
+            const day = '2026-06-20';
+
+            // When the caller chooses each year mode
+            const shortLabel = DateUtils.getShortFormattedDayForSearch(day, locale, false);
+            const shortLabelWithYear = DateUtils.getShortFormattedDayForSearch(day, locale, true);
+
+            // Then order, suffixes, and punctuation follow the locale in both modes
+            expect(shortLabel).toBe(withoutYear);
+            expect(shortLabelWithYear).toBe(withYear);
         });
 
         test('formats compact labels without the year when asked to', () => {
@@ -1424,6 +1449,51 @@ describe('DateUtils', () => {
             expect(DateUtils.getShortFormattedQuarterForSearch(2026, 3, undefined, false)).toBe('Q3');
             expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-01', '2026-09-07', undefined, false)).toBe('Sep 1 - 7');
             expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-28', '2026-10-04', undefined, false)).toBe('Sep 28 - Oct 4');
+        });
+    });
+
+    // cspell:ignore septiembre
+    describe('Search month formatting', () => {
+        test.each([
+            {locale: enUS, expected: 'September 2026'},
+            {locale: de, expected: 'September 2026'},
+            {locale: es, expected: 'septiembre de 2026'},
+            {locale: ja, expected: '2026年9月'},
+            {locale: zhCN, expected: '2026年9月'},
+        ])('localizes full month and year labels in $locale.code', ({locale, expected}) => {
+            // Given a month whose year must precede it in some languages
+            // When the shared formatter and Search wrapper name the same calendar month
+            const label = DateUtils.formatToMonthYear(new Date(2026, 8, 1), locale);
+            const searchLabel = DateUtils.getFormattedMonthForSearch(2026, 9, locale);
+
+            // Then neither label imposes English ordering or drops the locale's connecting text
+            expect(label).toBe(expected);
+            expect(searchLabel).toBe(expected);
+        });
+
+        test.each([enUS, de, es, ja, zhCN])('uses locale-native compact years in $code', (locale) => {
+            // Given a compact month label with a year, whose punctuation is owned by the locale
+            const formatter = new Intl.DateTimeFormat(locale.code, {month: 'short', year: '2-digit', timeZone: 'UTC'});
+            const expected = formatter.format(new Date('2026-09-01T00:00:00Z'));
+
+            // When Search requests a compact month and year
+            const label = DateUtils.getShortFormattedMonthForSearch(2026, 9, locale);
+
+            // Then the requested short year is placed and punctuated by the locale
+            expect(label).toBe(expected);
+        });
+
+        test('keeps English defaults and caller-controlled year omission', () => {
+            // Given no explicit locale and a caller that can omit the year
+            // When full, compact, and month-only labels are requested
+            const full = DateUtils.getFormattedMonthForSearch(2026, 9, undefined);
+            const compact = DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined);
+            const monthOnly = DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined, false);
+
+            // Then English keeps its full month name and the compact year loses only the decorative apostrophe
+            expect(full).toBe('September 2026');
+            expect(compact).toBe('Sep 26');
+            expect(monthOnly).toBe('Sep');
         });
     });
 
@@ -1984,6 +2054,46 @@ describe('DateUtils', () => {
 
             // Then fractions take the genitive singular ("2,5 dnia") and whole numbers from five take the genitive plural ("5 dni"), as Polish requires
             expect(formatted).toEqual(['2,5 dnia', '5 dni', '2,5 godziny', '5 godzin', '5 minut']);
+        });
+    });
+
+    describe('formatHandlingTime', () => {
+        const numberFormatIn =
+            (locale: Parameters<typeof formatNumber>[0]): LocaleContextProps['numberFormat'] =>
+            (number, options) =>
+                formatNumber(locale, number, options);
+
+        it('writes times shorter than a tenth of an hour as "<0.1 hours"', () => {
+            // Given a stage that took five minutes, which would round to 0.1 hours if rounded first
+            const fiveMinutes = 5 * 60;
+
+            // When it is formatted in English
+            const formatted = DateUtils.formatHandlingTime(fiveMinutes, translateLocal, numberFormatIn(CONST.LOCALES.EN));
+
+            // Then it reads as under a tenth of an hour, so an automated stage never reads as taking no time
+            expect(formatted).toBe('<0.1 hours');
+        });
+
+        it('writes times under a day in hours, rounded to one decimal place', () => {
+            // Given stages that took 2.43 hours and exactly one hour
+            const durations = [2.43 * CONST.DATE.SECONDS_PER_HOUR, CONST.DATE.SECONDS_PER_HOUR];
+
+            // When each is formatted in English
+            const formatted = durations.map((seconds) => DateUtils.formatHandlingTime(seconds, translateLocal, numberFormatIn(CONST.LOCALES.EN)));
+
+            // Then each reads in hours, since days would round them to almost nothing, keeping the singular for one hour
+            expect(formatted).toEqual(['2.4 hours', '1 hour']);
+        });
+
+        it('writes times of a day or more in days', () => {
+            // Given a stage that took 4.2 days
+            const fourPointTwoDays = 4.2 * CONST.DATE.SECONDS_PER_DAY;
+
+            // When it is formatted in English
+            const formatted = DateUtils.formatHandlingTime(fourPointTwoDays, translateLocal, numberFormatIn(CONST.LOCALES.EN));
+
+            // Then it reads in days, like the other Efficiency charts
+            expect(formatted).toBe('4.2 days');
         });
     });
 });

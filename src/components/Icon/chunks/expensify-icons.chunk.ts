@@ -311,6 +311,7 @@ import VolumeHigh from '@assets/images/volume-high.svg';
 import VolumeLow from '@assets/images/volume-low.svg';
 import Wallet from '@assets/images/wallet.svg';
 import Workflows from '@assets/images/workflows.svg';
+import WorkspaceCopy from '@assets/images/workspace-copy.svg';
 import Workspace from '@assets/images/workspace-default-avatar.svg';
 import Wrench from '@assets/images/wrench.svg';
 import Clear from '@assets/images/x-circle.svg';
@@ -324,6 +325,8 @@ import MapCurrentLocationPuck from '@components/MapView/Icons/MapCurrentLocation
 import MapStartWaypoint from '@components/MapView/Icons/MapStartWaypoint';
 import MapStopWaypoint from '@components/MapView/Icons/MapStopWaypoint';
 import MapWaypoint from '@components/MapView/Icons/MapWaypoint';
+
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {SvgProps} from 'react-native-svg';
 
@@ -571,6 +574,7 @@ const Expensicons = {
     Wallet,
     Workflows,
     Workspace,
+    WorkspaceCopy,
     Wrench,
     XeroSquare,
     GustoSquare,
@@ -669,7 +673,7 @@ function getExpensifyIcon(iconName: ExpensifyIconName): React.FC<SvgProps> {
  * Get all available ExpensifyIcon names
  * @returns Array of available icon names
  */
-const AVAILABLE_EXPENSIFY_ICONS = Object.keys(ExpensifyIcons);
+const AVAILABLE_EXPENSIFY_ICONS = ObjectUtils.typedKeys(ExpensifyIcons);
 
 /**
  * Type representing all available ExpensifyIcon names
