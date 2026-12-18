@@ -39,8 +39,8 @@ jest.mock('@libs/Request', () => ({
 
 const EXPECTED_ORDER: RequestModule.Middleware[] = [
     Logging,
-    DiscardAnswersFromLeftServer,
     ReceiptTelemetry,
+    DiscardAnswersFromLeftServer,
     LoadTest,
     FailureTracking,
     Reauthentication,
