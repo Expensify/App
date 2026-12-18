@@ -5,7 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailOptions from '@hooks/usePersonalDetailOptions';
 
 import memoize, {equivalentArgsComparator} from '@libs/memoize';
-import {filterOption, getValidOptions} from '@libs/PersonalDetailOptionsListUtils';
+import {filterOption, getCommaSeparatedOptions, getValidOptions} from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -99,6 +99,9 @@ type AvailableOptions = {
     recentOptions: OptionData[];
     personalDetails: OptionData[];
     userToInvite: OptionData | null;
+
+    /** One option per name of a comma-separated search like "Ann, Bob, Cy". Empty unless name-only options are allowed */
+    commaSeparatedOptions: OptionData[];
     extraOptions: OptionData[];
     currentUserOption: OptionData | null;
 };
@@ -280,6 +283,22 @@ function usePersonalDetailSearchSelectorBase({
               shouldAcceptName: shouldAllowNameOnlyOptions,
           });
 
+    // A pasted list of names would otherwise become a single name-only option, so each name gets its own option.
+    const commaSeparatedOptions =
+        shouldAllowNameOnlyOptions && trimmedSearchTerm.includes(',')
+            ? buildSelectedOptions(
+                  getCommaSeparatedOptions(transformedOptions, {
+                      searchValue: trimmedSearchTerm,
+                      countryCode,
+                      formatPhoneNumber,
+                      loginList,
+                      loginsToExclude: excludeLogins,
+                      shouldAcceptName: true,
+                  }),
+                  selectedAccountIDs,
+              )
+            : [];
+
     const currentUserSearchTerms = [translate('common.you'), translate('common.me')];
     const filteredCurrentUserOption = (() => {
         const newOption = filterOption(currentOption, debouncedSearchTerm, currentUserSearchTerms);
@@ -370,6 +389,7 @@ function usePersonalDetailSearchSelectorBase({
         availableOptions: {
             ...optionsList,
             currentUserOption: filteredCurrentUserOption,
+            commaSeparatedOptions,
             extraOptions,
         },
         totalOptionsCount: optionsWithContacts?.length ?? 0,
