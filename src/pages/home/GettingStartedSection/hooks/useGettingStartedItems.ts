@@ -8,6 +8,7 @@ import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
 import {isOnboardingAccountingConnector} from '@libs/AccountingUtils';
+import {isConnectionInProgress} from '@libs/actions/connections';
 import {hasCompanyCardFeeds} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -88,6 +89,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const shouldUseLocalConnector = serverReportedIntegration === 'other' && !!localReportedIntegration && isOnboardingAccountingConnector(localReportedIntegration);
     const selectedIntegration = shouldUseLocalConnector ? localReportedIntegration : (serverReportedIntegration ?? localReportedIntegration);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
+    const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${activePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
 
     // The checklist reads the rules collection, and nothing on Home opens a workspace to populate it.
@@ -303,8 +305,9 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         // Onboarding reports Intuit Enterprise Suite by its own name, while the workspace connects to it through QBO
         const isIntuitEnterpriseSuite = selectedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
         const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : selectedIntegration;
+        // During this connection's initial sync, open Connections to show progress and avoid briefly flashing the Connect screen.
         const connectPageRoute =
-            !isConnectAccountingComplete && isConnectPageConnectionName(reportedConnectionName)
+            !isConnectAccountingComplete && isConnectPageConnectionName(reportedConnectionName) && !isConnectionInProgress(connectionSyncProgress, policy, reportedConnectionName)
                 ? ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(activePolicyID, reportedConnectionName, isIntuitEnterpriseSuite)
                 : undefined;
         items.push({
