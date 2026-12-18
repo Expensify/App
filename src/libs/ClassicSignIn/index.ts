@@ -2,7 +2,7 @@
  * On the host that serves both products, signing in and out happens on the Expensify Classic pages.
  * They own the browser's Expensify Classic session and the `experience` cookie, and send the user back to New Expensify when that's their product.
  */
-import {isSharedProductHost} from '@libs/ExperienceCookie';
+import {isSharedProductHost, readCookie, writeSharedCookie} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
 import {hasSecureLinkKey} from '@libs/Url';
@@ -39,6 +39,10 @@ let isSigningOut = false;
 
 // A sign-in can wait on an emailed code or an identity provider, so the destination has to outlive a slow one. An older destination belongs to a sign-in that was abandoned
 const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * 60 * 1000;
+
+// The destination is also kept in a cookie on the domain both products share. An Expensify Classic sign-in page served on this host clears session storage,
+// and the cookie tells Classic that New Expensify asked for the sign-in, so Classic sends the account back here even when it uses Classic. Classic knows the cookie by this name.
+const SIGN_IN_DESTINATION_COOKIE_NAME = 'newDotSignInDestination';
 
 // Home, the sign-in pages and the links that work without a session aren't pages to come back to after signing in
 const FIRST_SEGMENTS_WITHOUT_DESTINATION = new Set(
@@ -83,6 +87,29 @@ function getValidSignInDestination(storedDestination: string): string | undefine
     return path;
 }
 
+function deleteSignInDestinationCookie() {
+    writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, '', 0);
+}
+
+/**
+ * Reads the destination from the cookie and deletes the cookie, so Classic sends only one sign-in back here for it.
+ * Only the page a sign-in returns to does this. Any other page can load in another tab while the sign-in is still waiting on Classic.
+ */
+function takeSignInDestinationCookie(): string | undefined {
+    const encodedPath = readCookie(SIGN_IN_DESTINATION_COOKIE_NAME);
+    if (encodedPath === undefined) {
+        return undefined;
+    }
+    deleteSignInDestinationCookie();
+    try {
+        const path = decodeURIComponent(encodedPath);
+        return isSignInDestination(path) ? path : undefined;
+    } catch (error) {
+        Log.hmmm('[ClassicSignIn] Unable to decode the page to open after signing in', {error});
+        return undefined;
+    }
+}
+
 /** Reads the destination the previous page of this tab stored and removes it, so it lives for one trip to the sign-in page and back */
 function readStoredSignInDestination(): string | undefined {
     if (!isSharedProductHost()) {
@@ -102,6 +129,8 @@ let signInDestination = readStoredSignInDestination();
 
 function storeSignInDestination() {
     if (hasHadSignedInSession || !isSignInDestination(loadedPath)) {
+        // The cookie holds the destination of the sign-in that started last, and this one has none
+        deleteSignInDestinationCookie();
         return;
     }
     const destination: StoredSignInDestination = {path: loadedPath, storedAt: Date.now()};
@@ -110,6 +139,7 @@ function storeSignInDestination() {
     } catch (error) {
         Log.hmmm('[ClassicSignIn] Unable to remember the page to open after signing in', {error});
     }
+    writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(loadedPath), SIGN_IN_DESTINATION_MAX_AGE_MS / 1000);
 }
 
 function forgetSignInDestination() {
@@ -118,6 +148,7 @@ function forgetSignInDestination() {
     } catch (error) {
         Log.hmmm('[ClassicSignIn] Unable to forget the page to open after signing in', {error});
     }
+    deleteSignInDestinationCookie();
 }
 
 /** Keeps the state of a sign out for the browser's other tabs and for this tab after a reload. Storage access throws in hardened browser configurations. */
@@ -305,7 +336,13 @@ const noteSignedInSession: NoteSignedInSession = () => {
 };
 
 const takeClassicSignInDestination: TakeClassicSignInDestination = () => {
-    const destination = signInDestination;
+    if (!isSharedProductHost()) {
+        return undefined;
+    }
+    const cookieDestination = takeSignInDestinationCookie();
+
+    // Session storage belongs to this tab, while the cookie holds the destination of the tab that left for the sign-in page last
+    const destination = signInDestination ?? cookieDestination;
     signInDestination = undefined;
     return destination;
 };

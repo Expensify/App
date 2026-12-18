@@ -5,6 +5,8 @@ import type {Route} from '@src/ROUTES';
 
 import escapeRegExp from 'lodash/escapeRegExp';
 
+const SECURE_KEY_PARAM = 'secureKey';
+
 function addLeadingForwardSlash(url: string): string {
     if (!url.startsWith('/')) {
         return `/${url}`;
@@ -177,7 +179,19 @@ function getUrlWithParams(baseUrl: string, params: UrlParams): string {
  * Whether a URL or route carries a Submit-via-PDF secure access key (the `secureKey` query param).
  */
 function hasSecureLinkKey(url: string | null | undefined): boolean {
-    return !!url?.includes('secureKey=');
+    if (!url) {
+        return false;
+    }
+    if (url.includes(`${SECURE_KEY_PARAM}=`)) {
+        return true;
+    }
+
+    // Navigation decodes the names of query params, so a name written with percent-encoding, such as `secureKe%79`, carries the key too
+    const queryIndex = url.indexOf('?');
+    if (queryIndex === -1) {
+        return false;
+    }
+    return new URLSearchParams(url.slice(queryIndex + 1)).has(SECURE_KEY_PARAM);
 }
 
 export {

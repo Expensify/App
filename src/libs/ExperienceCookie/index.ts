@@ -8,7 +8,7 @@ import Log from '@libs/Log';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 
-import type {ClearExperienceCookie, ExperienceCookieValue, IsSharedProductHost, ReadExperienceCookie, WriteExperienceCookie} from './types';
+import type {ClearExperienceCookie, ExperienceCookieValue, IsSharedProductHost, ReadCookie, ReadExperienceCookie, WriteExperienceCookie, WriteSharedCookie} from './types';
 
 const WWW_PREFIX = 'www.';
 
@@ -21,9 +21,9 @@ function getHostnameWithoutWWW(url: string): string {
 }
 
 /**
- * The cookie is shared by the Expensify Classic host and its subdomains, so its domain is that host without `www.`, for example `.expensify.com`.
+ * A cookie that both products read is shared by the Expensify Classic host and its subdomains, so its domain is that host without `www.`, for example `.expensify.com`.
  */
-function getExperienceCookieDomain(): string {
+function getSharedCookieDomain(): string {
     return `.${getHostnameWithoutWWW(CONFIG.EXPENSIFY.EXPENSIFY_URL)}`;
 }
 
@@ -44,7 +44,7 @@ const isSharedProductHost: IsSharedProductHost = () => {
         return false;
     }
 
-    const cookieDomain = getExperienceCookieDomain();
+    const cookieDomain = getSharedCookieDomain();
 
     // The leading dot lets the apex host match its own cookie domain, the same way browsers match a cookie's Domain attribute
     if (!`.${hostname}`.endsWith(cookieDomain)) {
@@ -55,12 +55,15 @@ const isSharedProductHost: IsSharedProductHost = () => {
 };
 
 /**
- * Deletes a cookie by expiring it. Without a domain this targets the host-only cookie.
+ * Deletes the host-only experience cookie by expiring it.
  */
-function deleteCookie(domain?: string) {
-    const domainAttribute = domain ? ` Domain=${domain};` : '';
-    document.cookie = `${CONST.EXPERIENCE_COOKIE.NAME}=; Max-Age=0;${domainAttribute} ${COOKIE_ATTRIBUTES}`;
+function deleteHostOnlyCookie() {
+    document.cookie = `${CONST.EXPERIENCE_COOKIE.NAME}=; Max-Age=0; ${COOKIE_ATTRIBUTES}`;
 }
+
+const writeSharedCookie: WriteSharedCookie = (name, value, maxAgeSeconds) => {
+    document.cookie = `${name}=${value}; Max-Age=${maxAgeSeconds}; Domain=${getSharedCookieDomain()}; ${COOKIE_ATTRIBUTES}`;
+};
 
 const writeExperienceCookie: WriteExperienceCookie = (value) => {
     if (!isSharedProductHost()) {
@@ -68,8 +71,8 @@ const writeExperienceCookie: WriteExperienceCookie = (value) => {
     }
 
     // A host-only cookie with the same name would shadow the shared one for this host, so it's removed first
-    deleteCookie();
-    document.cookie = `${CONST.EXPERIENCE_COOKIE.NAME}=${value}; Max-Age=${CONST.EXPERIENCE_COOKIE.MAX_AGE_SECONDS}; Domain=${getExperienceCookieDomain()}; ${COOKIE_ATTRIBUTES}`;
+    deleteHostOnlyCookie();
+    writeSharedCookie(CONST.EXPERIENCE_COOKIE.NAME, value, CONST.EXPERIENCE_COOKIE.MAX_AGE_SECONDS);
     Log.info('[ExperienceCookie] Wrote the experience cookie', false, {value});
     return true;
 };
@@ -80,20 +83,20 @@ const clearExperienceCookie: ClearExperienceCookie = () => {
     }
 
     // An experience cookie can exist both host-only and on the shared domain, so both are cleared
-    deleteCookie();
-    deleteCookie(getExperienceCookieDomain());
+    deleteHostOnlyCookie();
+    writeSharedCookie(CONST.EXPERIENCE_COOKIE.NAME, '', 0);
     Log.info('[ExperienceCookie] Cleared the experience cookie');
     return true;
 };
 
-function readCookie(name: string): string | undefined {
+const readCookie: ReadCookie = (name) => {
     const prefix = `${name}=`;
     return document.cookie
         .split(';')
         .map((cookie) => cookie.trim())
         .find((cookie) => cookie.startsWith(prefix))
         ?.slice(prefix.length);
-}
+};
 
 function isExperienceCookieValue(value: string | undefined): value is ExperienceCookieValue {
     return Object.values<string | undefined>(CONST.EXPERIENCE_COOKIE.VALUES).includes(value);
@@ -104,4 +107,4 @@ const readExperienceCookie: ReadExperienceCookie = () => {
     return isExperienceCookieValue(value) ? value : undefined;
 };
 
-export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, getSharedProductOrigin};
+export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, readCookie, writeSharedCookie, isSharedProductHost, getSharedProductOrigin};
