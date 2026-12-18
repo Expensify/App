@@ -3,8 +3,9 @@
  *   - re-rendering the Home Insights chart with the same inputs builds neither its query nor its rows again, even for a
  *     year of weekly buckets, which used to push the chart's own query out of the search query cache
  *   - changing the filters builds both again
+ *   - Home staying open across midnight builds the query again for the new day
  */
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {getSections} from '@libs/SearchUIUtils';
 import type * as SearchUIUtils from '@libs/SearchUIUtils';
@@ -35,6 +36,7 @@ const WEEK_COUNT = 54;
 const RERENDER_COUNT = 5;
 const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
 const FIRST_WEEK = Date.UTC(2025, 2, 2);
+const MS_PAST_MIDNIGHT = 31 * 1000;
 
 function buildWeeklySnapshot(): SearchResults {
     const groups = Object.fromEntries(
@@ -203,5 +205,26 @@ describe('useInsightData memoization', () => {
         // Then the chart gets a new query and builds its rows for it
         expect(mockedBuildHomeInsightsJsonQuery).toHaveBeenCalledTimes(2);
         expect(mockedGetSections.mock.calls.length).toBeGreaterThan(rowBuildsOnMount);
+    });
+
+    it('builds the query again for the new day when Home stays open across midnight', () => {
+        // Given the Home chart rendered half a minute before midnight
+        jest.useFakeTimers({now: new Date(2026, 2, 10, 23, 59, 30)});
+        try {
+            renderInsightData();
+            expect(mockedBuildHomeInsightsJsonQuery).toHaveBeenCalledTimes(1);
+            expect(mockedBuildHomeInsightsJsonQuery.mock.calls.at(0)?.at(3)).toBe('2026-03-10');
+
+            // When the clock passes midnight, with nothing else re-rendering Home
+            act(() => {
+                jest.advanceTimersByTime(MS_PAST_MIDNIGHT);
+            });
+
+            // Then the chart gets a query that ends on the new day, rather than keeping the day Home mounted on
+            expect(mockedBuildHomeInsightsJsonQuery).toHaveBeenCalledTimes(2);
+            expect(mockedBuildHomeInsightsJsonQuery.mock.calls.at(1)?.at(3)).toBe('2026-03-11');
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

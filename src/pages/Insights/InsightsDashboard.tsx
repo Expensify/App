@@ -75,7 +75,6 @@ import INSIGHTS_DASHBOARD_SPECS, {
     isPolicyIDInScope,
     shouldUpsellControlPlan,
 } from './dashboardSpecs';
-import getInsightsLastDay from './getInsightsLastDay';
 import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTracker';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
@@ -91,6 +90,7 @@ import useInsightsDashboardQuery from './useInsightsDashboardQuery';
 import {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
+import useInsightsLastDay from './useInsightsLastDay';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
 import useShouldUseInsightsChipControls from './useShouldUseInsightsChipControls';
@@ -513,8 +513,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    // Read on every render, so the charts move to the new day's range after midnight
-    const lastDay = getInsightsLastDay(undefined);
+    const lastDay = useInsightsLastDay();
     const {
         eligibleCharts,
         handledByStages,

@@ -18,6 +18,7 @@ import {getQueryGroupBy, isShowingRunningTotal} from '@pages/Insights/insightsGr
 import {getTrackedFrom} from '@pages/Insights/insightsTrackedFrom';
 import {hasDashboardResponse} from '@pages/Insights/resolveDashboardState';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
+import useInsightsLastDay from '@pages/Insights/useInsightsLastDay';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -51,8 +52,8 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
     const [policyIDs] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: policyIDsSelector});
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, RANKING_GRAPH_KEYS)});
 
-    // Read on every render, so the chart moves to the new day's range after midnight
-    const {query, snapshotHashesKey} = useHomeInsightsQuery(chart, filters, exclusions, getInsightsLastDay(undefined));
+    const lastDay = useInsightsLastDay();
+    const {query, snapshotHashesKey} = useHomeInsightsQuery(chart, filters, exclusions, lastDay);
     const hash = query?.hash;
     useShowSearchSnapshots(query?.snapshotHashes);
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${CONST.INSIGHTS.DASHBOARD.SPEND}_${hash}`);

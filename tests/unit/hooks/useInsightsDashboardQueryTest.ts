@@ -131,7 +131,10 @@ describe('useInsightsDashboardQuery', () => {
 
     it('builds no query while the dashboard requests no charts', () => {
         // Given a dashboard whose workspaces are still loading, or that shows the upsell
-        const {result} = renderDashboardQuery({...DEFAULT_PROPS, shouldBuildQuery: false});
+        const props: HookProps = {...DEFAULT_PROPS, shouldBuildQuery: false};
+
+        // When the hook renders for it, which is the only point the query could be built
+        const {result} = renderDashboardQuery(props);
 
         // Then there is no query to request or read the charts with, but the charts to show are still known
         expect(mockedBuildInsightsJsonQuery).not.toHaveBeenCalled();
