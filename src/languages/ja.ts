@@ -171,6 +171,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '削除',
         archived: 'アーカイブ済み',
         contacts: '連絡先',
+        external: '外部',
         recents: '最近の項目',
         close: '閉じる',
         comment: 'コメント',
