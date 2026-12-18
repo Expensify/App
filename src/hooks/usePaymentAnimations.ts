@@ -8,8 +8,6 @@ type PaymentAnimation = {
     id: number;
     type: 'paid' | 'approved' | 'submitted';
     attempt?: ReportActionAttempt;
-    /** Payments do not have a workflow attempt, but their feedback still belongs to one report. */
-    reportID?: string;
 };
 
 function usePaymentAnimations() {
@@ -31,7 +29,7 @@ function usePaymentAnimations() {
         return () => stopFeedback(animation);
     };
 
-    const startPaidAnimation = (reportID?: string) => startFeedback({type: 'paid', reportID});
+    const startPaidAnimation = () => startFeedback({type: 'paid'});
 
     const startApprovedAnimation = (attempt?: ReportActionAttempt) => startFeedback({type: 'approved', attempt});
 

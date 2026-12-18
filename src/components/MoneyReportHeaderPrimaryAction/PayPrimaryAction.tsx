@@ -58,7 +58,6 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const {startPaidAnimation} = usePaymentAnimationsContext();
-    const startPaidAnimationForReport = () => startPaidAnimation(reportID);
     const {isOffline} = useNetwork();
     const {translate} = useLocalize();
     const {accountID, email, displayName, login: currentUserLogin, localCurrencyCode} = useCurrentUserPersonalDetails();
@@ -158,7 +157,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
                 paymentType: type,
                 paymentMethod,
                 methodID,
-                onConfirm: () => startPaidAnimationForReport(),
+                onConfirm: startPaidAnimation,
             });
             return;
         }
@@ -177,7 +176,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
         const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
         if (isInvoiceReport) {
-            startPaidAnimationForReport();
+            startPaidAnimation();
             payInvoice({
                 bankAccountList,
                 isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -209,7 +208,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
 
         if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             if (moneyRequestReport?.reportID) {
-                payReportsViaABA([moneyRequestReport], policy, {onPaid: startPaidAnimationForReport});
+                payReportsViaABA([moneyRequestReport], policy, {onPaid: startPaidAnimation});
             }
             return;
         }
@@ -234,7 +233,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             ownerBillingGracePeriodEnd,
             methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
             isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
-            onPaid: startPaidAnimationForReport,
+            onPaid: startPaidAnimation,
             onPaymentSent: refreshSearch,
             chatReportActions: getChatReportActions(false),
             delegateAccountID,

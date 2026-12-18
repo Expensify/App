@@ -69,7 +69,7 @@ import useTransactionsAndViolationsForReport from './useTransactionsAndViolation
 type UseLifecycleActionsParams = {
     reportID: string | undefined;
     startApprovedAnimation: (attempt?: ReportActionAttempt) => void;
-    startPaidAnimation: (reportID?: string) => void;
+    startPaidAnimation: () => void;
     startSubmittedAnimation: (attempt?: ReportActionAttempt) => void;
     onHoldMenuOpen: (requestType: ActionHandledType, onConfirm?: () => void, paymentType?: PaymentMethodType) => void;
     onCleanup?: () => void;
@@ -487,7 +487,7 @@ function useLifecycleActions({
                     onHoldMenuOpen(
                         CONST.IOU.REPORT_ACTION_TYPE.PAY,
                         () => {
-                            startPaidAnimation(reportID);
+                            startPaidAnimation();
                             markReportPaymentReceived({
                                 chatReport,
                                 iouReport: moneyRequestReport,
@@ -506,7 +506,7 @@ function useLifecycleActions({
                     return;
                 }
 
-                startPaidAnimation(reportID);
+                startPaidAnimation();
                 markReportPaymentReceived({
                     chatReport,
                     iouReport: moneyRequestReport,

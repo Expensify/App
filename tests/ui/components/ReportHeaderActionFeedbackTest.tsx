@@ -69,7 +69,7 @@ function Header({reportID = '1', nextAction = ''}: {reportID?: string; nextActio
 
 function TestHeader(props: {reportID?: string; nextAction?: string}) {
     return (
-        <PaymentAnimationsProvider>
+        <PaymentAnimationsProvider key={props.reportID ?? '1'}>
             <Header {...props} />
         </PaymentAnimationsProvider>
     );
@@ -107,7 +107,7 @@ describe('header-owned report feedback', () => {
     it('shows the latest action without restarting payment feedback when the slot gains a replacement', () => {
         // Given a payment result that would collapse the slot if it remained empty
         const view = render(<TestHeader />);
-        act(() => animations.startPaidAnimation('1'));
+        act(() => animations.startPaidAnimation());
         expect(screen.getByText('iou.paymentComplete')).toBeTruthy();
         const visibleDuration = CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2;
         act(() => jest.advanceTimersByTime(visibleDuration - 1));
@@ -246,6 +246,21 @@ describe('header-owned report feedback', () => {
         view.rerender(<TestHeader reportID="2" />);
         // Then success cannot bleed onto the new report
         expect(animations.feedback).toBeUndefined();
+        expect(screen.queryByText('iou.approved')).toBeNull();
+    });
+
+    it('discards feedback without a report ID when switching reports', () => {
+        // Given feedback that cannot identify its report on its own.
+        const view = render(<TestHeader />);
+        act(() => animations.startApprovedAnimation());
+        expect(screen.getByText('iou.approved')).toBeTruthy();
+
+        // When the header switches reports and then returns to the original report.
+        view.rerender(<TestHeader reportID="2" />);
+        expect(animations.feedback).toBeUndefined();
+        view.rerender(<TestHeader />);
+
+        // Then the original feedback does not replay.
         expect(screen.queryByText('iou.approved')).toBeNull();
     });
 

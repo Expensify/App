@@ -105,7 +105,6 @@ type MoneyReportHeaderSecondaryActionsProps = {
 function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isReportInSearch, backTo, dropdownMenuRef, isDisabled}: MoneyReportHeaderSecondaryActionsProps) {
     const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {startPaidAnimation, startApprovedAnimation, startSubmittedAnimation} = usePaymentAnimationsContext();
-    const startPaidAnimationForReport = () => startPaidAnimation(reportID);
     const {openHoldMenu, openPDFDownload, openHoldEducational, openRejectModal} = useMoneyReportHeaderModals();
     const {payReportsViaABA} = usePayViaABA();
 
@@ -219,7 +218,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 paymentType: type,
                 paymentMethod,
                 methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
-                onConfirm: () => startPaidAnimationForReport(),
+                onConfirm: startPaidAnimation,
             };
             // Verify before opening the hold menu for Pay via ABA,since it isn't verified before reaching here like other payment methods
             if (paymentMethod === CONST.PAYMENT_METHODS.ABA && !isUserValidated) {
@@ -238,7 +237,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 openHoldMenu(holdMenuParams);
             }
         } else if (isInvoiceReport) {
-            startPaidAnimationForReport();
+            startPaidAnimation();
             payInvoice({
                 bankAccountList,
                 isASAPSubmitBetaEnabled,
@@ -267,7 +266,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             });
         } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             if (moneyRequestReport?.reportID) {
-                payReportsViaABA([moneyRequestReport], policy, {onPaid: startPaidAnimationForReport});
+                payReportsViaABA([moneyRequestReport], policy, {onPaid: startPaidAnimation});
             }
         } else {
             payWithWiseQuote({
@@ -291,7 +290,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
                 isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
                 onPaid: () => {
-                    startPaidAnimationForReport();
+                    startPaidAnimation();
                 },
                 onPaymentSent: refreshSearch,
                 chatReportActions: getChatReportActions(false),
@@ -391,7 +390,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const {actions: lifecycleActionEntries, confirmApproval} = useLifecycleActions({
         reportID,
         startApprovedAnimation,
-        startPaidAnimation: startPaidAnimationForReport,
+        startPaidAnimation,
         startSubmittedAnimation,
         onHoldMenuOpen: (requestType, onConfirm, paymentType) => {
             openHoldMenu({

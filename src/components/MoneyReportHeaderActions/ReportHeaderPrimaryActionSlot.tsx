@@ -61,7 +61,6 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
             isSubmittingAnimationRunning: isSubmitting,
         });
 
-    const [initialReportID] = useState(reportID);
     const [isShowingSubmitLoading, setIsShowingSubmitLoading] = useState(isSubmitting && !isHomeTodoResult);
     const [isCollapsing, setIsCollapsing] = useState(false);
 
@@ -90,20 +89,18 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
             isAwaitingValidation: !outcome?.isSettled,
         };
     });
-    const isWrongReport = initialReportID !== reportID || (!!attempt && attempt.reportID !== reportID) || (!!feedback.reportID && feedback.reportID !== reportID);
-    const shouldShowFeedback = !isWrongReport && !hasFailed;
     const isLoading = attempt?.requiresServerValidation ? isAwaitingValidation : isShowingSubmitLoading;
 
     useEffect(() => {
-        if (shouldShowFeedback) {
+        if (!hasFailed) {
             return;
         }
         // Clear the submit failure marker without allowing a render of Submitted in between.
-        if (didSubmissionFail && !isWrongReport) {
+        if (didSubmissionFail) {
             clearPendingExpenseAction(reportID);
         }
         stopFeedback(feedback);
-    }, [feedback, shouldShowFeedback, didSubmissionFail, isWrongReport, reportID, stopFeedback]);
+    }, [feedback, hasFailed, didSubmissionFail, reportID, stopFeedback]);
 
     useEffect(() => {
         if (!isShowingSubmitLoading || attempt?.requiresServerValidation) {
@@ -126,7 +123,7 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
     if (isReducedMotionEnabled || isHomeTodoResult) {
         exitDuration = 0;
     }
-    const shouldAnimateExit = shouldShowFeedback && !isLoading && !isHomeTodoResult;
+    const shouldAnimateExit = !hasFailed && !isLoading && !isHomeTodoResult;
     const hasReplacementAction = !!children;
     // A slot with a replacement action keeps its height so the other header controls do not shift.
     const collapseDuration = hasReplacementAction ? 0 : exitDuration;
@@ -140,13 +137,13 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
     });
 
     useEffect(() => {
-        if (!shouldShowFeedback || isLoading) {
+        if (hasFailed || isLoading) {
             return;
         }
         // Some platforms don't deliver animation completion events.
         const timer = setTimeout(() => finishButtonExit(), visibleDuration + exitDuration);
         return () => clearTimeout(timer);
-    }, [shouldShowFeedback, isLoading, visibleDuration, exitDuration]);
+    }, [hasFailed, isLoading, visibleDuration, exitDuration]);
 
     useEffect(() => {
         if (!isCollapsing || !shouldAnimateExit) {
@@ -160,7 +157,7 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
         return () => clearTimeout(timer);
     }, [isCollapsing, shouldAnimateExit, collapseDuration]);
 
-    if (!shouldShowFeedback) {
+    if (hasFailed) {
         return null;
     }
 

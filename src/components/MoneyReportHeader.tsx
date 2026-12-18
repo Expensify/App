@@ -54,9 +54,17 @@ type MoneyReportHeaderProps = {
 };
 
 function MoneyReportHeader({reportID, shouldDisplayBackButton = false, onBackButtonPress}: MoneyReportHeaderProps) {
+    useEffect(
+        () => () => {
+            // The feedback provider can remount while a modal over this header owns selection mode.
+            turnOffMobileSelectionMode();
+        },
+        [],
+    );
+
     return (
         <MoneyReportHeaderModals reportID={reportID}>
-            <PaymentAnimationsProvider>
+            <PaymentAnimationsProvider key={reportID}>
                 <MoneyReportHeaderContent
                     reportID={reportID}
                     shouldDisplayBackButton={shouldDisplayBackButton}
@@ -147,12 +155,6 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
 
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const isFocused = useIsFocused();
-
-    useEffect(() => {
-        return () => {
-            turnOffMobileSelectionMode();
-        };
-    }, []);
 
     if (isMobileSelectionModeEnabled && shouldUseNarrowLayout && isFocused) {
         // Inline expense views cannot keep a selection when only one or no transactions remain. The selection mode
