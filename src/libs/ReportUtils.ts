@@ -6468,13 +6468,14 @@ function resolveCanEditMoneyRequest(
         return false;
     }
 
-    // Domain admins can report unreported managed card transactions
+    const isActionRequestor = deprecatedCurrentUserAccountID === reportAction?.actorAccountID;
+
+    // Auth only lets the cardholder edit an unreported managed card expense and rejects card admins, so the edit must not be offered to anyone else.
     if (linkedTransaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID && isManagedCardTransaction(linkedTransaction)) {
-        return true;
+        return isActionRequestor;
     }
 
     const moneyRequestReportID = reportAction?.reportID ?? report?.reportID ?? (isActionlessReportedExpense ? linkedTransaction.reportID : undefined);
-    const isActionRequestor = deprecatedCurrentUserAccountID === reportAction?.actorAccountID;
 
     if (!moneyRequestReportID) {
         return actionType === CONST.IOU.REPORT_ACTION_TYPE.TRACK && isActionRequestor;
@@ -6802,8 +6803,10 @@ function resolveCanEditFieldOfMoneyRequest({
         return false;
     }
 
+    const isUnreportedExpense = !transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+
     // Legacy/imported unreported transactions may not have an IOU report action, so bypass the action guard and allow moving them to a report.
-    const isUnreportedLegacyTransaction = !reportAction && (!transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
+    const isUnreportedLegacyTransaction = !reportAction && isUnreportedExpense;
     if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedLegacyTransaction) {
         return canUnreportedBeMoved(transaction, allPolicies);
     }
@@ -6815,6 +6818,12 @@ function resolveCanEditFieldOfMoneyRequest({
     if (!moneyRequestAction && !isActionlessReportedExpense) {
         return false;
     }
+
+    // Moving an unreported managed card expense to a report is open to card admins even when only the cardholder may edit its details, so it skips the edit check below.
+    if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedExpense && isManagedCardTransaction(transaction)) {
+        return canUnreportedBeMoved(transaction, allPolicies);
+    }
+
     const canEditRequest = resolveCanEditMoneyRequest(
         moneyRequestAction,
         transaction,
