@@ -21,6 +21,7 @@ import {authTokenTypeAndAccountIDSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ChangeExpensifyLoginLink from './ChangeExpensifyLoginLink';
 import Terms from './Terms';
@@ -31,9 +32,6 @@ function SignUpWelcomeForm() {
     const {translate} = useLocalize();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [login] = useOnyx(ONYXKEYS.CREDENTIALS, {selector: (credentials) => credentials?.login});
-    const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
-    const [marketingAttribution] = useOnyx(ONYXKEYS.MARKETING_ATTRIBUTION);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeAndAccountIDSelector});
     const serverErrorText = account ? getLatestErrorMessage(account) : '';
     const isPhoneSignup = Str.isSMSLogin(login ?? '');
     const [hasSMSTransactionalConsent, setHasSMSTransactionalConsent] = useState(false);
@@ -46,6 +44,18 @@ function SignUpWelcomeForm() {
 
     // On phone sign-ups the consents sit above Join, so Join gets the same room below it before the "Not you?" line
     const joinButtonStyle = isPhoneSignup ? styles.mb5 : styles.mb2;
+
+    const signUp = async () => {
+        const [preferredLocale, marketingAttribution, session] = await Onyx.multiGet([ONYXKEYS.NVP_PREFERRED_LOCALE, ONYXKEYS.MARKETING_ATTRIBUTION, ONYXKEYS.SESSION]);
+        signUpUser(
+            login,
+            preferredLocale,
+            isPhoneSignup ? {hasSMSTransactionalConsent, hasSMSMarketingConsent} : undefined,
+            marketingAttribution,
+            authTokenTypeAndAccountIDSelector(session),
+        );
+        setReadyToShowAuthScreens(true);
+    };
 
     return (
         <>
@@ -73,10 +83,7 @@ function SignUpWelcomeForm() {
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}
                     isLoading={account?.isLoading}
-                    onPress={() => {
-                        signUpUser(login, preferredLocale, isPhoneSignup ? {hasSMSTransactionalConsent, hasSMSMarketingConsent} : undefined, marketingAttribution, session);
-                        setReadyToShowAuthScreens(true);
-                    }}
+                    onPress={signUp}
                     style={joinButtonStyle}
                     sentryLabel={CONST.SENTRY_LABEL.SIGN_IN.JOIN}
                 >

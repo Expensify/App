@@ -55,8 +55,8 @@ import type {
     TransactionViolations,
     ViolationName,
     VisibleReportActionsDerivedValue,
+    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
@@ -129,7 +129,7 @@ import {isFullScreenName} from './Navigation/helpers/isNavigatorName';
 import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmostFullScreenRoute';
 import linkingPrefixes from './Navigation/linkingConfig/prefixes';
 import Navigation, {navigationRef} from './Navigation/Navigation';
-import {getDBTimeWithSkew, getServerAnchoredDBTime} from './NetworkState';
+import {getDBTimeWithSkew, getIsOffline, getServerAnchoredDBTime} from './NetworkState';
 import {rand64} from './NumberUtils';
 import {getObjectKeys, hasKey, hasOwnKey, isRecord} from './ObjectUtils';
 import {isTrackOnboardingChoice} from './OnboardingUtils';
@@ -11490,15 +11490,39 @@ function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | un
     return derivedIsEmptyReport ?? generateIsEmptyReport(report, isReportArchived);
 }
 
+/** The expenses of a report that are loaded in Onyx. */
+type LoadedExpenses = {
+    /** How many of the report's expenses are loaded */
+    count: number;
+
+    /** Whether at least one loaded expense isn't being deleted */
+    hasExpenseNotBeingDeleted: boolean;
+};
+
 /**
- * Checks if there are any empty (no transactions) open expense reports for a specific policy and user.
- * An empty report is defined as having zero transactions.
+ * Whether a report has no expenses.
+ * If some of its expenses are loaded, we go by them, so an expense deleted while offline doesn't count.
+ * When they're all being deleted, the report is empty only if at least transactionCount of them are loaded, since an expense that hasn't loaded may still be on it.
+ * If none are loaded yet, we can't see them, so the report is empty only when its count and totals are all zero.
+ */
+function hasNoExpenses(report: Report, loadedExpenseCount: number, hasExpenseNotBeingDeleted: boolean): boolean {
+    if (loadedExpenseCount > 0) {
+        return !hasExpenseNotBeingDeleted && loadedExpenseCount >= (report.transactionCount ?? 0);
+    }
+    return !report.transactionCount && !report.total && !report.nonReimbursableTotal;
+}
+
+/**
+ * Checks if there are any empty open expense reports for a specific policy and user.
+ * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
+ *
+ * @param reportIDsWithActiveTransactions - for each report with loaded expenses, how many are loaded and whether at least one of them isn't being deleted. A report missing from it has no loaded expenses.
  */
 function hasEmptyReportsForPolicy(
     reports: OnyxCollection<Report> | undefined,
     policyID: string | undefined,
-    reportIDsWithActiveTransactions: Record<string, boolean>,
+    reportIDsWithActiveTransactions: Record<string, LoadedExpenses>,
     accountID?: number,
 ): boolean {
     if (!accountID || !policyID || !reports) {
@@ -11522,13 +11546,14 @@ function hasEmptyReportsForPolicy(
             return false;
         }
 
-        return !reportIDsWithActiveTransactions[report.reportID];
+        const loadedExpenses = reportIDsWithActiveTransactions[report.reportID];
+        return hasNoExpenses(report, loadedExpenses?.count ?? 0, !!loadedExpenses?.hasExpenseNotBeingDeleted);
     });
 }
 
 /**
- * Returns a lookup object containing the policy IDs that have empty (no transactions) open expense reports for a specific user.
- * An empty report is defined as having zero transactions.
+ * Returns a lookup object containing the policy IDs that have empty open expense reports for a specific user.
+ * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
  */
 function getPolicyIDsWithEmptyReportsForAccount(
@@ -11559,9 +11584,9 @@ function getPolicyIDsWithEmptyReportsForAccount(
             continue;
         }
 
-        // Ignore transactions that are already pending deletion so we treat the report as empty once the removal is queued.
-        const transactions = (reportsTransactionsParam[report.reportID] ?? []).filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-        if (transactions.length === 0) {
+        const transactions = reportsTransactionsParam[report.reportID] ?? [];
+        const hasActiveTransaction = transactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        if (hasNoExpenses(report, transactions.length, hasActiveTransaction)) {
             policyLookup[report.policyID] = true;
         }
     }
@@ -11730,6 +11755,7 @@ function shouldHideReport(
     report: OnyxEntry<Report>,
     currentReportId: string | undefined,
     isReportArchived: boolean | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
 ): boolean {
     const currentReport = getReportOrDraftReport({reportID: currentReportId});
@@ -11740,7 +11766,8 @@ function shouldHideReport(
     const isChildReportHasComment =
         !!reportID &&
         Object.values(reportActions ?? {})?.some(
-            (reportAction) => (reportAction?.childVisibleActionCount ?? 0) > 0 && isReportActionVisible(reportAction, reportID, canPerformWrite, visibleReportActionsData),
+            (reportAction) =>
+                (reportAction?.childVisibleActionCount ?? 0) > 0 && isReportActionVisible(reportAction, reportID, canPerformWrite, visibleReportActionsData, currentUserAccountID),
         );
     return parentReport?.reportID !== report?.reportID && !isChildReportHasComment;
 }
@@ -12223,7 +12250,7 @@ type ShouldReportBeInOptionListParams = {
     includeSelfDM?: boolean;
     login?: string;
     currentUserLogin?: string;
-    currentUserAccountID?: number;
+    currentUserAccountID: number;
     includeDomainEmail?: boolean;
     isReportArchived: boolean | undefined;
     hasDraftComment: boolean | undefined;
@@ -12344,22 +12371,14 @@ function reasonForReportToBeInOptionList({
 
     if (
         requiresAttention ??
-        requiresAttentionFromCurrentUser(
-            report,
-            currentUserLogin ?? '',
-            currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-            transactionViolations,
-            pendingExpenseActionMetadata,
-            undefined,
-            isReportArchived,
-        )
+        requiresAttentionFromCurrentUser(report, currentUserLogin ?? '', currentUserAccountID, transactionViolations, pendingExpenseActionMetadata, undefined, isReportArchived)
     ) {
         return CONST.REPORT_IN_LHN_REASONS.HAS_GBR;
     }
 
     const isEmptyChat = isEmptyReport(report, isReportArchived, derivedIsEmptyReport);
     // shouldHideReport reads every action in the report, and both checks that use it only apply to empty chats
-    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived);
+    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived, currentUserAccountID);
 
     // Drafts already return early above, so no draft check needed here
     if (isChatThreadReport && isEmptyChat) {
@@ -13122,6 +13141,7 @@ function navigateToLinkedReportAction(
     ancestor: Ancestor,
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
 ) {
     if (isInNarrowPaneModal) {
@@ -13129,13 +13149,45 @@ function navigateToLinkedReportAction(
         const topmostRHP = rootState?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR);
         const rhpState = topmostRHP?.state;
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
-        const routeBelow = rhpIndex > 0 ? rhpState?.routes.at(rhpIndex - 1) : undefined;
-        const routeBelowParams = routeBelow?.params as {reportID?: string} | undefined;
+        const routesBelow = rhpIndex > 0 ? (rhpState?.routes.slice(0, rhpIndex) ?? []) : [];
 
-        if (routeBelow?.key && routeBelowParams?.reportID === ancestor.report.reportID) {
-            Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, routeBelow.key, rhpState?.key);
-            Navigation.goBack();
-            return;
+        // Looked up only when a one-expense report is below, since it reads report actions
+        let displayedAncestorReportID: string | undefined;
+        const getDisplayedAncestorReportID = () => {
+            displayedAncestorReportID ??= getDisplayedReportID(ancestor.report.reportID, getIsOffline());
+            return displayedAncestorReportID;
+        };
+
+        // In nested threads the ancestor's screen can be further down the stack, so the closest one is reused
+        const ancestorRoute = routesBelow.findLast((route) => {
+            const reportIDBelow = (route.params as {reportID?: string} | undefined)?.reportID;
+            if (!reportIDBelow) {
+                return false;
+            }
+            if (reportIDBelow === ancestor.report.reportID) {
+                return true;
+            }
+
+            // A one-expense report shows its transaction thread's comments inline
+            return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
+        });
+        if (ancestorRoute?.key) {
+            // The link names the thread too, so it still finds the comment after more expenses join the report
+            const isAncestorShownInline = (ancestorRoute.params as {reportID?: string} | undefined)?.reportID !== ancestor.report.reportID;
+            Navigation.setParams(
+                {reportActionID: ancestor.reportAction.reportActionID, transactionThreadReportID: isAncestorShownInline ? ancestor.report.reportID : undefined},
+                ancestorRoute.key,
+                rhpState?.key,
+            );
+
+            // goBack keeps its transition handling, so it's used when the screen is right below
+            if (ancestorRoute.key === routesBelow.at(-1)?.key) {
+                Navigation.goBack();
+                return;
+            }
+            if (Navigation.popToRHPRoute(ancestorRoute.key)) {
+                return;
+            }
         }
 
         Navigation.navigate(
@@ -13152,7 +13204,7 @@ function navigateToLinkedReportAction(
     Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID));
 
     const reportID = ancestor.report.reportID;
-    const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData);
+    const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData, currentUserAccountID);
 
     if (isVisibleAction) {
         // Pop the chat report screen before navigating to the linked report action.
@@ -17419,6 +17471,7 @@ export {
 };
 
 export type {
+    LoadedExpenses,
     CanDeleteMoneyRequestReportParams,
     RuleDependent,
     SortableColumnName,

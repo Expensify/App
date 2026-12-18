@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -8,6 +8,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
+import * as SessionActions from '@libs/actions/Session';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
@@ -34,6 +35,10 @@ jest.mock('@components/BookTravelButton', () => {
     };
 });
 
+// Lets a test see whether the empty report warning opened, without rendering the modal
+const mockShowConfirmModal = jest.fn(() => new Promise(() => {}));
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal, closeModal: jest.fn()}));
+
 // Wrapper component with OnyxListItemProvider
 function Wrapper({children, queryJSON, defaultQueryJSON}: {children: React.ReactNode; queryJSON?: SearchQueryJSON; defaultQueryJSON?: SearchQueryJSON}) {
     const searchContext = useContext(SearchQueryContext);
@@ -55,6 +60,11 @@ const SESSION = {
     email: CURRENT_USER_EMAIL,
     accountID: CURRENT_USER_ACCOUNT_ID,
 };
+const ANONYMOUS_SESSION = {
+    email: CURRENT_USER_EMAIL,
+    accountID: CURRENT_USER_ACCOUNT_ID,
+    authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS,
+};
 const POLICY_ID = '1';
 const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
     id: POLICY_ID,
@@ -64,6 +74,8 @@ const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
 
 describe('EmptySearchView', () => {
     afterEach(async () => {
+        // Unmount before clearing Onyx, or that change re-renders the view with the real hooks some tests mocked
+        cleanup();
         jest.restoreAllMocks();
         jest.clearAllMocks();
         await act(async () => {
@@ -343,6 +355,32 @@ describe('EmptySearchView', () => {
             await waitFor(() => expect(startMoneyRequestSpy).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), ['draft1']));
         });
 
+        it('should send an anonymous user to sign in instead of starting Create expense', async () => {
+            // Given an anonymous session, which may browse Search but not create expenses
+            const startMoneyRequestSpy = jest.spyOn(MoneyRequest, 'startMoneyRequest').mockImplementation(() => {});
+            const signOutAndRedirectToSignInSpy = jest.spyOn(SessionActions, 'signOutAndRedirectToSignIn').mockImplementation(() => {});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, ANONYMOUS_SESSION);
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create expense
+            fireEvent.press(await screen.findByText(translateLocal('iou.createExpense')));
+
+            // Then the stored session sends them to sign in, and no money request flow starts
+            await waitFor(() => expect(signOutAndRedirectToSignInSpy).toHaveBeenCalledWith(expect.objectContaining(ANONYMOUS_SESSION)));
+            expect(startMoneyRequestSpy).not.toHaveBeenCalled();
+        });
+
         it('should display correct buttons and subtitle when user has not clicked on "Take a test drive"', async () => {
             // Given user hasn't clicked on "Take a test drive" yet
             await act(async () => {
@@ -536,6 +574,40 @@ describe('EmptySearchView', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByText(translateLocal('search.searchResults.emptyReportResults.title'))).toBeVisible();
+        });
+
+        it('should warn about an empty report that the Search results leave out when Create report is pressed', async () => {
+            // Given the user has an open empty report on their workspace, and a Search is open whose results don't include that report
+            // Reports in this view come from the Search results, so this checks that Create report reads the live report instead
+            const policy = createPolicy();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}emptyReport`, {
+                    reportID: 'emptyReport',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    policyID: policy.id,
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                });
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create report
+            fireEvent.press(await screen.findByText(translateLocal('quickAction.createReport')));
+
+            // Then the empty report warning opens, because the check reads the report from live data
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: `${translateLocal('report.newReport.emptyReportConfirmationTitle')} `})));
         });
     });
 
