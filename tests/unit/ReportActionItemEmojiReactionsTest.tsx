@@ -170,6 +170,7 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
     const REPORT_ID = '1';
     const REPORT_ACTION_ID = '10';
     const THUMBS_UP_HEX = '1F44D';
+    const PREVIOUS_SKIN_TONE = 2;
     const STORED_SKIN_TONE = 3;
     const reportAction: ReportAction = {
         reportActionID: REPORT_ACTION_ID,
@@ -201,7 +202,7 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    async function pressThumbsUpBubble() {
+    async function renderReactions() {
         render(
             <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
                 <ReportActionItemEmojiReactions
@@ -212,21 +213,29 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
+    }
+
+    async function pressThumbsUpBubble() {
         fireEvent.press(screen.getByLabelText('👍'));
         await waitForBatchedUpdatesWithAct();
     }
 
-    it('toggles the reaction with the stored skin tone', async () => {
-        // Given the user stored a skin tone for emoji
+    it('toggles the reaction with the skin tone stored at the press', async () => {
+        // Given the reactions are shown while the user has a skin tone stored
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE, PREVIOUS_SKIN_TONE);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await renderReactions();
+
+        // When the user picks another skin tone, then presses the thumbs up bubble
         await act(async () => {
             await Onyx.merge(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE, STORED_SKIN_TONE);
         });
         await waitForBatchedUpdatesWithAct();
-
-        // When the user presses the thumbs up bubble
         await pressThumbsUpBubble();
 
-        // Then the toggle uses the stored skin tone and ignores the tone when it compares reactions, because the bubble stands for the emoji in every tone
+        // Then the toggle uses the skin tone stored at the press, not the one stored when the reactions were shown, and ignores the tone when it compares reactions, because the bubble stands for the emoji in every tone
         expect(mockToggleEmojiReaction).toHaveBeenCalledTimes(1);
         // The fifth argument is the skin tone and the ninth is ignoreSkinToneOnCompare
         expect(mockToggleEmojiReaction.mock.lastCall?.[4]).toBe(STORED_SKIN_TONE);
@@ -237,6 +246,7 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
         // Given no skin tone was ever chosen, so the press has nothing stored to read
 
         // When the user presses the thumbs up bubble
+        await renderReactions();
         await pressThumbsUpBubble();
 
         // Then the toggle uses the default skin tone
