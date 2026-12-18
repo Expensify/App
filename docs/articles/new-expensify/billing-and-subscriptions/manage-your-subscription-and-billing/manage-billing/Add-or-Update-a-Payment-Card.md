@@ -2,7 +2,7 @@
 title: Add or Update a Payment Card
 description: Add a payment card or replace the card on file to pay for your Expensify subscription.
 keywords: [New Expensify, add payment card, update payment card, change payment card, replace card, billing owner, subscription, payment method, credit card, workspace owner, corporate karma, personal karma]
-internalScope: Audience is all Workspace owners. Covers adding a payment card or replacing the card on file for Expensify subscription payments under Account > Subscription. Does not cover billing details or billing receipts.
+internalScope: Audience is workspace owners and domain admins. Covers adding or replacing a subscription payment card under Account > Subscription and when domain admins are prompted to add a card for consolidated domain billing. Does not cover billing details or billing receipts.
 retrievalIntent: How do I pay for Expensify
 contentType: task
 platform: new
@@ -16,7 +16,7 @@ Your Expensify subscription is paid using a single payment card stored under **A
 
 ## Who can add or update a payment card
 
-Only workspace owners can add a payment card or update an existing one. If you're not the Workspace owner, the **Subscription** tab won't appear under **Account**.
+Workspace owners can add or update a payment card under **Account > Subscription**. On web, domain admins without a payment card are also prompted to add one when enabling **Consolidated domain billing** as the primary contact or making themselves the primary contact while consolidated domain billing is enabled.
 
 ---
 
@@ -59,7 +59,7 @@ The new payment card replaces the previous one and will be used for future Expen
 
 ## Why don't I see the option to add or change a payment card?
 
-Only the Workspace owner can manage the payment card. If the **Subscription** tab or the **Payment** section isn't visible, you're not a Workspace owner. 
+Only workspace owners can manage the payment card under **Account > Subscription**.
 
 ## Do I need to remove my old card before adding a new one?
 

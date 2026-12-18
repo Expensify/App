@@ -518,6 +518,73 @@ describe('RecentlyAddedSection', () => {
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: 'created_thread_report', backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
+        it('opens the report of a single-expense report in the table view, not its thread', async () => {
+            // Given a user who views single-expense reports in the table view, and an expense alone on its report
+            setWideLayout();
+            const parentReportID = 'report_single_table';
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
+                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 1});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
+                    a1: {reportActionID: 'a1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: 'thread_for_t1', originalMessage: {IOUTransactionID: 't1'}},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+            mockUseRecentlyAddedData.mockReturnValue({
+                transactions: [{...ROW_1, reportID: parentReportID, snapshotTransaction: {...ROW_1_TRANSACTION, reportID: parentReportID}}],
+                isAwaitingFirstResult: false,
+            });
+
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user opens that expense from Home
+            fireEvent.press(screen.getByTestId('recentlyAddedRow-t1'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then its report opens, because the thread shows the expense view while the report shows the table the
+            // user chose
+            expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: parentReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
+        });
+
+        it('keeps opening the thread of a multi-expense report in the table view', async () => {
+            // Given a user who views single-expense reports in the table view, and an expense on a report with two
+            setWideLayout();
+            const parentReportID = 'report_multi_table';
+            const threadReportID = 'thread_for_t1';
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
+                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 2});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
+                    a1: {reportActionID: 'a1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: threadReportID, originalMessage: {IOUTransactionID: 't1'}},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+            mockUseRecentlyAddedData.mockReturnValue({
+                transactions: [{...ROW_1, reportID: parentReportID, snapshotTransaction: {...ROW_1_TRANSACTION, reportID: parentReportID}}],
+                isAwaitingFirstResult: false,
+            });
+
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user opens that expense from Home
+            fireEvent.press(screen.getByTestId('recentlyAddedRow-t1'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then its thread opens as before, because a report with several expenses always shows a table
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
+        });
+
         it('seeds the prev/next carousel with the IDs and a lazy descriptor for every recently added expense', async () => {
             setWideLayout();
             mockUseRecentlyAddedData.mockReturnValue({transactions: [ROW_1, ROW_2], isAwaitingFirstResult: false});
