@@ -13,6 +13,7 @@ import {
     isAccountingConnectionAvailable,
     isOnboardingAccountingConnector,
     isIntuitEnterpriseSuiteConnection,
+    isStandardExportTemplate,
     isQBORefreshTokenExpiringSoon,
 } from '@libs/AccountingUtils';
 
@@ -289,12 +290,14 @@ describe('getExportedToPickerValue', () => {
 });
 
 describe('getStandardExportTemplateDisplayName', () => {
-    it('returns the raw name for inherited Object.prototype keys instead of reading the prototype', () => {
+    it('rejects inherited Object.prototype keys in both isStandardExportTemplate and display-name lookup', () => {
         // Given a template name that matches an inherited Object.prototype property rather than a standard template key
-        // When resolving its display name
+        // When checking standard-template membership and resolving its display name
+        const isStandard = isStandardExportTemplate('toString');
         const displayName = getStandardExportTemplateDisplayName('toString');
 
         // Then the own-key check rejects the prototype property and falls back to the input string
+        expect(isStandard).toBe(false);
         expect(displayName).toBe('toString');
     });
 });

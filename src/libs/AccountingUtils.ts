@@ -187,12 +187,12 @@ function getAccountingIntegrationDisplayName(policy: OnyxEntry<Policy>, connecti
 }
 
 function getStandardExportTemplateDisplayName(templateName: string): string {
-    return hasOwnKey(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING, templateName) ? STANDARD_EXPORT_TEMPLATE_NAME_MAPPING[templateName] : templateName;
+    return isStandardExportTemplate(templateName) ? STANDARD_EXPORT_TEMPLATE_NAME_MAPPING[templateName] : templateName;
 }
 
 /** Whether the given template ID belongs to one of the standard (i.e. not user-defined) export templates */
-function isStandardExportTemplate(templateName: string): boolean {
-    return templateName in STANDARD_EXPORT_TEMPLATE_NAME_MAPPING;
+function isStandardExportTemplate(templateName: string): templateName is keyof typeof STANDARD_EXPORT_TEMPLATE_NAME_MAPPING {
+    return hasOwnKey(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING, templateName);
 }
 
 /** Whether the given export label, as sent by the backend on an export report action, belongs to one of the standard (i.e. not user-defined) export templates */
