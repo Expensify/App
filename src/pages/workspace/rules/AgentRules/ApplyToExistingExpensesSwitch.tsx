@@ -23,7 +23,7 @@ type ApplyToExistingExpensesSwitchProps = {
 function ApplyToExistingExpensesSwitch({isOn, onToggle, isChecking}: ApplyToExistingExpensesSwitchProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const label = translate('workspace.rules.agentRules.applyToExistingExpenses');
+    const label = translate('workspace.rules.agentRules.applyToExistingUnsubmittedExpenses');
 
     return (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.gap3, styles.mt4]}>

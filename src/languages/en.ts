@@ -11303,7 +11303,7 @@ const translations = {
                 disclaimer: 'AI agents can make mistakes.',
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
-                applyToExistingExpenses: 'Apply to existing expenses',
+                applyToExistingUnsubmittedExpenses: 'Apply to existing unsubmitted expenses',
                 checkingRule: 'Checking your rule...',
                 standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
                 useStandardRule: 'Use standard rule',
