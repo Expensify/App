@@ -31,6 +31,7 @@ import {deleteDraftReceiptPage, replaceDraftReceiptPage} from '@libs/actions/IOU
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
+import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
@@ -68,7 +69,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {ReceiptSource} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {RotationDegrees} from 'react-fast-pdf';
@@ -76,10 +76,32 @@ import type {RotationDegrees} from 'react-fast-pdf';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {getParentReportActionSelector, transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {Str} from 'expensify-common';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useDownloadAttachment from './hooks/useDownloadAttachment';
+
+// The viewer and each pending edit need the same URL until they finish reading the image.
+function createFetchedImage(source: string, uri: string) {
+    let readers = 1;
+
+    function release() {
+        readers -= 1;
+        if (readers === 0 && uri.startsWith('blob:')) {
+            URL.revokeObjectURL(uri);
+        }
+    }
+
+    return {
+        source,
+        uri,
+        release,
+        retain() {
+            readers += 1;
+            return release;
+        },
+    };
+}
 
 /** Each press turns the PDF a quarter turn counter-clockwise. */
 function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
@@ -221,7 +243,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const receiptUpgradeCount = useReceiptUpgradeCount(isDraftTransaction && !isOdometerImage && typeof source === 'string' ? source : undefined);
     const addShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? addUpgradeFragment(uri, receiptUpgradeCount) : uri);
     const removeShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? removeUpgradeFragment(uri) : uri);
-    const [sourceUri, setSourceUri] = useState<ReceiptSource>('');
+    const [fetchedImage, setFetchedImage] = useState<ReturnType<typeof createFetchedImage>>();
     const [loadedScanningImageUri, setLoadedScanningImageUri] = useState<string>();
 
     const parentReportAction = getParentReportActionSelector(parentReportActions, report?.parentReportActionID);
@@ -292,26 +314,61 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const needsDownload = isAuthTokenRequired && typeof source === 'string';
+    // An expired session can still have a token while the displayed image requests reauthentication.
+    const hasUsableToken = !!session?.encryptedAuthToken && (isDelegateSession(session) || (!!session.creationDate && !isExpiredSession(session.creationDate)));
+    const sourceToFetch = needsDownload && isImage && hasUsableToken ? source : undefined;
+    const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
+    const retryFailedDownload = useRef<(() => Promise<void>) | null>(null);
+    const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
+    const sourceUri = needsDownload ? currentImage?.uri : source;
+
     useEffect(() => {
-        if (!source || !isImage) {
+        if (!sourceToFetch) {
             return;
         }
 
-        if (!isAuthTokenRequired || typeof source !== 'string') {
-            setSourceUri(source);
-            return;
+        let cancelled = false;
+        let image: ReturnType<typeof createFetchedImage> | undefined;
+
+        async function download(uri: string, failedToken?: string) {
+            const token = getAuthToken();
+            if (!token || token === failedToken) {
+                return;
+            }
+
+            retryFailedDownload.current = null;
+            try {
+                const localUri = await fetchImage(uri, token);
+                image = createFetchedImage(uri, localUri);
+                if (cancelled) {
+                    image.release();
+                    return;
+                }
+                setFetchedImage(image);
+            } catch {
+                if (cancelled) {
+                    return;
+                }
+                // The token may have changed while this request was in flight.
+                retryFailedDownload.current = () => download(uri, token);
+                await retryFailedDownload.current();
+            }
         }
 
-        if (!session?.encryptedAuthToken) {
-            return;
-        }
+        download(sourceToFetch);
 
-        fetchImage(source, session?.encryptedAuthToken)
-            .then((uri) => {
-                setSourceUri(uri);
-            })
-            .catch(() => setSourceUri(''));
-    }, [source, isAuthTokenRequired, session?.encryptedAuthToken, isDraftTransaction, isImage]);
+        return () => {
+            cancelled = true;
+            retryFailedDownload.current = null;
+            image?.release();
+            setFetchedImage(undefined);
+        };
+    }, [sourceToFetch]);
+
+    useEffect(() => {
+        retryFailedDownload.current?.();
+    }, [session?.encryptedAuthToken]);
 
     const receiptPath = transaction?.receipt?.source;
 
@@ -431,7 +488,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 } else if (shouldEditAsPage) {
                     replaceDraftReceiptPage(transaction.transactionID, receiptPages, pageIndex, {source: durableUri, filename, type: fileType});
                 } else if (isDraftTransaction) {
-                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
+                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, file.type);
                 } else {
                     replaceReceipt({
                         isVendorMatchingBetaEnabled,
@@ -457,6 +514,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
+        const releaseImage = currentImage?.retain();
         setIsRotating(true);
         cropOrRotateImage(sourceUri, [{rotate: -90}], {
             compress: 1,
@@ -492,7 +550,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .catch((error: unknown) => {
                 setIsRotating(false);
                 logReceiptImageEditFailed({step: 'rotate', error});
-            });
+            })
+            .finally(releaseImage);
     };
 
     const shouldShowRotateAndCropReceiptButton =
@@ -523,6 +582,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
+        const releaseImage = currentImage?.retain();
         setIsCropSaving(true);
         cropOrRotateImage(
             sourceUri,
@@ -572,7 +632,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .catch((error: unknown) => {
                 setIsCropSaving(false);
                 logReceiptImageEditFailed({step: 'crop', error});
-            });
+            })
+            .finally(releaseImage);
     };
 
     const threeDotsMenuItems: ThreeDotsMenuItemFactory = ({file, source: innerSource, isLocalSource}) => {
