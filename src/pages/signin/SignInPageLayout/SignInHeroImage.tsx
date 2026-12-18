@@ -1,9 +1,9 @@
+import {loadIllustrationsChunk} from '@components/Icon/IllustrationLoader';
 import ImageSVG from '@components/ImageSVG';
 import Lottie from '@components/Lottie';
 import LottieAnimations from '@components/LottieAnimations';
 import {useSession} from '@components/OnyxListItemProvider';
 
-import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -12,14 +12,24 @@ import {isAnonymousUser} from '@libs/actions/Session';
 
 import variables from '@styles/variables';
 
-import React from 'react';
+import React, {useEffect} from 'react';
+import {View} from 'react-native';
+
+import SignInHands from './SignInHands';
 
 function SignInHeroImage() {
     const styles = useThemeStyles();
     const session = useSession();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
-    const illustrations = useMemoizedLazyIllustrations(['Hands']);
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
+
+    // Start the shared download at sign-in so Home can still show its illustrations if connectivity drops after login.
+    useEffect(() => {
+        loadIllustrationsChunk().catch(() => {
+            // The loader allows the next illustration request to retry if this preload fails.
+        });
+    }, []);
+
     let imageSize;
     if (shouldUseNarrowLayout) {
         imageSize = {
@@ -35,10 +45,9 @@ function SignInHeroImage() {
 
     if (isReduceMotionEnabled) {
         return (
-            <ImageSVG
-                src={illustrations.Hands}
-                style={{...styles.alignSelfCenter, ...imageSize}}
-            />
+            <View style={[styles.alignSelfCenter, imageSize]}>
+                <ImageSVG src={SignInHands} />
+            </View>
         );
     }
 
