@@ -1202,6 +1202,8 @@ function getChangeTransactionsReportOnyxData({
         return trackExpenseWhispersByTransactionID.get(transactionID);
     };
 
+    const writtenSnapshotPolicyKeys = new Set<string>();
+
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
         const isUnreportedExpense = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
@@ -2004,6 +2006,7 @@ function getChangeTransactionsReportOnyxData({
                           reportActionID: oldIOUAction.reportActionID,
                       }
                     : undefined,
+            writtenSnapshotPolicyKeys,
         });
         if (searchUpdate?.optimisticData) {
             optimisticData.push(...searchUpdate.optimisticData);

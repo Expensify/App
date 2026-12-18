@@ -3,7 +3,6 @@ import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/
 import type {PaymentMethodType} from '@components/KYCWall/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useOpenSearchReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
@@ -47,6 +46,7 @@ import {
     getSearchPayOnyxData,
     getTotalFormattedAmount,
     isCurrencySupportWalletBulkPay,
+    isStandardIOUPaymentType,
     queueBulkApproveReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
@@ -108,6 +108,7 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {getExportableColumns} from '@libs/SearchColumnsUtils';
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getAllMatchingReportQuery, getFilterFromQuery, isDefaultExpensesQuery, queryHasViolationFilter, serializeQueryJSONForBackend, getValidGroupBy} from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
@@ -167,6 +168,7 @@ import {doesPersonalDetailExistSelector} from '@src/selectors/PersonalDetails';
 import type {BillingGraceEndPeriod, ExportTemplate, Policy, Report, ReportAction, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -180,6 +182,7 @@ import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
 import useBulkUnapproveAction from './useBulkUnapproveAction';
@@ -231,9 +234,9 @@ type UseSearchBulkActionsParams = {
 function getReportsFromSearchData(searchData: SearchResults['data'] | undefined): Report[] {
     return searchData
         ? Object.keys(searchData)
-              .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-              .map((key) => searchData[key as keyof typeof searchData] as Report)
-              .filter((report): report is Report => report != null && 'reportID' in report)
+              .filter(isReportEntry)
+              .map((key) => searchData[key])
+              .filter((report) => report != null && 'reportID' in report)
         : [];
 }
 
@@ -329,7 +332,7 @@ type ShouldShowBulkDuplicateParams = {
     defaultExpensePolicyID: string | undefined;
     activePolicyExpenseChat: Report | undefined;
     typeExpenseReport: boolean;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResults['data'] | undefined;
 };
 
 function areIncludedSubmitPolicyTransactions(selectedTransactions: SelectedTransactions, selectedReports: SelectedReports[], allPolicies: OnyxCollection<Policy>): boolean {
@@ -390,12 +393,7 @@ function shouldShowBulkDuplicateOption({
         return false;
     }
 
-    const searchReports = searchData
-        ? Object.keys(searchData)
-              .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-              .map((key) => searchData[key] as Report)
-              .filter((report): report is Report => report != null && 'reportID' in report)
-        : [];
+    const searchReports = getReportsFromSearchData(searchData);
 
     const allTransactionsForDuplicate = getAllTransactionsForDuplicate({selectedTransactionsKeys, selectedTransactions, allTransactions});
 
@@ -421,7 +419,7 @@ function shouldShowBulkDuplicateOption({
             return false;
         }
 
-        const report = reportID ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]) : undefined;
+        const report = reportID ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]) : undefined;
 
         if (isPerDiemRequest(transaction)) {
             const policyID = report?.policyID;
@@ -435,9 +433,7 @@ function shouldShowBulkDuplicateOption({
                 return false;
             }
             const chatReportID = report?.chatReportID ?? report?.parentReportID;
-            const chatReport = chatReportID
-                ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`])
-                : undefined;
+            const chatReport = chatReportID ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`]) : undefined;
             const reportNVP = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
             const chatReportNVP = chatReportID ? allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportID}`] : undefined;
             if (isArchivedReport(reportNVP) || isArchivedReport(chatReportNVP) || (activePolicyExpenseChat && chatReport && (isDM(chatReport) || isSelfDM(chatReport)))) {
@@ -1656,7 +1652,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     );
                     return;
                 }
-                const isPolicyPaymentMethod = !Object.values(CONST.IOU.PAYMENT_TYPE).includes(lastPolicyPaymentMethod as ValueOf<typeof CONST.IOU.PAYMENT_TYPE>);
+                const isPolicyPaymentMethod = !isStandardIOUPaymentType(lastPolicyPaymentMethod);
                 if (isPolicyPaymentMethod && isIOUReport) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${lastPolicyPaymentMethod}`];
                     if (!adminPolicy) {
@@ -1769,7 +1765,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 }
 
                 const {paymentType: resolvedPaymentType, paymentPolicyID, payPolicy: workspacePayPolicy, methodID: workspaceMethodID} = resolvedPayment;
-                const paymentItem = {
+                const paymentItem: PaymentData = {
                     reportID: item.reportID,
                     amount: item.amount,
                     paymentType: resolvedPaymentType,
@@ -1784,7 +1780,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     ...(isExpenseReportUtil(item.reportID) && resolvedPaymentType === CONST.IOU.PAYMENT_TYPE.VBBA && expenseReportBankAccountID != null
                         ? {bankAccountID: expenseReportBankAccountID}
                         : {}),
-                } as PaymentData;
+                };
 
                 const chatReportPolicy = getPolicyFromSearchSnapshot(chatReport.policyID, searchData, policies);
                 const reportPolicy = workspacePayPolicy ?? getPolicyFromSearchSnapshot(item.policyID, searchData, policies);
@@ -2217,7 +2213,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
     const {headerButtonsOptions, dropdownButtonsOptions} = useMemo(() => {
         if ((selectedTransactionsKeys.length === 0 && !((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected)) || !hash) {
-            const noOptions = CONST.EMPTY_ARRAY as unknown as Array<DropdownOption<SearchHeaderOptionValue>>;
+            const noOptions = getEmptyArray<DropdownOption<SearchHeaderOptionValue>>();
             return {headerButtonsOptions: noOptions, dropdownButtonsOptions: noOptions};
         }
 

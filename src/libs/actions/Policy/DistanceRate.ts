@@ -28,7 +28,6 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
 import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
 import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
-import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
@@ -794,8 +793,6 @@ type WorkArrangementMemberUpdate = {
     previousHasOfficeWorkArrangement: boolean | undefined;
     /** The member may still be an optimistic invite, so changing the arrangement must not clear its pending action. */
     previousPendingAction: PolicyEmployee['pendingAction'];
-    /** An earlier change still pending restores the arrangement the server last accepted if it fails, so this one must not restore its unconfirmed value. */
-    hasPendingEdit: boolean;
 };
 
 /**
@@ -813,7 +810,8 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
 
     const updates: WorkArrangementMemberUpdate[] = [];
     for (const accountID of employeeAccountIDList) {
-        const login = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
+        const personalDetail = personalDetails?.[accountID];
+        const login = personalDetail?.login;
         if (!login) {
             continue;
         }
@@ -830,7 +828,6 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
             email: login,
             previousHasOfficeWorkArrangement,
             previousPendingAction: employee.pendingAction,
-            hasPendingEdit: !!employee.pendingFields?.hasOfficeWorkArrangement,
         });
     }
 
@@ -838,28 +835,21 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
         return;
     }
 
-    const employeeListOptimisticUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
-    const employeeListSuccessUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
+    const employeeListOptimisticUpdate: Record<string, Pick<PolicyEmployee, 'hasOfficeWorkArrangement' | 'pendingAction'>> = {};
+    const employeeListSuccessUpdate: Record<string, Pick<PolicyEmployee, 'pendingAction'>> = {};
     const employeeListFailureUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     for (const update of updates) {
         employeeListOptimisticUpdate[update.email] = {
             hasOfficeWorkArrangement: isOffice,
             pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            errorFields: {hasOfficeWorkArrangement: null},
         };
-        employeeListSuccessUpdate[update.email] = {
-            hasOfficeWorkArrangement: isOffice,
-            ...(!update.previousPendingAction && {pendingAction: null}),
-            pendingFields: {hasOfficeWorkArrangement: null},
-        };
-        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        if (!update.previousPendingAction) {
+            employeeListSuccessUpdate[update.email] = {pendingAction: null};
+        }
         employeeListFailureUpdate[update.email] = {
-            ...(!update.hasPendingEdit && {hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null}),
+            hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null,
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-            errors: error,
-            pendingFields: {hasOfficeWorkArrangement: null},
-            errorFields: {hasOfficeWorkArrangement: error},
+            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
         };
     }
 
@@ -902,8 +892,6 @@ type OfficeLocationMemberUpdate = {
     previousOfficeID: string | undefined;
     /** The member may still be an optimistic invite, so changing the office must not clear its pending action. */
     previousPendingAction: PolicyEmployee['pendingAction'];
-    /** An earlier change still pending restores the office the server last accepted if it fails, so this one must not restore its unconfirmed office. */
-    hasPendingEdit: boolean;
 };
 
 /**
@@ -921,7 +909,8 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
 
     const updates: OfficeLocationMemberUpdate[] = [];
     for (const accountID of employeeAccountIDList) {
-        const login = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
+        const personalDetail = personalDetails?.[accountID];
+        const login = personalDetail?.login;
         if (!login) {
             continue;
         }
@@ -933,7 +922,6 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
             email: login,
             previousOfficeID: employee.officeID,
             previousPendingAction: employee.pendingAction,
-            hasPendingEdit: !!employee.pendingFields?.officeID,
         });
     }
 
@@ -941,28 +929,18 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
         return;
     }
 
-    const employeeListOptimisticUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
-    const employeeListSuccessUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
+    const employeeListOptimisticUpdate: Record<string, Pick<PolicyEmployee, 'officeID' | 'pendingAction'>> = {};
+    const employeeListSuccessUpdate: Record<string, Pick<PolicyEmployee, 'pendingAction'>> = {};
     const employeeListFailureUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     for (const update of updates) {
-        employeeListOptimisticUpdate[update.email] = {
-            officeID,
-            pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            errorFields: {officeID: null},
-        };
-        employeeListSuccessUpdate[update.email] = {
-            officeID,
-            ...(!update.previousPendingAction && {pendingAction: null}),
-            pendingFields: {officeID: null},
-        };
-        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        employeeListOptimisticUpdate[update.email] = {officeID, pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+        if (!update.previousPendingAction) {
+            employeeListSuccessUpdate[update.email] = {pendingAction: null};
+        }
         employeeListFailureUpdate[update.email] = {
-            ...(!update.hasPendingEdit && {officeID: update.previousOfficeID ?? null}),
+            officeID: update.previousOfficeID ?? null,
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-            errors: error,
-            pendingFields: {officeID: null},
-            errorFields: {officeID: error},
+            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
         };
     }
 

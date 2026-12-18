@@ -31,7 +31,7 @@ import Parser from '@libs/Parser';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, getReportActionHtml, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
-import type {OptionData} from '@libs/ReportUtils';
+import type {Ancestor, OptionData} from '@libs/ReportUtils';
 import {
     applyLabelToUploadingAttachmentHtml,
     areAllRequestsBeingSmartScanned,
@@ -675,6 +675,25 @@ describe('ReportUtils', () => {
     beforeEach(() => IntlStore.load(CONST.LOCALES.DEFAULT).then(waitForBatchedUpdates));
 
     describe('navigateToLinkedReportAction', () => {
+        const REPORT_ID = '4100';
+        const WHISPER_TARGET_ACCOUNT_ID = 959;
+        const ancestor: Ancestor = {
+            report: {reportID: REPORT_ID},
+            reportAction: {
+                reportActionID: '4101',
+                reportID: REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2024-01-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            },
+            shouldDisplayNewMarker: false,
+        };
+        const linkedActionRoute = ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID, ancestor.reportAction.reportActionID);
+
+        beforeEach(() => {
+            jest.mocked(Navigation.goBack).mockClear();
+        });
+
         it('returns to the linked parent action using cached visibility', () => {
             // Given the thread's parent action is visible in the cached report, including while offline.
             const parentReport = {...createRandomReport(1), reportID: '1234'};
@@ -682,7 +701,7 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader taps the parent message, navigation must carry its link back to the parent.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, {'1234': {'5678': true}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, {'1234': {'5678': true}});
 
             // Then the parent can position and highlight the message instead of restoring an unrelated viewport.
             expect(Navigation.goBack).toHaveBeenLastCalledWith(ROUTES.REPORT_WITH_ID.getRoute('1234', '5678'));
@@ -695,11 +714,30 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader returns from its thread.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, {'1234': {'5678': false}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, {'1234': {'5678': false}});
 
             // Then the ordinary report remains reachable without targeting a message it cannot display.
             expect(Navigation.goBack).toHaveBeenCalledTimes(1);
             expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('1234'));
+        });
+
+        it('opens the parent chat at a whisper for the account it is whispered to', () => {
+            // Given a thread whose parent action is a whisper to one account
+            // When that account opens the parent action
+            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID);
+
+            // Then the parent chat opens scrolled to the whisper
+            expect(Navigation.goBack).toHaveBeenCalledWith(linkedActionRoute);
+        });
+
+        it('opens the parent chat without scrolling to a whisper for an account it is not whispered to', () => {
+            // Given a thread whose parent action is a whisper to one account
+            // When another account opens the parent action
+            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID + 1);
+
+            // Then the parent chat opens without scrolling to the whisper, because that account cannot see it
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID));
+            expect(Navigation.goBack).not.toHaveBeenCalledWith(linkedActionRoute);
         });
     });
 
@@ -11532,6 +11570,7 @@ describe('ReportUtils', () => {
 
             // When the list checks the bill for a user with or without the newDotBillPay beta
             const result = shouldReportBeInOptionList({
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId: undefined,
@@ -11563,6 +11602,7 @@ describe('ReportUtils', () => {
 
             // When the LHN checks whether to show the chat with empty chats excluded
             const result = shouldReportBeInOptionList({
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId: undefined,
@@ -11585,12 +11625,53 @@ describe('ReportUtils', () => {
             isReportActionVisibleSpy.mockRestore();
         });
 
+        it('should show an empty chat whose whisper has replies only to the account it is whispered to', async () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const report = LHNTestUtils.getFakeReport();
+            const whisperWithReplies = {
+                ...LHNTestUtils.getFakeReportAction(),
+                childVisibleActionCount: 1,
+                message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given an empty chat whose only action is a whisper to one account, and that whisper has replies
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[whisperWithReplies.reportActionID]: whisperWithReplies});
+            await waitForBatchedUpdates();
+
+            // When the LHN checks whether to show the chat for a given account, with empty chats excluded
+            const isShownFor = (accountID: number) =>
+                shouldReportBeInOptionList({
+                    report,
+                    chatReport: mockedChatReport,
+                    currentReportId: undefined,
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: true,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    derivedIsEmptyReport: true,
+                    pendingExpenseActionMetadata: undefined,
+                    currentUserAccountID: accountID,
+                    isOffline: false,
+                });
+
+            // Then the whisper's target sees the chat, because they can see the replied-to whisper
+            expect(isShownFor(WHISPER_TARGET_ACCOUNT_ID)).toBe(true);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(isShownFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(false);
+        });
+
         it('should exclude a bill when the caller does not pass isBillPayBetaEnabled', () => {
             // Given a bill with a draft and a caller that only the LHN beta flag would cover
             const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.BILL};
 
             // When another option list checks the bill without the flag
             const result = shouldReportBeInOptionList({
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId: undefined,
@@ -11617,6 +11698,7 @@ describe('ReportUtils', () => {
 
             // When the LHN checks the invoice for a user with the newDotBillPay beta
             const result = shouldReportBeInOptionList({
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId: report.reportID,
@@ -11644,6 +11726,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = true;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11672,6 +11755,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11705,6 +11789,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11774,6 +11859,7 @@ describe('ReportUtils', () => {
             });
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report: transactionThreadReport,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11801,6 +11887,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = true;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report: chatReport,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11828,6 +11915,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11855,6 +11943,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = false;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11895,6 +11984,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID: 1,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11930,6 +12020,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report: archivedReport,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11965,6 +12056,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report: archivedReport,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -11993,6 +12085,7 @@ describe('ReportUtils', () => {
             const includeSelfDM = true;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12025,6 +12118,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = true;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12051,6 +12145,7 @@ describe('ReportUtils', () => {
             // When it is evaluated outside focus mode, so only the participants check can exclude it
             const isInFocusMode = false;
             const result = shouldReportBeInOptionList({
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId,
@@ -12079,6 +12174,7 @@ describe('ReportUtils', () => {
             // When it is evaluated for the option list
             const isInFocusMode = false;
             const result = shouldReportBeInOptionList({
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId,
@@ -12108,6 +12204,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = false;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12166,6 +12263,7 @@ describe('ReportUtils', () => {
             });
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report: transactionThreadReport,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12190,6 +12288,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = false;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12222,6 +12321,7 @@ describe('ReportUtils', () => {
 
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12253,6 +12353,7 @@ describe('ReportUtils', () => {
 
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12283,6 +12384,7 @@ describe('ReportUtils', () => {
 
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12314,6 +12416,7 @@ describe('ReportUtils', () => {
             await waitForBatchedUpdates();
 
             const params = {
+                currentUserAccountID,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId: '',
@@ -12341,6 +12444,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = false;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12393,6 +12497,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12417,6 +12522,7 @@ describe('ReportUtils', () => {
             const isInFocusMode = true;
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId,
@@ -12456,6 +12562,7 @@ describe('ReportUtils', () => {
             });
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12492,6 +12599,7 @@ describe('ReportUtils', () => {
 
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID: 1,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12579,6 +12687,7 @@ describe('ReportUtils', () => {
                     requiresAttention: false,
                     derivedIsEmptyReport: false,
                     pendingExpenseActionMetadata: undefined,
+                    currentUserAccountID: 1,
                     isOffline,
                 });
             }
@@ -12625,6 +12734,7 @@ describe('ReportUtils', () => {
                     requiresAttention: false,
                     derivedIsEmptyReport: false,
                     pendingExpenseActionMetadata: undefined,
+                    currentUserAccountID: 1,
                 };
 
                 // When the reason is computed online and offline
@@ -12655,6 +12765,7 @@ describe('ReportUtils', () => {
                     requiresAttention: false,
                     derivedIsEmptyReport: false,
                     pendingExpenseActionMetadata: undefined,
+                    currentUserAccountID: 1,
                 };
 
                 // When the wrapper is called online and offline
@@ -12683,6 +12794,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID: 1,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12718,6 +12830,7 @@ describe('ReportUtils', () => {
 
             // When the reason to show the report in focus mode is resolved, with requiresAttention passed in so only the unread check could look up the thread
             const reason = reasonForReportToBeInOptionList({
+                currentUserAccountID: 1,
                 report,
                 chatReport: mockedChatReport,
                 currentReportId: '',
@@ -12750,6 +12863,7 @@ describe('ReportUtils', () => {
 
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12799,6 +12913,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report: threadReport,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12855,6 +12970,7 @@ describe('ReportUtils', () => {
             // doesn't return null (because hasReplies is true), the pinned check returns PINNED_BY_USER.
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID,
                     report: threadReport,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12881,6 +12997,7 @@ describe('ReportUtils', () => {
 
             expect(
                 reasonForReportToBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12908,6 +13025,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12934,6 +13052,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -12960,6 +13079,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '999',
@@ -12986,6 +13106,7 @@ describe('ReportUtils', () => {
 
             expect(
                 shouldReportBeInOptionList({
+                    currentUserAccountID,
                     report,
                     chatReport: mockedChatReport,
                     currentReportId: '',
@@ -13080,6 +13201,7 @@ describe('ReportUtils', () => {
             });
 
             const reason = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: transactionThreadReport,
                 chatReport: mockedChatReport,
                 currentReportId: '',
@@ -24591,6 +24713,7 @@ describe('ReportUtils', () => {
         await waitForBatchedUpdates();
 
         const reason = reasonForReportToBeInOptionList({
+            currentUserAccountID,
             report: chatReport,
             chatReport,
             currentReportId: '',
@@ -24655,6 +24778,7 @@ describe('ReportUtils', () => {
         await waitForBatchedUpdates();
 
         const reason = reasonForReportToBeInOptionList({
+            currentUserAccountID,
             report: chatReport,
             chatReport,
             currentReportId: '',
@@ -24857,6 +24981,7 @@ describe('ReportUtils', () => {
             expect(requiresAttention).toBe(true);
 
             const reasonForOptionList = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: expenseReport,
                 chatReport: undefined,
                 currentReportId: undefined,
@@ -24913,6 +25038,7 @@ describe('ReportUtils', () => {
             expect(requiresAttention).toBe(false);
 
             const reasonForOptionList = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: expenseReport,
                 chatReport: undefined,
                 currentReportId: undefined,
@@ -26406,6 +26532,7 @@ describe('ReportUtils', () => {
         await waitForBatchedUpdates();
 
         const reason = reasonForReportToBeInOptionList({
+            currentUserAccountID,
             report: chatReport,
             chatReport,
             currentReportId: '',
@@ -26613,6 +26740,7 @@ describe('ReportUtils', () => {
 
         const {result: archiveState, unmount} = renderHook(() => useReportIsArchived(chatReport.reportID));
         const reasonBeforeDelete = reasonForReportToBeInOptionList({
+            currentUserAccountID,
             report: chatReport,
             chatReport,
             currentReportId: '',
@@ -26640,6 +26768,7 @@ describe('ReportUtils', () => {
         expect(archiveState.current).toBe(true);
 
         const reasonAfterDelete = reasonForReportToBeInOptionList({
+            currentUserAccountID,
             report: chatReport,
             chatReport,
             currentReportId: '',
@@ -26745,6 +26874,7 @@ describe('ReportUtils', () => {
         // Verify that the admin sees GBR on the expense report chat before removal
         const {result: isReportArchivedBefore} = renderHook(() => useReportIsArchived(chatReportID));
         const reasonBeforeRemoval = reasonForReportToBeInOptionList({
+            currentUserAccountID: approverAccountID,
             report: expenseReportChat,
             chatReport: expenseReportChat,
             currentReportId: '',
@@ -26790,6 +26920,7 @@ describe('ReportUtils', () => {
         // The report still needs approval, even though the admin is no longer the approver
         const {result: isReportArchivedAfter} = renderHook(() => useReportIsArchived(chatReportID));
         const reasonAfterRemoval = reasonForReportToBeInOptionList({
+            currentUserAccountID: approverAccountID,
             report: expenseReportChat,
             chatReport: expenseReportChat,
             currentReportId: '',
@@ -28765,6 +28896,7 @@ describe('ReportUtils', () => {
 
             // Verify GBR shows in LHN
             const reason = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: chatReport,
                 chatReport,
                 currentReportId: '',
@@ -28823,6 +28955,7 @@ describe('ReportUtils', () => {
             await waitForBatchedUpdates();
 
             const reason = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: chatReport,
                 chatReport,
                 currentReportId: '',
@@ -31795,6 +31928,7 @@ describe('ReportUtils', () => {
             expect(requiresAttentionFromCurrentUser(policyExpenseChat, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(true);
 
             const reason = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: policyExpenseChat,
                 chatReport: policyExpenseChat,
                 currentReportId: '',
@@ -31870,6 +32004,7 @@ describe('ReportUtils', () => {
             expect(requiresAttentionFromCurrentUser(policyExpenseChat, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(true);
 
             const reason = reasonForReportToBeInOptionList({
+                currentUserAccountID,
                 report: policyExpenseChat,
                 chatReport: policyExpenseChat,
                 currentReportId: '',
