@@ -417,7 +417,7 @@ describe('RequestConflictUtils', () => {
             // When the same report is opened at a linked message, which loads the page around that message
             const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: '100'});
 
-            // Then both requests stay queued, because replacing the first one would leave the newest page unfetched
+            // Then both requests stay queued, because replacing the first one would mean the newest page is never loaded
             expect(result).toEqual({conflictAction: {type: 'push'}});
         });
 
