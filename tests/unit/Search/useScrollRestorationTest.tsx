@@ -295,4 +295,92 @@ describe('useScrollRestoration', () => {
         // Then the list stays where it is, so the cell being edited is not moved out of view
         expect(scrollToOffset).not.toHaveBeenCalled();
     });
+
+    it('puts the list back under the RHP once the dropped rows are loaded again', () => {
+        // Given the user was at 6049 with 150 rows and opened a report, so the list stays visible under the RHP
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        scrollToOffset.mockClear();
+
+        // When a first-page refresh drops the list to 50 rows, and recovery loads the pages back while the report is still open
+        rerender({count: 50});
+        list.setOffset(2803);
+        rerender({count: 100});
+        expect(scrollToOffset).not.toHaveBeenCalled();
+        rerender({count: 150});
+
+        // Then the list goes back to 6049 right away, once, without waiting for the report to be closed
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 6049,
+            animated: false,
+        });
+        rerender({count: 200});
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts the list back under the RHP when recovery ends with fewer rows', () => {
+        // Given the list under the RHP was dropped to 50 rows by a first-page refresh
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 50});
+        list.setOffset(2803);
+        scrollToOffset.mockClear();
+
+        // When recovery ends with 149 rows and nothing more to load, because an expense was deleted
+        rerender({count: 149, canLoadMoreRows: false});
+
+        // Then the list is put back with the rows that are there, once
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 6049,
+            animated: false,
+        });
+    });
+
+    it('does not move the list under the RHP when no rows were dropped', () => {
+        // Given the user opened a report from a list of 150 rows
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        scrollToOffset.mockClear();
+
+        // When the list only gets a new row or loses one with nothing more to load, while the report is open
+        rerender({count: 151});
+        rerender({count: 149, canLoadMoreRows: false});
+
+        // Then the list is not moved until the user comes back
+        expect(scrollToOffset).not.toHaveBeenCalled();
+    });
+    it('puts the list back under the RHP when the user opens another report while still waiting for the dropped rows', () => {
+        // Given the user came back to a list that is still waiting for its dropped rows, and did not scroll
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 50});
+        list.setOffset(2803);
+        focus();
+
+        // When the user opens another report and the dropped rows arrive in one go while it is open
+        blur();
+        scrollToOffset.mockClear();
+        rerender({count: 150});
+
+        // Then the list goes back to 6049 right away, without waiting for this report to be closed
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 6049,
+            animated: false,
+        });
+    });
 });

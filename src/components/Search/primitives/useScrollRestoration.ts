@@ -50,9 +50,14 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
     const positionAtBlurRef = useRef<ListPosition | undefined>(undefined);
     // Set when we come back before the dropped rows are loaded again. Applied once they are.
     const pendingPositionRef = useRef<PendingPosition | undefined>(undefined);
+    const isFocusedRef = useRef(false);
+    // Set when a refresh drops rows while the screen is under the RHP, so the list can be put back once they are loaded again
+    const hasDroppedRowsWhileBlurredRef = useRef(false);
 
     useFocusEffect(
         useCallback(() => {
+            isFocusedRef.current = true;
+            hasDroppedRowsWhileBlurredRef.current = false;
             const positionAtBlur = positionAtBlurRef.current;
             positionAtBlurRef.current = undefined;
             const offset = positionAtBlur?.offset ?? getScrollOffset(route);
@@ -70,17 +75,20 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
             });
 
             return () => {
+                isFocusedRef.current = false;
                 const list = listRef.current;
                 const pendingPosition = pendingPositionRef.current;
                 pendingPositionRef.current = undefined;
                 if (!list) {
                     positionAtBlurRef.current = pendingPosition;
+                    hasDroppedRowsWhileBlurredRef.current = !!pendingPosition && rowCountRef.current < pendingPosition.rowCount;
                     return;
                 }
 
                 // Still waiting for the dropped rows and the user hasn't scrolled, so keep the position we're waiting for
                 if (pendingPosition && !hasScrolledSinceWaitStarted(list, pendingPosition)) {
                     positionAtBlurRef.current = pendingPosition;
+                    hasDroppedRowsWhileBlurredRef.current = rowCountRef.current < pendingPosition.rowCount;
                     return;
                 }
                 positionAtBlurRef.current = {offset: list.getAbsoluteLastScrollOffset(), rowCount: rowCountRef.current};
@@ -93,6 +101,21 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
         canLoadMoreRowsRef.current = canLoadMoreRows;
         const pendingPosition = pendingPositionRef.current;
         const list = listRef.current;
+
+        // The list stays visible under the RHP on wide screens, so once the dropped rows are back, put it where the user left it
+        const positionAtBlur = positionAtBlurRef.current;
+        if (!isFocusedRef.current && positionAtBlur) {
+            if (rowCount < positionAtBlur.rowCount && canLoadMoreRows) {
+                hasDroppedRowsWhileBlurredRef.current = true;
+                return;
+            }
+            if (hasDroppedRowsWhileBlurredRef.current && list) {
+                hasDroppedRowsWhileBlurredRef.current = false;
+                list.scrollToOffset({offset: positionAtBlur.offset, animated: false});
+            }
+            return;
+        }
+
         if (!pendingPosition || !list) {
             return;
         }
