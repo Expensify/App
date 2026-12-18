@@ -7,6 +7,7 @@
  */
 import {createAppOnlyNavigationPaths, ROUTE_FIRST_SEGMENTS_FILE, SHARED_NAVIGATION_PATHS} from '../../../src/libs/NavigationPaths';
 import {isHashedAssetPath} from './getCacheControl';
+import getLoggedPath from './getLoggedPath';
 import SERVICE_WORKER_KILL_SCRIPT from './serviceWorkerKill';
 import SERVICE_WORKER_REMOVAL_SCRIPT from './serviceWorkerRemoval';
 
@@ -244,9 +245,7 @@ async function handleSharedHostRequest(request: Request, env: object, ctx: Execu
 
     // One line per request. The query and cookies can hold credentials, and deeper paths can hold email addresses, so only the first segment is logged.
     const log = (mode: string, rule: string, status: number) => {
-        const firstSegment = url.pathname.split('/')[1];
-        const path = url.pathname === `/${firstSegment}` ? url.pathname : `/${firstSegment}/…`;
-        console.log({mode, rule, method: request.method, path, status, ...(error === undefined ? {} : {errorName: getErrorName(error)})});
+        console.log({mode, rule, method: request.method, path: getLoggedPath(url.pathname), status, ...(error === undefined ? {} : {errorName: getErrorName(error)})});
     };
 
     if (getVariable(env, 'SHARED_HOST_ROUTING') === 'enabled') {
