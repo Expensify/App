@@ -14,26 +14,30 @@ type HOCProps = {
 
 type WithCurrentUserPersonalDetailsProps = HOCProps;
 
-type WithCurrentUserPersonalDetailsImplProps<TProps extends WithCurrentUserPersonalDetailsProps> = {
-    WrappedComponent: ComponentType<TProps>;
-} & Omit<TProps, keyof HOCProps>;
+type WithCurrentUserPersonalDetailsImplProps<TProps> = {
+    WrappedComponent: ComponentType<TProps & HOCProps>;
+    wrappedProps: TProps;
+};
 
-function WithCurrentUserPersonalDetailsImpl<TProps extends WithCurrentUserPersonalDetailsProps>({WrappedComponent, ...props}: WithCurrentUserPersonalDetailsImplProps<TProps>) {
+function WithCurrentUserPersonalDetailsImpl<TProps>({WrappedComponent, wrappedProps}: WithCurrentUserPersonalDetailsImplProps<TProps>) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             currentUserPersonalDetails={currentUserPersonalDetails}
         />
     );
 }
 
-export default function <TProps extends WithCurrentUserPersonalDetailsProps>(WrappedComponent: ComponentType<TProps>): ComponentType<Omit<TProps, keyof HOCProps>> {
+// The first ComponentType infers the wrapped component's props, and NoInfer checks the injected value without changing that inference.
+export default function <TProps extends WithCurrentUserPersonalDetailsProps>(
+    WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof HOCProps> & HOCProps>,
+): ComponentType<Omit<TProps, keyof HOCProps>> {
     function WithCurrentUserPersonalDetails(props: Omit<TProps, keyof HOCProps>) {
         return (
             <WithCurrentUserPersonalDetailsImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }
