@@ -117,7 +117,6 @@
 "../../src/components/Form/InputWrapper.tsx"	"react-hooks/refs"	1
 "../../src/components/HeaderPageLayout.tsx"	"no-restricted-imports"	2
 "../../src/components/HighlightableMenuItem.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
-"../../src/components/HighlightableMenuItemWithTopDescription.tsx"	"@typescript-eslint/no-deprecated/MenuItemWithTopDescription"	1
 "../../src/components/Hoverable/ActiveHoverable.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/Hoverable/ActiveHoverable.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/HTMLEngineProvider/HTMLRenderers/EditedRenderer.tsx"	"@typescript-eslint/no-deprecated/fontSize"	3
@@ -1132,7 +1131,6 @@
 "../../src/setup/index.ts"	"import/no-named-as-default"	1
 "../../src/setup/platformSetup/index.native.ts"	"no-empty-function"	1
 "../../src/setup/telemetry/index.ts"	"no-empty-function"	1
-"../../src/setup/telemetry/index.web.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/stories/AddressSearch.stories.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/stories/ButtonWithDropdownMenu.stories.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/stories/DragAndDrop.stories.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1

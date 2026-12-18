@@ -1459,6 +1459,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Kies indieners om uit te sluiten. Totalen op andere grafieken veranderen niet.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Kies goedkeurders om uit te sluiten. Totalen op andere grafieken veranderen niet.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Kies betalers om uit te sluiten. Totalen op andere grafieken veranderen niet.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Kies overtredingstypen om uit te sluiten. Totalen op andere grafieken veranderen niet.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 gebruiker uitgesloten', other: `${count} gebruikers uitgesloten`}),
@@ -1468,6 +1469,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 indiener uitgesloten', other: `${count} indieners uitgesloten`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 fiatteur uitgesloten', other: `${count} fiatteurs uitgesloten`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 betaler uitgesloten', other: `${count} betalers uitgesloten`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 overtredingstype uitgesloten', other: `${count} overtredingstypen uitgesloten`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Alle gebruikers zijn uitgesloten',
@@ -1477,6 +1479,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Alle indieners zijn uitgesloten',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Alle fiatteurs zijn uitgesloten',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Alle betalers zijn uitgesloten',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Alle overtredingstypen zijn uitgesloten',
             },
             removeAnExclusion: 'Verwijder een uitsluiting om ze hier te zien.',
             editExclusions: 'Uitsluitingen bewerken',
@@ -2163,7 +2166,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `We konden deze betaling niet instellen. Onze betalingspartner kan op dit moment geen geld overmaken naar een bankrekening in ${currency}, en we zijn op de hoogte gesteld. Als je nu wilt betalen, betaal dan op een andere manier en markeer het rapport als betaald.`,
             downloadReceipt: 'Bon downloaden',
-            paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
+            paymentServicesProvidedByWise: 'Betalingsdiensten worden geleverd door Wise',
             companyPaid: 'Door bedrijf betaald',
             vet: 'VET (effectieve koers)',
             floatingRateNote: ({currency}: {currency: string}) => `De wisselkoers voor ${currency} is niet gegarandeerd, dus het bedrag dat de medewerker ontvangt is een schatting.`,
@@ -3307,7 +3310,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Laten we controleren of alles klopt',
             representative: {
                 title: 'We hebben wat gegevens van je nodig',
-                description: 'We zijn verplicht deze informatie te verzamelen om betalingen te verwerken.',
+                description: 'We verzamelen deze informatie zodat onze betalingsprovider je internationale betalingen kan verwerken.',
                 legalFirstName: 'Wettelijke voornaam',
                 legalLastName: 'Wettelijke achternaam',
                 ssn: 'Amerikaans Social Security Number (SSN) of ITIN',
@@ -3567,13 +3570,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Voorwaarden accepteren',
-                subtitle: 'Accepteer de onderstaande voorwaarden.',
+                subtitle: 'Om je wereldwijde terugbetalingen te verwerken, werkt Expensify samen met Wise. Accepteer hieronder alsjeblieft de voorwaarden.',
                 certify: 'Ik verklaar dat de door mij verstrekte informatie waar en juist is.',
                 expensifyTerms: `Ik ga akkoord met de <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">algemene voorwaarden</a> en het <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">privacybeleid</a> van Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Ik ga akkoord met de algemene voorwaarden en het privacybeleid van Expensify.',
-                wiseTerms: `Door op Bevestigen te klikken, accepteer ik de <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a> van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a> van Wise, en accepteer ik het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
+                wiseTerms: `<strong>Door op Bevestigen te klikken</strong>, machtig ik Wise om mijn overboekingen te verwerken en ga ik akkoord met Wise’ <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a>, stem ik in met het ontvangen van elektronische documenten zoals beschreven in Wise’ <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a>, en met het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Door op Bevestigen te klikken, accepteer ik de Gebruiksvoorwaarden van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise, en accepteer ik het Privacybeleid.',
+                    'Door op Bevestigen te klikken, machtig ik Wise om mijn overboekingen te verwerken en ga ik akkoord met de Gebruiksvoorwaarden van Wise, stem ik in met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise en het Privacybeleid.',
                 error: 'Accepteer alle voorwaarden om door te gaan.',
             },
             moreInfoNeeded: {
@@ -5811,7 +5814,6 @@ ${amount} voor ${merchant} - ${date}`,
             categories: 'Categorieën',
             vendors: 'Leveranciers',
             noVendorsFound: 'Geen leveranciers gevonden',
-            noVendorsFoundDescription: 'Voeg leveranciers toe in je boekhoudsoftware en synchroniseer de verbinding opnieuw.',
             tags: 'Tags',
             customField1: 'Aangepast veld 1',
             customField2: 'Aangepast veld 2',
@@ -8537,11 +8539,6 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 deactivateConfirmation: 'Als je deze kaart deactiveert, worden alle toekomstige transacties geweigerd en dit kan niet ongedaan worden gemaakt.',
             },
             searchRules: 'Uitgavenregel zoeken',
-            deactivatedCard: {
-                title: 'Kaart gedeactiveerd',
-                heading: 'Kaart gedeactiveerd. Wil je een nieuwe uitgeven?',
-                description: 'De kaart is succesvol gedeactiveerd. Wil je een nieuwe kaart aan dit lid uitgeven?',
-            },
         },
         accounting: {
             settings: 'instellingen',
@@ -11998,6 +11995,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         filters: {
             requiredWithViolationFilter: 'Vereist bij overtredingsfilter',
             notAvailableWithViolationFilter: 'Niet beschikbaar bij overtredingsfilter',
+            excludedViolations: 'Overtredingen uitsluiten',
             date: {
                 before: (date?: string) => `Voor ${date ?? ''}`,
                 after: (date?: string) => `Na ${date ?? ''}`,

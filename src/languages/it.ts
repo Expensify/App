@@ -1460,6 +1460,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Scegli i richiedenti da escludere. I totali sugli altri grafici non cambiano.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Scegli gli approvatori da escludere. I totali sugli altri grafici non cambiano.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Scegli i pagatori da escludere. I totali sugli altri grafici non cambiano.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Scegli i tipi di violazione da escludere. I totali sugli altri grafici non cambiano.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 utente di spesa escluso', other: `${count} utenti di spesa esclusi`}),
@@ -1469,6 +1470,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 mittente escluso', other: `${count} mittenti esclusi`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 approvatore escluso', other: `${count} approvatori esclusi`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 pagatore escluso', other: `${count} pagatori esclusi`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 tipo di violazione escluso', other: `${count} tipi di violazione esclusi`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Tutti gli utenti di spesa sono esclusi',
@@ -1478,6 +1480,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Tutti i mittenti sono esclusi',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Tutti gli approvatori sono esclusi',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Tutti i pagatori sono esclusi',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Tutti i tipi di violazione sono esclusi',
             },
             removeAnExclusion: "Rimuovi un'esclusione per vederli qui.",
             editExclusions: 'Modifica esclusioni',
@@ -2161,7 +2164,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Non siamo riusciti a configurare questo pagamento. Al momento il nostro partner di pagamento non può inviare denaro a un conto bancario in ${currency} e siamo stati avvisati. Per pagare subito, usa un altro metodo di pagamento e contrassegna il report come pagato.`,
             downloadReceipt: 'Scarica ricevuta',
-            paymentServicesProvidedByWise: 'Servizi di pagamento forniti da Wise',
+            paymentServicesProvidedByWise: 'I servizi di pagamento sono forniti da Wise',
             companyPaid: "A carico dell'azienda",
             vet: 'VET (tasso effettivo di cambio)',
             floatingRateNote: ({currency}: {currency: string}) => `Il tasso di cambio in ${currency} non è garantito, quindi l'importo che il dipendente riceverà è una stima.`,
@@ -3301,7 +3304,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Verifichiamo che sia tutto corretto',
             representative: {
                 title: 'Ci servono alcuni dati',
-                description: 'Siamo tenuti a raccogliere queste informazioni per elaborare i pagamenti.',
+                description: 'Raccogliamo queste informazioni affinché il nostro fornitore di pagamenti possa elaborare i tuoi pagamenti internazionali.',
                 legalFirstName: 'Nome legale',
                 legalLastName: 'Cognome legale',
                 ssn: 'Numero di previdenza sociale o ITIN',
@@ -3561,13 +3564,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Accetta i termini',
-                subtitle: 'Accetta i termini riportati di seguito.',
+                subtitle: 'Per elaborare i tuoi rimborsi globali, Expensify collabora con Wise. Accetta i termini qui sotto.',
                 certify: 'Certifico che le informazioni fornite sono vere e accurate.',
                 expensifyTerms: `Accetto i <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">termini e condizioni</a> e l’<a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">informativa sulla privacy</a> di Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Accetto i termini e condizioni e l’informativa sulla privacy di Expensify.',
-                wiseTerms: `Facendo clic su Conferma, accetto i <a href="${CONST.WISE.TERMS_URL}">Termini di utilizzo</a> di Wise, acconsento a ricevere documenti elettronici come indicato nella <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Informativa sulle comunicazioni elettroniche</a> di Wise e accetto la sua <a href="${CONST.WISE.PRIVACY_URL}">Informativa sulla privacy</a>.`,
+                wiseTerms: `<strong>Facendo clic su Conferma</strong>, autorizzo Wise a elaborare i miei trasferimenti e accetto i <a href="${CONST.WISE.TERMS_URL}">Termini d’uso</a> di Wise, acconsento a ricevere documenti elettronici come descritto nell’<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Informativa sulle comunicazioni elettroniche</a> di Wise e nell’<a href="${CONST.WISE.PRIVACY_URL}">Informativa sulla privacy</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Facendo clic su Conferma, accetto i Termini di utilizzo di Wise, acconsento a ricevere documenti elettronici come indicato nella Informativa sulle comunicazioni elettroniche di Wise e accetto la sua Informativa sulla privacy.',
+                    'Facendo clic su Conferma, autorizzo Wise a elaborare i miei trasferimenti e accetto i Termini d’uso di Wise, acconsento a ricevere documenti elettronici come descritto nell’Informativa sulle comunicazioni elettroniche di Wise e nell’Informativa sulla privacy.',
                 error: 'Accetta tutti i termini per continuare.',
             },
             moreInfoNeeded: {
@@ -5806,7 +5809,6 @@ ${amount} per ${merchant} - ${date}`,
             categories: 'Categorie',
             vendors: 'Fornitori',
             noVendorsFound: 'Nessun fornitore trovato',
-            noVendorsFoundDescription: 'Aggiungi fornitori nel tuo software di contabilità e sincronizza di nuovo la connessione.',
             tags: 'Tag',
             customField1: 'Campo personalizzato 1',
             customField2: 'Campo personalizzato 2',
@@ -8547,11 +8549,6 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 deactivateConfirmation: 'La disattivazione di questa carta rifiuterà tutte le transazioni future e non può essere annullata.',
             },
             searchRules: 'Trova regola di spesa',
-            deactivatedCard: {
-                title: 'Carta disattivata',
-                heading: 'Carta disattivata. Vuoi emetterne una nuova?',
-                description: 'La carta è stata disattivata con successo. Vuoi emettere una nuova carta per questo membro?',
-            },
         },
         accounting: {
             settings: 'impostazioni',
@@ -12022,6 +12019,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         filters: {
             requiredWithViolationFilter: 'Obbligatorio con il filtro delle violazioni',
             notAvailableWithViolationFilter: 'Non disponibile con il filtro delle violazioni',
+            excludedViolations: 'Escludi violazioni',
             date: {
                 before: (date?: string) => `Prima di ${date ?? ''}`,
                 after: (date?: string) => `Dopo ${date ?? ''}`,

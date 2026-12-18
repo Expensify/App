@@ -1500,6 +1500,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wybierz zgłaszających do wykluczenia. Suma na innych wykresach się nie zmieni.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wybierz zatwierdzających do wykluczenia. Sumy na innych wykresach się nie zmienią.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wybierz płatników do wykluczenia. Suma na innych wykresach się nie zmieni.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Wybierz typy naruszeń do wykluczenia. Suma na innych wykresach się nie zmieni.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({
@@ -1544,6 +1545,12 @@ const translations: TranslationDeepObject<typeof en> = {
                     many: `Wykluczono ${count} płatników`,
                     other: `Wykluczono ${count} płatników`,
                 }),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 typ naruszenia',
+                    few: `Wykluczono ${count} typy naruszeń`,
+                    many: `Wykluczono ${count} typów naruszeń`,
+                    other: `Wykluczono ${count} typów naruszeń`,
+                }),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Wszyscy wydający są wykluczeni',
@@ -1553,6 +1560,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wszyscy zgłaszający są wykluczeni',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wszyscy zatwierdzający są wykluczeni',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wszyscy płatnicy są wykluczeni',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Wszystkie typy naruszeń są wykluczone',
             },
             removeAnExclusion: 'Usuń wykluczenie, żeby zobaczyć je tutaj.',
             editExclusions: 'Edytuj wykluczenia',
@@ -2249,7 +2257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Nie udało się skonfigurować tej płatności. Nasz partner płatniczy nie może w tej chwili wysłać pieniędzy na konto bankowe w ${currency}; otrzymaliśmy już powiadomienie. Aby zapłacić teraz, użyj innej metody płatności i oznacz raport jako opłacony.`,
             downloadReceipt: 'Pobierz paragon',
-            paymentServicesProvidedByWise: 'Usługi płatnicze świadczone przez Wise',
+            paymentServicesProvidedByWise: 'Usługi płatnicze są świadczone przez Wise',
             companyPaid: 'Opłacone przez firmę',
             vet: 'VET (efektywny kurs)',
             floatingRateNote: ({currency}: {currency: string}) => `Kurs wymiany ${currency} nie jest gwarantowany, więc kwota, którą otrzyma pracownik, jest jedynie szacunkowa.`,
@@ -3395,7 +3403,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Sprawdźmy, czy wszystko się zgadza',
             representative: {
                 title: 'Potrzebujemy kilku informacji',
-                description: 'Musimy zebrać te informacje, aby przetwarzać płatności.',
+                description: 'Zbieramy te informacje, żeby nasz dostawca płatności mógł przetwarzać twoje płatności międzynarodowe.',
                 legalFirstName: 'Imię (zgodnie z dokumentem tożsamości)',
                 legalLastName: 'Nazwisko zgodne z dokumentami',
                 ssn: 'Numer ubezpieczenia społecznego lub ITIN',
@@ -3655,13 +3663,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Akceptacja warunków',
-                subtitle: 'Zaakceptuj poniższe warunki.',
+                subtitle: 'Aby przetwarzać twoje globalne zwroty, Expensify współpracuje z Wise. Zaakceptuj poniższe warunki.',
                 certify: 'Oświadczam, że podane przeze mnie informacje są prawdziwe i dokładne.',
                 expensifyTerms: `Akceptuję <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">regulamin</a> i <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">politykę prywatności</a> Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Akceptuję regulamin i politykę prywatności Expensify.',
-                wiseTerms: `Klikając Potwierdź, akceptuję <a href="${CONST.WISE.TERMS_URL}">Warunki korzystania</a> z Wise, wyrażam zgodę na otrzymywanie dokumentów w formie elektronicznej zgodnie z <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Polityką komunikacji elektronicznej</a> Wise oraz akceptuję <a href="${CONST.WISE.PRIVACY_URL}">Politykę prywatności</a>.`,
+                wiseTerms: `<strong>Klikając Potwierdź</strong>, upoważniam Wise do realizacji moich przelewów i akceptuję <a href="${CONST.WISE.TERMS_URL}">Warunki korzystania</a> z Wise, wyrażam zgodę na otrzymywanie dokumentów elektronicznych zgodnie z <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Polityką komunikacji elektronicznej</a> Wise oraz akceptuję <a href="${CONST.WISE.PRIVACY_URL}">Politykę prywatności</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Klikając Potwierdź, akceptuję Warunki korzystania z Wise, wyrażam zgodę na otrzymywanie dokumentów w formie elektronicznej zgodnie z Polityką komunikacji elektronicznej Wise oraz akceptuję Politykę prywatności.',
+                    'Klikając Potwierdź, upoważniam Wise do realizacji moich przelewów i akceptuję Warunki korzystania z Wise, wyrażam zgodę na otrzymywanie dokumentów elektronicznych zgodnie z Polityką komunikacji elektronicznej Wise oraz akceptuję Politykę prywatności.',
                 error: 'Zaakceptuj wszystkie warunki, aby kontynuować.',
             },
             moreInfoNeeded: {
@@ -5901,7 +5909,6 @@ ${amount} dla ${merchant} - ${date}`,
             categories: 'Kategorie',
             vendors: 'Dostawcy',
             noVendorsFound: 'Nie znaleziono dostawców',
-            noVendorsFoundDescription: 'Dodaj dostawców w oprogramowaniu księgowym i ponownie zsynchronizuj połączenie.',
             tags: 'Tagi',
             customField1: 'Niestandardowe pole 1',
             customField2: 'Niestandardowe pole 2',
@@ -8624,11 +8631,6 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 deactivateConfirmation: 'Dezaktywacja tej karty spowoduje odrzucenie wszystkich przyszłych transakcji i nie będzie można jej cofnąć.',
             },
             searchRules: 'Znajdź regułę wydatków',
-            deactivatedCard: {
-                title: 'Karta dezaktywowana',
-                heading: 'Karta dezaktywowana. Wydać nową?',
-                description: 'Karta została pomyślnie dezaktywowana. Czy chcesz wydać temu członkowi nową kartę?',
-            },
         },
         accounting: {
             settings: 'ustawienia',
@@ -12105,6 +12107,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         filters: {
             requiredWithViolationFilter: 'Wymagane przy filtrze naruszeń',
             notAvailableWithViolationFilter: 'Niedostępne przy filtrze naruszeń',
+            excludedViolations: 'Wyklucz naruszenia',
             date: {
                 before: (date?: string) => `Przed ${date ?? ''}`,
                 after: (date?: string) => `Po ${date ?? ''}`,
