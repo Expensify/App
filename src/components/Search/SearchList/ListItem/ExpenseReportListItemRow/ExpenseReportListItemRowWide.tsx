@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import {ReportSubmitToPopoverMeasurableAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {usePinnedColumnSplit} from '@components/Search/PinnedColumnsContext';
@@ -17,6 +16,7 @@ import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import type {SearchColumnType} from '@components/Search/types';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
@@ -355,17 +355,16 @@ function ExpenseReportListItemRowWide({
 
     return (
         <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.alignSelfStretch, styles.gap3]}>
                 <PinnedGroup
                     edgeInset={rowPaddingHorizontal}
                     style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                 >
                     {!!canSelectMultiple && (
-                        <Checkbox
+                        <TableCheckbox
                             onPress={(event) => onCheckboxPress(getShiftKeyFromEvent(event))}
                             isChecked={isSelectAllChecked}
                             isIndeterminate={isIndeterminate}
-                            containerStyle={styles.m0}
                             disabled={isDisabledCheckbox}
                             accessibilityLabel={item.reportName ?? ''}
                             shouldStopMouseDownPropagation

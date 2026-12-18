@@ -1012,13 +1012,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.success,
         },
 
-        flatNavigationBarDivider: {
-            height: 1,
-            marginHorizontal: variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding,
-            marginVertical: 8,
-            backgroundColor: theme.border,
-        },
-
         button: {
             backgroundColor: theme.buttonDefaultBG,
             borderRadius: variables.buttonBorderRadius,
@@ -3088,8 +3081,24 @@ const staticStyles = (theme: ThemeColors) =>
             paddingVertical: variables.tableRowPaddingVerticalCompact,
         },
 
+        // Let a stretched selection cell reach through the row's vertical padding, so its checkbox spans the row's full height
+        tableRowSelectionCellPaddingBleed: {
+            marginVertical: -variables.tableRowPaddingVertical,
+        },
+        tableRowSelectionCellPaddingBleedCompact: {
+            marginVertical: -variables.tableRowPaddingVerticalCompact,
+        },
+
         tableRowContentHeight: {
             minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical * 2 - variables.borderTopWidth,
+        },
+
+        // A row with a message below its content gives the row's bottom padding to the message.
+        tableRowContentHeightAboveMessage: {
+            minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical,
+        },
+        tableRowMessagePadding: {
+            paddingBottom: variables.tableRowPaddingVertical,
         },
 
         tableRowContentHeightCompact: {
@@ -3712,6 +3721,31 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
+        checkboxBorder: {
+            borderWidth: 1,
+            borderColor: theme.checkboxBorder,
+        },
+
+        // Centered on the indicator and taking no space, so it widens what the pointer can hit without moving anything
+        selectionButtonMinimumHitArea: {
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            width: variables.selectionButtonMinimumHitArea,
+            height: variables.selectionButtonMinimumHitArea,
+            marginTop: -variables.selectionButtonMinimumHitArea / 2,
+            marginLeft: -variables.selectionButtonMinimumHitArea / 2,
+        },
+
+        // The negative margins keep the box where it was, so the padding takes over the row padding and column gap
+        // around it instead of pushing the columns over. The box is centered in the full height of the row.
+        checkboxTableHitArea: {
+            flex: 1,
+            justifyContent: 'center',
+            paddingHorizontal: variables.checkboxTableHitAreaInset,
+            marginHorizontal: -variables.checkboxTableHitAreaInset,
+        },
+
         validateCodeInputContainer: {
             flexDirection: 'row',
             justifyContent: 'space-between',
@@ -4262,6 +4296,11 @@ const staticStyles = (theme: ThemeColors) =>
             minHeight: variables.h28,
             paddingBottom: 0,
             paddingRight: 44,
+        },
+
+        // Lines a group's column headings up with its rows, which start after the checkbox column and the column gap
+        groupSearchListTableHeaderInset: {
+            paddingLeft: variables.tableCheckboxColumnWidth + variables.searchTableColumnGap,
         },
 
         narrowSearchRouterInactiveStyle: {
@@ -5874,7 +5913,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         menuItemRow: {
             ...flex.flexRow,
-            ...pointerEventsAuto,
             ...spacing.gap3,
         },
 
@@ -6062,6 +6100,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
 
+        cardScarfOverlay: {
+            top: 0,
+            left: (variables.cardPreviewWidth - variables.cardScarfOverlayWidth) / 2,
+            zIndex: variables.cardScarfOverlayZIndex,
+            width: variables.cardScarfOverlayWidth,
+            height: variables.cardScarfOverlayHeight,
+        },
+
         walletCard: {
             borderRadius: variables.componentBorderRadiusLarge,
             position: 'relative',
@@ -6162,11 +6208,28 @@ const staticStyles = (theme: ThemeColors) =>
             flexShrink: 1,
         },
 
-        // Three 32% tiles plus gaps overflow the 576px row, so wrap at 30% and cap the width instead.
-        // Uses width, not flexBasis, since native Yoga caches a flexBasis percentage across rotations.
+        onboardingAccountingCustomIcon: {
+            width: variables.avatarSizeSmall,
+            height: variables.avatarSizeSmall,
+            borderRadius: variables.avatarSizeSmall / 2,
+            backgroundColor: theme.icon,
+        },
+
+        onboardingAccountingItem: {
+            backgroundColor: theme.cardBG,
+            borderRadius: variables.onboardingAccountingItemBorderRadius,
+            padding: 12,
+            minHeight: 56,
+            flexDirection: 'row',
+            alignItems: 'center',
+            width: '100%',
+        },
+
+        // Leave room for the column gap and keep the final odd item at half width.
         onboardingAccountingItemWide: {
-            width: '30%',
-            maxWidth: '32%',
+            width: '48%',
+            maxWidth: '49%',
+            flexGrow: 1,
         },
 
         onboardingTileNarrow: {
@@ -8203,6 +8266,12 @@ const plainStyles = (theme: ThemeColors) =>
         insightsRankingTableChangeColumn: {
             width: variables.w96,
             alignItems: 'flex-end',
+        } satisfies ViewStyle,
+
+        insightsDetailsError: {
+            flex: 0,
+            minHeight: variables.insightsDetailsErrorMinHeight,
+            paddingBottom: 0,
         } satisfies ViewStyle,
 
         insightsRankingTableBar: (widthPercent: number) =>

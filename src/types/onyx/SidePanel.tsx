@@ -17,7 +17,7 @@ type SidePanel = {
     /** The report the Side Panel shows instead of the Concierge chat it defaults to */
     reportID?: string;
 
-    /** Positions a preloaded answer at its beginning instead of the bottom of its thread. */
+    /** Identifies the report action to scroll to when opening the side panel. */
     reportActionID?: string;
 };
 

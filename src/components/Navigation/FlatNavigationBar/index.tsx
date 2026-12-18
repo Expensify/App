@@ -55,7 +55,6 @@ import Animated from 'react-native-reanimated';
 import FlatNavAccountStatus from './FlatNavAccountStatus';
 import FlatNavCollapseToggle from './FlatNavCollapseToggle';
 import FlatNavCreateButton from './FlatNavCreateButton';
-import FlatNavDivider from './FlatNavDivider';
 import FlatNavInsightsSubnav from './FlatNavInsightsSubnav';
 import FlatNavItem from './FlatNavItem';
 import FlatNavLogo from './FlatNavLogo';
@@ -90,8 +89,12 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const [accessibleDashboards] = useAccessibleDashboards();
     const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
     const activeInsightsDashboardID = useActiveInsightsDashboard();
-    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen.
-    const navigateToInsights = useInsightsTabNavigation(isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.SPEND);
+    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen. From another dashboard it is a switch inside the tab.
+    const navigateToInsights = useInsightsTabNavigation(
+        isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND,
+        CONST.INSIGHTS.DASHBOARD.SPEND,
+        isInsightsSelected,
+    );
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
     const navigateToHome = useHomeTabNavigation(isHomeSelected);
@@ -293,7 +296,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                     </ScrollView>
                                 </View>
                                 <View style={styles.pb3}>
-                                    <FlatNavDivider />
                                     {/* Hover covers Supportal too, so the pointer can move up from Account onto it without it disappearing.
                                         The switcher's portal is a React child of this area, so synthetic hover events would count its overlay as part of the area and never end the hover once it closes. */}
                                     <Hoverable shouldUseNativeHoverEvents>
