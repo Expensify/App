@@ -75,6 +75,14 @@ type ScreenWrapperContainerProps = ForwardedFSClassProps &
         /** Whether to use cached virtual viewport height  */
         shouldUseCachedViewportHeight?: boolean;
 
+        /**
+         * Whether the screen keeps its full height behind the keyboard in phone landscape, so the browser can scroll the
+         * focused input into view. Turn it off for screens that can show the input without it: a chat, whose input is
+         * its footer, or a page with nothing fixed around its scroll view. They shrink to the space above the keyboard
+         * instead, as in portrait, so only their own content scrolls. WebKit always keeps the full height.
+         */
+        shouldExtendBehindKeyboard?: boolean;
+
         includeSafeAreaPaddingBottom?: boolean;
         includePaddingTop?: boolean;
         enableEdgeToEdgeBottomSafeAreaPadding?: boolean;
@@ -105,6 +113,7 @@ function ScreenWrapperContainer({
     shouldDismissKeyboardBeforeClose = true,
     shouldAvoidScrollOnVirtualViewport = true,
     shouldUseCachedViewportHeight = false,
+    shouldExtendBehindKeyboard: shouldExtendBehindKeyboardProp = true,
     shouldKeyboardOffsetBottomSafeAreaPadding: shouldKeyboardOffsetBottomSafeAreaPaddingProp,
     enableEdgeToEdgeBottomSafeAreaPadding,
     includePaddingTop = true,
@@ -120,7 +129,10 @@ function ScreenWrapperContainer({
     const StyleUtils = useStyleUtils();
     // In phone landscape the keyboard leaves room for one input, so the screen keeps its full height behind the
     // keyboard and the browser scrolls the input into view. A footer then can't cover the input.
-    const shouldExtendBehindKeyboard = useIsLandscapeKeyboardOpen();
+    const isLandscapeKeyboardOpen = useIsLandscapeKeyboardOpen();
+    // WebKit reveals the input by panning the page. A screen that shrinks to the viewport follows the pan, so the
+    // input would stay hidden.
+    const shouldExtendBehindKeyboard = isLandscapeKeyboardOpen && (shouldExtendBehindKeyboardProp || isMobileWebKit());
     const shouldLimitToViewport = shouldEnableMaxHeight && !shouldExtendBehindKeyboard;
     const viewportMaxHeight = shouldLimitToViewport ? windowHeight : undefined;
     const maxHeight = shouldExtendBehindKeyboard ? heightWithoutKeyboard : viewportMaxHeight;

@@ -427,6 +427,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                         <ScreenWrapper
                             testID="SearchMoneyRequestReportPage"
                             shouldEnableMaxHeight
+                            shouldExtendBehindKeyboard={false}
                             offlineIndicatorStyle={styles.mtAuto}
                         >
                             <FullPageNotFoundView

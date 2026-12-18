@@ -122,6 +122,7 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                             navigation={navigation}
                             style={screenWrapperStyle}
                             shouldEnableKeyboardAvoidingView={isTopMostReportId || isInNarrowPaneModal}
+                            shouldExtendBehindKeyboard={false}
                             testID={`report-screen-${reportIDFromRoute}`}
                         >
                             <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
