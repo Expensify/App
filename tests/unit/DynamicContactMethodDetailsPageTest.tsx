@@ -1,6 +1,9 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import ComposeProviders from '@components/ComposeProviders';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import BaseValidateCodeForm from '@components/ValidateCodeActionModal/ValidateCodeForm/BaseValidateCodeForm';
 import ValidateCodeCountdown from '@components/ValidateCodeCountdown';
 import ValidateCodeInput from '@components/ValidateCodeInput';
@@ -12,13 +15,15 @@ import DynamicContactMethodDetailsPage from '@pages/settings/Profile/Contacts/Dy
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {NavigationContainer} from '@react-navigation/native';
+import {AccessibilityInfo} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type {MockFetch} from '../utils/TestHelper';
 
-import {getGlobalFetchMock} from '../utils/TestHelper';
+import {getGlobalFetchMock, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -86,8 +91,14 @@ const mockLoginList = {
     },
 };
 
+const RETRY_DELAY_MS = 1000;
+
+// The iOS useAccessibilityAnnouncement waits this long before speaking, so the accessibility tree can catch up
+const ANNOUNCEMENT_DELAY_MS = 100;
+
 describe('DynamicContactMethodDetailsPage', () => {
     let mockFetch: MockFetch;
+    let announceSpy: jest.SpiedFunction<typeof AccessibilityInfo.announceForAccessibility>;
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,
@@ -99,10 +110,50 @@ describe('DynamicContactMethodDetailsPage', () => {
         mockFetch = globalFetchMock;
         mockIsFocused = true;
         jest.mocked(Navigation.goBack).mockClear();
+        announceSpy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
         jest.mocked(Navigation.getActiveRoute).mockReturnValue('');
         mockUseDynamicBackPath.mockReturnValue('');
         return Onyx.clear().then(waitForBatchedUpdates);
     });
+    afterEach(() => {
+        announceSpy.mockRestore();
+        jest.useRealTimers();
+    });
+
+    function countTimeExpiredAnnouncements() {
+        return announceSpy.mock.calls.filter(([message]) => message === translateLocal('validateCodeForm.timeExpiredAnnouncement')).length;
+    }
+
+    // waitForBatchedUpdatesWithAct runs every pending fake timer, which would end the throttle early, so these tests only move time on purpose
+    async function advanceTime(milliseconds = 0) {
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(milliseconds);
+        });
+    }
+
+    function getThrottledForm(sendValidateCode: () => void, resendAvailableAt: number, resendError?: Errors) {
+        return (
+            <NavigationContainer>
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                    <HTMLProviderWrapper>
+                        <BaseValidateCodeForm
+                            validateCodeActionErrorField="validateLogin"
+                            hasValidateCodeBeenSent={false}
+                            resendAvailableAt={resendAvailableAt}
+                            resendError={resendError}
+                            sendValidateCode={sendValidateCode}
+                            clearError={jest.fn()}
+                            handleSubmitForm={jest.fn()}
+                        />
+                    </HTMLProviderWrapper>
+                </ComposeProviders>
+            </NavigationContainer>
+        );
+    }
+
+    function renderThrottledForm(sendValidateCode: () => void) {
+        render(getThrottledForm(sendValidateCode, Date.now() + RETRY_DELAY_MS));
+    }
 
     function ContactMethodDetailsPageRenderer() {
         return (
@@ -261,6 +312,111 @@ describe('DynamicContactMethodDetailsPage', () => {
         } else {
             expect(screen.queryByText('contacts.genericFailureMessages.requestContactMethodValidateCode')).toBeNull();
         }
+    });
+
+    it('disables resend while the server rejects new codes for the contact method', async () => {
+        // Given an unverified contact method that the server stopped sending codes to for the next minute
+        Onyx.merge(ONYXKEYS.SESSION, {email: 'primary@gmail.com'});
+        Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+        Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${fakeEmail}`]: {partnerID: 1, partnerUserID: fakeEmail, validatedDate: '', validateCodeRetryAt: Date.now() + 60 * 1000},
+        });
+        await waitForBatchedUpdates();
+
+        // When the page opens and its automatic code request is rejected again
+        mockFetch.fail();
+        render(<ContactMethodDetailsPageRenderer />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user can't request another code that would only be rejected
+        expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).toBeNull();
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+    });
+
+    it('keeps resend disabled until the server accepts a new code again', async () => {
+        // Given the server rejected the last code request and accepts a new one in a second
+        jest.useFakeTimers();
+        const sendValidateCode = jest.fn();
+        renderThrottledForm(sendValidateCode);
+        await advanceTime();
+
+        // Then the countdown is replaced by a disabled resend link, since a resend would only fail again
+        expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).toBeNull();
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        expect(screen.getByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeOnTheScreen();
+        expect(countTimeExpiredAnnouncements()).toBe(0);
+
+        // When the retry time passes
+        await advanceTime(RETRY_DELAY_MS);
+        await advanceTime(ANNOUNCEMENT_DELAY_MS);
+
+        // Then screen reader users hear that the wait is over, as they would when a countdown ends, and the explanation goes away
+        expect(countTimeExpiredAnnouncements()).toBe(1);
+        expect(screen.queryByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeNull();
+
+        // And the user can request a new code right away, without waiting for another countdown
+        const resendLink = screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE});
+        expect(resendLink.props.disabled).toBe(false);
+        fireEvent.press(resendLink);
+        expect(sendValidateCode).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).not.toBeNull();
+    });
+
+    it('explains why resend is disabled once the rate limit error is dismissed', async () => {
+        // Given the server rejected the last code request and its error is shown
+        jest.useFakeTimers();
+        const resendAvailableAt = Date.now() + RETRY_DELAY_MS;
+        const sendError = {[Date.now()]: 'Rate limit error'};
+        const {rerender} = render(getThrottledForm(jest.fn(), resendAvailableAt, sendError));
+        await advanceTime();
+
+        // Then only the error explains the disabled link, so the two messages don't repeat each other
+        expect(screen.getByText('Rate limit error')).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeNull();
+
+        // When the user dismisses the error while new codes are still rejected
+        rerender(getThrottledForm(jest.fn(), resendAvailableAt));
+        await advanceTime();
+
+        // Then the disabled link still says why it can't be used
+        expect(screen.getByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeOnTheScreen();
+    });
+
+    it('announces that resend is available only once the user is back online', async () => {
+        // Given the server accepts a new code in a second, and the user goes offline before then
+        jest.useFakeTimers();
+        renderThrottledForm(jest.fn());
+        await advanceTime();
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true}));
+        await advanceTime();
+
+        // When the retry time passes while the user is still offline
+        await advanceTime(RETRY_DELAY_MS);
+        await advanceTime(ANNOUNCEMENT_DELAY_MS);
+
+        // Then nothing is announced, because resend is still disabled while offline
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        expect(countTimeExpiredAnnouncements()).toBe(0);
+
+        // When the user reconnects
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false}));
+        await advanceTime();
+        await advanceTime(ANNOUNCEMENT_DELAY_MS);
+
+        // Then screen reader users hear that they can request a new code
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(false);
+        expect(countTimeExpiredAnnouncements()).toBe(1);
+
+        // When the user goes offline and back online again
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true}));
+        await advanceTime();
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false}));
+        await advanceTime();
+        await advanceTime(ANNOUNCEMENT_DELAY_MS);
+
+        // Then the announcement isn't repeated, since nothing changed about when they can request a code
+        expect(countTimeExpiredAnnouncements()).toBe(1);
     });
 
     it('goes back to the contact methods list when the screen is refocused after being validated under another screen', async () => {

@@ -13,7 +13,7 @@ The locked account tool prevents high-risk actions from being taken on accounts 
 Use the **Report Suspicious Activity** button if:
 - You suspect unauthorized activity on your own or an employee's account.
 - There are changes to bank accounts, logins, or suspicious payment activity.
-- You want to pause activity on an account until Concierge investigates.
+- You want to pause activity on an account while the support team investigates.
 
 ---
 
@@ -72,7 +72,7 @@ The following actions are restricted when an account is locked in Expensify Clas
 
 ## Unlocking an account
 
-This button is not reversible without the assistance of an Expensify team member. Once the account is locked, a member of the Expensify team will work with you to take the necessary steps to secure your account and remove any unauthorized access. Only once these steps are taken will the account be unlocked. 
+This button is not reversible without the assistance of an Expensify team member. From a safe device, select **Support > Talk to a human** to request a security review and account-unlock assistance. If you cannot sign in, email support@expensify.com. Unlocking is subject to the required security checks; restored access is not guaranteed.
 
 ---
 
@@ -80,5 +80,4 @@ This button is not reversible without the assistance of an Expensify team member
 
 ## Why can’t I unlock my account?
 
-Account unlocks must be handled by Expensify to ensure the integrity of your data and prevent unauthorized access. Use Concierge for help, and we'll guide you through the next steps.
-
+Account unlocks must be handled by Expensify to ensure the integrity of your data and prevent unauthorized access. Select **Support > Talk to a human** for help. If you cannot sign in, email support@expensify.com.

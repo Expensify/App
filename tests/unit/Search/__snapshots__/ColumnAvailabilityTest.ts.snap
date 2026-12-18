@@ -50,6 +50,7 @@ exports[`Column availability single source of truth the derived picker lists mat
   "to",
   "policyname",
   "card",
+  "feed",
   "category",
   "categoryGLCode",
   "attendees",
