@@ -8638,6 +8638,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία κατηγορία',
                 description: 'Επιλέξτε τουλάχιστον μία κατηγορία που μπορεί να χρησιμοποιεί αυτό το μέλος.',
             },
+            tagVisibility: (tagListName: string) => `Ορατότητα ${tagListName}`,
+            allTags: 'Όλες οι ετικέτες',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 ετικέτα',
+                other: `${count} ετικέτες`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία ετικέτα',
+                description: (tagListName: string) => `Επιλέξτε τουλάχιστον μία ετικέτα ${tagListName} που μπορεί να χρησιμοποιεί αυτό το μέλος.`,
+            },
             changeOfficeLocation: 'Αλλαγή τοποθεσίας γραφείου',
             changeWorkArrangement: 'Αλλαγή ρύθμισης εργασίας',
             editCategoryVisibility: 'Επεξεργασία ορατότητας κατηγορίας',

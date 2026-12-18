@@ -1707,6 +1707,7 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TAG_VISIBILITY: 'tagVisibility',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -3247,6 +3248,7 @@ const CONST = {
         SEARCH_ROUTER_QUERY_MAX_DURATION_MS: 10_000,
         SPAN_OPEN_CREATE_EXPENSE: 'ManualOpenCreateExpense',
         SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY: 'ManualOpenMemberCategoryVisibility',
+        SPAN_OPEN_MEMBER_TAG_VISIBILITY: 'ManualOpenMemberTagVisibility',
         SPAN_OPEN_CATEGORY_VISIBLE_TO: 'ManualOpenCategoryVisibleTo',
         SPAN_OPEN_INVITE_CATEGORY_VISIBILITY: 'ManualOpenInviteCategoryVisibility',
         SPAN_OPEN_CATEGORY_PICKER: 'ManualOpenCategoryPicker',
