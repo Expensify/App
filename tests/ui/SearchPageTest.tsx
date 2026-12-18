@@ -863,6 +863,22 @@ describe('SearchPageNarrow', () => {
         expect(mockSearch.mock.calls.some(([params]) => params?.queryJSON?.hash === failedQueryJSON?.hash)).toBe(false);
     });
 
+    it('shows the offline page instead of the empty state for a query rejected as invalid while it was online', async () => {
+        // Given the query was rejected as invalid while online, so its snapshot holds the error but no results
+        await setFailedSnapshot(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
+
+        // When the same query is opened while offline, where the error is hidden because it can't be checked again
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        renderPage();
+        await act(async () => {
+            jest.runAllTimers();
+        });
+
+        // Then the offline page shows, because the empty state would tell the user the search matched nothing
+        expect(screen.getByText('This feature requires an active internet connection.')).toBeTruthy();
+        expect(screen.queryByText('Nothing to show')).toBeNull();
+    });
+
     it('renders the empty state when a response without data reached the terminal loaded state', async () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${failedQueryJSON?.hash}`, {
