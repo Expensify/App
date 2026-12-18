@@ -10,13 +10,10 @@ import TextInput from '@components/TextInput';
 import useAgentAccountID from '@hooks/useAgentAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
-import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
-import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
@@ -25,7 +22,8 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import {PROMPT_MAX_AUTO_GROW_HEIGHT, PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE} from '@pages/settings/Agents/const';
-import scrollToMultilineInput from '@pages/settings/Agents/scrollToMultilineInput';
+import shouldAutoGrowPromptInput from '@pages/settings/Agents/shouldAutoGrowPromptInput';
+import usePromptInView from '@pages/settings/Agents/usePromptInView';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -34,34 +32,21 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditAgentPromptForm';
 
 import {Str} from 'expensify-common';
-import React, {useRef} from 'react';
+import React from 'react';
 import {Platform, View} from 'react-native';
-import {useAnimatedRef} from 'react-native-reanimated';
 
 type DynamicEditPromptPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT>;
 
 function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) {
-    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {isKeyboardActive} = useKeyboardState();
     const isInLandscapeMode = useIsInLandscapeMode();
-    // On native the prompt grows with its content up to a max height instead of filling the screen, so the open
-    // keyboard can't squeeze it or hide the line being edited, and the form scrolls to fit it above the keyboard.
-    const shouldAutoGrowPromptInput = Platform.OS !== 'web';
-    const shouldUseScrollableLayout = shouldAutoGrowPromptInput || isInLandscapeMode;
     const shouldShrinkPromptInput = isInLandscapeMode && isKeyboardActive;
     const landscapePromptHeight = shouldShrinkPromptInput ? PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE : styles.h42.height;
     const {accountID, isSettling} = useAgentAccountID(route.params.accountID, navigation);
     const [agentPrompt] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
-    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
-    const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
-    const promptTopOffsetRef = useRef(0);
-    const isPromptFocusedRef = useRef(false);
-    const scrollToInput = () => {
-        isPromptFocusedRef.current = true;
-        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
-    };
+    const {scrollViewRef, shouldIncludeSafeAreaPaddingBottom, scrollToPrompt, stopFollowingPrompt, scrollToMovedPrompt} = usePromptInView();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT_PROMPT.path);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_AGENT_PROMPT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.EDIT_AGENT_PROMPT_FORM> => {
@@ -103,10 +88,9 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
     return (
         <ScreenWrapper
             testID={DynamicEditPromptPage.displayName}
-            includeSafeAreaPaddingBottom
+            includeSafeAreaPaddingBottom={shouldIncludeSafeAreaPaddingBottom}
             offlineIndicatorStyle={styles.mtAuto}
-            // The prompt shrinks with the page to keep Save above the keyboard, except the fixed height web prompt in landscape
-            shouldEnableMaxHeight={shouldAutoGrowPromptInput || !isInLandscapeMode}
+            shouldEnableMaxHeight
         >
             <CollapsibleHeaderOnKeyboard>
                 <HeaderWithBackButtonAndTitle
@@ -121,7 +105,7 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                 onSubmit={handleSubmit}
                 submitButtonText={translate('common.save')}
                 style={[styles.flex1, styles.ph5]}
-                shouldUseScrollView={shouldUseScrollableLayout}
+                shouldUseScrollView={shouldAutoGrowPromptInput}
                 submitFlexEnabled={false}
                 enabledWhenOffline
                 isSubmitDisabled={isSettling}
@@ -132,19 +116,8 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
             >
                 <View style={[styles.flex1, styles.flexColumn, styles.gap5]}>
                     <View
-                        style={[
-                            !shouldAutoGrowPromptInput &&
-                                (shouldShrinkPromptInput
-                                    ? StyleUtils.getHeight(PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE)
-                                    : [isInLandscapeMode && styles.h42, !isInLandscapeMode && styles.flex1]),
-                        ]}
-                        onLayout={(event) => {
-                            promptTopOffsetRef.current = event.nativeEvent.layout.y;
-                            // Rotation preserves focus, so reveal the prompt again after its new layout is measured.
-                            if (isPromptFocusedRef.current) {
-                                scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
-                            }
-                        }}
+                        style={[!shouldAutoGrowPromptInput && styles.flex1]}
+                        onLayout={scrollToMovedPrompt}
                     >
                         <InputWrapper
                             InputComponent={TextInput}
@@ -158,16 +131,14 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                             maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
                             sentryLabel={CONST.SENTRY_LABEL.EDIT_AGENT_PROMPT_PAGE.INSTRUCTIONS}
                             multiline
-                            // Keep native markdown sizing enabled across rotation so the input retains focus while its height limit changes.
+                            // Stays on across rotation, so only the height limit changes and the input keeps focus
                             autoGrowHeight={shouldAutoGrowPromptInput}
                             maxAutoGrowHeight={isInLandscapeMode ? landscapePromptHeight : PROMPT_MAX_AUTO_GROW_HEIGHT}
                             containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}
                             touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                             inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
-                            onFocus={scrollToInput}
-                            onBlur={() => {
-                                isPromptFocusedRef.current = false;
-                            }}
+                            onFocus={scrollToPrompt}
+                            onBlur={stopFollowingPrompt}
                         />
                     </View>
                     <Text style={[styles.textMicroSupporting, styles.textAlignCenter]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>

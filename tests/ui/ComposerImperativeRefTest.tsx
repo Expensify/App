@@ -116,6 +116,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@libs/Browser', () => ({isMobileSafari: () => false, isSafari: () => false, isMobileChrome: jest.fn(() => false), getBrowser: jest.fn(() => 'chrome')}));
 jest.mock('@libs/ComponentUtils', () => jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts'));
+jest.mock('@libs/getCaretRect', () => jest.requireActual<Record<string, unknown>>('@libs/getCaretRect/index.web.ts'));
 jest.mock('@libs/Navigation/TransitionTracker', () => ({runAfterTransitions: jest.fn(() => ({cancel: jest.fn<void, []>()}))}));
 jest.mock('@libs/canFocusInputOnScreenFocus', () => () => false);
 jest.mock('@libs/willBlurTextInputOnTapOutside', () => () => false);

@@ -15,22 +15,18 @@ import {getAssignableWorkspaceMemberRoleItems} from '@components/WorkspaceMember
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
-import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
-import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
+import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useKeyboardState from '@hooks/useKeyboardState';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
-import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {buildFileFromAvatarCropResult} from '@libs/AvatarCropUtils';
 import {AGENT_AVATARS} from '@libs/Avatars/AgentAvatarCatalog';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
-import isInLandscapeModeUtil from '@libs/isInLandscapeMode';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -51,28 +47,22 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';
-import {Platform, View} from 'react-native';
-import {useAnimatedRef} from 'react-native-reanimated';
+import {View} from 'react-native';
 
 import {PROMPT_MAX_AUTO_GROW_HEIGHT, PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE} from './const';
-import scrollToMultilineInput from './scrollToMultilineInput';
+import shouldAutoGrowPromptInput from './shouldAutoGrowPromptInput';
+import usePromptInView from './usePromptInView';
 
 type DynamicAddAgentPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_ADD>;
 
 function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
-    const StyleUtils = useStyleUtils();
     const [template] = useOnyx(ONYXKEYS.NEW_AGENT_TEMPLATE);
     const policyID = route.params?.policyID;
     const policy = usePolicy(policyID);
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {windowWidth, windowHeight} = useWindowDimensions();
     const {isKeyboardActive} = useKeyboardState();
-    const isInLandscapeMode = isInLandscapeModeUtil(windowWidth, windowHeight);
-    // On native the prompt grows with its content up to a max height instead of filling the screen, so the open
-    // keyboard can't squeeze it or hide the line being edited, and the form scrolls to fit it above the keyboard.
-    const shouldAutoGrowPromptInput = Platform.OS !== 'web';
-    const shouldUseScrollableLayout = shouldAutoGrowPromptInput || isInLandscapeMode;
+    const isInLandscapeMode = useIsInLandscapeMode();
     const shouldShrinkPromptInput = isInLandscapeMode && isKeyboardActive;
     const landscapePromptHeight = shouldShrinkPromptInput ? PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE : styles.h42.height;
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName} = useCurrentUserPersonalDetails();
@@ -83,8 +73,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
     const hasSubmittedRef = useRef(false);
     const hasLeftPageRef = useRef(false);
     const formRef = useRef<FormRef>(null);
-    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
-    const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
+    const {scrollViewRef, shouldIncludeSafeAreaPaddingBottom, scrollToPrompt, stopFollowingPrompt, scrollToMovedPrompt} = usePromptInView();
     const availableRoleItems = getAssignableWorkspaceMemberRoleItems(translate, undefined, policy, currentUserLogin ?? '');
     // The role list is ordered for display, so the default comes from the role hierarchy instead.
     const defaultRole = POLICY_ROLE_RANKING.find((role) => availableRoleItems.some((item) => item.value === role));
@@ -234,13 +223,6 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         });
     };
 
-    const promptTopOffsetRef = useRef(0);
-    const isPromptFocusedRef = useRef(false);
-    const handleInputFocus = () => {
-        isPromptFocusedRef.current = true;
-        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
-    };
-
     const agentAvatar = avatarSource ? (
         <UserAvatar
             source={avatarSource}
@@ -252,7 +234,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
     return (
         <ScreenWrapper
             testID={DynamicAddAgentPage.displayName}
-            includeSafeAreaPaddingBottom
+            includeSafeAreaPaddingBottom={shouldIncludeSafeAreaPaddingBottom}
             offlineIndicatorStyle={styles.mtAuto}
             shouldEnableMaxHeight={shouldAutoGrowPromptInput}
         >
@@ -277,7 +259,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                     validate={validate}
                     submitButtonText={translate('addAgentPage.createAgent')}
                     style={[styles.flex1, styles.ph5]}
-                    shouldUseScrollView={shouldUseScrollableLayout}
+                    shouldUseScrollView={shouldAutoGrowPromptInput}
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
                     enabledWhenOffline={!needsAccountVerification}
@@ -316,19 +298,8 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                             </View>
                         )}
                         <View
-                            style={[
-                                !shouldAutoGrowPromptInput &&
-                                    (shouldShrinkPromptInput
-                                        ? StyleUtils.getHeight(PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE)
-                                        : [isInLandscapeMode && styles.h42, !isInLandscapeMode && styles.flex1]),
-                            ]}
-                            onLayout={(event) => {
-                                promptTopOffsetRef.current = event.nativeEvent.layout.y;
-                                // Rotation preserves focus, so reveal the prompt again after its new layout is measured.
-                                if (isPromptFocusedRef.current) {
-                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
-                                }
-                            }}
+                            style={[!shouldAutoGrowPromptInput && styles.flex1]}
+                            onLayout={scrollToMovedPrompt}
                         >
                             <InputWrapper
                                 InputComponent={TextInput}
@@ -343,16 +314,14 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
                                 sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.INSTRUCTIONS}
                                 multiline
-                                // Keep native markdown sizing enabled across rotation so the input retains focus while its height limit changes.
+                                // Stays on across rotation, so only the height limit changes and the input keeps focus
                                 autoGrowHeight={shouldAutoGrowPromptInput}
                                 maxAutoGrowHeight={isInLandscapeMode ? landscapePromptHeight : PROMPT_MAX_AUTO_GROW_HEIGHT}
                                 containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}
                                 touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                                 inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
-                                onFocus={handleInputFocus}
-                                onBlur={() => {
-                                    isPromptFocusedRef.current = false;
-                                }}
+                                onFocus={scrollToPrompt}
+                                onBlur={stopFollowingPrompt}
                             />
                         </View>
                         <Text style={[styles.textLabelSupporting]}>{`${translate('addAgentPage.copilotNote')} ${translate('workspace.rules.agentRules.disclaimer')}`}</Text>
