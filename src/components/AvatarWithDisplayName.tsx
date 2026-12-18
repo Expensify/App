@@ -3,7 +3,7 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -217,7 +217,6 @@ function AvatarWithDisplayName({
     const [invoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`, {
         selector: getInvoiceReceiverPolicyID,
     });
-    const [personalDetails] = useAllPersonalDetails() ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     // Only the title edit button reads these, and it only shows with detail page navigation, so headers without it skip the subscription
@@ -244,6 +243,10 @@ function AvatarWithDisplayName({
         }
         actorAccountID.current = parentReportActionActorAccountID ?? CONST.DEFAULT_NUMBER_ID;
     }, [parentReportActionActorAccountID, report?.parentReportActionID]);
+
+    const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
+    // Only the report owner, its manager and the human agent are read, so writes to anyone else's profile skip this header
+    const [personalDetails] = usePersonalDetailsByIDs([report?.ownerAccountID, report?.managerID, humanAgentAccountID]);
 
     const derivedReportName = getReportNameFromNames(derivedReportNames, report?.reportID);
 
@@ -293,7 +296,6 @@ function AvatarWithDisplayName({
             getLoginByAccountID(report?.managerID, personalDetails),
             submittedAndForwardedActions,
         );
-    const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
 
     const goToDetailsPage = () => {
