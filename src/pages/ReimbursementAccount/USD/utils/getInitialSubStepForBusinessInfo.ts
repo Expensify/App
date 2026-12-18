@@ -6,8 +6,6 @@ import type {CompanyStepProps} from '@src/types/form/ReimbursementAccountForm';
 
 import {Str} from 'expensify-common';
 
-import isIncorporationType from './isIncorporationType';
-
 const businessInfoStepKeys = INPUT_IDS.BUSINESS_INFO_STEP;
 
 /**
@@ -34,7 +32,7 @@ function getInitialSubStepForBusinessInfo(data: CompanyStepProps): number {
         return 4;
     }
 
-    if (!isIncorporationType(data[businessInfoStepKeys.INCORPORATION_TYPE])) {
+    if (data[businessInfoStepKeys.INCORPORATION_TYPE] === '') {
         return 5;
     }
 

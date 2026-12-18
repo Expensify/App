@@ -5,4 +5,5 @@ type BusinessTypeItemType = {
     isSelected: boolean;
 };
 
-export default BusinessTypeItemType;
+// eslint-disable-next-line import/prefer-default-export -- the picker and modal import this type by name
+export type {BusinessTypeItemType};
