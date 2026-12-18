@@ -10,13 +10,17 @@ import {replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt'
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
+import openPDFInNewTab from '@libs/openPDFInNewTab';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
 
+import AttachmentModalContainer from '@pages/media/AttachmentModalScreen/AttachmentModalContainer';
 import type AttachmentModalContainerProps from '@pages/media/AttachmentModalScreen/AttachmentModalContainer/types';
 import TransactionReceiptModalContent from '@pages/media/AttachmentModalScreen/routes/TransactionReceiptModalContent';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -35,6 +39,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@libs/cropOrRotateImage', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/fetchImage', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@libs/getPlatform', () => ({__esModule: true, default: jest.fn(() => 'ios')}));
+jest.mock('@libs/openPDFInNewTab', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@components/ReceiptCropView', () => ({__esModule: true, default: () => null}));
 jest.mock('@libs/actions/IOU/Receipt', () => ({
     detachReceipt: jest.fn(),
@@ -96,7 +102,7 @@ jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => {
     function ReceiptContainer({contentProps}: AttachmentModalContainerProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
         return <View>{Children.toArray([contentProps.customAttachmentContent, contentProps.footerActionButtons])}</View>;
     }
-    return {__esModule: true, default: ReceiptContainer};
+    return {__esModule: true, default: jest.fn(ReceiptContainer)};
 });
 
 type ReceiptScreenProps = ComponentProps<typeof TransactionReceiptModalContent>;
@@ -116,11 +122,82 @@ const receiptTransaction = createMock<Transaction>({
 describe('TransactionReceiptModalContent', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
         await Onyx.clear();
         jest.mocked(useAllTransactions).mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: receiptTransaction});
         jest.mocked(ReceiptStorage.adopt).mockResolvedValue('durable.jpeg');
         jest.mocked(ReceiptStorage.toLocalUri).mockReturnValue(durableUri);
         jest.mocked(ReceiptStorage.resolve).mockImplementation((source) => (typeof source === 'string' ? source : undefined));
+    });
+
+    describe('opening a PDF in a new tab', () => {
+        const pdfURL = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}receipts/original.pdf`;
+
+        function getOpenPDFItem(source: string, filename: string) {
+            const factory = jest.mocked(AttachmentModalContainer).mock.calls.at(-1)?.[0].contentProps.threeDotsMenuItems;
+            if (typeof factory !== 'function') {
+                throw new Error('Receipt menu factory was not rendered');
+            }
+            return factory({source, file: {name: filename}, isLocalSource: source.startsWith('blob:')}).find(
+                (item) => item.sentryLabel === CONST.SENTRY_LABEL.RECEIPT_MODAL.OPEN_PDF_IN_NEW_TAB,
+            );
+        }
+
+        async function renderPDFReceipt(platform: ReturnType<typeof getPlatform> = CONST.PLATFORM.WEB) {
+            jest.mocked(getPlatform).mockReturnValue(platform);
+            jest.mocked(useAllTransactions).mockReturnValue({
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {
+                    ...receiptTransaction,
+                    receipt: {source: pdfURL, filename: 'original.pdf', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+                },
+            });
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, encryptedAuthToken: 'a+b/c='});
+            render(
+                <TransactionReceiptModalContent
+                    navigation={createMock<ReceiptScreenProps['navigation']>({goBack: jest.fn()})}
+                    route={{key: 'receipt', name: SCREENS.TRANSACTION_RECEIPT, params: {reportID, transactionID, readonly: 'true'}}}
+                />,
+            );
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        it('opens the authenticated original PDF for a readonly reviewer without waiting for the menu to hide', async () => {
+            // Given a reviewer viewing a PDF receipt on web
+            await renderPDFReceipt();
+
+            // When they choose the action from the receipt menu
+            const item = getOpenPDFItem(pdfURL, 'original.pdf');
+            expect(item).toBeDefined();
+            expect(item?.shouldCallAfterModalHide).toBe(false);
+            expect(item?.disabled).toBe(false);
+            item?.onSelected?.();
+
+            // Then the complete original is authenticated, not a JPEG thumbnail, and opening is synchronous
+            expect(openPDFInNewTab).toHaveBeenCalledWith(`${pdfURL}?encryptedAuthToken=a%2Bb%2Fc%3D`);
+        });
+
+        it('does not offer a PDF action for an image selected by the modal', async () => {
+            // Given a receipt modal on web
+            await renderPDFReceipt();
+
+            // When its selected file is an image
+            const item = getOpenPDFItem('blob:image', 'receipt.jpeg');
+
+            // Then existing image actions are left alone
+            expect(item).toBeUndefined();
+            expect(openPDFInNewTab).not.toHaveBeenCalled();
+        });
+
+        it('does not offer the browser action on native', async () => {
+            // Given a PDF receipt in the native viewer
+            await renderPDFReceipt(CONST.PLATFORM.IOS);
+
+            // When the receipt menu is built
+            const item = getOpenPDFItem(pdfURL, 'original.pdf');
+
+            // Then native PDF behavior is unchanged
+            expect(item).toBeUndefined();
+        });
     });
 
     it('preserves native receipt data and blocks cancellation while saving a crop', async () => {
