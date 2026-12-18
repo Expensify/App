@@ -228,7 +228,7 @@ describe('Travel booking decisions', () => {
         expect(mockWrite).toHaveBeenCalledWith(
             WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS,
             expect.objectContaining({
-                decisionReportActionIDs: JSON.stringify({[HOTEL_PNR_ID]: getDecisionReportActionID(HOTEL_PNR_ID), [FLIGHT_PNR_ID]: getDecisionReportActionID(FLIGHT_PNR_ID)}),
+                optimisticReportActionIDs: JSON.stringify({[HOTEL_PNR_ID]: getDecisionReportActionID(HOTEL_PNR_ID), [FLIGHT_PNR_ID]: getDecisionReportActionID(FLIGHT_PNR_ID)}),
             }),
             expect.anything(),
         );
@@ -255,7 +255,7 @@ describe('Travel booking decisions', () => {
         const reportActions = Object.values((await getOnyxValue(reportActionsKey)) ?? {});
         const decisionAction = reportActions.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION);
         const reasonAction = reportActions.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT);
-        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_TRAVEL_BOOKING, expect.objectContaining({decisionReportActionID: decisionAction?.reportActionID}), expect.anything());
+        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_TRAVEL_BOOKING, expect.objectContaining({optimisticReportActionID: decisionAction?.reportActionID}), expect.anything());
         expect(decisionAction).toMatchObject({
             originalMessage: {pnrID: FLIGHT_PNR_ID, bookingTitle: 'Flight to Oslo', decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED},
         });

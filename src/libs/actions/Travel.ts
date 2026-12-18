@@ -309,7 +309,7 @@ function approveTravelBookings(decisionParams: TravelBookingDecisionParams, pnrI
     onyxData.successData.push(...decisionActionsData.successData);
     onyxData.failureData.push(...decisionActionsData.failureData);
 
-    const params: ApproveTravelBookingsParams = {reportID, pnrIDs: JSON.stringify(pnrIDs), decisionReportActionIDs: JSON.stringify(decisionActionsData.reportActionIDs)};
+    const params: ApproveTravelBookingsParams = {reportID, pnrIDs: JSON.stringify(pnrIDs), optimisticReportActionIDs: JSON.stringify(decisionActionsData.reportActionIDs)};
     API.write(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, params, onyxData);
 }
 
@@ -327,7 +327,7 @@ function rejectTravelBooking(decisionParams: TravelBookingDecisionParams, pnrID:
     onyxData.successData.push(...decisionActionsData.successData);
     onyxData.failureData.push(...decisionActionsData.failureData);
 
-    const params: RejectTravelBookingParams = {reportID, pnrID, decisionReportActionID: decisionActionsData.reportActionIDs[pnrID]};
+    const params: RejectTravelBookingParams = {reportID, pnrID, optimisticReportActionID: decisionActionsData.reportActionIDs[pnrID]};
     // The backend skips a blank reason, so one of only spaces would leave its comment pending forever
     const trimmedReason = reason?.trim();
     if (trimmedReason) {

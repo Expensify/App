@@ -6,7 +6,7 @@ type ApproveTravelBookingsParams = {
     pnrIDs: string;
 
     /** JSON object of the decision message ID the client adds optimistically for each booking, by pnrID */
-    decisionReportActionIDs: string;
+    optimisticReportActionIDs: string;
 };
 
 export default ApproveTravelBookingsParams;

@@ -5,7 +5,7 @@ type RejectTravelBookingParams = {
     pnrID: string;
 
     /** The ID of the decision message the client adds optimistically */
-    decisionReportActionID?: string;
+    optimisticReportActionID?: string;
 
     /** Spotnana takes no reason, so the backend posts it as a comment in the trip room */
     reason?: string;
