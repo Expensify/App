@@ -19,9 +19,6 @@ buildscript {
         // "mapbox" indicates the usage of the Mapbox SDK.
         set("RNMapboxMapsImpl", "mapbox")
         set("reactNativeIncludedBuild", gradle.includedBuilds.find { it.name == "react-native" })
-        // This is our custom extension that scripts/artifacts-utils/android/PatchedArtifactsSettings.settings.gradle.kts sets up
-        // It enables us to use custom artifacts of patched react-native
-        set("patchedArtifactsConfig", gradle.extra["patchedArtifacts"])
     }
     repositories {
         google()
@@ -42,9 +39,6 @@ buildscript {
 }
 
 val reactNativeIncludedBuild = extra["reactNativeIncludedBuild"] as IncludedBuild?
-val patchedArtifactsConfig = extra["patchedArtifactsConfig"]!!
-
-fun getPatchedArtifactsProperty(name: String): Any? = patchedArtifactsConfig.withGroovyBuilder { getProperty(name) }
 
 // RN088: unify ndkVersion. AGP 9 defaults libraries without their own ndkVersion to NDK 28.x, whose libc++ needs
 // __cxa_init_primary_exception, while React Native (and this app) build with NDK 27.1 and ship that libc++_shared.so.
@@ -70,13 +64,15 @@ allprojects {
         }
     }
     repositories {
-        if (getPatchedArtifactsProperty("buildFromSource") != true) {
+        // The patchedArtifacts* values come from scripts/artifacts-utils/android/PatchedArtifactsSettings.settings.gradle.kts
+        // They enable us to use custom artifacts of patched react-native
+        if (!(gradle.extra["patchedArtifactsBuildFromSource"] as Boolean)) {
             maven {
                 url = uri("https://maven.pkg.github.com/Expensify/App")
 
                 credentials {
-                    username = getPatchedArtifactsProperty("githubUsername") as String?
-                    password = getPatchedArtifactsProperty("githubToken") as String?
+                    username = gradle.extra["patchedArtifactsGithubUsername"] as String?
+                    password = gradle.extra["patchedArtifactsGithubToken"] as String?
                 }
             }
         }

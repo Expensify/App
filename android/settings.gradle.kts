@@ -11,10 +11,6 @@ plugins {
 }
 apply(from = "$rootDir/../scripts/artifacts-utils/android/PatchedArtifactsSettings.settings.gradle.kts")
 
-// Build scripts cannot reach the settings extensions, so hand the patched artifacts config over through the Gradle object.
-val patchedArtifacts = extensions.getByName("patchedArtifacts")
-gradle.extra["patchedArtifacts"] = patchedArtifacts
-
 extensions.configure<ReactSettingsExtension> { autolinkLibrariesFromCommand(listOf("npx", "rock", "config", "-p", "android")) }
 rootProject.name = "NewExpensify"
 include(":react-native-webview")
@@ -33,7 +29,7 @@ project(":gibsdk").projectDir = File(rootProject.projectDir, "../node_modules/gr
 include(":package")
 project(":package").projectDir = File(rootProject.projectDir, "../node_modules/group-ib-fp/android/package")
 
-if (patchedArtifacts.withGroovyBuilder { getProperty("buildFromSource") } == true) {
+if (gradle.extra["patchedArtifactsBuildFromSource"] as Boolean) {
     includeBuild("../node_modules/react-native") {
         dependencySubstitution {
             substitute(module("com.facebook.react:react-android")).using(project(":packages:react-native:ReactAndroid"))

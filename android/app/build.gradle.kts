@@ -148,11 +148,9 @@ afterEvaluate {
     }
 
     // If we are not building from source, we need to substitute the react-native and react-android dependencies with our patched versions
-    val patchedArtifactsConfig = rootProject.extra["patchedArtifactsConfig"]!!
-    fun getPatchedArtifactsProperty(name: String): Any? = patchedArtifactsConfig.withGroovyBuilder { getProperty(name) }
-    if (getPatchedArtifactsProperty("buildFromSource") != true) {
-        val patchedArtifactsGroup = "com.expensify.${getPatchedArtifactsProperty("packageName")}"
-        val patchedArtifactsVersion = getPatchedArtifactsProperty("version")
+    if (!(gradle.extra["patchedArtifactsBuildFromSource"] as Boolean)) {
+        val patchedArtifactsGroup = "com.expensify.${gradle.extra["patchedArtifactsPackageName"]}"
+        val patchedArtifactsVersion = gradle.extra["patchedArtifactsVersion"]
         rootProject.allprojects {
             configurations.all {
                 resolutionStrategy {
