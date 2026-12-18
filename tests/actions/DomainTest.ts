@@ -500,10 +500,14 @@ describe('actions/Domain', () => {
             const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
             expect(successReview.value[mergeRequestID]).toBeNull();
 
-            // Then the success update clears the pending action, and the confirmation growl is fired from the write promise instead of a persisted marker, so nothing lingers in storage
+            // Then the success update clears the pending action and sets the confirmation marker the page consumes to show the toast once the server applied the denial
             const successPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
             expect(successPending.value.accountMergeRequest).toEqual({[mergeRequestID]: null});
-            expect(successPending.value.accountMergeRequestDenied).toBeUndefined();
+            expect(successPending.value.accountMergeRequestDenySuccess).toEqual({[mergeRequestID]: true});
+
+            // Then the success update clears any earlier denial error
+            const successErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', errorsKey, Onyx.METHOD.MERGE, true);
+            expect(successErrors.value.accountMergeRequestErrors).toEqual({[mergeRequestID]: null});
 
             apiWriteSpy.mockRestore();
         });
