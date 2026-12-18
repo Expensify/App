@@ -7,6 +7,17 @@ describe('suppressFocusRing', () => {
         jest.restoreAllMocks();
     });
 
+    it('ignores targets that cannot own a DOM focus ring', () => {
+        // Given a non-element target passed through the platform-neutral contract
+        const target = document.createTextNode('Not a focus target');
+
+        // When suppression is requested for that target
+        expect(() => suppressFocusRing(target)).not.toThrow();
+
+        // Then no focus-ring suppression is reported
+        expect(isFocusRingSuppressed(target)).toBe(false);
+    });
+
     it('preserves suppression during retained-focus blur, then clears on genuine focus departure', () => {
         // Given an automatically focused control whose ring should stay hidden when switching tabs
         const button = document.createElement('button');

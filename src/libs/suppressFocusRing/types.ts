@@ -1,4 +1,4 @@
-type SuppressFocusRing = (element: HTMLElement) => void;
-type IsFocusRingSuppressed = (element: Element | null) => boolean;
+type SuppressFocusRing = (element: unknown) => void;
+type IsFocusRingSuppressed = (element: unknown) => boolean;
 
 export type {SuppressFocusRing, IsFocusRingSuppressed};

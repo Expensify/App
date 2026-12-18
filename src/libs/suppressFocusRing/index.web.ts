@@ -1,4 +1,6 @@
 /** Suppresses app and browser focus outlines until keyboard navigation or genuine focus departure. */
+import isHTMLElement from '@libs/isHTMLElement';
+
 import CONST from '@src/CONST';
 
 import type {IsFocusRingSuppressed, SuppressFocusRing} from './types';
@@ -7,7 +9,11 @@ import type {IsFocusRingSuppressed, SuppressFocusRing} from './types';
 const SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE = 'data-suppressed-focus-ring';
 
 /** Hides the focus ring until Tab navigation or focus leaves, preserving suppression during retained-focus window blur. */
-const suppressFocusRing: SuppressFocusRing = (el) => {
+const suppressFocusRing: SuppressFocusRing = (element) => {
+    if (!isHTMLElement(element)) {
+        return;
+    }
+    const el = element;
     el.setAttribute(SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE, 'true');
     function clear() {
         el.removeAttribute(SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE);
