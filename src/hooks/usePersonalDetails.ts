@@ -52,8 +52,8 @@ function usePersonalDetail<TReturn>(accountID: number | undefined, selector?: (p
 }
 
 // Re-renders on any account change, prefer usePersonalDetail/usePersonalDetailsByIDs when the accounts are known
-function useAllPersonalDetails(): UseOnyxResult<PersonalDetailsList | undefined>;
 function useAllPersonalDetails<TReturn>(selector: (value: PersonalDetailsList | undefined) => TReturn): UseOnyxResult<TReturn>;
+function useAllPersonalDetails(selector?: (value: PersonalDetailsList | undefined) => PersonalDetailsList | undefined): UseOnyxResult<PersonalDetailsList | undefined>;
 function useAllPersonalDetails<TReturn>(selector?: (value: PersonalDetailsList | undefined) => TReturn) {
     return useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
