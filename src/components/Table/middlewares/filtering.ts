@@ -60,12 +60,13 @@ type UseFilteringResult<DataType extends TableData, FilterKey extends string = s
 /**
  * Builds the initial filters state, defaulting every configured filter key to an empty selection.
  */
-function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>): Partial<Record<FilterKey, string[]>> {
-    const initialFilters: Partial<Record<FilterKey, string[]>> = {};
+function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>): Partial<Record<FilterKey, string[]>> & Record<string, string[]> {
+    const initialFilters: Partial<Record<FilterKey, string[]>> & Record<string, string[]> = {};
+    const entries: Record<string, string[]> = initialFilters;
 
     if (filters) {
         for (const key of getObjectKeys(filters)) {
-            initialFilters[key] = [];
+            entries[key] = [];
         }
     }
 
@@ -79,7 +80,7 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
     filters,
     isItemInFilter,
 }: UseFilteringProps<DataType, FilterKey>): UseFilteringResult<DataType, FilterKey> {
-    const [currentFilters, setCurrentFilters] = useState<Partial<Record<FilterKey, string[]>>>(() => buildInitialFilters(filters));
+    const [currentFilters, setCurrentFilters] = useState(() => buildInitialFilters(filters));
 
     const updateFilter: FilteringMethods<FilterKey>['updateFilter'] = ({key, value}) => {
         setCurrentFilters((previousFilters) => ({
@@ -94,7 +95,7 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
         updateFilter,
     };
 
-    const hasActiveFilters = getObjectValues(currentFilters).some((filterValues) => (filterValues?.length ?? 0) > 0);
+    const hasActiveFilters = getObjectValues(currentFilters).some((filterValues) => filterValues.length > 0);
 
     return {middleware, currentFilters, hasActiveFilters, methods};
 }
