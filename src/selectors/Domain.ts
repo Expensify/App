@@ -276,6 +276,11 @@ const accountMergeRequestDenySuccessSelector = (pendingAction: OnyxEntry<DomainP
  * Narrows the merge-requests-to-review collection to each domain's reviewable request IDs, so an error check only re-renders when a request
  * appears or is resolved rather than when any field on a reviewed request changes.
  */
+/**
+ * Narrows one domain's merge-requests-to-review entry to its reviewable request IDs, so a denial-error check re-renders only when a request appears or is resolved.
+ */
+const reviewableMergeRequestIDsSelector = (mergeRequestsToReview: OnyxEntry<DomainAccountMergeRequestsToReview>): string[] => Object.keys(mergeRequestsToReview ?? {});
+
 const reviewableMergeRequestIDsByDomainSelector = (mergeRequestsToReviewByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>): Record<string, string[]> => {
     const result: Record<string, string[]> = {};
     for (const [key, mergeRequestsToReview] of Object.entries(mergeRequestsToReviewByDomain ?? {})) {
@@ -455,6 +460,7 @@ export {
     adminshipRequesterPendingActionSelector,
     accountMergeRequestPendingActionSelector,
     accountMergeRequestDenySuccessSelector,
+    reviewableMergeRequestIDsSelector,
     reviewableMergeRequestIDsByDomainSelector,
     accountMergeRequestPendingActionsByDomainSelector,
     getPendingDomainAdminRequests,

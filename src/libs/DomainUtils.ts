@@ -43,7 +43,7 @@ function hasDomainGroupsErrors(domainErrors?: DomainErrors): boolean {
  * Checks if domain has any errors. Used to determine whether to show a red brick road indicator on domain row.
  *
  * Pass the domain to skip adminship request errors that no longer have a row, see `hasDomainAdminsErrors`.
- * Pass the reviewable merge request IDs to skip denial errors whose request another admin already resolved, see `hasDomainAccountMergeRequestErrors`.
+ * Pass the reviewable merge request IDs to mark the Members section for a still-reviewable denial failure, see `hasDomainMembersErrors`.
  */
 function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>, reviewableMergeRequestIDs?: string[]): boolean {
     if (!domainErrors) {
@@ -53,9 +53,8 @@ function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>
     return (
         !isEmptyObject(domainErrors.errors) ||
         hasDomainAdminsErrors(domainErrors, domain) ||
-        hasDomainMembersErrors(domainErrors) ||
-        hasDomainGroupsErrors(domainErrors) ||
-        hasDomainAccountMergeRequestErrors(domainErrors, reviewableMergeRequestIDs)
+        hasDomainMembersErrors(domainErrors, reviewableMergeRequestIDs) ||
+        hasDomainGroupsErrors(domainErrors)
     );
 }
 
@@ -155,12 +154,14 @@ function hasDomainAdminsSettingsErrors(domainErrors?: DomainErrors): boolean {
 }
 
 /**
- * Checks if domain has any member-related errors.
+ * Checks if domain has any member-related errors. The account-merge-request rows live on the Members page, so a still-reviewable denial failure counts
+ * here too when its reviewable request IDs are supplied, keeping the Members section indicator in step with the domain-level one.
  */
-function hasDomainMembersErrors(domainErrors?: DomainErrors): boolean {
+function hasDomainMembersErrors(domainErrors?: DomainErrors, reviewableMergeRequestIDs?: string[]): boolean {
     return (
         Object.values(domainErrors?.memberErrors ?? {}).some((member) => !isEmptyObject(member?.errors) || hasDomainMemberDetailsErrors(member)) ||
-        hasDomainMembersSettingsErrors(domainErrors)
+        hasDomainMembersSettingsErrors(domainErrors) ||
+        hasDomainAccountMergeRequestErrors(domainErrors, reviewableMergeRequestIDs)
     );
 }
 
