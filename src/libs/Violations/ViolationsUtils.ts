@@ -98,7 +98,39 @@ function isMaxExpenseAmountRuleEnabled(maxAmount: number | undefined) {
 }
 
 function hasEnabledTags(tags?: PolicyTags): boolean {
-    return !!tags && Object.values(tags).some((tag) => !!tag.enabled);
+    if (!tags) {
+        return false;
+    }
+
+    for (const tagName in tags) {
+        if (!Object.hasOwn(tags, tagName)) {
+            continue;
+        }
+
+        if (tags[tagName]?.enabled) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Batch callers share this lookup so each tag list is scanned at most once per batch.
+ */
+function getEnabledTagsByListName(policyTagList: PolicyTagLists | undefined, hasDependentTags: boolean): Map<string, boolean> {
+    const enabledTagsByListName = new Map<string, boolean>();
+    const tagLists = Object.entries(policyTagList ?? {});
+    // Dependent levels use the selected path. A single loaded list still uses the single-level check.
+    if (hasDependentTags && tagLists.length > 1) {
+        return enabledTagsByListName;
+    }
+
+    for (const [tagListName, tagList] of tagLists) {
+        enabledTagsByListName.set(tagListName, hasEnabledTags(tagList?.tags));
+    }
+
+    return enabledTagsByListName;
 }
 
 /**
@@ -109,6 +141,7 @@ function getTagViolationsForSingleLevelTags(
     transactionViolations: TransactionViolation[],
     policyRequiresTags: boolean,
     policyTagList: PolicyTagLists,
+    enabledTagsByListName?: ReadonlyMap<string, boolean>,
 ): TransactionViolation[] {
     const policyTagKeys = Object.keys(policyTagList);
     const policyTagListName = policyTagKeys.at(0) ?? '';
@@ -116,7 +149,7 @@ function getTagViolationsForSingleLevelTags(
     const hasTagOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAG_OUT_OF_POLICY);
     const hasMissingTagViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_TAG);
     const isTagInPolicy = policyTags ? !!policyTags[updatedTransaction.tag ?? '']?.enabled : false;
-    const hasEnabledTagsInList = hasEnabledTags(policyTags);
+    const hasEnabledTagsInList = () => enabledTagsByListName?.get(policyTagListName) ?? hasEnabledTags(policyTags);
     let newTransactionViolations = [...transactionViolations];
 
     // Add 'tagOutOfPolicy' if the tag is not in policy. Not gated on enabled tags remaining, so deleting the
@@ -133,12 +166,12 @@ function getTagViolationsForSingleLevelTags(
     }
 
     // Remove 'missingTag' violation if tag is valid according to policy or there are no enabled tags
-    if (hasMissingTagViolation && (isTagInPolicy || !hasEnabledTagsInList)) {
+    if (hasMissingTagViolation && (isTagInPolicy || !hasEnabledTagsInList())) {
         newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.MISSING_TAG});
     }
 
     // Add 'missingTag violation' if tag is required, not set, and there are enabled tags
-    if (!hasMissingTagViolation && !updatedTransaction.tag && policyRequiresTags && hasEnabledTagsInList) {
+    if (!hasMissingTagViolation && !updatedTransaction.tag && policyRequiresTags && hasEnabledTagsInList()) {
         const tagName = policyTagList[policyTagListName]?.name;
         const tagNameToShow = isDefaultTagName(tagName) ? undefined : tagName;
         newTransactionViolations.push({name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true, data: {tagName: tagNameToShow}});
@@ -186,7 +219,12 @@ function getTagViolationsForDependentTags(policyTagList: PolicyTagLists, transac
 /**
  * Calculates missing tag violations for policies with independent tags
  */
-function getTagViolationForIndependentTags(policyTagList: PolicyTagLists, transactionViolations: TransactionViolation[], transaction: Transaction) {
+function getTagViolationForIndependentTags(
+    policyTagList: PolicyTagLists,
+    transactionViolations: TransactionViolation[],
+    transaction: Transaction,
+    enabledTagsByListName?: ReadonlyMap<string, boolean>,
+) {
     const policyTagKeys = getSortedTagKeys(policyTagList);
     const selectedTags = TransactionUtils.getTagArrayFromName(transaction?.tag ?? '');
     let newTransactionViolations = [...transactionViolations];
@@ -199,16 +237,16 @@ function getTagViolationForIndependentTags(policyTagList: PolicyTagLists, transa
     // Otherwise, we put TAG_OUT_OF_POLICY in Onyx (when applicable)
     const errorIndexes = [];
     for (let i = 0; i < policyTagKeys.length; i++) {
-        const tags = policyTagList[policyTagKeys[i]].tags;
-        const listHasEnabledTags = hasEnabledTags(tags);
+        const tagListName = policyTagKeys[i];
+        const isTagRequired = policyTagList[tagListName].required ?? true;
+        if (!isTagRequired || selectedTags.at(i)) {
+            continue;
+        }
+        const listHasEnabledTags = enabledTagsByListName?.get(tagListName) ?? hasEnabledTags(policyTagList[tagListName].tags);
         if (!listHasEnabledTags) {
             continue;
         }
-        const isTagRequired = policyTagList[policyTagKeys[i]].required ?? true;
-        const isTagSelected = !!selectedTags.at(i);
-        if (isTagRequired && (!isTagSelected || (selectedTags.length === 1 && selectedTags.at(0) === ''))) {
-            errorIndexes.push(i);
-        }
+        errorIndexes.push(i);
     }
     if (errorIndexes.length !== 0) {
         newTransactionViolations.push({
@@ -261,6 +299,7 @@ function getTagViolationsForMultiLevelTags(
     transactionViolations: TransactionViolation[],
     policyTagList: PolicyTagLists,
     hasDependentTags: boolean,
+    enabledTagsByListName?: ReadonlyMap<string, boolean>,
 ): TransactionViolation[] {
     const tagViolations = [
         CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
@@ -274,7 +313,7 @@ function getTagViolationsForMultiLevelTags(
         return getTagViolationsForDependentTags(policyTagList, filteredTransactionViolations, updatedTransaction.tag ?? '');
     }
 
-    return getTagViolationForIndependentTags(policyTagList, filteredTransactionViolations, updatedTransaction);
+    return getTagViolationForIndependentTags(policyTagList, filteredTransactionViolations, updatedTransaction, enabledTagsByListName);
 }
 
 /**
@@ -732,6 +771,7 @@ const ViolationsUtils = {
         ownerLogin: ownerLoginParam,
         isVendorMatchingBetaEnabled,
         policyVendors: policyVendorsParam,
+        enabledTagsByListName,
     }: {
         updatedTransaction: Transaction;
         transactionViolations: TransactionViolation[];
@@ -749,6 +789,8 @@ const ViolationsUtils = {
         /** Undefined while the account betas are still loading, which leaves the inactive vendor violation untouched */
         isVendorMatchingBetaEnabled: boolean | undefined;
         policyVendors?: OnyxEntry<PolicyVendors>;
+        /** Lists absent from the batch lookup are checked directly. */
+        enabledTagsByListName?: ReadonlyMap<string, boolean>;
     }): OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> {
         const isScanning = TransactionUtils.isScanning(updatedTransaction);
         const isScanRequest = TransactionUtils.isScanRequest(updatedTransaction);
@@ -844,8 +886,8 @@ const ViolationsUtils = {
         if (policyRequiresTags) {
             newTransactionViolations =
                 Object.keys(policyTagList).length === 1
-                    ? getTagViolationsForSingleLevelTags(updatedTransaction, newTransactionViolations, policyRequiresTags, policyTagList)
-                    : getTagViolationsForMultiLevelTags(updatedTransaction, newTransactionViolations, policyTagList, hasDependentTags);
+                    ? getTagViolationsForSingleLevelTags(updatedTransaction, newTransactionViolations, policyRequiresTags, policyTagList, enabledTagsByListName)
+                    : getTagViolationsForMultiLevelTags(updatedTransaction, newTransactionViolations, policyTagList, hasDependentTags, enabledTagsByListName);
         }
 
         // Inactive vendor violation, gated on `hasVendorFeature`, which only consults the
@@ -1486,6 +1528,8 @@ const ViolationsUtils = {
             });
         });
     },
+    hasEnabledTags,
+    getEnabledTagsByListName,
 };
 
 export {getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation};

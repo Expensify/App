@@ -227,6 +227,9 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
+    // Expenses in a bulk edit can belong to different workspaces, each with its own tag rules.
+    const tagChecksByPolicyID = new Map<string, {hasDependentTags: boolean; enabledTagsByListName: Map<string, boolean>}>();
+
     for (const transactionID of transactionIDs) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
         if (!transaction) {
@@ -592,13 +595,22 @@ function updateMultipleMoneyRequests({
             const customUnitRateID = isDistanceRequest(updatedTransaction) ? updatedTransaction.comment?.customUnit?.customUnitRateID : undefined;
             const distanceOriginalPolicy =
                 customUnitRateID && !getDistanceRateCustomUnitRate(transactionPolicy, customUnitRateID) ? getPolicyForDistanceRateID(customUnitRateID, allPolicies) : undefined;
+            let tagChecks = tagChecksByPolicyID.get(transactionPolicy.id);
+            if (!tagChecks) {
+                const policyHasDependentTags = hasDependentTags(transactionPolicy, transactionPolicyTagList);
+                tagChecks = {
+                    hasDependentTags: policyHasDependentTags,
+                    enabledTagsByListName: ViolationsUtils.getEnabledTagsByListName(transactionPolicyTagList, policyHasDependentTags),
+                };
+                tagChecksByPolicyID.set(transactionPolicy.id, tagChecks);
+            }
             optimisticViolationsData = ViolationsUtils.getViolationsOnyxData({
                 updatedTransaction,
                 transactionViolations: optimisticViolations,
                 policy: transactionPolicy,
                 policyTagList: transactionPolicyTagList,
                 policyCategories: transactionPolicyCategories,
-                hasDependentTags: hasDependentTags(transactionPolicy, transactionPolicyTagList),
+                ...tagChecks,
                 isInvoiceTransaction: isInvoiceReportReportUtils(iouReport),
                 isSelfDM: isSelfDM(iouReport),
                 iouReport,

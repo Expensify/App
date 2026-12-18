@@ -6,6 +6,7 @@ import {
     updateMultipleMoneyRequests,
 } from '@libs/actions/IOU/BulkEdit';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
+import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
 import * as API from '@src/libs/API';
@@ -1391,6 +1392,7 @@ describe('actions/IOU/BulkEdit', () => {
                 Phase: {name: 'Phase', orderWeight: 2, required: false, tags: {PhaseP: {name: 'PhaseP', enabled: true}, PhaseQ: {name: 'PhaseQ', enabled: true}}},
             };
 
+            const tagLookupSpy = jest.spyOn(ViolationsUtils, 'getEnabledTagsByListName');
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             // eslint-disable-next-line rulesdir/no-multiple-api-calls
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -1426,7 +1428,10 @@ describe('actions/IOU/BulkEdit', () => {
             // Each transaction keeps its OWN Indication/Phase. Only the shared parent level changed.
             expect(getBulkEditUpdates(writeSpy, 0).tag).toBe('CostCenterB:IndicationX:PhaseP');
             expect(getBulkEditUpdates(writeSpy, 1).tag).toBe('CostCenterB:IndicationY:PhaseQ');
+            expect(tagLookupSpy).toHaveBeenCalledTimes(1);
+            expect(tagLookupSpy).toHaveBeenCalledWith(policyTagList, false);
 
+            tagLookupSpy.mockRestore();
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });

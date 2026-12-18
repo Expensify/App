@@ -2478,6 +2478,7 @@ function pushTransactionViolationsOnyxData(
     // which a category/tag/rules toggle changes. Only let the recompute touch it when the update concerns
     // tax tracking, otherwise an unrelated toggle would flash a spurious "tax no longer valid" violation.
     const isTaxTrackingUpdate = policyUpdate.tax !== undefined;
+    const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(optimisticTagLists, hasDependentTagsValue);
 
     // Fast path for a pure single-level tag enable/disable. Toggling one tag can only change the tag
     // violations of transactions that currently hold that tag (plus any transaction whose tag was just
@@ -2495,9 +2496,8 @@ function pushTransactionViolationsOnyxData(
     if (isPolicyUpdateEmpty && isCategoriesUpdateEmpty && !isTagListsUpdateEmpty && isVendorsUpdateEmpty && !hasDependentTagsValue && tagListNames.length === 1) {
         const tagListName = tagListNames.at(0) ?? '';
         const originalTags = policyData.tags?.[tagListName]?.tags ?? {};
-        const updatedTags = optimisticTagLists?.[tagListName]?.tags ?? {};
-        const hadEnabledTagsBefore = Object.values(originalTags).some((tag) => !!tag.enabled);
-        const hasEnabledTagsAfter = Object.values(updatedTags).some((tag) => !!tag.enabled);
+        const hadEnabledTagsBefore = ViolationsUtils.hasEnabledTags(originalTags);
+        const hasEnabledTagsAfter = enabledTagsByListName.get(tagListName) ?? false;
         if (hadEnabledTagsBefore === hasEnabledTagsAfter) {
             affectedTagNames = new Set(Object.keys(tagListsUpdate[tagListName]?.tags ?? {}));
         }
@@ -2540,6 +2540,7 @@ function pushTransactionViolationsOnyxData(
                 ownerLogin: undefined,
                 isVendorMatchingBetaEnabled,
                 policyVendors: optimisticVendors,
+                enabledTagsByListName,
             });
 
             // Keep the pre-toggle taxOutOfPolicy state when the update isn't about tax tracking.
@@ -2556,7 +2557,7 @@ function pushTransactionViolationsOnyxData(
                 optimisticViolations.value = [...nonVendorViolations, ...vendorViolations];
             }
 
-            if (!isEmptyObject(optimisticViolations)) {
+            if (!isEmptyObject(optimisticViolations) && !deepEqual(existingViolations ?? [], optimisticViolations.value ?? [])) {
                 onyxData.optimisticData?.push(optimisticViolations);
                 onyxData.failureData?.push({
                     onyxMethod: Onyx.METHOD.SET,
