@@ -172,7 +172,7 @@ function getAccessibleABAWithdrawalAccount(policy: OnyxInputOrEntry<Policy>, ban
         (bankAccount) =>
             bankAccount?.accountData?.routingNumber === routingNumber &&
             bankAccount.accountData.accountNumber === accountNumber &&
-            bankAccount.accountData.state !== CONST.BANK_ACCOUNT.STATE.DELETED,
+            bankAccount.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN,
     );
 }
 
