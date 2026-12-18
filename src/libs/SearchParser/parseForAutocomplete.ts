@@ -4,6 +4,8 @@
  */
 import type {SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
 
+import {isRecord} from '@libs/ObjectUtils';
+
 import CONST from '@src/CONST';
 
 import {parse} from './autocompleteParser';
@@ -26,12 +28,12 @@ const SEARCH_FILTER_KEYS: readonly SearchFilterKey[] = [
 ];
 const SEARCH_FILTER_KEY_SET = new Set<string>(SEARCH_FILTER_KEYS);
 
-/** Proves a parsed key belongs to SearchFilterKey before passing it to typed substitution helpers. */
+/** Proves a parsed key belongs to SearchFilterKey before substitution helpers read the key. */
 function isSearchFilterKey(key: string): key is SearchFilterKey {
     return SEARCH_FILTER_KEY_SET.has(key) || key.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX);
 }
 
-/** Proves the fields read by ordinary query consumers, including optional boolean negation. */
+/** Proves the fields read by ordinary query consumers, including optional boolean negation. Checks stay inline because worklets cannot call ObjectUtils.isRecord. */
 function isAutocompleteParserRange(range: unknown): range is AutocompleteParserRange {
     'worklet';
 
@@ -98,7 +100,7 @@ function isSearchAutocompleteQueryRange(range: unknown): range is SearchAutocomp
  */
 function parseAutocompleteRanges(text: string): SearchAutocompleteQueryRange[] {
     const parsed: unknown = parse(text);
-    if (typeof parsed !== 'object' || parsed === null || !('ranges' in parsed) || !Array.isArray(parsed.ranges)) {
+    if (!isRecord(parsed) || !Array.isArray(parsed.ranges)) {
         return [];
     }
 
