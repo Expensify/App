@@ -180,7 +180,7 @@ function enrichAndSortAttendees(
                 // intentional || to fall back when personalDetails has an empty string
                 displayName: pd?.displayName || a?.displayName,
                 // intentional || to fall back when personalDetails has an empty string
-                avatarUrl: freshAvatar || a?.avatarUrl || (!a.email ? getLetterAvatarURLForName(a.displayName) : '') || '',
+                avatarUrl: freshAvatar || a?.avatarUrl || (isNameOnlyAttendee(a) ? getLetterAvatarURLForName(a.displayName) : '') || '',
             };
         }),
         'displayName',
