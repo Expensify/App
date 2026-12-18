@@ -473,12 +473,13 @@ describe('DistanceRequestUtils', () => {
             ...createRandomTransaction(1),
             created,
             iouRequestType,
-            comment: {waypoints: twoWaypoints, customUnit: {quantity: 10, commuterExclusion}},
+            comment: {waypoints: twoWaypoints, customUnit: {quantity: 10, commuterExclusion, commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE}},
         });
 
         it.each([
             ['a weekend trip reimbursed in full', buildTrip('2026-12-12'), weekdaysOnlyPolicy, true],
-            ['a weekday trip, whose commute is already excluded', buildTrip('2026-12-11', 3), weekdaysOnlyPolicy, false],
+            ['a weekday trip that is only partly a commute, which loses its exclusion on a weekend either way', buildTrip('2026-12-11', 3), weekdaysOnlyPolicy, false],
+            ['a weekday trip excluded in full, which only stays excluded on a weekend if it runs between home and the office', buildTrip('2026-12-11', 10), weekdaysOnlyPolicy, true],
             ['a weekend trip straight between home and the office, which stays excluded', buildTrip('2026-12-12', 10), weekdaysOnlyPolicy, false],
             ['an odometer trip, whose distance is reimbursed in full', buildTrip('2026-12-12', undefined, CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER), weekdaysOnlyPolicy, false],
             [
@@ -498,7 +499,7 @@ describe('DistanceRequestUtils', () => {
             // When the app decides whether to ask the backend for its commute
             const shouldLoad = DistanceRequestUtils.shouldLoadCommuterExclusionPreviewForNewDate(transaction, policy);
 
-            // Then it only asks for a weekend trip that a weekday would take the commute off
+            // Then it asks only when the backend's measure of the member's commute decides the trip's exclusion on another day
             expect(shouldLoad).toBe(expected);
         });
     });

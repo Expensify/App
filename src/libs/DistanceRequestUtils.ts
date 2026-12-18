@@ -371,11 +371,23 @@ function canNewDateChangeCommuterExclusion(transactionChanges: TransactionChange
 }
 
 /**
+ * Whether a distance expense's home and office exclusion covers its whole trip, which is the case both for a trip
+ * straight between home and the office and for a trip shorter than the member's usual commute.
+ */
+function doesHomeAndOfficeExclusionCoverWholeTrip(customUnit: TransactionCustomUnit | undefined): boolean {
+    if (customUnit?.commuterExclusionMethod !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE) {
+        return false;
+    }
+    const quantity = customUnit.quantity ?? 0;
+    return quantity > 0 && (customUnit.commuterExclusion ?? 0) >= quantity;
+}
+
+/**
  * Returns the commuter exclusion a distance expense has on its new date, in the expense's distance unit, or undefined
  * when the new date leaves it as it is or the app can't tell. When a workspace only excludes home and office commutes
- * on weekdays, a weekend trip is only a commute if it runs straight between home and the office, so a trip that is
- * only partly a commute loses its exclusion when it moves onto a weekend. A weekend trip that moves onto a weekday gets
- * its commute taken off again, which needs the backend's preview of how much of the trip is the member's commute.
+ * on weekdays, a weekend trip is only a commute if it runs straight between home and the office, so any other trip
+ * loses its exclusion when it moves onto a weekend. A weekend trip that moves onto a weekday gets its commute taken off
+ * again, which needs the backend's preview of how much of the trip is the member's commute.
  */
 function getCommuterExclusionForNewDate(transaction: OnyxEntry<Transaction>, updatedTransaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): number | undefined {
     const commuterExclusions = policy?.commuterExclusions;
@@ -398,13 +410,22 @@ function getCommuterExclusionForNewDate(transaction: OnyxEntry<Transaction>, upd
     }
 
     const commuterExclusion = customUnit?.commuterExclusion ?? 0;
+    const commuterExclusionPreview = transaction?.commuterExclusionPreview;
     if (isMovingOntoWeekend) {
-        const isPartlyACommute = customUnit?.commuterExclusionMethod === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && commuterExclusion > 0 && commuterExclusion < quantity;
-        return isPartlyACommute ? 0 : undefined;
+        if (customUnit?.commuterExclusionMethod !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE || commuterExclusion <= 0) {
+            return undefined;
+        }
+
+        // An exclusion that covers the whole trip belongs either to a trip straight between home and the office, which
+        // stays excluded on a weekend, or to a trip shorter than the member's usual commute, which doesn't. Only the
+        // backend's preview tells them apart.
+        if (doesHomeAndOfficeExclusionCoverWholeTrip(customUnit) && (!hasCommuterExclusionPreviewForPolicy(transaction, policy) || commuterExclusionPreview?.isWholeTripExcluded)) {
+            return undefined;
+        }
+        return 0;
     }
 
     // A weekend trip that is still excluded runs straight between home and the office, which stays excluded on a weekday
-    const commuterExclusionPreview = transaction?.commuterExclusionPreview;
     if (commuterExclusion > 0 || !hasCommuterExclusionPreviewForPolicy(transaction, policy) || !commuterExclusionPreview?.hasExclusion) {
         return undefined;
     }
@@ -418,19 +439,26 @@ function getCommuterExclusionForNewDate(transaction: OnyxEntry<Transaction>, upd
  * Whether the app should read the backend's commuter exclusion preview of a saved distance expense before its owner
  * picks a new date. On a workspace that only excludes home and office commutes on weekdays, a weekend trip that isn't
  * excluded gets its commute taken off when it moves onto a weekday, and only the backend can tell how long that is. A
- * split keeps the exclusion it was split with, so it never needs one.
+ * weekday trip excluded in full only stays excluded on a weekend if it runs straight between home and the office,
+ * which only the backend can tell too. A split keeps the exclusion it was split with, so it never needs one.
  */
 function shouldLoadCommuterExclusionPreviewForNewDate(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): boolean {
     const commuterExclusions = policy?.commuterExclusions;
-    return (
-        commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE &&
-        !!commuterExclusions.isWeekdaysOnly &&
-        !transaction?.comment?.customUnit?.commuterExclusion &&
-        transaction?.comment?.source !== CONST.IOU.TYPE.SPLIT &&
-        isCommuterExclusionApplicableToRequestType(transaction?.iouRequestType) &&
-        Object.keys(transaction?.comment?.waypoints ?? {}).length >= 2 &&
-        isTransactionDatedOnWeekend(transaction)
-    );
+    if (
+        commuterExclusions?.method !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE ||
+        !commuterExclusions.isWeekdaysOnly ||
+        transaction?.comment?.source === CONST.IOU.TYPE.SPLIT ||
+        !isCommuterExclusionApplicableToRequestType(transaction?.iouRequestType) ||
+        Object.keys(transaction?.comment?.waypoints ?? {}).length < 2
+    ) {
+        return false;
+    }
+
+    const customUnit = transaction?.comment?.customUnit;
+    if (!customUnit?.commuterExclusion) {
+        return isTransactionDatedOnWeekend(transaction);
+    }
+    return doesHomeAndOfficeExclusionCoverWholeTrip(customUnit) && !isTransactionDatedOnWeekend(transaction);
 }
 
 /**

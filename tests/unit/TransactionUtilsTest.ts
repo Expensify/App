@@ -1776,11 +1776,13 @@ describe('TransactionUtils', () => {
                 },
             };
 
-            // A 10 mile trip on Friday 2026-12-11, with part or all of it excluded as a commute
-            const buildFridayTrip = (commuterExclusion: number) =>
+            // A 10 mile trip on Friday 2026-12-11, with part or all of it excluded as a commute, and the backend's preview of
+            // the member's commute when given
+            const buildFridayTrip = (commuterExclusion: number, commuterExclusionPreview?: Transaction['commuterExclusionPreview']) =>
                 generateTransaction({
                     created: '2026-12-11',
                     iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                    commuterExclusionPreview,
                     comment: {
                         customUnit: {
                             customUnitRateID: 'rate',
@@ -1869,6 +1871,34 @@ describe('TransactionUtils', () => {
                 expect(updatedTransaction.modifiedMerchant).toBe('0.00 mi @ $0.10 / mi');
             });
 
+            it('reimburses a trip shorter than the usual commute right away when its owner moves it onto a weekend', () => {
+                // Given a Friday trip excluded in full only because the member's usual commute of 12 miles is longer than the trip
+                const transaction = buildFridayTrip(10, {
+                    ...threeMileCommutePreview,
+                    commuteDistanceMeters: DistanceRequestUtils.convertToDistanceInMeters(12, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                });
+
+                // When its owner moves it to Saturday
+                const updatedTransaction = moveTrip(transaction, '2026-12-12');
+
+                // Then the whole trip is reimbursed before the backend responds, since it doesn't run between home and the office
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBeNull();
+                expect(updatedTransaction.comment?.customUnit?.reimbursableDistance).toBeNull();
+                expect(updatedTransaction.modifiedAmount).toBe(-100);
+            });
+
+            it('keeps a trip between home and the office excluded when its owner moves it onto a weekend', () => {
+                // Given a Friday trip whose preview says it runs straight between the member's home and the office
+                const transaction = buildFridayTrip(10, {...threeMileCommutePreview, isWholeTripExcluded: true});
+
+                // When its owner moves it to Saturday
+                const updatedTransaction = moveTrip(transaction, '2026-12-12');
+
+                // Then it stays excluded, since a trip between home and the office is a commute on any day
+                expect(updatedTransaction.comment?.customUnit?.commuterExclusion).toBe(10);
+                expect(updatedTransaction.modifiedAmount).toBe(transaction.modifiedAmount);
+            });
+
             it.each([
                 ['the app has no preview of the trip', undefined],
                 ['the preview was made for another workspace', {...threeMileCommutePreview, policyID: 'otherPolicy'}],
@@ -1885,7 +1915,7 @@ describe('TransactionUtils', () => {
             });
 
             it.each([
-                ['the whole trip is a commute, which it still is on a weekend if it runs between home and the office', 10, '2026-12-12', true],
+                ['the app has no preview to tell whether a trip excluded in full runs between home and the office', 10, '2026-12-12', true],
                 ['the trip moves to another weekday', 3, '2026-12-14', true],
                 ['someone other than the owner moves it, since the backend only measures a trip against the home of its owner', 3, '2026-12-12', false],
             ])('keeps the exclusion until the backend responds when %s', (_description, commuterExclusion, created, isEditedByOwner) => {
