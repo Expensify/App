@@ -436,8 +436,16 @@ describe('Selecting violation groups that share an expense', () => {
         expect(Object.keys(pendingEntry?.uncheckedRows ?? {})).toEqual(['X']);
         expect(getCheckedGroupCount(missingCategoryCount, pendingEntry)).toBe(2);
 
-        // When the delete goes through, which removes X from Onyx and from the search, so Receipt required goes and Missing category's count falls to 2
+        // When the delete goes through, which removes X from Onyx before the group's search runs again, so Missing category's count still includes X
         onyxTransactions = undefined;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then X stays left out, so the selection doesn't take X's place in a count and total that still include it
+        const deletedEntry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(Object.keys(deletedEntry?.uncheckedRows ?? {})).toEqual(['X']);
+        expect(getCheckedGroupCount(missingCategoryCount, deletedEntry)).toBe(2);
+
+        // When the search runs again without X, so Receipt required goes and Missing category's count falls to 2
         missingCategoryCount = 2;
         hasReceiptRequiredGroup = false;
         await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});

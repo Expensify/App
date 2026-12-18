@@ -161,19 +161,32 @@ function getUncheckedRowTransaction(row: SelectedTransactionInfo, transactions: 
     return row.transaction?.transactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${row.transaction.transactionID}`] : undefined;
 }
 
-/** Whether an expense unchecked out of a group, whose delete was seen pending, has since been deleted, which takes it out of every group. */
-function isUncheckedRowDeleted(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>): boolean {
-    return isTransactionPendingDelete(row.transaction) && !getUncheckedRowTransaction(row, transactions);
+/**
+ * Whether an expense unchecked out of a group, whose delete was seen pending, has since been deleted and left the group's count. The delete clears the
+ * Onyx copy before the group's search runs again, and until then the count and total still hold the expense, so the group keeps leaving it out.
+ */
+function isUncheckedRowDeleted(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>, groupCount: number | undefined): boolean {
+    if (!isTransactionPendingDelete(row.transaction) || getUncheckedRowTransaction(row, transactions)) {
+        return false;
+    }
+    return row.groupCountBeforeDelete === undefined || groupCount === undefined || groupCount < row.groupCountBeforeDelete;
 }
 
-/** An expense unchecked out of a group, marked with whether its delete is pending, so it can be dropped from the group once the delete goes through. */
-function getUncheckedRowWithDeleteState(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>): SelectedTransactionInfo {
+/**
+ * An expense unchecked out of a group, marked with whether its delete is pending and, while it is, with the group's count then, so it can be dropped
+ * from the group once the delete goes through and the count no longer holds it.
+ */
+function getUncheckedRowWithDeleteState(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>, groupCount: number | undefined): SelectedTransactionInfo {
     const onyxTransaction = getUncheckedRowTransaction(row, transactions);
     const isDeletePending = isTransactionPendingDelete(onyxTransaction);
     if (!onyxTransaction || !row.transaction || isDeletePending === isTransactionPendingDelete(row.transaction)) {
         return row;
     }
-    return {...row, transaction: {...row.transaction, pendingAction: isDeletePending ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : null}};
+    if (isDeletePending) {
+        return {...row, transaction: {...row.transaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, groupCountBeforeDelete: groupCount};
+    }
+    const {groupCountBeforeDelete, ...rowWithoutDelete} = row;
+    return {...rowWithoutDelete, transaction: {...row.transaction, pendingAction: null}};
 }
 
 /**
@@ -322,9 +335,10 @@ function useReconcileSelectionWithData({
             }
             const getUncheckedRowsStillInGroup = (groupKey: string) => {
                 const uncheckedRows = selectedTransactions[groupKey]?.uncheckedRows;
-                // One with no loaded row can't show whether it's still in the group, except once it's deleted, which takes it out of the group's count too
+                const groupCount = getGroupByCount(groupsByKey.get(groupKey), searchResultsData, groupKey);
+                // One with no loaded row can't show whether it's still in the group, except once it's deleted and out of the group's count
                 const rowsStillInGroup = Object.entries(uncheckedRows ?? {}).filter(
-                    ([rowKey, row]) => loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? !isUncheckedRowDeleted(row, transactions),
+                    ([rowKey, row]) => loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? !isUncheckedRowDeleted(row, transactions, groupCount),
                 );
                 return rowsStillInGroup.length > 0 ? Object.fromEntries(rowsStillInGroup) : undefined;
             };
@@ -609,14 +623,18 @@ function useReconcileSelectionWithData({
                 }
             }
 
-            // The expenses unchecked out of each group take their loaded rows' figures, and record whether their delete is pending, which is how a later refresh
-            // tells the delete went through once the Onyx copy is gone
+            // The expenses unchecked out of each group take their loaded rows' figures, and record whether their delete is pending and the group's count then,
+            // which is how a later refresh tells the delete went through once the Onyx copy is gone and the count has fallen
             for (const [key, entry] of uncheckedRowKeys.size > 0 ? Object.entries(newTransactionList) : []) {
                 if (!isGroupEntry(key) || !entry.uncheckedRows) {
                     continue;
                 }
+                const groupCount = getGroupByCount(groupsByKey.get(key), searchResultsData, key);
                 const uncheckedRows = Object.fromEntries(
-                    Object.entries(entry.uncheckedRows).map(([rowKey, row]) => [rowKey, getUncheckedRowWithDeleteState({...row, ...refreshedUncheckedRows.get(rowKey)}, transactions)]),
+                    Object.entries(entry.uncheckedRows).map(([rowKey, row]) => [
+                        rowKey,
+                        getUncheckedRowWithDeleteState({...row, ...refreshedUncheckedRows.get(rowKey)}, transactions, groupCount),
+                    ]),
                 );
                 newTransactionList[key] = {...entry, uncheckedRows};
             }
