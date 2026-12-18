@@ -233,7 +233,7 @@ async function routeInEmergency(request: Request, url: URL, env: object, serveAp
 
     // A redirected service worker script is rejected by the browser, so the installed worker gets a script that removes it
     if (isReadMethod(request) && pathname === SERVICE_WORKER_PATH) {
-        return buildServiceWorkerResponse(buildServiceWorkerKillScript(await getServiceWorkerPagePaths(serveApp)));
+        return buildServiceWorkerResponse(buildServiceWorkerKillScript(APP_ENTRY_PATHS, await getServiceWorkerPagePaths(serveApp)));
     }
     if (!isReadMethod(request) || isClassicFile(pathname)) {
         return fetchClassic(request);

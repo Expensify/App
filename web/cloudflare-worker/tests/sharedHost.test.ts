@@ -32,7 +32,10 @@ const SHARED_HOST = {SHARED_HOST_ROLE: 'shared', SHARED_HOST_ROUTING: 'enabled',
 const ROUTING_ENABLED = {SHARED_HOST_ROUTING: 'enabled'};
 
 // Pages a browser can have open on the host: one only New Expensify serves, one both products serve, and one only Classic serves
-const OPEN_PAGES = ['https://expensify.com/r/123', 'https://expensify.com/inbox', 'https://expensify.com/reports?param=1'];
+const OPEN_PAGES = ['https://expensify.com/r/123', 'https://expensify.com/inbox', 'https://expensify.com/reports?param=1', 'https://expensify.com/transition?shortLivedAuthToken=used'];
+
+// The URLs the open pages reload with: a page opened on an entry path drops its query, which can hold a used sign-in token
+const RELOADED_PAGES = new Map(OPEN_PAGES.map((url) => [url, url.replace('/transition?shortLivedAuthToken=used', '/transition')]));
 
 const CLASSIC_HEADERS = {'Content-Type': 'application/json', 'X-Classic': '1'};
 
@@ -251,18 +254,16 @@ describe('shared host in production', () => {
         }
     });
 
-    test('serves a previous build file before redirecting an app path outside the beta', async () => {
-        // Given a file from an earlier build under an app path
-        const path = 'r/123/previous.pdf';
-        await worker.addPreviousBuildFiles([{path, contents: 'previous file', contentType: 'application/pdf'}]);
+    test('sends a missing file without a content hash to the server behind the host, even when a previous build has it', async () => {
+        // Given a file without a content hash that only a previous build has
+        const path = 'receipts/previous.jpg';
+        await worker.addPreviousBuildFiles([{path, contents: 'previous file', contentType: 'image/jpeg'}]);
 
-        // When a browser without a product cookie requests the file
-        const response = await worker.fetch(`/${path}`);
+        // When a page requests it
+        const echo = await readClassicEcho(await worker.fetch(`/${path}`));
 
-        // Then the file takes precedence over the navigation rule
-        assertFromApp(response);
-        assert.equal(await response.text(), 'previous file');
-        assert.ok(!variesOnCookie(response));
+        // Then Classic answers, so its files don't wait for the previous builds and can't be replaced by them
+        assert.equal(echo.url, `/${path}`);
     });
 
     test('revalidates missing files on cookie-dependent app paths', async () => {
@@ -710,6 +711,7 @@ describe('shared host in emergency mode', () => {
                     'matchAll window',
                     'navigate https://expensify.com/r/123',
                     'navigate https://expensify.com/inbox',
+                    'navigate https://expensify.com/transition',
                 ]);
                 assert.deepEqual(await activateServiceWorker(script, new Error('Cache Storage unavailable')), [
                     'skipWaiting',
@@ -718,6 +720,7 @@ describe('shared host in emergency mode', () => {
                     'matchAll window',
                     'navigate https://expensify.com/r/123',
                     'navigate https://expensify.com/inbox',
+                    'navigate https://expensify.com/transition',
                 ]);
             });
         });
@@ -760,7 +763,7 @@ describe('shared host without a usable list of route segments', () => {
             // Then it unregisters and reloads every open page
             assert.deepEqual(
                 calls.filter((call) => call === 'unregister' || call.startsWith('navigate')),
-                ['unregister', ...OPEN_PAGES.map((url) => `navigate ${url}`)],
+                ['unregister', ...OPEN_PAGES.map((url) => `navigate ${RELOADED_PAGES.get(url)}`)],
             );
         });
     });
@@ -776,9 +779,8 @@ describe('shared host without a usable list of route segments', () => {
             // When a browser without a cookie opens a page
             const response = await worker.fetch('/r/123', {headers: NAVIGATION_HEADERS});
 
-            // Then the server behind the host handles it, even though the file itself is available
+            // Then the server behind the host handles it, even though a previous build has the list
             assert.equal((await readClassicEcho(response)).url, '/r/123');
-            assert.equal(await (await worker.fetch(`/${ROUTE_FIRST_SEGMENTS_FILE}`)).text(), contents);
         });
     });
 
