@@ -30,7 +30,7 @@ jest.mock('@libs/Log', () => ({
 }));
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its file name
-const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, getSharedProductOrigin} =
+const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, readCookie, writeSharedCookie, isSharedProductHost, getSharedProductOrigin} =
     jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
 
 const HOST_ONLY_DELETE = 'experience=; Max-Age=0; Path=/; Secure; SameSite=Lax';
@@ -83,6 +83,34 @@ describe('ExperienceCookie', () => {
         // Then the cookie has the shared domain and attributes, and a host-only cookie can't shadow it
         expect(didWrite).toBe(true);
         expect(getCookieWrites()).toEqual([HOST_ONLY_DELETE, 'experience=classic; Max-Age=31536000; Domain=.expensify.com.dev; Path=/; Secure; SameSite=Lax']);
+    });
+
+    it('writes and deletes another cookie on the shared domain', () => {
+        // Given the dev build served from the shared product host
+        arrangeHostname('expensify.com.dev');
+
+        // When a cookie that both products read is written and then deleted
+        writeSharedCookie('example', 'value', 60);
+        writeSharedCookie('example', '', 0);
+
+        // Then both writes use the shared domain and the attributes of the experience cookie
+        expect(getCookieWrites()).toEqual([
+            'example=value; Max-Age=60; Domain=.expensify.com.dev; Path=/; Secure; SameSite=Lax',
+            'example=; Max-Age=0; Domain=.expensify.com.dev; Path=/; Secure; SameSite=Lax',
+        ]);
+    });
+
+    it('reads a cookie by its exact name', () => {
+        // Given cookies whose names share a prefix
+        jest.spyOn(Document.prototype, 'cookie', 'get').mockReturnValue('examples=other; example=value');
+
+        // When one of them and a name that isn't there are read
+        const value = readCookie('example');
+        const missingValue = readCookie('missing');
+
+        // Then only the cookie with the exact name is returned
+        expect(value).toBe('value');
+        expect(missingValue).toBeUndefined();
     });
 
     it('clears both the host-only and the shared-domain cookie', () => {
