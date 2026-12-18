@@ -218,7 +218,6 @@ import {
     isChatThread,
     isExpenseOrBillReport,
     isResolvedSupportTicket,
-    isSelfDM,
     isSupportTicket,
     shouldDisableThread,
     shouldDisplayThreadReplies as shouldDisplayThreadRepliesReportUtils,
@@ -1989,10 +1988,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportID = actionToDelete?.childReportID;
             }
 
-            // Hide Delete for per-diem expense split children in selfDM — users must edit the
+            // Hide Delete for per-diem expense split children in every chat — users must edit the
             // splits instead (matches the secondary "More" menu behavior).
-            const chatReport = getReportOrDraftReport({reportID: reportIDParam});
-            if (isSelfDM(chatReport) && iouTransaction) {
+            // An admin's Delete on a member's report preview still shows, because it deletes the report and leaves its expenses unreported.
+            if (isMoneyRequestAction(actionToDelete) && iouTransaction) {
                 const originalTransaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${iouTransaction.comment?.originalTransactionID}`];
                 if (isExpenseSplit(iouTransaction, originalTransaction) && isPerDiemRequest(originalTransaction ?? iouTransaction)) {
                     return false;
