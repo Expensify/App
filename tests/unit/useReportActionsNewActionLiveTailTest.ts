@@ -2,6 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import {FALLBACK_NAVIGATION_CONTEXT_VALUE} from '@components/withNavigationFallback';
 
+import {WRITE_COMMANDS} from '@libs/API/types';
 import * as NetworkState from '@libs/NetworkState';
 
 import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
@@ -120,6 +121,11 @@ function setInitialReportActionsLoading(reportID: string, isLoadingInitialReport
     return Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions});
 }
 
+/** Puts an OpenReport for the report in the request queue, or takes it out again. */
+function setIsOpenReportQueued(reportID: string, isQueued: boolean) {
+    return Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, isQueued ? [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID}}] : []);
+}
+
 describe('useReportActionsNewActionLiveTail', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
@@ -236,6 +242,32 @@ describe('useReportActionsNewActionLiveTail', () => {
 
         expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
+    });
+
+    it('stays on the linked message while an OpenReport for the report is still queued', async () => {
+        // Given a send from a linked message whose OpenReport for the newest page is queued
+        const params = buildParams({linkedReportActionID: '2'});
+        await setIsOpenReportQueued(params.reportID, true);
+        await setInitialReportActionsLoading(params.reportID, true);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
+        act(() => {
+            newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
+        });
+        await waitForBatchedUpdates();
+
+        // When the loading flag clears early, as it does when an earlier OpenReport for the report fails
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
+
+        // Then the chat stays on the linked message, because the newest page has not arrived
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
+
+        // When the queued OpenReport leaves the queue
+        await act(() => setIsOpenReportQueued(params.reportID, false));
+
+        // Then the chat leaves the linked message for the newest actions
+        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
     });
 
     it('does not throw and still advances the live-tail jump when navigation is the withNavigationFallback stub', async () => {
