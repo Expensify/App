@@ -4,12 +4,27 @@ import getImageRecyclingKey from '@libs/getImageRecyclingKey';
 
 import {AttachmentStateContext} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/AttachmentStateContextProvider';
 
-import type {ImageLoadEventData} from 'expo-image';
+import type {ImageLoadEventData, ImageSource} from 'expo-image';
 
 import {Image as ExpoImage} from 'expo-image';
 import React, {useContext, useEffect} from 'react';
 
 import type {BaseImageProps} from './types';
+
+/**
+ * What the view shows. For an auth image this is its blob URL, which stays the same when only the source object is
+ * rebuilt, for example with new headers when the app goes offline or back online. It is null while the blob loads.
+ * Any other image is identified by its source, as before.
+ */
+function getShownImage(source: BaseImageProps['source'], cachedSource: ImageSource | null | undefined) {
+    if (cachedSource === null) {
+        return null;
+    }
+    if (cachedSource && cachedSource !== source) {
+        return cachedSource.uri;
+    }
+    return source;
+}
 
 // `recyclingKey` is pulled out so it never reaches the spread below: web keeps the key derived from the source.
 function BaseImage({onLoad, onLoadStart, source, style, recyclingKey, ...props}: BaseImageProps) {
@@ -26,13 +41,16 @@ function BaseImage({onLoad, onLoadStart, source, style, recyclingKey, ...props}:
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const shownImage = getShownImage(source, cachedSource);
     useEffect(() => {
-        if (!source) {
+        if (!shownImage) {
             return;
         }
-        // expo-image doesn't support onLoadStart on web, so we call it manually when the source changes, matching react-native-web's Image behavior
+        // expo-image doesn't support onLoadStart on web, so we call it manually when the shown file changes, matching
+        // react-native-web's Image behavior. A new source object for the same file doesn't load again, so no onLoad
+        // would follow to end the loading state the caller starts here.
         onLoadStart?.();
-    }, [source, onLoadStart]);
+    }, [shownImage, onLoadStart]);
 
     const imageLoadedSuccessfully = (event: ImageLoadEventData) => {
         setAttachmentLoaded?.(source, true);

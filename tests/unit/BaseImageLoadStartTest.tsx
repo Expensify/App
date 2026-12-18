@@ -1,0 +1,101 @@
+import {render} from '@testing-library/react-native';
+
+import type BaseImageNative from '@components/Image/BaseImage.native';
+
+import type {ImageSource} from 'expo-image';
+
+import React from 'react';
+
+// Jest resolves the bare module name to the .native file, so the web file is loaded by its full name
+const BaseImageWeb = jest.requireActual<{default: typeof BaseImageNative}>('@components/Image/BaseImage.tsx').default;
+
+jest.mock('expo-image', () => ({
+    Image: () => null,
+}));
+
+// An auth image shows one blob URL per receipt URI, whatever the headers object, like the real hook
+jest.mock('@hooks/useCachedImageSource', () => ({
+    __esModule: true,
+    default: (source: ImageSource | undefined) => {
+        if (!source?.headers) {
+            return source;
+        }
+        return {uri: `blob:${source.uri}`};
+    },
+}));
+
+const RECEIPT_URI = 'https://www.expensify.com/receipts/w_receipt.jpg';
+const OTHER_RECEIPT_URI = 'https://www.expensify.com/receipts/w_other.jpg';
+
+function authSource(uri: string): ImageSource {
+    return {uri, cacheKey: uri, headers: {encryptedAuthToken: 'token'}};
+}
+
+describe('BaseImage onLoadStart on web', () => {
+    it('does not start loading again when the auth source is rebuilt for the same receipt', () => {
+        // Given a receipt shown with auth headers
+        const onLoadStart = jest.fn();
+        const {rerender} = render(
+            <BaseImageWeb
+                source={authSource(RECEIPT_URI)}
+                onLoadStart={onLoadStart}
+            />,
+        );
+        expect(onLoadStart).toHaveBeenCalledTimes(1);
+
+        // When the app goes offline, Image builds a new source object with new headers for the same receipt
+        rerender(
+            <BaseImageWeb
+                source={authSource(RECEIPT_URI)}
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // Then onLoadStart is not called again, because the view keeps the same blob URL and no onLoad would follow to end the spinner
+        expect(onLoadStart).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts loading again when the auth source points to another receipt', () => {
+        // Given a receipt shown with auth headers
+        const onLoadStart = jest.fn();
+        const {rerender} = render(
+            <BaseImageWeb
+                source={authSource(RECEIPT_URI)}
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // When the same view shows another receipt, as after replacing it
+        rerender(
+            <BaseImageWeb
+                source={authSource(OTHER_RECEIPT_URI)}
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // Then onLoadStart is called for the new file, which the view loads
+        expect(onLoadStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts loading again when an image without auth gets a new source object', () => {
+        // Given an image that needs no auth token, so it has no blob URL
+        const onLoadStart = jest.fn();
+        const {rerender} = render(
+            <BaseImageWeb
+                source={{uri: RECEIPT_URI}}
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // When it gets a new source object
+        rerender(
+            <BaseImageWeb
+                source={{uri: RECEIPT_URI}}
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // Then it behaves as before: each new source starts a load
+        expect(onLoadStart).toHaveBeenCalledTimes(2);
+    });
+});
