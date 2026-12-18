@@ -185,6 +185,7 @@ import {
     isDeletedAction,
     isExportedToIntegrationAction,
     isHoldAction,
+    isIntegrationMessageAction,
     isMoneyRequestAction,
     isReportActionVisible,
     isResolvedActionableWhisper,
@@ -1628,6 +1629,7 @@ type PreprocessingContext = {
     shouldShowMerchant: boolean;
     lastExportedActionByReportID: Map<string, OnyxTypes.ReportAction>;
     exportedToNamesByReportID: Map<string, Set<string>>;
+    lastIntegrationsMessageByReportID: Map<string, OnyxTypes.ReportAction>;
     firstApprovedActionByReportID: Map<string, OnyxTypes.ReportAction>;
     lastReimbursedActionByReportID: Map<string, OnyxTypes.ReportAction>;
     moneyRequestReportActionsByTransactionID: Map<string, OnyxTypes.ReportAction>;
@@ -1657,6 +1659,7 @@ function createPreprocessingContext(): PreprocessingContext {
         shouldShowMerchant: false,
         lastExportedActionByReportID: new Map(),
         exportedToNamesByReportID: new Map(),
+        lastIntegrationsMessageByReportID: new Map(),
         firstApprovedActionByReportID: new Map(),
         lastReimbursedActionByReportID: new Map(),
         moneyRequestReportActionsByTransactionID: new Map(),
@@ -1692,6 +1695,9 @@ function processReportActionEntry(ctx: PreprocessingContext, key: string, action
     let latestExportTime = -Infinity;
     let latestExportAction: OnyxTypes.ReportAction | undefined;
 
+    let lastIntegrationsMessageTime = -Infinity;
+    let lastIntegrationsMessage: OnyxTypes.ReportAction | undefined;
+
     // The first approver is the actor on the earliest APPROVED/FORWARDED action.
     let firstApprovalTime = Infinity;
     let firstApprovalAction: OnyxTypes.ReportAction | undefined;
@@ -1713,6 +1719,14 @@ function processReportActionEntry(ctx: PreprocessingContext, key: string, action
                 const exportedToNames = ctx.exportedToNamesByReportID.get(reportID) ?? new Set<string>();
                 exportedToNames.add(exportedToName);
                 ctx.exportedToNamesByReportID.set(reportID, exportedToNames);
+            }
+        }
+
+        if (isIntegrationMessageAction(action)) {
+            const currentTime = new Date(action.created).getTime();
+            if (currentTime > lastIntegrationsMessageTime) {
+                lastIntegrationsMessageTime = currentTime;
+                lastIntegrationsMessage = action;
             }
         }
 
@@ -1754,6 +1768,10 @@ function processReportActionEntry(ctx: PreprocessingContext, key: string, action
 
     if (latestExportAction) {
         ctx.lastExportedActionByReportID.set(reportID, latestExportAction);
+    }
+
+    if (lastIntegrationsMessage) {
+        ctx.lastIntegrationsMessageByReportID.set(reportID, lastIntegrationsMessage);
     }
 
     if (firstApprovalAction) {
@@ -2077,6 +2095,7 @@ function getTransactionsSections({
         shouldShowMerchant,
         lastExportedActionByReportID,
         exportedToNamesByReportID,
+        lastIntegrationsMessageByReportID,
         lastReimbursedActionByReportID,
         moneyRequestReportActionsByTransactionID,
         holdReportActionsByTransactionID,
@@ -2202,6 +2221,11 @@ function getTransactionsSections({
                 posted,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
                 exportFailed: getExportFailedDate(data, transactionItem.reportID),
+                exportFailedReason: getExportFailedReason(
+                    data,
+                    transactionItem.reportID,
+                    transactionItem.reportID ? lastIntegrationsMessageByReportID.get(transactionItem.reportID) : undefined,
+                ),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated,
@@ -2349,6 +2373,21 @@ function getExportFailedDate(data: OnyxTypes.SearchResults['data'], reportID: st
         return '';
     }
     return DateUtils.getDBTime(exportFailedTime / CONST.MICROSECONDS_PER_MS);
+}
+
+/**
+ * Returns the text of the integration message that tells why the current export of the report failed, or an empty string.
+ * A reconciled message is not a failure. A report with no current failed export gets an empty string, because its latest message is about an earlier export.
+ */
+function getExportFailedReason(data: OnyxTypes.SearchResults['data'], reportID: string | undefined, lastIntegrationsMessage: OnyxTypes.ReportAction | undefined): string {
+    if (!reportID || !isIntegrationMessageAction(lastIntegrationsMessage) || !data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.exportFailedTime) {
+        return '';
+    }
+    const result = getOriginalMessage(lastIntegrationsMessage)?.result;
+    if (result?.reconciled) {
+        return '';
+    }
+    return result?.messages?.join(', ') ?? '';
 }
 
 /**
@@ -3205,6 +3244,7 @@ function getReportSections({
         shouldShowMerchant,
         lastExportedActionByReportID,
         exportedToNamesByReportID,
+        lastIntegrationsMessageByReportID,
         firstApprovedActionByReportID,
         lastReimbursedActionByReportID,
         moneyRequestReportActionsByTransactionID,
@@ -3327,6 +3367,7 @@ function getReportSections({
                     to: (toDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     exported: lastExportedActionByReportID.get(reportItem.reportID)?.created ?? '',
                     exportFailed: getExportFailedDate(data, reportItem.reportID),
+                    exportFailedReason: getExportFailedReason(data, reportItem.reportID, lastIntegrationsMessageByReportID.get(reportItem.reportID)),
                     submitted: getSubmittedDate(reportItem, actions),
                     approved: getApprovedDate(reportItem, actions),
                     exportedTo: getExportedToSortValue(exportedToNamesByReportID, reportItem.reportID),
@@ -3429,6 +3470,11 @@ function getReportSections({
                 paid: report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
                 exportFailed: getExportFailedDate(data, transactionItem.reportID),
+                exportFailedReason: getExportFailedReason(
+                    data,
+                    transactionItem.reportID,
+                    transactionItem.reportID ? lastIntegrationsMessageByReportID.get(transactionItem.reportID) : undefined,
+                ),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated || shouldShowYearCreatedReport,
@@ -9161,6 +9207,8 @@ export {
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
     getExportFailedDate,
+    getExportFailedReason,
+    findActionByCreated,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,

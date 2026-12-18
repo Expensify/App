@@ -66,15 +66,20 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     const selectedCount = selectedListedReportIDs.length;
     const currentYear = getLocalDateFromDatetime().getFullYear();
 
-    const listItems: ListItem[] = reports.map(({reportID, exportFailedDate, snapshotReport}) => ({
-        keyForList: reportID,
-        text: snapshotReport.reportName,
-        alternateText: translate('workspace.accounting.failedExportsToRetry.reportDetails', {
+    const listItems: ListItem[] = reports.map(({reportID, exportFailedDate, exportFailedReason, snapshotReport}) => {
+        const failedDateText = translate('workspace.accounting.failedExportsToRetry.reportDetails', {
             date: DateUtils.formatLocalDateToMonthDayWithOptionalYear(getLocalDateFromDatetime(exportFailedDate), currentYear, dateFnsLocale),
-        }),
-        rightElement: <Text style={[styles.textLabel, styles.ml3]}>{convertToDisplayString(getMoneyRequestSpendBreakdown(snapshotReport).totalDisplaySpend, snapshotReport.currency)}</Text>,
-        isSelected: selectedReportIDSet.has(reportID),
-    }));
+        });
+        return {
+            keyForList: reportID,
+            text: snapshotReport.reportName,
+            alternateText: exportFailedReason ? `${failedDateText} ${CONST.DOT_SEPARATOR} ${exportFailedReason}` : failedDateText,
+            rightElement: (
+                <Text style={[styles.textLabel, styles.ml3]}>{convertToDisplayString(getMoneyRequestSpendBreakdown(snapshotReport).totalDisplaySpend, snapshotReport.currency)}</Text>
+            ),
+            isSelected: selectedReportIDSet.has(reportID),
+        };
+    });
 
     const toggleReport = (item: ListItem) => {
         const reportID = item.keyForList;

@@ -942,6 +942,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         posted: '',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         exportedTo: '',
         currency: 'USD',
         date: '2024-12-21',
@@ -1012,6 +1013,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         posted: '',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         exportedTo: '',
         currency: 'USD',
         date: '2024-12-21',
@@ -1092,6 +1094,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         posted: '',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         exportedTo: '',
         currency: 'VND',
         hasEReceipt: false,
@@ -1167,6 +1170,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         posted: '',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         exportedTo: '',
         currency: 'VND',
         hasEReceipt: false,
@@ -1267,6 +1271,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         reportName: 'Expense Report #123',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         submitted: '',
         approved: '',
         exportedTo: '',
@@ -1322,6 +1327,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 paid: '',
                 exported: '',
                 exportFailed: '',
+                exportFailedReason: '',
                 exportedTo: '',
                 formattedFrom: 'Admin',
                 formattedMerchant: '',
@@ -1386,6 +1392,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         approved: '',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         exportedTo: '',
         currency: 'USD',
         formattedFrom: 'Admin',
@@ -1466,6 +1473,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 paid: '',
                 exported: '',
                 exportFailed: '',
+                exportFailedReason: '',
                 exportedTo: '',
                 currency: 'USD',
                 date: '2024-12-21',
@@ -1536,6 +1544,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         approved: '',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         exportedTo: '',
         currency: 'VND',
         formattedFrom: 'Admin',
@@ -1628,6 +1637,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 paid: '',
                 exported: '',
                 exportFailed: '',
+                exportFailedReason: '',
                 exportedTo: '',
                 currency: 'VND',
                 hasEReceipt: false,
@@ -1702,6 +1712,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 paid: '',
                 exported: '',
                 exportFailed: '',
+                exportFailedReason: '',
                 exportedTo: '',
                 currency: 'VND',
                 hasEReceipt: false,
@@ -1769,6 +1780,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         created: '2024-12-21 13:05:20',
         exported: '',
         exportFailed: '',
+        exportFailedReason: '',
         submitted: '',
         approved: '',
         exportedTo: '',
@@ -8227,6 +8239,70 @@ describe('SearchUIUtils', () => {
                 expect(item?.exportFailed).toBe('');
             });
 
+            it('should show why the current export failed, from the newest integration message of the report', () => {
+                // Given a report whose export failed twice. The Integration Server can send a failure with success true, therefore only the newest message counts.
+                const data = makeFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {},
+                    {
+                        [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${filterTestReportID}`]: {exportFailedTime: '1734859800000000'},
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${filterTestReportID}`]: {
+                            'failure-1': {
+                                reportActionID: 'failure-1',
+                                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                                created: '2024-12-21 09:30:00.000',
+                                originalMessage: {label: 'QuickBooks Online', result: {success: false, messages: ['The vendor does not exist.']}},
+                            },
+                            'failure-2': {
+                                reportActionID: 'failure-2',
+                                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                                created: '2024-12-22 09:30:00.000',
+                                originalMessage: {label: 'QuickBooks Online', result: {success: true, messages: ['Invalid credentials.', 'Connect again.']}},
+                            },
+                        },
+                    },
+                );
+
+                // When the expense rows are built
+                const [sections] = callGetTransactionsSections(data);
+                const item = sections.find((s) => s.transactionID === filterTestTxID);
+
+                // Then the expense shows the text of the newest failure, next to the failure date
+                expect(item?.exportFailedReason).toBe('Invalid credentials., Connect again.');
+            });
+
+            it('should not show a reason when the newest integration message of the report is reconciled', () => {
+                // Given a report with a failure time and a newer message that ignored the failure
+                const data = makeFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {},
+                    {
+                        [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${filterTestReportID}`]: {exportFailedTime: '1734859800000000'},
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${filterTestReportID}`]: {
+                            'failure-1': {
+                                reportActionID: 'failure-1',
+                                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                                created: '2024-12-21 09:30:00.000',
+                                originalMessage: {label: 'QuickBooks Online', result: {success: false, messages: ['The vendor does not exist.']}},
+                            },
+                            'reconciled-1': {
+                                reportActionID: 'reconciled-1',
+                                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                                created: '2024-12-22 09:30:00.000',
+                                originalMessage: {label: 'QuickBooks Online', result: {reconciled: true, messages: ['The failure was ignored.']}},
+                            },
+                        },
+                    },
+                );
+
+                // When the expense rows are built
+                const [sections] = callGetTransactionsSections(data);
+                const item = sections.find((s) => s.transactionID === filterTestTxID);
+
+                // Then the reconciled text is not shown as a failure reason
+                expect(item?.exportFailedReason).toBe('');
+            });
+
             it("should take an expense's paid date from the snapshot payment when the live actions don't include it", () => {
                 // Given a paid report with no paid date of its own, whose payment is only in the snapshot actions
                 const paidAt = '2024-12-22 09:30:00';
@@ -8793,6 +8869,37 @@ describe('SearchUIUtils', () => {
                 const item = sections.find((s) => s.keyForList === rptFilterReportID);
                 expect(item?.firstApproved).toBe(forwardedAt);
                 expect(item?.firstApproverAccountID).toBe(approverAccountID);
+            });
+
+            it('should show why the current export of the report failed, and no reason when the export did not fail', () => {
+                // Given a failure message on a report. The report has a failure time only in the first snapshot.
+                const failureMessage = {
+                    reportActionID: 'failure-1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                    created: '2024-12-22 09:30:00.000',
+                    originalMessage: {label: 'Xero', result: {success: false, messages: ['The account is archived.']}},
+                };
+                const failedData = makeReportFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE},
+                    {},
+                    {
+                        [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${rptFilterReportID}`]: {exportFailedTime: '1734859800000000'},
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: {'failure-1': failureMessage},
+                    },
+                );
+                const exportedData = makeReportFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE},
+                    {},
+                    {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: {'failure-1': failureMessage}},
+                );
+
+                // When the report rows are built
+                const failedItem = callGetReportSections(failedData)[0].find((s) => s.keyForList === rptFilterReportID);
+                const exportedItem = callGetReportSections(exportedData)[0].find((s) => s.keyForList === rptFilterReportID);
+
+                // Then only the report with a current failure shows the reason, because an older message does not tell why the current export failed
+                expect(failedItem?.exportFailedReason).toBe('The account is archived.');
+                expect(exportedItem?.exportFailedReason).toBe('');
             });
 
             it('should leave firstApprover/firstApproved blank when there is no approval action (no FE fallback to managerID/approved)', () => {
