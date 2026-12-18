@@ -31,7 +31,11 @@ trap 'rm -rf "$TEMPORARY_DIRECTORY"' EXIT
 
 # The web build puts each segment into a regular expression
 function isSharedRoutesList {
-  jq --exit-status 'type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Za-z0-9_-]+\\z"))' "$1" > /dev/null 2>&1
+  # The build parses one JSON document. jq otherwise checks only the last result and accepts a BOM or a trailing NUL.
+  jq --exit-status --raw-input --slurp '
+    index("\u0000") == null and (startswith("\uFEFF") | not) and
+    (fromjson | type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Za-z0-9_-]+\\z")))
+  ' "$1" > /dev/null 2>&1
 }
 
 function generateSharedRoutes {

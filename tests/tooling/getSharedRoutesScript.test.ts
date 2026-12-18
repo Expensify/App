@@ -100,6 +100,8 @@ describe('getSharedRoutes.sh', () => {
         ['the started run has no ID', {FAKE_RUN_ID: ''}],
         ['the run fails', {FAKE_CONCLUSION: 'failure'}],
         ['the run does not finish in time', {FAKE_CONCLUSION: ''}],
+        ['the artifact contains two JSON values', {FAKE_ARTIFACT: `{} ${GENERATED_ROUTES}`}],
+        ['the artifact starts with a byte order mark', {FAKE_ARTIFACT: `\uFEFF${GENERATED_ROUTES}`}],
         ['the generated list is empty', {FAKE_ARTIFACT: '[]'}],
         ['the generated list has a value that is not a path segment', {FAKE_ARTIFACT: '["inbox",".*"]'}],
     ])('writes the list the environment serves when %s', (_description, environment) => {
@@ -115,6 +117,7 @@ describe('getSharedRoutes.sh', () => {
     });
 
     test.each([
+        ['serves two JSON values', `${SERVED_ROUTES} ${SERVED_ROUTES}`],
         ['serves no list', ''],
         ['serves a page instead of a list', '<!DOCTYPE html>'],
     ])('writes no file when Classic generates no list and the environment %s', (_description, served) => {
