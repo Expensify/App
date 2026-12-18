@@ -39,16 +39,21 @@ function isSharedRoutesList {
 }
 
 function generateSharedRoutes {
-  local runID conclusion
+  local runID conclusion routeFirstSegments
   if [[ ! "$MAX_ATTEMPTS" =~ ^[0-9]+$ || ! "$SECONDS_BETWEEN_ATTEMPTS" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     echo "Expected a numeric attempt limit and polling interval." >&2
+    return 1
+  fi
+
+  if ! routeFirstSegments="$(cat "$ROUTE_FIRST_SEGMENTS_FILE")" || [[ -z "$routeFirstSegments" ]]; then
+    echo "Could not read the build's route segments." >&2
     return 1
   fi
 
   if ! runID="$(gh api --method POST "repos/$CLASSIC_REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
     --header "X-GitHub-Api-Version: $GITHUB_API_VERSION" \
     --raw-field ref="$CLASSIC_REF" \
-    --raw-field "inputs[routeFirstSegments]=$(cat "$ROUTE_FIRST_SEGMENTS_FILE")" \
+    --raw-field "inputs[routeFirstSegments]=$routeFirstSegments" \
     --jq '.workflow_run_id | select(type == "number")')" || [[ ! "$runID" =~ ^[0-9]+$ ]]; then
     echo "Could not start $WORKFLOW in $CLASSIC_REPOSITORY." >&2
     return 1

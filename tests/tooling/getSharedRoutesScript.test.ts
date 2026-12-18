@@ -73,6 +73,19 @@ describe('getSharedRoutes.sh', () => {
         fs.rmSync(directory, {recursive: true, force: true});
     });
 
+    test('skips dispatch when the build has no route segments file', () => {
+        // Given a missing input that would send an empty field to Classic
+        fs.unlinkSync(path.join(directory, 'routeFirstSegments.json'));
+
+        // When the deploy requests shared routes
+        const result = runScript({});
+
+        // Then it goes straight to the previous deploy
+        expect(result.calls).not.toContain('api');
+        expect(result.sharedRoutes).toBe(SERVED_ROUTES);
+        expect(result.stdout).toContain('::warning::');
+    });
+
     test('writes the list Classic generated', () => {
         // Given a run in Classic's repository that succeeds
         // When a deploy gets the shared routes
