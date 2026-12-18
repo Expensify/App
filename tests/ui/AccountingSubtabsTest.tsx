@@ -148,6 +148,7 @@ describe('Accounting subtabs', () => {
 
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.FLAT_NAV]);
         await waitForBatchedUpdatesWithAct();
     });
 
