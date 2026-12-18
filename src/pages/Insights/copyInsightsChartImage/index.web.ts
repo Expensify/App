@@ -26,12 +26,14 @@ async function captureChartImage(chartReady: Promise<InsightsChartImageSource>):
 
 async function copyInsightsChartImage(chartReady: Promise<InsightsChartImageSource>): Promise<void> {
     const image = captureChartImage(chartReady);
+    // Capture may fail while the browser is still checking clipboard permission.
+    const captureFinished = image.catch(() => {});
     try {
         // Safari needs the write to start before awaiting the image.
         await navigator.clipboard.write([new ClipboardItem({[CONST.IMAGE_FILE_FORMAT.PNG]: image})]);
     } finally {
         // A denied write can finish before capture. Keep capture mode active until both settle.
-        await image.catch(() => {});
+        await captureFinished;
     }
 }
 

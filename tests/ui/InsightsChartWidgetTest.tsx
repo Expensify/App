@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import ComposeProviders from '@components/ComposeProviders';
@@ -20,6 +20,8 @@ import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import type {CopyInsightsChart} from '@pages/Insights/exportInsightsDashboard/types';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 
 import CONST from '@src/CONST';
@@ -40,9 +42,13 @@ jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
 jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 jest.mock('@components/WidgetContainer', () => {
     const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
-    return ({titleRightContent, children}: React.PropsWithChildren<{titleRightContent?: React.ReactNode}>) => (
-        <MockView>
-            <MockView testID="widgetHeader">{titleRightContent}</MockView>
+    type MockWidgetProps = React.PropsWithChildren<{ref?: React.Ref<React.ComponentRef<typeof View>>; titleContent?: React.ReactNode; titleRightContent?: React.ReactNode}>;
+    return ({ref, titleContent, titleRightContent, children}: MockWidgetProps) => (
+        <MockView ref={ref}>
+            <MockView testID="widgetHeader">
+                {titleContent}
+                {titleRightContent}
+            </MockView>
             <MockView testID="widgetContent">{children}</MockView>
         </MockView>
     );
@@ -80,6 +86,8 @@ function renderWidget({
     isAwaitingData,
     eligiblePolicyIDs,
     onCopyChartImage,
+    handledByStage,
+    filters = FILTERS,
     controls,
     children,
 }: React.PropsWithChildren<{
@@ -92,6 +100,8 @@ function renderWidget({
     isAwaitingData?: boolean;
     eligiblePolicyIDs?: string[];
     onCopyChartImage?: CopyInsightsChart;
+    handledByStage?: InsightsHandledByStage;
+    filters?: InsightsFilters;
     controls?: React.ReactNode;
 }> = {}) {
     return render(
@@ -108,19 +118,21 @@ function renderWidget({
                     isAverageLoaded={undefined}
                     isAwaitingData={isAwaitingData}
                     eligiblePolicyIDs={eligiblePolicyIDs}
-                    filters={FILTERS}
-                    insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
+                    filters={filters}
+                    insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: filters.date, groupCurrency: filters.groupCurrency}}
                     supportsDrillIn={supportsDrillIn}
                     onRetry={jest.fn()}
                     asOfDate={asOfDate}
                     isWorkspaceControlShown={isWorkspaceControlShown}
                     onCopyChartImage={onCopyChartImage}
+                    handledByStage={handledByStage}
                 >
                     {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                     {children}
                 </InsightsChartWidget>
             </ChartCaptureContext.Provider>
         </ComposeProviders>,
+        {createNodeMock: () => ({})},
     );
 }
 
@@ -183,6 +195,49 @@ describe('Insights chart image action', () => {
         expect(copyAction?.shouldCallAfterModalHide).toBe(false);
         expect(onCopyChartImage).toHaveBeenCalledTimes(1);
         expect(menuItems?.map((item) => item.sentryLabel)).toContain(CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV);
+    });
+
+    it.each([
+        {
+            label: 'Approve',
+            dashboardID: CONST.INSIGHTS.DASHBOARD.EFFICIENCY,
+            chart: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.EFFICIENCY].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.HANDLED_BY),
+            handledByStage: CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE,
+            requiresCanvas: false,
+        },
+        {
+            label: 'Running total',
+            filters: {...FILTERS, groupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY} satisfies InsightsFilters,
+            requiresCanvas: true,
+        },
+    ])('keeps $label as plain text in the copied card', async ({label, requiresCanvas, ...chartProps}) => {
+        // Given a loaded card whose selected setting is normally shown in a control
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined, isEveryItemExcluded: false});
+        const finishCopy = Promise.withResolvers<void>();
+        const captureReady = jest.fn();
+        const onCopyChartImage = jest.fn(async (prepareChart: Parameters<CopyInsightsChart>[0]) => {
+            captureReady(await prepareChart());
+            await finishCopy.promise;
+        });
+        renderWidget({...chartProps, onCopyChartImage, controls: <Text>Chart controls</Text>});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user copies the card
+        const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
+        const copyAction = menuItems?.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
+        await act(async () => copyAction?.onSelected?.());
+
+        // Then the copy keeps the selected label without including the interactive controls
+        const [liveHeader, copiedHeader] = screen.getAllByTestId('widgetHeader', {includeHiddenElements: true});
+        expect(captureReady).toHaveBeenCalledWith(expect.objectContaining({requiresCanvas}));
+        expect(within(liveHeader).queryByText(label)).toBeNull();
+        expect(within(copiedHeader).getByText(label, {includeHiddenElements: true})).toBeTruthy();
+        expect(within(copiedHeader).queryByText('Chart controls', {includeHiddenElements: true})).toBeNull();
+        await act(async () => {
+            finishCopy.resolve();
+            await onCopyChartImage.mock.results.at(0)?.value;
+        });
     });
 });
 

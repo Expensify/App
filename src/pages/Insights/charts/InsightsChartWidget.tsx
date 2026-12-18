@@ -147,6 +147,7 @@ type InsightsChartWidgetProps = {
     /** Whether the page controls above the dashboard show Workspace, so an empty chart suggests picking another workspace */
     isWorkspaceControlShown: boolean;
 
+    /** Must start the clipboard write during the menu click so Safari allows it. */
     onCopyChartImage?: CopyInsightsChart;
 
     /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
@@ -386,6 +387,12 @@ function InsightsChartCard({
             : undefined;
     const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
+    const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
+    const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
+    const subtitleLabels = Object.entries({
+        stage: violationStageLabel ?? handledByStageLabel,
+        runningTotal: onImageReady && shouldShowRunningTotal ? translate('insightsPage.runningTotal') : undefined,
+    }).filter(([, label]) => label !== undefined);
     let headerMenu: React.ReactNode = null;
     // The stage row stays reachable while the picked stage is empty or failed, so the user can switch back
     if (shownViolationStage && onViolationStageChange) {
@@ -423,18 +430,19 @@ function InsightsChartCard({
             ref={onImageReady ? setChartElement : undefined}
             title={translate(chart.titleKey)}
             titleContent={
-                shownViolationStage || exclusionsNote ? (
+                subtitleLabels.length > 0 || exclusionsNote ? (
                     <>
                         <Text style={styles.getWidgetContainerTitleStyle(theme.text)}>{translate(chart.titleKey)}</Text>
-                        {!!shownViolationStage && (
+                        {subtitleLabels.map(([key, label]) => (
                             <Text
+                                key={key}
                                 variant="label"
                                 style={styles.textSupporting}
                                 numberOfLines={1}
                             >
-                                {translate(`insightsPage.violationStage.${shownViolationStage}`)}
+                                {label}
                             </Text>
-                        )}
+                        ))}
                         {exclusionsNote}
                     </>
                 ) : undefined

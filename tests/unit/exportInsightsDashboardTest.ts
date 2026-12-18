@@ -53,6 +53,32 @@ const captureNode = jest.mocked<(node: Node, options?: Options) => Promise<HTMLC
 const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.web.ts').default;
 const {default: copyInsightsChartImage} = jest.requireActual<typeof CopyInsightsChartImageModule>('@pages/Insights/copyInsightsChartImage/index.web.ts');
 
+type MockClipboardItems = Array<{data: Record<string, Promise<Blob>>}>;
+
+function mockImageClipboard(write: (items: MockClipboardItems) => Promise<void>) {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const clipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {write}});
+    Object.defineProperty(globalThis, 'ClipboardItem', {
+        configurable: true,
+        value: class ClipboardItem {
+            constructor(readonly data: Record<string, Promise<Blob>>) {}
+        },
+    });
+    return () => {
+        if (clipboard) {
+            Object.defineProperty(navigator, 'clipboard', clipboard);
+        } else {
+            Reflect.deleteProperty(navigator, 'clipboard');
+        }
+        if (clipboardItem) {
+            Object.defineProperty(globalThis, 'ClipboardItem', clipboardItem);
+        } else {
+            Reflect.deleteProperty(globalThis, 'ClipboardItem');
+        }
+    };
+}
+
 describe('exportInsightsDashboard on web', () => {
     const fillRect = jest.fn();
     const drawImage = jest.fn();
@@ -139,18 +165,10 @@ describe('exportInsightsDashboard on web', () => {
         }
         dashboard.appendChild(document.createElement('div'));
         const captureReady = Promise.withResolvers<InsightsChartImageSource>();
-        const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-        const clipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
-        const write = jest.fn(async ([item]: Array<{data: Record<string, Promise<Blob>>}>) => {
+        const write = jest.fn(async ([item]: MockClipboardItems) => {
             await expect(item.data['image/png']).resolves.toMatchObject({type: 'image/png'});
         });
-        Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {write}});
-        Object.defineProperty(globalThis, 'ClipboardItem', {
-            configurable: true,
-            value: class ClipboardItem {
-                constructor(readonly data: Record<string, Promise<Blob>>) {}
-            },
-        });
+        const restoreClipboard = mockImageClipboard(write);
         captureNode.mockResolvedValueOnce(document.createElement('canvas'));
 
         try {
@@ -167,16 +185,31 @@ describe('exportInsightsDashboard on web', () => {
             expect(createDownloadLink).not.toHaveBeenCalled();
         } finally {
             dashboard.remove();
-            if (clipboard) {
-                Object.defineProperty(navigator, 'clipboard', clipboard);
-            } else {
-                Reflect.deleteProperty(navigator, 'clipboard');
-            }
-            if (clipboardItem) {
-                Object.defineProperty(globalThis, 'ClipboardItem', clipboardItem);
-            } else {
-                Reflect.deleteProperty(globalThis, 'ClipboardItem');
-            }
+            restoreClipboard();
+        }
+    });
+
+    it('handles a failed capture while the browser is still checking clipboard permission', async () => {
+        // Given a browser that waits for permission before reading the clipboard item
+        const permissionCheck = Promise.withResolvers<void>();
+        const restoreClipboard = mockImageClipboard(async ([item]) => {
+            await permissionCheck.promise;
+            await item.data['image/png'];
+        });
+        const captureReady = Promise.withResolvers<InsightsChartImageSource>();
+        try {
+            // When the chart fails before the browser reads the image
+            const copy = copyInsightsChartImage(captureReady.promise);
+            captureReady.reject(new Error('Chart did not render'));
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 0);
+            });
+            permissionCheck.resolve();
+
+            // Then the failure reaches the caller without an unhandled rejection
+            await expect(copy).rejects.toThrow('Chart did not render');
+        } finally {
+            restoreClipboard();
         }
     });
 

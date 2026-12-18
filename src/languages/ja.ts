@@ -1490,7 +1490,7 @@ const translations: TranslationDeepObject<typeof en> = {
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
         copyChartImage: '画像としてコピー',
-        copyChartImageError: 'グラフをコピーできませんでした。もう一度お試しください。',
+        copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
         chartImageCopied: '画像をコピーしました',
     },
     allSettingsScreen: {

@@ -1479,7 +1479,7 @@ const translations = {
         viewOnSpend: 'View on Spend',
         copyChartImage: 'Copy as image',
         chartImageCopied: 'Image copied',
-        copyChartImageError: 'Couldn’t copy the chart. Please try again.',
+        copyChartImageError: 'Couldn’t copy the image. Please try again.',
         explain: 'Explain',
         explainChartPrompt: (chartTitle: string) => `Explain the data in ${chartTitle}.`,
         // @context Screen reader label of a chart's Explain button. chartTitle is the chart's name, such as "Spend over time".
