@@ -97,7 +97,6 @@ import {View} from 'react-native';
 import type {IOURequestStepConfirmationProps} from './types';
 import type {ConfirmationSubmissionParams, ConfirmationVariantProps} from './variants/types';
 
-import useActiveFieldRefocus from './useActiveFieldRefocus';
 import useConfirmationTransactionPager from './useConfirmationTransactionPager';
 import useParticipantPickerState from './useParticipantPickerState';
 import useSubmitDestinationPreMount from './useSubmitDestinationPreMount';
@@ -169,6 +168,8 @@ function IOURequestStepConfirmationContent({
     navigation,
     isDiscardModalVisible = false,
     onUnsavedAmountInputChange,
+    onActiveFieldChange,
+    onFormFocus,
 }: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
@@ -415,8 +416,6 @@ function IOURequestStepConfirmationContent({
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
 
-    const {setActiveField, clearActiveFieldUnlessFocused} = useActiveFieldRefocus();
-
     const {destinationReportID, optimisticP2PDestinationReportID, preMountDestinationReportID, revealPreMountDestination, cleanupPreMount, onExpenseWriteWillStart} =
         useSubmitDestinationPreMount({
             transaction,
@@ -650,7 +649,7 @@ function IOURequestStepConfirmationContent({
         shouldHideToSection,
         onUnsavedAmountInputChange,
         isDiscardModalVisible,
-        onActiveFieldChange: setActiveField,
+        onActiveFieldChange,
     };
 
     const renderSubmissionVariant = () => {
@@ -813,7 +812,7 @@ function IOURequestStepConfirmationContent({
                     {/* Only the form listens, so moving focus to the header's Back button doesn't count as leaving the field */}
                     <View
                         style={styles.flex1}
-                        onFocus={clearActiveFieldUnlessFocused}
+                        onFocus={onFormFocus}
                     >
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}
                         {PDFValidationComponent}

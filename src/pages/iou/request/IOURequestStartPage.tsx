@@ -49,6 +49,7 @@ import CreateFlowTabSwitchGuard from './CreateFlowTabSwitchGuard';
 import DynamicIOURequestStepDistance from './step/DynamicIOURequestStepDistance';
 import {IOURequestStepAmountWithTransactionOnly} from './step/IOURequestStepAmount';
 import {IOURequestStepConfirmationContentWithWritableReportOrNotFound as IOURequestStepConfirmationContent} from './step/IOURequestStepConfirmation';
+import useActiveFieldRefocus from './step/IOURequestStepConfirmation/useActiveFieldRefocus';
 import IOURequestStepHours from './step/IOURequestStepHours';
 import IOURequestStepPerDiem from './step/IOURequestStepPerDiem';
 import IOURequestStepPerDiemWorkspace from './step/IOURequestStepPerDiemWorkspace';
@@ -209,6 +210,9 @@ function IOURequestStartPage({
     // mounts for PAY - the embedded confirmation carries the amount inline, so there is no separate step left to skip.
     const shouldEmbedConfirmation = shouldUseTab || iouType === CONST.IOU.TYPE.PAY;
 
+    // The prompt is shown from this page, so this page remembers the field Cancel puts the cursor back in
+    const {setActiveField, clearActiveFieldUnlessFocused, refocusActiveField} = useActiveFieldRefocus();
+
     // This page is the first screen of the flow, so closing the RHP from any step asks first when the flow holds user input.
     // INVOICE doesn't use it: its first screen is the embedded amount step, which has its own guard.
     const {isFlowDirty, isDiscardModalVisible, setHasUnsavedInput} = useCreateFlowDiscardGuard({
@@ -224,6 +228,7 @@ function IOURequestStartPage({
                 requestAnimationFrame(() => resolve());
             });
         },
+        onCancel: refocusActiveField,
     });
 
     const navigateBack = () => {
@@ -306,6 +311,8 @@ function IOURequestStartPage({
                 shouldHideHeader
                 isDiscardModalVisible={isDiscardModalVisible}
                 onUnsavedAmountInputChange={setHasUnsavedInput}
+                onActiveFieldChange={setActiveField}
+                onFormFocus={clearActiveFieldUnlessFocused}
             />
         );
     }
@@ -356,7 +363,10 @@ function IOURequestStartPage({
                                         <TopTab.Screen name={CONST.TAB_REQUEST.MANUAL}>
                                             {() => (
                                                 <TabScreenWithFocusTrapWrapper>
-                                                    <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
+                                                    <CreateFlowTabSwitchGuard
+                                                        hasUnsavedChanges={isFlowDirty}
+                                                        onCancel={refocusActiveField}
+                                                    />
                                                     {manualContent}
                                                 </TabScreenWithFocusTrapWrapper>
                                             )}
@@ -389,7 +399,10 @@ function IOURequestStartPage({
                                             <TopTab.Screen name={CONST.TAB_REQUEST.PER_DIEM}>
                                                 {() => (
                                                     <TabScreenWithFocusTrapWrapper>
-                                                        <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
+                                                        <CreateFlowTabSwitchGuard
+                                                            hasUnsavedChanges={isFlowDirty}
+                                                            onCancel={refocusActiveField}
+                                                        />
                                                         {shouldShowWorkspaceSelectForPerDiem ? (
                                                             <IOURequestStepPerDiemWorkspace
                                                                 route={route}
@@ -401,6 +414,8 @@ function IOURequestStartPage({
                                                                 route={route}
                                                                 navigation={navigation}
                                                                 isDiscardModalVisible={isDiscardModalVisible}
+                                                                onActiveFieldChange={setActiveField}
+                                                                onFormFocus={clearActiveFieldUnlessFocused}
                                                             />
                                                         )}
                                                     </TabScreenWithFocusTrapWrapper>

@@ -5,6 +5,7 @@
  */
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
@@ -45,9 +46,15 @@ type IOURequestStepPerDiemProps = WithWritableReportOrNotFoundProps<typeof SCREE
 
         /** Whether the create page's discard prompt covers the form, which keeps its inline inputs read-only */
         isDiscardModalVisible?: boolean;
+
+        /** Reports the field the user moved to, so the create page can put the cursor back in it when its discard prompt is cancelled */
+        onActiveFieldChange?: OnActiveFieldChange;
+
+        /** Called when focus lands on any control of the form, which tells the create page whether the user left the field they were typing in */
+        onFormFocus?: () => void;
     };
 
-function IOURequestStepPerDiem({report, route, navigation, transaction, explicitPolicyID, isDiscardModalVisible}: IOURequestStepPerDiemProps) {
+function IOURequestStepPerDiem({report, route, navigation, transaction, explicitPolicyID, isDiscardModalVisible, onActiveFieldChange, onFormFocus}: IOURequestStepPerDiemProps) {
     const {
         params: {action, iouType, transactionID, reportID, backToReport},
     } = route;
@@ -114,6 +121,8 @@ function IOURequestStepPerDiem({report, route, navigation, transaction, explicit
                         navigation={navigation}
                         shouldHideHeader
                         isDiscardModalVisible={isDiscardModalVisible}
+                        onActiveFieldChange={onActiveFieldChange}
+                        onFormFocus={onFormFocus}
                     />
                 ) : (
                     // The header and tab bar stay above this loader, so per UI-1 it is an ActivityIndicator.
