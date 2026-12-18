@@ -17,10 +17,13 @@ import {clearLastSearchParams} from '@userActions/ReportNavigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Rule} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
 import React from 'react';
+
+import createMock from '../utils/createMock';
 
 type MockUseCreateReportParams = {
     onCreateReport: (policy: unknown, isTrackIntentUser: boolean, rules: unknown, shouldDismissEmptyReportsConfirmation?: boolean) => void;
@@ -486,7 +489,8 @@ describe('useCreateNavigationSuggestions', () => {
         const onCreateReport = mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport;
 
         // When the hook resolves a workspace and calls back with it
-        act(() => onCreateReport?.(submitPolicy, true, undefined, true));
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule-1`]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: submitPolicy.id})};
+        act(() => onCreateReport?.(submitPolicy, true, rules, true));
 
         // Then the report is created on that workspace with the personal details from the context, and the Reports root is pushed first so back returns to the list
         expect(createNewReport).toHaveBeenCalledWith(
@@ -496,7 +500,7 @@ describe('useCreateNavigationSuggestions', () => {
                 policy: submitPolicy,
                 isTrackIntentUser: true,
                 getCurrencyDecimals: mockGetCurrencyDecimals,
-                rules: undefined,
+                rules,
                 personalDetailsByLogins,
                 shouldDismissEmptyReportsConfirmation: true,
             }),

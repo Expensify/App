@@ -13,10 +13,12 @@ import {openTravelDotLink} from '@libs/openTravelDotLink';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Rule} from '@src/types/onyx';
 
 import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -498,5 +500,51 @@ describe('QuickCreationActionsBar - transaction violations', () => {
         // Then the bar does not re-render, so a violation change anywhere in the app doesn't cost it a render
         expect(renderCountBeforeChange).toBeGreaterThan(0);
         expect(onRender).toHaveBeenCalledTimes(renderCountBeforeChange);
+    });
+});
+
+describe('QuickCreationActionsBar - create report data', () => {
+    const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+    const STORED_RULE = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: MOCK_POLICY_ID});
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('creates the report with the stored onboarding choice and rules', async () => {
+        // Given a track-intent user with one workspace and a rule stored
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, {
+                id: MOCK_POLICY_ID,
+                name: 'Test Workspace',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                pendingAction: null,
+                owner: CURRENT_USER_EMAIL,
+                outputCurrency: CONST.CURRENCY.USD,
+            });
+            await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+            await Onyx.set(RULE_KEY, STORED_RULE);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Home "Report" quick action is pressed
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(translateLocal('common.report')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is created with the onboarding choice and rules useCreateReport read at the press
+        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[RULE_KEY]: STORED_RULE}}));
     });
 });
