@@ -76,13 +76,41 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@libs/TransactionUtils', () => ({
     shouldShowAttendees: () => false,
 }));
+const mockGetValidGroupBy = jest.fn();
 jest.mock('@libs/SearchQueryUtils', () => ({
     isDefaultExpensesQuery: () => false,
     queryHasViolationFilter: () => false,
     getEffectiveSortBy: (queryJSON: {sortBy?: string} | undefined) => queryJSON?.sortBy,
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- the jest.fn() mock is untyped, so it returns any
+    getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
 }));
 jest.mock('@libs/ReportUtils', () => ({
     selectFilteredReportActions: (value: unknown) => value,
+    selectFilteredReportActionsForReports: (value: unknown) => value,
+}));
+// Stands in for live Onyx: the scoped read only returns actions of the requested reports that exist live, like the real selector
+const mockLiveReportActions: Record<string, unknown[]> = {};
+// Equal requests get the same object back, like useOnyx does when the selected value is unchanged
+const mockLiveReportActionsByRequest = new Map<string, Record<string, unknown[]>>();
+const mockUseLiveFilteredReportActions = jest.fn((reportIDs: Set<string> = new Set<string>()) => {
+    const requestKey = [...reportIDs].join(',');
+    const cachedLiveReportActions = mockLiveReportActionsByRequest.get(requestKey);
+    if (cachedLiveReportActions) {
+        return cachedLiveReportActions;
+    }
+    const liveReportActions: Record<string, unknown[]> = {};
+    for (const reportID of reportIDs) {
+        const reportActionsKey = `reportActions_${reportID}`;
+        if (mockLiveReportActions[reportActionsKey]) {
+            liveReportActions[reportActionsKey] = mockLiveReportActions[reportActionsKey];
+        }
+    }
+    mockLiveReportActionsByRequest.set(requestKey, liveReportActions);
+    return liveReportActions;
+});
+jest.mock('@components/Search/hooks/useLiveFilteredReportActions', () => ({
+    __esModule: true,
+    default: (reportIDs?: Set<string>) => mockUseLiveFilteredReportActions(reportIDs),
 }));
 jest.mock('@src/selectors/AdvancedSearchFiltersForm', () => ({
     columnsSelector: (value: unknown) => value,
@@ -91,7 +119,6 @@ jest.mock('@src/selectors/AdvancedSearchFiltersForm', () => ({
 const mockGetSections = jest.fn();
 const mockGetSortedSections = jest.fn();
 const mockGetColumnsToShow = jest.fn();
-const mockGetValidGroupBy = jest.fn();
 const mockIsSearchDataLoaded = jest.fn();
 jest.mock('@libs/SearchUIUtils', () => ({
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
@@ -100,8 +127,6 @@ jest.mock('@libs/SearchUIUtils', () => ({
     getSortedSections: (...args: unknown[]) => mockGetSortedSections(...args),
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     getColumnsToShow: (...args: unknown[]) => mockGetColumnsToShow(...args),
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     isSearchDataLoaded: (...args: unknown[]) => mockIsSearchDataLoaded(...args),
     isTransactionGroupListItemType: (item: Record<string, unknown>) => 'transactions' in item,
@@ -174,6 +199,10 @@ describe('useSearchSnapshot', () => {
             delete onyxData[key];
         }
         mockUseOnyx.mockClear();
+        mockLiveReportActionsByRequest.clear();
+        for (const key of Object.keys(mockLiveReportActions)) {
+            delete mockLiveReportActions[key];
+        }
         mockGetSections.mockReset().mockReturnValue([[], 0, false]);
         mockGetSortedSections.mockReset().mockReturnValue([]);
         mockGetColumnsToShow.mockReset().mockReturnValue([]);
@@ -714,5 +743,57 @@ describe('useSearchSnapshot', () => {
 
         // Then the two deleted rows fill the page, because offline the user sees them
         expect(result.current.data.map((item) => item.keyForList)).toEqual(['0', '1']);
+    });
+
+    describe('live report actions read only for the reports shown', () => {
+        it('reads live actions for the report of an optimistic transaction the snapshot does not have yet', () => {
+            // Given an expense created offline, so its report exists only in the optimistic data and not in the snapshot
+            const searchResults = makeSearchResults();
+            const optimisticReportActions = [{reportActionID: 'optimistic'}];
+            mockLiveReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}optimisticReport`] = optimisticReportActions;
+            const dataWithOptimisticTransaction = {...searchResults.data, [`${ONYXKEYS.COLLECTION.TRANSACTION}optimistic`]: {transactionID: 'optimistic', reportID: 'optimisticReport'}};
+            mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(dataWithOptimisticTransaction));
+
+            // When the search is projected
+            renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON(), searchResults, transactions: undefined, reportActions: undefined}));
+
+            // Then the sections get that report's live actions, so its export and workflow state match the whole-collection read
+            expect(mockGetSections).toHaveBeenCalledWith(expect.objectContaining({reportActions: {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}optimisticReport`]: optimisticReportActions}}));
+        });
+
+        it('reads live actions for the transactions of each loaded group', () => {
+            // Given a grouped search whose group search returned an expense on a report the top level snapshot does not list
+            const searchResults = makeSearchResults();
+            mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(searchResults.data));
+            const groupReportActions = [{reportActionID: 'group'}];
+            mockLiveReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}groupReport`] = groupReportActions;
+            const groupHash = 44;
+            const groupData = {[`${ONYXKEYS.COLLECTION.TRANSACTION}g`]: {transactionID: 'g', reportID: 'groupReport'}};
+            const groups = [{keyForList: 'group0', transactions: [], transactionsQueryJSON: {hash: groupHash}}];
+            mockGroupSnapshots = {[String(groupHash)]: {data: groupData, search: {hasMoreResults: false}}};
+            mockGetSections.mockImplementation(({data}: {data: unknown}) => (data === groupData ? [[{transactionID: 'g'}], 1, false] : [groups, groups.length, false]));
+
+            // When the grouped search is projected
+            renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON({groupBy: CONST.SEARCH.GROUP_BY.FROM}), searchResults, transactions: undefined, reportActions: undefined}));
+
+            // Then the group's sections get the live actions of that expense's report
+            expect(mockGetSections).toHaveBeenCalledWith(
+                expect.objectContaining({data: groupData, reportActions: {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}groupReport`]: groupReportActions}}),
+            );
+        });
+
+        it('leaves out a shown report with no live actions so the sections fall back to the snapshot actions', () => {
+            // Given a shown report whose actions only the snapshot holds, because the user never opened it
+            const searchResults = makeSearchResults();
+            const dataWithReport = {...searchResults.data, [`${ONYXKEYS.COLLECTION.REPORT}snapshotOnly`]: {reportID: 'snapshotOnly'}};
+            mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(dataWithReport));
+
+            // When the search is projected
+            renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON(), searchResults, transactions: undefined, reportActions: undefined}));
+
+            // Then the scoped read asks for that report but hands no entry for it, so the sections use the snapshot actions as before
+            expect(mockUseLiveFilteredReportActions).toHaveBeenCalledWith(new Set(['snapshotOnly']));
+            expect(mockGetSections).toHaveBeenCalledWith(expect.objectContaining({data: dataWithReport, reportActions: {}}));
+        });
     });
 });

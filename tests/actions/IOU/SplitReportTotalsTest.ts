@@ -1,6 +1,9 @@
+import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import '@libs/actions/IOU/MoneyRequest';
 import {createSplitsAndOnyxData} from '@libs/actions/IOU/Split';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import {writeWhenReady} from '@libs/API/writeWhenReady';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
@@ -16,6 +19,7 @@ import type {PersonalDetailsList, Policy, PolicyTagLists, Report} from '@src/typ
 import type {Participant as IOUParticipant, SplitExpense} from '@src/types/onyx/IOU';
 import type {Participant} from '@src/types/onyx/Report';
 import type {SplitShares} from '@src/types/onyx/Transaction';
+import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry, OnyxMergeCollectionInput} from 'react-native-onyx';
 
@@ -25,7 +29,8 @@ import Onyx from 'react-native-onyx';
 import currencyList from '../../unit/currencyList.json';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {getGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../../utils/TestHelper';
+import getFlaggedTransactionIDs from '../../utils/pendingNewTransactionFlags';
+import {getGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const topMostReportID = '23423423';
@@ -58,9 +63,9 @@ jest.mock('@react-navigation/native');
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => jest.fn());
 jest.mock('@libs/actions/IOU/PendingNewTransactions', () => ({
-    addPendingNewTransactionIDs: jest.fn(),
-    deletePendingNewTransactionIDs: jest.fn(),
-    isOneToTwoTransactionTransition: jest.fn(() => false),
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/PendingNewTransactions'),
+    flagNewTransactionForChatPreview: jest.fn(),
+    deletePendingNewTransactionFlags: jest.fn(),
 }));
 jest.mock('@libs/API/writeWhenReady');
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
@@ -120,7 +125,6 @@ describe('actions/IOU', () => {
             keys: ONYXKEYS,
             initialKeyStates: {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
@@ -428,6 +432,7 @@ describe('actions/IOU', () => {
             [JULES_ACCOUNT_ID]: {accountID: JULES_ACCOUNT_ID, login: JULES_EMAIL, displayName: 'Jules'},
             [VIT_ACCOUNT_ID]: {accountID: VIT_ACCOUNT_ID, login: VIT_EMAIL, displayName: 'Vit'},
         };
+        const mockPersonalDetailsByLogins = buildPersonalDetailsByLogin(mockPersonalDetails);
 
         const baseTransactionParams = {
             amount: 400,
@@ -448,9 +453,12 @@ describe('actions/IOU', () => {
                 existingSplitChatReportID?: string;
                 transactionParamOverrides?: Partial<typeof baseTransactionParams>;
                 participantsPolicyTags?: Record<string, PolicyTagLists>;
+                existingTransactionDraft?: Transaction;
+                policyDraft?: Policy;
             } = {},
         ) => ({
             getCurrencyDecimals: getCurrencyDecimalsLocal,
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
             participants: overrides.participants ?? [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
@@ -472,6 +480,29 @@ describe('actions/IOU', () => {
             formatPhoneNumber,
             rules: undefined,
             isVendorMatchingBetaEnabled: false,
+            existingTransactionDraft: overrides.existingTransactionDraft,
+            policyDraft: overrides.policyDraft,
+        });
+
+        it('merges the transaction draft into the optimistic split transaction', () => {
+            // Given a distance transaction draft
+            const existingTransactionDraft: Transaction = {
+                transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '',
+                merchant: 'test',
+                reportID: '',
+                comment: {},
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+            };
+
+            // When creating splits and Onyx data with that draft
+            const result = createSplitsAndOnyxData(buildParams({existingTransactionDraft}));
+
+            // Then the optimistic split transaction carries the draft's distance request type
+            const splitTransactionUpdate = result.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${result.splitData.transactionID}`);
+            expect(splitTransactionUpdate?.value).toEqual(expect.objectContaining({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE}));
         });
 
         it('returns valid splitData with chatReportID, transactionID, and reportActionID', () => {
@@ -700,6 +731,61 @@ describe('actions/IOU', () => {
 
             expect(recentlyUsedTagsUpdate?.value).toMatchObject({[tagListName]: [tagName]});
         });
+
+        it('creates a submitted expense report when the workspace draft has instant submit enabled', async () => {
+            // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+            const policyID = 'test_policy_draft_1';
+            const existingExpenseChatID = rand64();
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
+                [`${ONYXKEYS.COLLECTION.REPORT}${existingExpenseChatID}`]: {
+                    reportID: existingExpenseChatID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    policyID,
+                    isOwnPolicyExpenseChat: true,
+                    participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT},
+                },
+            });
+            await waitForBatchedUpdates();
+            const policyDraft = createMock<Policy>({
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            });
+
+            // When splitting an expense inside that workspace chat without the ASAP submit beta
+            const result = createSplitsAndOnyxData(
+                buildParams({
+                    existingSplitChatReportID: existingExpenseChatID,
+                    participants: [
+                        {
+                            accountID: CARLOS_ACCOUNT_ID,
+                            login: CARLOS_EMAIL,
+                            isPolicyExpenseChat: true,
+                            isOwnPolicyExpenseChat: true,
+                            policyID,
+                        },
+                    ],
+                    policyDraft,
+                }),
+            );
+
+            // Then the new expense report is submitted right away, because instant submit comes from the draft workspace settings
+            const expenseReportUpdate = result.onyxData.optimisticData?.find(
+                (update) =>
+                    update.key.startsWith(ONYXKEYS.COLLECTION.REPORT) &&
+                    !!update.value &&
+                    typeof update.value === 'object' &&
+                    'type' in update.value &&
+                    update.value.type === CONST.REPORT.TYPE.EXPENSE,
+            );
+            expect(expenseReportUpdate?.value).toMatchObject({
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
+        });
     });
 
     describe('Pending new transaction ID registration in updateSplitTransactionsFromSplitExpensesFlow', () => {
@@ -708,6 +794,8 @@ describe('actions/IOU', () => {
 
         function buildBaseParams(overrides: Record<string, unknown> = {}) {
             return {
+                translate: translateLocal,
+                personalDetailsByLogins: {},
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
@@ -745,6 +833,15 @@ describe('actions/IOU', () => {
             };
         }
 
+        /** The failure data of the split write, which the mocked writeWhenReady holds instead of sending. */
+        function getSplitWriteFailureData() {
+            const onyxData = jest.mocked(writeWhenReady).mock.calls.at(-1)?.[2];
+            if (!onyxData?.failureData) {
+                throw new Error('Expected the split write to include failure data');
+            }
+            return onyxData.failureData;
+        }
+
         function getPendingNewTransactionIDsFromOnyx(reportID: string) {
             return new Promise<Record<string, unknown> | undefined>((resolve) => {
                 const connection = Onyx.connect({
@@ -780,8 +877,7 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
 
             // Then nothing is registered — no highlight for reverse splits
-            const pendingNewTransactionIDs = await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID);
-            expect(pendingNewTransactionIDs?.['new-merged-tx']).toBeUndefined();
+            expect(getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID))).toEqual([]);
         });
 
         it('skips registration when the expense report will become empty after the split', async () => {
@@ -810,9 +906,7 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
 
             // Then nothing is registered — the list navigates away before any highlight could render
-            const pendingNewTransactionIDs = await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID);
-            expect(pendingNewTransactionIDs?.['new-tx-1']).toBeUndefined();
-            expect(pendingNewTransactionIDs?.['new-tx-2']).toBeUndefined();
+            expect(getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID))).toEqual([]);
         });
 
         it('does not write pendingNewTransactionIDs into report metadata when splitting from the Search/Spend page', async () => {
@@ -846,9 +940,7 @@ describe('actions/IOU', () => {
             // Then no highlight flags land in REPORT_METADATA. Search navigates back to the Spend page and never mounts
             // the expense report's list, so nothing would consume or clear them - they would instead highlight stale rows
             // the next time the user opened that report from the Inbox.
-            const pendingNewTransactionIDs = await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID);
-            expect(pendingNewTransactionIDs?.['new-tx-1']).toBeUndefined();
-            expect(pendingNewTransactionIDs?.['new-tx-2']).toBeUndefined();
+            expect(getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID))).toEqual([]);
 
             // Then the user stays on Search: the super-wide RHP is popped instead of dismissing to the expense report
             expect(jest.mocked(Navigation.navigateBackToLastSuperWideRHPScreen)).toHaveBeenCalled();
@@ -884,13 +976,12 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
 
             // Then the flags are written, because this path opens the report and its list consumes and clears them on mount
-            const pendingNewTransactionIDs = await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID);
-            expect(pendingNewTransactionIDs?.['new-tx-3']).toBe(true);
-            expect(pendingNewTransactionIDs?.['new-tx-4']).toBe(true);
+            const flaggedTransactionIDs = getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID));
+            expect(flaggedTransactionIDs).toEqual(expect.arrayContaining(['new-tx-3', 'new-tx-4']));
 
             // And the transaction that already existed in the report is not flagged - it is not new, so highlighting it
             // would draw attention to a row the user has already seen
-            expect(pendingNewTransactionIDs?.['existing-tx-2']).toBeUndefined();
+            expect(flaggedTransactionIDs).not.toContain('existing-tx-2');
         });
 
         it('does not signal the "Expense added" growl during a reverse split operation', async () => {
@@ -941,6 +1032,77 @@ describe('actions/IOU', () => {
             // Then the latest new split is queued for the expense-added growl
             const growlTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
             expect(growlTransactionIDs?.['new-search-tx-2']).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('moves the "Expense added" growl to the original expense when a split from Spend fails', async () => {
+            // Given a transaction is being split from the Search tab for the first time
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const params = buildBaseParams({
+                transactionData: {
+                    reportID: EXPENSE_REPORT_ID,
+                    originalTransactionID: ORIGINAL_TX_ID,
+                    splitExpenses: [
+                        {transactionID: 'failed-search-tx-1', reportID: EXPENSE_REPORT_ID, amount: 500, created: '2024-01-01'},
+                        {transactionID: 'failed-search-tx-2', reportID: EXPENSE_REPORT_ID, amount: 500, created: '2024-01-01'},
+                    ],
+                    splitExpensesTotal: 1000,
+                },
+            });
+
+            // When the split is saved and the server rejects it
+            updateSplitTransactionsFromSplitExpensesFlow(params);
+            await waitForBatchedUpdates();
+            await Onyx.update(getSplitWriteFailureData());
+            await waitForBatchedUpdates();
+
+            // Then the growl waits on the original expense instead, because the rejected splits are removed and the
+            // original is restored with the error, so the growl can show it and "View" opens an expense that still exists
+            const growlTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
+            expect(growlTransactionIDs?.['failed-search-tx-2']).toBeUndefined();
+            expect(growlTransactionIDs?.[ORIGINAL_TX_ID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('moves the "Expense added" growl to an existing split when adding a split from Spend fails', async () => {
+            // Given an expense that is already split, and a new split is added to it from the Search tab
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const existingChildTx = {
+                transactionID: 'existing-child-tx',
+                reportID: EXPENSE_REPORT_ID,
+                comment: {originalTransactionID: ORIGINAL_TX_ID, source: CONST.IOU.TYPE.SPLIT},
+            };
+            const otherChildTx = {
+                transactionID: 'other-child-tx',
+                reportID: EXPENSE_REPORT_ID,
+                comment: {originalTransactionID: ORIGINAL_TX_ID, source: CONST.IOU.TYPE.SPLIT},
+            };
+            const params = buildBaseParams({
+                allTransactionsList: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}existing-child-tx`]: existingChildTx,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}other-child-tx`]: otherChildTx,
+                },
+                transactionData: {
+                    reportID: EXPENSE_REPORT_ID,
+                    originalTransactionID: ORIGINAL_TX_ID,
+                    splitExpenses: [
+                        {transactionID: 'existing-child-tx', reportID: EXPENSE_REPORT_ID, amount: 400, created: '2024-01-01'},
+                        {transactionID: 'other-child-tx', reportID: EXPENSE_REPORT_ID, amount: 300, created: '2024-01-01'},
+                        {transactionID: 'added-search-tx', reportID: EXPENSE_REPORT_ID, amount: 300, created: '2024-01-01'},
+                    ],
+                    splitExpensesTotal: 1000,
+                },
+            });
+
+            // When the split is saved and the server rejects it
+            updateSplitTransactionsFromSplitExpensesFlow(params);
+            await waitForBatchedUpdates();
+            await Onyx.update(getSplitWriteFailureData());
+            await waitForBatchedUpdates();
+
+            // Then the growl waits on a split that already existed, because the added split is removed and the existing
+            // splits carry the error, while the original expense is hidden behind its splits
+            const growlTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
+            expect(growlTransactionIDs?.['added-search-tx']).toBeUndefined();
+            expect(growlTransactionIDs?.['existing-child-tx']).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
         });
 
         it('does not signal the "Expense added" growl for a report without a parent outside Spend', async () => {
@@ -997,11 +1159,9 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
 
             // Then neither the source report nor the destination reports carry stranded highlight flags
-            const sourceRail = await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID);
-            expect(sourceRail?.['moved-tx-1']).toBeUndefined();
-            expect(sourceRail?.['moved-tx-2']).toBeUndefined();
-            expect((await getPendingNewTransactionIDsFromOnyx('other-report-1'))?.['moved-tx-1']).toBeUndefined();
-            expect((await getPendingNewTransactionIDsFromOnyx('other-report-2'))?.['moved-tx-2']).toBeUndefined();
+            expect(getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx(EXPENSE_REPORT_ID))).toEqual([]);
+            expect(getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx('other-report-1'))).toEqual([]);
+            expect(getFlaggedTransactionIDs(await getPendingNewTransactionIDsFromOnyx('other-report-2'))).toEqual([]);
         });
     });
 });

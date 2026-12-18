@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -146,7 +146,7 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             // Connections shows offers whether or not their feature is on, so only the write access check applies
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!config}
         >
@@ -155,10 +155,7 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
                 shouldEnableMaxHeight
                 testID={ClaimOfferPage.displayName}
             >
-                <HeaderWithBackButton
-                    title={config.headerTitle}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={config.headerTitle} />
                 <ScrollView contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5]}>
                     <View style={[styles.flexGrow1, styles.justifyContentCenter]}>
                         <View style={[styles.alignItemsCenter, styles.mb5]}>

@@ -110,6 +110,8 @@ function ChatSearchView({
             columnSizeOptions={columnSizeOptions}
             isHeaderVisible={!!searchTableHeader}
             dataKey={data}
+            // Chat rows are messages, not columns, so there is nothing to size.
+            data={undefined}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}

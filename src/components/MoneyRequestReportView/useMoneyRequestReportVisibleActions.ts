@@ -8,6 +8,7 @@
  * non-inverted unified list, newest-first for the shared unread/mark-as-read hooks - so callers never
  * re-derive or re-sort them.
  */
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 
 import {isActionVisibleOnMoneyRequestReport} from '@libs/MoneyRequestReportUtils';
@@ -71,7 +72,9 @@ function useMoneyRequestReportVisibleActions({
     isWaitingOnBankAccount = false,
 }: UseMoneyRequestReportVisibleActionsParams): UseMoneyRequestReportVisibleActionsResult {
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {selector: reportVisibleActionsSelector(reportID)});
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
+    const reportTransactionIDsSet = new Set(reportTransactionIDs);
     const reportActionsWithVisiblePayments = isWaitingOnBankAccount ? reportActions.filter((action) => !shouldHidePayAction(action, true)) : reportActions;
     const visibleReportActionsNewestFirst = reportActionsWithVisiblePayments.filter((reportAction) => {
         const isActionVisibleOnMoneyReport = isActionVisibleOnMoneyRequestReport(reportAction, shouldShowCreatedAction);
@@ -85,11 +88,11 @@ function useMoneyRequestReportVisibleActions({
         }
 
         const actionReportID = reportAction.reportID ?? reportID;
-        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData)) {
+        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
             return false;
         }
 
-        if (!isIOUActionMatchingTransactionList(reportAction, reportTransactionIDs)) {
+        if (!isIOUActionMatchingTransactionList(reportAction, reportTransactionIDsSet)) {
             return false;
         }
 

@@ -46,4 +46,9 @@ function hasKey<T extends Record<string, unknown>>(obj: T, key: PropertyKey): ke
     return key in obj;
 }
 
-export {shallowCompare, getObjectValues, filterObject, isRecord, getObjectKeys, hasKey};
+/** Like hasKey, but ignores inherited names like toString, for keys that come from saved data */
+function hasOwnKey<T extends Record<string, unknown>>(obj: T, key: PropertyKey): key is keyof T {
+    return Object.hasOwn(obj, key);
+}
+
+export {shallowCompare, getObjectValues, filterObject, isRecord, getObjectKeys, hasKey, hasOwnKey};

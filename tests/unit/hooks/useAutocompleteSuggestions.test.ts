@@ -111,7 +111,7 @@ jest.mock('@libs/SearchQueryUtils', () => ({
 jest.mock('@libs/SearchUIUtils', () => ({
     getDatePresets: jest.fn(() => ['today', 'yesterday', 'lastWeek', 'lastMonth']),
     getHasOptions: jest.fn(() => [{value: 'attachment'}, {value: 'note'}]),
-    getHasOptionAvailability: jest.fn(() => ({shouldShowTag: true, shouldShowCategory: true, shouldShowSubmittedViolation: true, shouldShowApprovedViolation: true})),
+    getHasOptionAvailability: jest.fn(() => ({shouldShowTag: true, shouldShowCategory: true, shouldShowViolations: true})),
 }));
 
 jest.mock('@hooks/useExportedToFilterOptions', () => ({
@@ -158,6 +158,34 @@ describe('useAutocompleteSuggestions', () => {
         mockedUseNetwork.mockReturnValue({isOffline: false} as ReturnType<typeof useNetwork>);
         for (const key of Object.keys(onyxData)) {
             delete onyxData[key];
+        }
+    });
+
+    it('keeps accounting and template autocomplete values distinct after either is selected', () => {
+        // Given an integration and template both named NetSuite
+        const originalImplementation = jest.mocked(useExportedToFilterOptions).getMockImplementation();
+        jest.mocked(useExportedToFilterOptions).mockReturnValue({exportedToFilterOptions: ['NetSuite', 'template:NetSuite'], connectedIntegrationNames: new Set()});
+        parseForAutocomplete.mockReturnValue({autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, value: 'Net'}, ranges: []});
+        // When searching for that destination
+        const {result, rerender} = renderHook(({query}) => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: query}), {initialProps: {query: 'exported-to:Net'}});
+        // Then both are suggested, and selecting either leaves the other available
+        expect(result.current.map(({text}) => text)).toEqual(['NetSuite', 'template:NetSuite']);
+
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE, value: 'NetSuite'}],
+        });
+        rerender({query: 'exported-to-template:NetSuite exported-to:'});
+        expect(result.current.map(({text}) => text)).toEqual(['NetSuite']);
+
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, value: 'NetSuite'}],
+        });
+        rerender({query: 'exported-to:NetSuite exported-to:'});
+        expect(result.current.map(({text}) => text)).toEqual(['template:NetSuite']);
+        if (originalImplementation) {
+            jest.mocked(useExportedToFilterOptions).mockImplementation(originalImplementation);
         }
     });
 
@@ -406,6 +434,43 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TYPE);
     });
 
+    it('suggests travel types by name and searches on their stored values', () => {
+        // Given someone typing a travel type the way it reads in the filter list
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE, value: 'car'},
+            ranges: [],
+        });
+
+        // When the suggestions are built
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'travel-type:car'}));
+
+        // Then the car rental suggestion shows its name but fills in the stored value the backend matches on
+        expect(result.current).toEqual([
+            {
+                filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TRAVEL_TYPE,
+                text: 'search.filters.travelType.car',
+                autocompleteID: CONST.SEARCH.TRAVEL_TYPE.CAR,
+                mapKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE,
+            },
+        ]);
+    });
+
+    it('leaves out travel platforms that are already in the query', () => {
+        // Given a query that already filters on Expensify Travel
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM, value: CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL, start: 16, length: 15}],
+        });
+
+        // When the platform suggestions are built for the next value
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'travel-platform:expensifyTravel,'}));
+
+        // Then every other platform is offered in the filter list's order, without repeating Expensify Travel
+        expect(result.current.map((item) => item.autocompleteID)).toEqual(
+            Object.values(CONST.SEARCH.TRAVEL_PLATFORM).filter((travelPlatform) => travelPlatform !== CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL),
+        );
+    });
+
     it('excludes already autocompleted keys from results', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG, value: ''},
@@ -513,6 +578,57 @@ describe('useAutocompleteSuggestions', () => {
         expect(suggestions).not.toContain(CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE);
     });
 
+    it.each([
+        ['', true],
+        ['', false],
+        ['vio', false],
+    ] as const)('filters group-by suggestions for "%s" when violation search availability is %s', (value, shouldShowViolations) => {
+        // Given violation search availability reflects the user's accessible group workspaces, independently of Rules
+        getHasOptionAvailability.mockReturnValueOnce({
+            shouldShowTag: true,
+            shouldShowCategory: true,
+            shouldShowViolations,
+        });
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY, value},
+            ranges: [],
+        });
+
+        // When the user types a group-by value in the search input
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: `group-by:${value}`}));
+
+        // Then Violation is only offered with an accessible group workspace, while other matching groupings remain available
+        const suggestions = result.current.map((suggestion) => suggestion.text);
+        expect(suggestions.includes(CONST.SEARCH.GROUP_BY.VIOLATION)).toBe(shouldShowViolations);
+        if (!value) {
+            expect(suggestions).toContain(CONST.SEARCH.GROUP_BY.FROM);
+        }
+    });
+
+    it('removes the violation group-by suggestion when the last group workspace is removed', () => {
+        // Given an accessible group workspace with Rules off still supports violation search
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', type: CONST.POLICY.TYPE.TEAM, areRulesEnabled: false})};
+        getHasOptionAvailability.mockReturnValueOnce({shouldShowTag: true, shouldShowCategory: true, shouldShowViolations: true});
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY, value: ''},
+            ranges: [],
+        });
+        const {result, rerender} = renderHook((props: Pick<Params, 'policies'>) => useAutocompleteSuggestions({...defaultParams, ...props, autocompleteQueryValue: 'group-by:'}), {
+            initialProps: {policies},
+        });
+        expect(getHasOptionAvailability).toHaveBeenLastCalledWith(policies);
+        expect(result.current.map((suggestion) => suggestion.text)).toContain(CONST.SEARCH.GROUP_BY.VIOLATION);
+
+        // When that workspace is removed while the search input stays open
+        getHasOptionAvailability.mockReturnValueOnce({shouldShowTag: false, shouldShowCategory: false, shouldShowViolations: false});
+        rerender({policies: {}});
+
+        // Then the suggestions use the updated workspaces and retain other grouping choices
+        expect(getHasOptionAvailability).toHaveBeenLastCalledWith({});
+        expect(result.current.map((suggestion) => suggestion.text)).not.toContain(CONST.SEARCH.GROUP_BY.VIOLATION);
+        expect(result.current.map((suggestion) => suggestion.text)).toContain(CONST.SEARCH.GROUP_BY.FROM);
+    });
+
     it('returns empty array for date key (presets filter)', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, value: 'to'},
@@ -540,6 +656,23 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL);
         expect(result.current.map((item) => item.text)).toEqual(['today', 'yesterday', 'lastWeek', 'lastMonth'].sort());
         expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL);
+    });
+
+    it('suggests date presets after exportFailed:', () => {
+        // Given the user has typed the exportFailed filter key with no value yet
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [],
+        });
+
+        // When the autocomplete suggestions are computed for that query
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'exportFailed:'}));
+
+        // Then the date presets are suggested for the exportFailed key, because it is a date filter like the other date keys
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+        expect(result.current.map((item) => item.text)).toEqual(['today', 'yesterday', 'lastWeek', 'lastMonth'].sort());
+        expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
     });
 
     it('returns boolean suggestions for reimbursable key', () => {
@@ -672,6 +805,34 @@ describe('useAutocompleteSuggestions', () => {
         // Then no chat suggestions are shown, because the query that runs is an expense search
         expect(result.current).toEqual([]);
         expect(mockedGetSearchOptions).not.toHaveBeenCalled();
+    });
+
+    it('hides category suggestions when the query type does not support categories', () => {
+        // Given a chat search query where the user starts typing a category filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.CHAT, start: 0, length: 9}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:chat category:'}));
+
+        // Then no category suggestions are returned
+        expect(result.current).toEqual([]);
+    });
+
+    it('hides expense-type suggestions when the query type is expense-report', () => {
+        // Given an expense-report search query where the user starts typing an expense-type filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 0, length: 19}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense-report expense-type:'}));
+
+        // Then no expense-type suggestions are returned
+        expect(result.current).toEqual([]);
     });
 
     it('returns empty array for unknown autocomplete key', () => {
@@ -944,9 +1105,9 @@ describe('useAutocompleteSuggestions', () => {
             expect(result.current.map((item) => item.text)).toEqual(['Tag absent']);
         });
 
-        it('suggests nothing when no workspace has Rules enabled', () => {
-            // Given none of the user's workspaces has Rules turned on, so the advanced filters hide the violation row too
-            getHasOptionAvailability.mockReturnValueOnce({shouldShowTag: true, shouldShowCategory: true, shouldShowSubmittedViolation: false, shouldShowApprovedViolation: false});
+        it('suggests nothing when the user has no accessible group workspace', () => {
+            // Given no accessible group workspace, so the advanced filters hide the violation row too
+            getHasOptionAvailability.mockReturnValueOnce({shouldShowTag: true, shouldShowCategory: true, shouldShowViolations: false});
             parseForAutocomplete.mockReturnValue({
                 autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, value: ''},
                 ranges: [],

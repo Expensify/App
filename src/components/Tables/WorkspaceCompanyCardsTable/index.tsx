@@ -40,7 +40,6 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
@@ -109,18 +108,7 @@ function WorkspaceCompanyCardsTable({
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const tableRef = useRef<TableHandle<WorkspaceCompanyCardTableItemData, CompanyCardsTableColumnKey>>(null);
 
-    const {
-        feedName,
-        bankName,
-        assignedCards,
-        companyCardEntries,
-        workspaceCardFeedsStatus,
-        selectedFeed,
-        isInitiallyLoadingFeeds,
-        isNoFeed,
-        isFeedPending,
-        onyxMetadata: {cardListMetadata, lastSelectedFeedMetadata},
-    } = companyCards;
+    const {feedName, bankName, assignedCards, companyCardEntries, workspaceCardFeedsStatus, selectedFeed, isNoFeed, isFeedPending} = companyCards;
 
     // Server-side search for a full card number, which the masked card name can never match. bankName is the
     // plain feed id (e.g. "gl1025"); selectedFeed is the feed object and feedName carries a domain suffix.
@@ -140,17 +128,23 @@ function WorkspaceCompanyCardsTable({
     const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
     const clearCardSelection = () => setSelectedCardKeys([]);
     useImperativeHandle(ref, () => ({clearSelection: clearCardSelection}));
-    const [personalDetails, personalDetailsMetadata] = useAllPersonalDetails();
+    const [personalDetails] = useAllPersonalDetails();
     const [sharedCardCustomNames] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`, {selector: companyCardCustomNamesSelector});
     const [companyCardsLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`);
+    const [pageLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`);
 
-    const hasOnceLoadedPage = !!companyCardsLoadingState?.hasOnceLoadedPage;
+    const hasOnceLoadedPage = !!pageLoadingState?.hasOnceLoadedPage;
+    const isPageRequestLoading = !!pageLoadingState?.isLoadingPage;
+    const hasPageLoadError = !!pageLoadingState?.hasLoadingError;
     const hasOnceLoadedSelectedFeed = !!bankName && !!companyCardsLoadingState?.feeds?.[bankName]?.hasOnceLoaded;
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    // Synthesize error locally since Onyx discards writes to collection keys with member ID '0'.
-    const shouldShowWorkspaceFeedsLoadError = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded && !isOffline;
+    // Keep settled page failures actionable even before the workspace account ID resolves. A workspace whose account ID
+    // resolved to 0 can't show feeds, since Onyx discards collection writes for member ID '0', so it keeps the error even
+    // after a page request succeeds. Hide it during requests so retries can load.
+    const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
+    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || hasNoWorkspaceAccount);
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
               [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),
@@ -180,23 +174,24 @@ function WorkspaceCompanyCardsTable({
     // The page fetch is kicked off from an effect, so its optimistic `isLoading` flag only lands after the first render.
     // Treat the window before it as loading too, otherwise the empty feed state flashes before the loading indicator shows up.
     const isPageFetchAwaited = isPageFetchPending && !hasFeedErrors;
-    const areWorkspaceCardFeedsLoading = (!!workspaceCardFeedsStatus?.[domainOrWorkspaceAccountID]?.isLoading || isPageFetchAwaited) && !hasOnceLoadedPage;
+    const areWorkspaceCardFeedsLoading = (!!workspaceCardFeedsStatus?.[domainOrWorkspaceAccountID]?.isLoading || isPageRequestLoading || isPageFetchAwaited) && !hasOnceLoadedPage;
 
-    const isLoadingOnyxCardList = !hasCards && isLoadingOnyxValue(cardListMetadata);
-    const isLoadingOnyxPersonalDetails = isLoadingOnyxValue(personalDetailsMetadata);
-    const isLoadingOnyxFeed = !isNoFeed && isLoadingOnyxValue(lastSelectedFeedMetadata) && !hasOnceLoadedSelectedFeed;
     const isSelectedFeedLoading = !!selectedFeedStatus?.isLoading && !hasOnceLoadedSelectedFeed;
 
-    const isLoadingPage = !isOffline && !hasCards && (isLoadingOnyxPersonalDetails || areWorkspaceCardFeedsLoading);
-    const isLoadingFeed = !hasCards && ((!feedName && isInitiallyLoadingFeeds) || !isPolicyLoaded || isLoadingOnyxFeed || isSelectedFeedLoading);
-    const isLoading = isLoadingPage || isLoadingFeed || isLoadingOnyxCardList;
+    const isLoadingPage = !isOffline && !hasCards && areWorkspaceCardFeedsLoading;
+    // A workspace without its account ID keeps loading until a page request settles. Once one succeeds, the page renders
+    // without the account ID instead of spinning, since the creation response that carries it may never arrive.
+    const isWaitingForPolicy = !isPolicyLoaded && (!hasOnceLoadedPage || isPageRequestLoading);
+    const isLoadingFeed = !hasCards && (isWaitingForPolicy || isSelectedFeedLoading);
+    // A settled page error must remain actionable even when account resolution is incomplete.
+    const isLoading = !shouldShowWorkspaceFeedsLoadError && (isLoadingPage || isLoadingFeed);
 
     // Unassign requests hide their rows while online (pending-delete filter below), so bulk unassigning every
     // visible card would flash the empty feed state; treat that in-flight window as loading instead.
     const hasPendingUnassignment = (companyCardEntries ?? []).some((entry) => entry.assignedCard?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
-    const showCards = !isInitiallyLoadingFeeds && !isFeedPending && !isNoFeed && !isLoading && !hasFeedErrors;
-    const showTableControls = showCards && !!selectedFeed && !isLoadingOnyxCardList && !hasFeedErrors;
+    const showCards = !isFeedPending && !isNoFeed && !isLoading && !hasFeedErrors;
+    const showTableControls = showCards && !!selectedFeed && !hasFeedErrors;
     const showTableHeaderButtons = (showTableControls || isLoadingPage || isFeedPending || feedErrorKey === CONST.COMPANY_CARDS.FEED_LOAD_ERROR) && !!feedName;
 
     const isGB = countryByIp === CONST.COUNTRY.GB;
@@ -238,6 +233,7 @@ function WorkspaceCompanyCardsTable({
                     ];
                 },
                 extraWidth: variables.tableMemberCellAvatarWidth,
+                minWidth: variables.tableMemberColumnMinWidth,
             },
         },
         {
@@ -263,7 +259,6 @@ function WorkspaceCompanyCardsTable({
             },
             dynamicSizing: {
                 getContentToMeasure: (item) => (item.customCardName ? [{text: item.customCardName, fontSize: fontScale.text}] : []),
-                // Padding and border sit inside the track. Once a long name sets the column width, that chrome has to be measured or the name clips.
                 extraWidth: variables.editableCellChromeWidth,
             },
         },
@@ -285,7 +280,8 @@ function WorkspaceCompanyCardsTable({
             label: '',
             sortable: false,
             styling: {
-                containerStyles: [styles.justifyContentEnd, styles.pr3],
+                alignment: CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.END,
+                containerStyles: [styles.pr3],
             },
             // A fixed width would reserve the Assign button's space even when no row can show it, so only measure
             // content while at least one row can render the button.
@@ -302,72 +298,70 @@ function WorkspaceCompanyCardsTable({
     ];
 
     const currentLocalYear = getLocalDateFromDatetime().getFullYear();
-    const cardsData: WorkspaceCompanyCardTableItemData[] = isLoadingOnyxCardList
-        ? []
-        : (companyCardEntries ?? [])
-              .map(({cardName, encryptedCardNumber, isAssigned, assignedCard}) => {
-                  const cardholder = assignedCard?.accountID ? personalDetails?.[assignedCard.accountID] : undefined;
-                  const isCardDeleted = assignedCard?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-                  const cardID = assignedCard?.cardID;
-                  // The cell shows a placeholder when the card was never renamed. Rollback uses the stored name so a failed rename does not persist that placeholder.
-                  const storedCardName = getCompanyCardCustomName(cardID, sharedCardCustomNames, customCardNames);
-                  const customCardName = storedCardName ?? getDefaultCardName(cardholder?.displayName ?? '');
-                  const canEditName = canWriteCompanyCards && !!bankName && isAssigned && cardID !== undefined && !isCardDeleted && !isSelectionModeActive;
-                  const transactionStartDateErrors = getLatestErrorField(assignedCard ?? {}, 'scrapeMinDate');
-                  const hasTransactionStartDateErrors = !isEmptyObject(transactionStartDateErrors);
-                  // The feed-level prompt owns connection errors, but a failed start-date edit is a separate user action
-                  // and must remain visible and dismissible on the affected row.
-                  const cardErrors = isFeedConnectionBroken || assignedCard?.pendingFields?.lastScrape ? undefined : assignedCard?.errors;
-                  const hasVisibleCardErrors = !isEmptyObject(cardErrors ?? {});
-                  const rowErrors = hasTransactionStartDateErrors ? {...cardErrors, ...transactionStartDateErrors} : cardErrors;
+    const cardsData: WorkspaceCompanyCardTableItemData[] = (companyCardEntries ?? [])
+        .map(({cardName, encryptedCardNumber, isAssigned, assignedCard}) => {
+            const cardholder = assignedCard?.accountID ? personalDetails?.[assignedCard.accountID] : undefined;
+            const isCardDeleted = assignedCard?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+            const cardID = assignedCard?.cardID;
+            // The cell shows a placeholder when the card was never renamed. Rollback uses the stored name so a failed rename does not persist that placeholder.
+            const storedCardName = getCompanyCardCustomName(cardID, sharedCardCustomNames, customCardNames);
+            const customCardName = storedCardName ?? getDefaultCardName(cardholder?.displayName ?? '');
+            const canEditName = canWriteCompanyCards && !!bankName && isAssigned && cardID !== undefined && !isCardDeleted && !isSelectionModeActive;
+            const transactionStartDateErrors = getLatestErrorField(assignedCard ?? {}, 'scrapeMinDate');
+            const hasTransactionStartDateErrors = !isEmptyObject(transactionStartDateErrors);
+            // The feed-level prompt owns connection errors, but a failed start-date edit is a separate user action
+            // and must remain visible and dismissible on the affected row.
+            const cardErrors = isFeedConnectionBroken || assignedCard?.pendingFields?.lastScrape ? undefined : assignedCard?.errors;
+            const hasVisibleCardErrors = !isEmptyObject(cardErrors ?? {});
+            const rowErrors = hasTransactionStartDateErrors ? {...cardErrors, ...transactionStartDateErrors} : cardErrors;
 
-                  // Unassigned cards have no sync history, so their cell stays empty.
-                  let lastUpdatedText: string | undefined;
-                  let lastUpdatedTooltip: string | undefined;
-                  if (assignedCard) {
-                      const {text, localDate} = getCardLastUpdated(assignedCard, translate, getLocalDateFromDatetime);
-                      // A sync time shows the Spend date abbreviation, with the details page timestamp in the tooltip.
-                      lastUpdatedText = localDate ? DateUtils.formatLocalDateToMonthDayWithOptionalYear(localDate, currentLocalYear, dateFnsLocale) : text;
-                      lastUpdatedTooltip = localDate ? text : undefined;
-                  }
+            // Unassigned cards have no sync history, so their cell stays empty.
+            let lastUpdatedText: string | undefined;
+            let lastUpdatedTooltip: string | undefined;
+            if (assignedCard) {
+                const {text, localDate} = getCardLastUpdated(assignedCard, translate, getLocalDateFromDatetime);
+                // A sync time shows the Spend date abbreviation, with the details page timestamp in the tooltip.
+                lastUpdatedText = localDate ? DateUtils.formatLocalDateToMonthDayWithOptionalYear(localDate, currentLocalYear, dateFnsLocale) : text;
+                lastUpdatedTooltip = localDate ? text : undefined;
+            }
 
-                  return {
-                      cardName,
-                      keyForList: `${cardName}_${cardID ?? 'unassigned'}_${encryptedCardNumber}`,
-                      encryptedCardNumber,
-                      customCardName,
-                      isCardDeleted,
-                      disabled: isCardDeleted,
-                      isAssigned,
-                      assignedCard,
-                      isPartialNumberMatch:
-                          (cardID !== undefined && companyCardNumberSearch.lastFourCardIDs.has(cardID)) ||
-                          (!!encryptedCardNumber && companyCardNumberSearch.lastFourEncryptedNumbers.has(encryptedCardNumber)),
-                      cardholder,
-                      // Unassigned cards have no details page and so no Accounting section to match, hence no title.
-                      exportAccountTitle: shouldShowExportAccountColumn && assignedCard ? getCardExportAccountTitle(cardExportSettings, assignedCard) : undefined,
-                      lastUpdatedText,
-                      lastUpdatedTooltip,
-                      errors: rowErrors,
-                      pendingAction: assignedCard?.pendingAction ?? assignedCard?.pendingFields?.scrapeMinDate,
-                      canEditName,
-                      onRenameName: (newName: string) => {
-                          if (!bankName || cardID === undefined) {
-                              return;
-                          }
-                          showInlineEditError(renameCompanyCardInline(translate, domainOrWorkspaceAccountID, String(cardID), newName, bankName, customCardName, storedCardName));
-                      },
-                      onDismissError: () => {
-                          if (hasTransactionStartDateErrors && bankName && cardID !== undefined) {
-                              clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(cardID), bankName, 'scrapeMinDate', true);
-                          }
-                          if (hasVisibleCardErrors) {
-                              resetFailedWorkspaceCompanyCardUnassignment(domainOrWorkspaceAccountID, bankName, assignedCard?.cardID);
-                          }
-                      },
-                  };
-              })
-              .filter((item) => isOffline || item.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            return {
+                cardName,
+                keyForList: `${cardName}_${cardID ?? 'unassigned'}_${encryptedCardNumber}`,
+                encryptedCardNumber,
+                customCardName,
+                isCardDeleted,
+                disabled: isCardDeleted,
+                isAssigned,
+                assignedCard,
+                isPartialNumberMatch:
+                    (cardID !== undefined && companyCardNumberSearch.lastFourCardIDs.has(cardID)) ||
+                    (!!encryptedCardNumber && companyCardNumberSearch.lastFourEncryptedNumbers.has(encryptedCardNumber)),
+                cardholder,
+                // Unassigned cards have no details page and so no Accounting section to match, hence no title.
+                exportAccountTitle: shouldShowExportAccountColumn && assignedCard ? getCardExportAccountTitle(cardExportSettings, assignedCard) : undefined,
+                lastUpdatedText,
+                lastUpdatedTooltip,
+                errors: rowErrors,
+                pendingAction: assignedCard?.pendingAction ?? assignedCard?.pendingFields?.scrapeMinDate,
+                canEditName,
+                onRenameName: (newName: string) => {
+                    if (!bankName || cardID === undefined) {
+                        return;
+                    }
+                    showInlineEditError(renameCompanyCardInline(translate, domainOrWorkspaceAccountID, String(cardID), newName, bankName, customCardName, storedCardName));
+                },
+                onDismissError: () => {
+                    if (hasTransactionStartDateErrors && bankName && cardID !== undefined) {
+                        clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(cardID), bankName, 'scrapeMinDate', true);
+                    }
+                    if (hasVisibleCardErrors) {
+                        resetFailedWorkspaceCompanyCardUnassignment(domainOrWorkspaceAccountID, bankName, assignedCard?.cardID);
+                    }
+                },
+            };
+        })
+        .filter((item) => isOffline || item.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
     const [selectedCardsFeedName, setSelectedCardsFeedName] = useState(feedName);
     const isSelectedCardsFeedCurrent = selectedCardsFeedName === feedName;
@@ -516,7 +510,7 @@ function WorkspaceCompanyCardsTable({
                 height: shouldUseNarrowTableLayout ? variables.cardIconHeight : variables.cardIconSmallHeight,
             }}
             selectedFeed={feedName}
-            useSkeletonLoader
+            useSkeleton
         />
     );
 
@@ -555,7 +549,8 @@ function WorkspaceCompanyCardsTable({
         ) : undefined;
     // Derived here rather than from the table's own rows, so the floating bar and the narrow layout's dropdown are
     // built from one selection.
-    const selectedCards = cardsData.filter((card) => !card.disabled && validSelectedCardKeys.includes(keyExtractor(card)));
+    const validSelectedCardKeySet = new Set(validSelectedCardKeys);
+    const selectedCards = cardsData.filter((card) => !card.disabled && validSelectedCardKeySet.has(keyExtractor(card)));
     const bulkActionOptions = useWorkspaceCompanyCardsBulkActions({
         policyID,
         domainOrWorkspaceAccountID,

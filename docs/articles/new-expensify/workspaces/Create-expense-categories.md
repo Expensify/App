@@ -11,7 +11,7 @@ In Expensify, categories represent your **chart of accounts, GL accounts, expens
 
 Workspace Admins can create categories manually, or import them automatically when connecting an accounting system such as QuickBooks, Xero, NetSuite, or Sage Intacct. Once categories are available, they can be enabled or disabled as needed. Over time, Expensify also learns how categories are applied to specific merchants and suggests them automatically.
 
-The Categories table displays the category **Name**, **GL Code** (if assigned), the assigned **Approver** (on the Control plan), and whether it's **Enabled** for workspace members to use.
+The **Categories** table displays the category **Name**, **GL code** (if assigned), the assigned **Approver** (on the Control plan), and whether it's **Enabled** for workspace members to use. On the Control plan, the table also displays a **Payroll code** column when payroll codes are assigned. This column is only available on web. It isn't available on mobile. You can search categories by payroll code or select the **Payroll code** column header to sort them.
 
 ![The Categories tab]({{site.url}}/assets/images/NewExpensify_ManageCategories_1.png){:width="100%"}
 
@@ -225,7 +225,7 @@ To manage MCC default categories:
 
 ## How Workspace Merchant Rules apply categories
 
-Workspace Admins can configure [**Workspace Merchant Rules**](https://help.expensify.com/articles/new-expensify/workspaces/Workspace-Merchant-Rules) to apply consistent categories based on merchant name across all workspace members.
+Workspace Admins can configure [**workspace expense defaults**](/articles/new-expensify/workspaces/Workspace-Rules#how-to-apply-expense-defaults-on-the-expense-defaults-tab) to apply consistent categories based on merchant name across all workspace members.
 
 - Rules apply across all expenses on the workspace.
 - Rules take precedence over learned suggestions.

@@ -13,6 +13,13 @@ type ExpectedAutocompleteParserResult = Omit<SearchAutocompleteResult, 'autocomp
 
 const tests: Array<{query: string; expected: ExpectedAutocompleteParserResult}> = [
     {
+        query: 'declinedUnresolved:yes',
+        expected: {
+            autocomplete: {key: 'declinedUnresolved', value: 'yes', negated: false, start: 19, length: 3},
+            ranges: [{key: 'declinedUnresolved', value: 'yes', negated: false, start: 19, length: 3}],
+        },
+    },
+    {
         query: parserCommonTests.simple,
         expected: {
             autocomplete: {key: 'type', value: 'expense', negated: false, start: 5, length: 7},
@@ -845,6 +852,34 @@ const nameFieldContinuationTests: Array<{query: string; expected: ExpectedAutoco
         },
         description: 'any-approval user-friendly alias maps to anyApproval',
     },
+    {
+        query: 'export-failed>=2026-11-08',
+        expected: {
+            autocomplete: {
+                key: 'exportFailed',
+                value: '2026-11-08',
+                negated: false,
+                start: 15,
+                length: 10,
+            },
+            ranges: [{key: 'exportFailed', value: '2026-11-08', negated: false, start: 15, length: 10}],
+        },
+        description: 'export-failed user-friendly alias maps to exportFailed',
+    },
+    {
+        query: '-exportFailed:never',
+        expected: {
+            autocomplete: {
+                key: 'exportFailed',
+                value: 'never',
+                negated: true,
+                start: 14,
+                length: 5,
+            },
+            ranges: [{key: 'exportFailed', value: 'never', negated: true, start: 14, length: 5}],
+        },
+        description: 'negated exportFailed date filter keeps the negation',
+    },
 ];
 
 describe('autocomplete parser', () => {
@@ -910,7 +945,7 @@ describe('autocomplete parser - escaped values', () => {
 describe('autocomplete parser ordinary consumers', () => {
     test.each([
         ['createdBy:alice', 'createdBy', 'alice'],
-        ['ReportID:123', 'ReportID', '123'],
+        ['ReportID:123', 'reportID', '123'],
         ['TAXRATE:20', 'TAXRATE', '20'],
         ['report-field-LongSuffix:value', 'reportField-LongSuffix', 'value'],
         ['merchant:""', 'merchant', ''],

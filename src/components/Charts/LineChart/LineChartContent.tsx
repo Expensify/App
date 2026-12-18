@@ -1,3 +1,4 @@
+import CARTESIAN_CANVAS_CONTEXTS from '@components/Charts/CARTESIAN_CANVAS_CONTEXTS';
 import ActivePointIndicator from '@components/Charts/components/ActivePointIndicator';
 import AreaGradient from '@components/Charts/components/AreaGradient';
 import ChartAverageLine from '@components/Charts/components/ChartAverageLine';
@@ -40,10 +41,10 @@ import variables from '@styles/variables';
 import type {TupleToUnion} from 'type-fest';
 import type {CartesianChartRenderArg, ChartBounds, Scale} from 'victory-native';
 
-import {DashPathEffect} from '@shopify/react-native-skia';
 import React from 'react';
 import {GestureDetector} from 'react-native-gesture-handler';
 import Animated, {useAnimatedStyle, useDerivedValue, useSharedValue} from 'react-native-reanimated';
+import {DashPathEffect} from 'react-native-skia';
 import {CartesianChart, Line} from 'victory-native';
 
 import type {CartesianChartProps, ChartDataPoint} from '..';
@@ -348,6 +349,7 @@ function LineChartCanvas({
                         chartBounds={args.chartBounds}
                         canvasHeight={args.canvasSize.height}
                         formatValue={formatCompactValue}
+                        formatLabel={averageSeries?.formatAverageLabel}
                         fontSize={variables.iconSizeExtraSmall}
                         fontManager={fontManager}
                     />
@@ -381,6 +383,7 @@ function LineChartCanvas({
                     onChartBoundsChange={handleChartBoundsChange}
                     onScaleChange={handleScaleChange}
                     renderOutside={renderOutside}
+                    contexts={CARTESIAN_CANVAS_CONTEXTS}
                     xAxis={{
                         tickCount: data.length,
                         lineWidth: VictoryTheme.axis.xLineWidth,

@@ -1,9 +1,11 @@
 import AmountTextInput from '@components/AmountTextInput';
+import type {AmountTextInputKeyPressEvent} from '@components/AmountTextInput';
 import BigNumberPad from '@components/BigNumberPad';
 import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
@@ -18,7 +20,7 @@ import {canUseTouchScreen as canUseTouchScreenDeviceCapabilities} from '@libs/De
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, NativeSyntheticEvent, TextInput} from 'react-native';
+import type {GestureResponderEvent, TextInput} from 'react-native';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -658,7 +660,7 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT, arrowLeftCallback, arrowConfig);
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT, arrowRightCallback, arrowConfig);
 
-    const handleFocusOnBackspace = (e: NativeSyntheticEvent<KeyboardEvent>) => {
+    const handleFocusOnBackspace = (e: AmountTextInputKeyPressEvent) => {
         if (e.nativeEvent.key !== 'Backspace') {
             return;
         }
@@ -756,7 +758,7 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
                 }}
                 onChangeAmount={handleHourChange}
                 ref={(textInputRef) => {
-                    hourInputRef.current = textInputRef as ComponentRef<typeof TextInput> | null;
+                    hourInputRef.current = isTextInputRef(textInputRef) ? textInputRef : null;
                 }}
                 onSelectionChange={(e) => {
                     setSelectionHour(e.nativeEvent.selection);
@@ -778,9 +780,10 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
                 }}
                 onChangeAmount={handleMinutesChange}
                 ref={(textInputRef) => {
-                    minuteInputRef.current = textInputRef as ComponentRef<typeof TextInput> | null;
+                    const input = isTextInputRef(textInputRef) ? textInputRef : null;
+                    minuteInputRef.current = input;
                     if (!showFullFormat) {
-                        inputCallbackRef(textInputRef as ComponentRef<typeof TextInput> | null);
+                        inputCallbackRef(input);
                     }
                 }}
                 onSelectionChange={(e) => {
@@ -805,7 +808,7 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
                         }}
                         onChangeAmount={handleSecondsChange}
                         ref={(textInputRef) => {
-                            secondInputRef.current = textInputRef as ComponentRef<typeof TextInput> | null;
+                            secondInputRef.current = isTextInputRef(textInputRef) ? textInputRef : null;
                         }}
                         onSelectionChange={(e) => {
                             setSelectionSecond(e.nativeEvent.selection);
@@ -827,9 +830,10 @@ function TimePicker({defaultValue = '', onSubmit, onInputChange = () => {}, shou
                         }}
                         onChangeAmount={handleMillisecondsChange}
                         ref={(textInputRef) => {
-                            millisecondInputRef.current = textInputRef as ComponentRef<typeof TextInput> | null;
+                            const input = isTextInputRef(textInputRef) ? textInputRef : null;
+                            millisecondInputRef.current = input;
                             if (showFullFormat) {
-                                inputCallbackRef(textInputRef as ComponentRef<typeof TextInput> | null);
+                                inputCallbackRef(input);
                             }
                         }}
                         onSelectionChange={(e) => {

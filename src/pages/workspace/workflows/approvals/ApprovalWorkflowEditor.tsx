@@ -18,6 +18,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import Parser from '@libs/Parser';
 import {isControlPolicy} from '@libs/PolicyUtils';
 import sortAlphabetically from '@libs/sortAlphabetically';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
@@ -26,6 +27,7 @@ import {getApproverTitles, getNonMemberApproverError} from '@libs/WorkflowUtils'
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
@@ -58,10 +60,17 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const styles = useThemeStyles();
     const {translate, toLocaleOrdinalWithWords, localeCompare, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const approverCount = approvalWorkflow.approvers.length;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
+    const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
+    let memberDescriptionKey: TranslationPaths = 'workflowsEditApprovalsPage.memberChangeDescription';
+    if (isNewMemberWorkflow) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberNewWorkflowDescription';
+    } else if (approvalWorkflow.memberWorkflow?.isConfirmed) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberJoinWorkflowDescription';
+    }
 
     const approverDescriptions = getApproverTitles({
         approvers: approvalWorkflow.approvers,
@@ -99,9 +108,10 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
         return previousMember?.pendingFields?.forwardsTo;
     };
 
-    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
+    const shouldShowEveryone = approvalWorkflow.isDefault && (!approvalWorkflow.memberWorkflow || approvalWorkflow.memberWorkflow.isConfirmed);
+    const sortedMembers = shouldShowEveryone ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
 
-    const members = approvalWorkflow.isDefault
+    const members = shouldShowEveryone
         ? translate('workspace.common.everyone')
         : sortedMembers.map((m) => (Str.isSMSLogin(m.displayName) ? formatPhoneNumber(m.displayName) : m.displayName)).join(', ');
 
@@ -143,7 +153,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
 
     const editApprover = (approverIndex: number) => {
         // Every report reaches the first approver, so there's nothing to set for them besides who they are
-        if (approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE || approverIndex === 0) {
+        if (approverIndex === 0) {
             Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, approverIndex));
         } else {
             Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, approverIndex));
@@ -190,33 +200,48 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
             addBottomSafeAreaPadding
         >
             <View style={[styles.mh5]}>
-                {approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && (
-                    <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsCreateApprovalsPage.header')}</Text>
+                {(isNewMemberWorkflow || approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE) && (
+                    <Text style={[styles.textHeadlineH1, styles.mv3]}>
+                        {translate(isNewMemberWorkflow ? 'workflowsEditApprovalsPage.memberNewWorkflowHeader' : 'workflowsCreateApprovalsPage.header')}
+                    </Text>
                 )}
 
                 <MenuItemSectionRoot
-                    accessibilityLabel={members || translate('workflowsExpensesFromPage.title')}
-                    onPress={!approvalWorkflow.isDefault ? callIfAuthenticated(handleExpensesFromPress, session) : undefined}
+                    accessibilityLabel={[members || translate('workflowsExpensesFromPage.title'), approvalWorkflow?.errors?.members ? translate(approvalWorkflow.errors.members) : undefined]
+                        .filter(Boolean)
+                        .join('. ')}
+                    onPress={!approvalWorkflow.isDefault && !approvalWorkflow.memberWorkflow ? callIfAuthenticated(handleExpensesFromPress, session) : undefined}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS}
                 >
                     <MenuItem.Row>
                         <MenuItemField.Content name={translate('workflowsExpensesFromPage.title')}>
-                            {approvalWorkflow.isDefault ? <MenuItem.FieldValue numberOfLines={4}>{members}</MenuItem.FieldValue> : <UserPills users={memberPills} />}
+                            {shouldShowEveryone ? <MenuItem.FieldValue numberOfLines={4}>{members}</MenuItem.FieldValue> : <UserPills users={memberPills} />}
                         </MenuItemField.Content>
-                        {(!!approvalWorkflow?.errors?.members || !approvalWorkflow.isDefault) && (
+                        {!approvalWorkflow.isDefault && !approvalWorkflow.memberWorkflow && (
                             <MenuItem.Trailing>
-                                {!!approvalWorkflow?.errors?.members && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
-                                {!approvalWorkflow.isDefault && <MenuItem.Chevron />}
+                                <MenuItem.Chevron />
                             </MenuItem.Trailing>
                         )}
                     </MenuItem.Row>
                     {!!approvalWorkflow?.errors?.members && (
-                        <MenuItem.HelpText
+                        <FormHelpMessage
                             isError
                             message={translate(approvalWorkflow.errors.members)}
+                            shouldShowRedDotIndicator
+                            style={[styles.alignItemsStart]}
                         />
                     )}
                 </MenuItemSectionRoot>
+
+                {!!approvalWorkflow.memberWorkflow && (
+                    <Text style={[styles.textSupporting, styles.mb3]}>
+                        {translate(memberDescriptionKey, {
+                            member: Str.isSMSLogin(approvalWorkflow.memberWorkflow.member.displayName)
+                                ? formatPhoneNumber(approvalWorkflow.memberWorkflow.member.displayName)
+                                : approvalWorkflow.memberWorkflow.member.displayName,
+                        })}
+                    </Text>
+                )}
 
                 {approvalWorkflow.approvers.map((approver, approverIndex) => {
                     const errorText = approverErrorMessage(approver, approverIndex);
@@ -233,7 +258,12 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                             pendingAction={getApprovalPendingAction(approverIndex)}
                         >
                             <MenuItemSectionRoot
-                                accessibilityLabel={formatPhoneNumber(approver?.displayName ?? '') || approverDescriptions.at(approverIndex)}
+                                accessibilityLabel={[
+                                    formatPhoneNumber(approver?.displayName ?? '') || approverDescriptions.at(approverIndex),
+                                    errorText ? Parser.htmlToText(errorText) : undefined,
+                                ]
+                                    .filter(Boolean)
+                                    .join('. ')}
                                 onPress={callIfAuthenticated(() => editApprover(approverIndex), session)}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
                                 style={errorText || hintText ? styles.pb0 : undefined}
@@ -252,7 +282,6 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                                         )}
                                     </MenuItemField.Content>
                                     <MenuItem.Trailing>
-                                        {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                                         <MenuItem.Chevron />
                                     </MenuItem.Trailing>
                                 </MenuItem.Row>
@@ -260,10 +289,13 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                             {(!!errorText || !!hintText) && (
                                 <View style={styles.pb3}>
                                     {!!errorText && (
-                                        // Cancel the standalone HTML leaf's insets so feedback stays aligned with this section's rows.
-                                        <View style={[styles.mhn5, styles.mbn5, styles.mt1]}>
-                                            <MenuItem.HelpTextHTML isError>{errorText}</MenuItem.HelpTextHTML>
-                                        </View>
+                                        <FormHelpMessage
+                                            message={errorText}
+                                            isError
+                                            shouldShowRedDotIndicator
+                                            shouldRenderMessageAsHTML
+                                            style={[styles.alignItemsStart, styles.mt1, styles.mb0]}
+                                        />
                                     )}
                                     {!!hintText && (
                                         <PressableWithoutFeedback

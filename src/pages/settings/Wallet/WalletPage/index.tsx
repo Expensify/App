@@ -1,10 +1,11 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import Icon from '@components/Icon';
 import KYCWall from '@components/KYCWall';
 import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import type {PaymentMethodType, Source} from '@components/KYCWall/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
+import LottieAnimations from '@components/LottieAnimations';
 import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -15,7 +16,6 @@ import ScrollView from '@components/ScrollView';
 import Section from '@components/Section';
 import Text from '@components/Text';
 
-import useBankLinkedPersonalCards from '@hooks/useBankLinkedPersonalCards';
 import useCardFeedsForActivePolicies from '@hooks/useCardFeedsForActivePolicies';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -23,6 +23,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
+import useIsDefaultWorkspaceCollectingDepositAccounts from '@hooks/useIsDefaultWorkspaceCollectingDepositAccounts';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -34,18 +35,28 @@ import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useRefreshPendingDigitalWalletApproval from '@hooks/useRefreshPendingDigitalWalletApproval';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRunWhenOnline from '@hooks/useRunWhenOnline';
+import useSectionIllustrationWithMotion from '@hooks/useSectionIllustrationWithMotion';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {startNewPersonalCardImport} from '@libs/actions/ImportSpreadsheet';
 import {isBankAccountEligibleForGlobalReimbursements, isPersonalBankAccountMissingInfo, isWiseOnboardingSubmitted, showUnlockAlreadyRequestedModal} from '@libs/BankAccountUtils';
-import {hasDisplayableAssignedCards, isDirectFeed, maskCardNumber} from '@libs/CardUtils';
+import {isDirectFeed, maskCardNumber} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getPaymentMethodDescription} from '@libs/PaymentUtils';
 import {getStreetLines} from '@libs/PersonalDetailsUtils';
-import {getActiveAdminWorkspaces, getDescriptionForPolicyDomainCard, hasActiveAdminWorkspaces, hasEligibleBankAccountShareRecipient, isPaidGroupPolicy} from '@libs/PolicyUtils';
+import {
+    getActiveAdminWorkspaces,
+    getDescriptionForPolicyDomainCard,
+    hasActiveAdminWorkspaces,
+    hasEligibleBankAccountShareRecipient,
+    isPaidGroupPolicy,
+    sortPoliciesByName,
+} from '@libs/PolicyUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
@@ -69,52 +80,40 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import type {ComponentRef, RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {isUserValidatedSelector} from '@selectors/Account';
+import {getBankLinkedPersonalCards, hasDisplayableAssignedCardsSelector} from '@selectors/Card';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import {isCollectingDepositAccountsSelector} from '@selectors/Policy';
 import debounce from 'lodash/debounce';
 import isEmpty from 'lodash/isEmpty';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import {useContext, useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {CardPressHandlerParams, PaymentMethodPressHandlerParams} from './types';
 
-import useWalletSectionIllustration from './useWalletSectionIllustration';
 import shouldOpenBankAccountByPolicy from './utils';
 
 const fundListSelector = (allFunds: OnyxEntry<OnyxTypes.FundList>) =>
     Object.fromEntries(Object.entries(allFunds ?? {}).filter(([, item]) => item.accountData?.additionalData?.isP2PDebitCard === true));
 
+const walletTermsErrorsSelector = (walletTerms: OnyxEntry<OnyxTypes.WalletTerms>) => walletTerms?.errors;
+
 function WalletPage() {
     const {convertToDisplayString} = useCurrencyListActions();
     const [bankAccountList = getEmptyObject<OnyxTypes.BankAccountList>()] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [cardList = getEmptyObject<OnyxTypes.CardList>()] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [hasAssignedCard = false] = useOnyx(ONYXKEYS.CARD_LIST, {selector: hasDisplayableAssignedCardsSelector});
     const [fundList = getEmptyObject<OnyxTypes.FundList>()] = useOnyx(ONYXKEYS.FUND_LIST, {
         selector: fundListSelector,
     });
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [policyMemberBankAccounts] = useOnyx(ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS);
-    const [isCollectingDepositAccounts = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: isCollectingDepositAccountsSelector});
-    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
+    const isCollectingDepositAccounts = useIsDefaultWorkspaceCollectingDepositAccounts();
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
     const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
-    const [walletTerms = getEmptyObject<OnyxTypes.WalletTerms>()] = useOnyx(ONYXKEYS.WALLET_TERMS);
+    const [walletTermsErrors] = useOnyx(ONYXKEYS.WALLET_TERMS, {selector: walletTermsErrorsSelector});
     const isAppLoadPending = useIsAppLoadPending();
-    const [userAccount] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [lastUsedPaymentMethods] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD);
-    const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
-    const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
-    const [nvpLockedVbaUnlockRequested] = useOnyx(ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED);
-    const [initiatingBankAccountUnlock] = useOnyx(ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK);
     const delegateAccountID = useDelegateAccountID();
-    const isUserValidated = userAccount?.validated ?? false;
     const {isAccountLocked} = useLockedAccountState();
     const {isBetaEnabled} = usePermissions();
     const isWiseGlobalReimbursementsEnabled = isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS);
@@ -124,7 +123,7 @@ function WalletPage() {
     useDocumentTitle(translate('common.wallet'));
     const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
 
-    const activeAdminPolicies = getActiveAdminWorkspaces(allPolicies, currentUserLogin).sort((a, b) => localeCompare(a.name || '', b.name || ''));
+    const activeAdminPolicies = sortPoliciesByName(getActiveAdminWorkspaces(allPolicies, currentUserLogin), localeCompare);
     const hasSinglePolicy = activeAdminPolicies.length === 1;
 
     const icons = useMemoizedLazyExpensifyIcons([
@@ -143,34 +142,33 @@ function WalletPage() {
         'Pencil',
     ]);
     const illustrations = useMemoizedLazyIllustrations(['VerticalCreditCards']);
-    const walletIllustration = useWalletSectionIllustration();
 
     const theme = useTheme();
     const styles = useThemeStyles();
+    const walletIllustration = useSectionIllustrationWithMotion(LottieAnimations.BankVault, 'BigVault', styles.walletStaticIllustration, styles.walletLottieIllustration);
     const StyleUtils = useStyleUtils();
     const network = useNetwork();
+    const runWhenOnline = useRunWhenOnline();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {cardPaddingHorizontal, cardEdgeToEdge} = useLayoutSpacing();
     const {paymentMethod, setPaymentMethod, resetSelectedPaymentMethodData} = usePaymentMethodState();
     const {showConfirmModal} = useConfirmModal();
     const [shouldShowLoadingSpinner, setShouldShowLoadingSpinner] = useState(false);
-    const paymentMethodButtonRef = useRef<HTMLDivElement | null>(null);
     const [selectedCard, setSelectedCard] = useState<OnyxTypes.Card | undefined>(undefined);
     const [shouldShowShareButton, setShouldShowShareButton] = useState(false);
     const [shouldShowUnshareButton, setShouldShowUnshareButton] = useState(false);
     const kycWallRef = useContext(KYCWallContext);
     const isCurrentUserPolicyAdmin = hasActiveAdminWorkspaces(currentUserLogin, allPolicies);
-    const personalCardList = useBankLinkedPersonalCards();
     useRefreshPendingDigitalWalletApproval();
 
     const hasWallet = !isEmpty(userWallet);
     const formattedWalletBalance = convertToDisplayString(userWallet?.currentBalance ?? 0, CONST.CURRENCY.USD);
     const hasActivatedWallet = ([CONST.WALLET.TIER_NAME.GOLD, CONST.WALLET.TIER_NAME.PLATINUM] as string[]).includes(userWallet?.tierName ?? '');
-    const hasAssignedCard = hasDisplayableAssignedCards(cardList);
     const shouldShowGBDisclaimer = countryByIp === CONST.COUNTRY.GB;
     const isPendingOnfidoResult = userWallet?.isPendingOnfidoResult ?? false;
     const hasFailedOnfido = userWallet?.hasFailedOnfido ?? false;
-    const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, paymentMethod?.selectedPaymentMethod?.bankAccountID?.toString());
+    const selectedBankAccountID = paymentMethod?.selectedPaymentMethod?.bankAccountID;
+    const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, selectedBankAccountID ? bankAccountList[selectedBankAccountID] : undefined);
     const paidGroupPolicy = Object.values(allPolicies ?? {}).find(isPaidGroupPolicy);
 
     const updateShouldShowLoadingSpinner = () => {
@@ -186,10 +184,16 @@ function WalletPage() {
     /**
      * Display the delete/default menu, or the add payment method menu
      */
-    const paymentMethodPressed = ({event, accountData, accountType, methodID, isDefault, icon, description}: PaymentMethodPressHandlerParams) => {
-        paymentMethodButtonRef.current = event?.currentTarget as HTMLDivElement;
-
+    const paymentMethodPressed = async ({accountData, accountType, methodID, isDefault, icon, description}: PaymentMethodPressHandlerParams) => {
         if (accountData?.state === CONST.BANK_ACCOUNT.STATE.LOCKED && accountData?.bankAccountID) {
+            const [nvpLockedVbaUnlockRequested, conciergeReportID, initiatingBankAccountUnlock, introSelected, onboarding] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED,
+                ONYXKEYS.CONCIERGE_REPORT_ID,
+                ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.NVP_ONBOARDING,
+            ]);
+            const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
             if (nvpLockedVbaUnlockRequested?.[`${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${accountData.bankAccountID}`]) {
                 showUnlockAlreadyRequestedModal(showConfirmModal, translate);
                 return;
@@ -269,7 +273,7 @@ function WalletPage() {
                     country: CONST.COUNTRY.US,
                 },
             );
-            Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList, accountData.bankAccountID)));
+            Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList[accountData.bankAccountID])));
             return;
         }
 
@@ -287,8 +291,7 @@ function WalletPage() {
         navigateToBankAccountRoute({bankAccountID, backTo: ROUTES.SETTINGS_WALLET});
     };
 
-    const assignedCardPressed = ({event, cardData, icon, cardID}: CardPressHandlerParams) => {
-        paymentMethodButtonRef.current = event?.currentTarget as HTMLDivElement;
+    const assignedCardPressed = ({cardData, icon, cardID}: CardPressHandlerParams) => {
         setSelectedCard(cardData);
         const isCSVImportCard = cardData?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
         const cardTitle = isCSVImportCard ? (cardData?.nameValuePairs?.cardTitle ?? cardData?.cardName) : maskCardNumber(cardData?.cardName, cardData?.bank);
@@ -321,7 +324,7 @@ function WalletPage() {
         openPersonalBankAccountSetupView({});
     };
 
-    const makeDefaultPaymentMethod = () => {
+    const makeDefaultPaymentMethod = async () => {
         const paymentCardList = fundList ?? {};
         // Find the previous default payment method so we can revert if the MakeDefaultPaymentMethod command errors
         const paymentMethods = formatPaymentMethods(bankAccountList ?? {}, paymentCardList, styles, translate);
@@ -329,6 +332,7 @@ function WalletPage() {
         const previousPaymentMethod = paymentMethods.find((method) => !!method.isDefault);
         const currentPaymentMethod = paymentMethods.find((method) => method.methodID === paymentMethod.methodID);
         if (paymentMethod.selectedPaymentMethodType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) {
+            const policyMemberBankAccounts = await Onyx.get(ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS);
             makeDefaultPaymentMethodPaymentMethods(
                 paymentMethod.selectedPaymentMethod.bankAccountID ?? CONST.DEFAULT_NUMBER_ID,
                 0,
@@ -344,7 +348,7 @@ function WalletPage() {
         resetSelectedPaymentMethodData();
     };
 
-    const deletePaymentMethod = () => {
+    const deletePaymentMethod = async () => {
         const bankAccountID = paymentMethod.selectedPaymentMethod.bankAccountID;
         const fundID = paymentMethod.selectedPaymentMethod.fundID;
         let newBankAccountID: number | undefined;
@@ -385,6 +389,7 @@ function WalletPage() {
 
         if (paymentMethod.selectedPaymentMethodType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT && bankAccountID) {
             const bankAccount = bankAccountList?.[paymentMethod.methodID] ?? {};
+            const [personalPolicyID, lastUsedPaymentMethods] = await Onyx.multiGet([ONYXKEYS.PERSONAL_POLICY_ID, ONYXKEYS.NVP_LAST_PAYMENT_METHOD]);
             deletePaymentBankAccount(bankAccountID, personalPolicyID, lastUsedPaymentMethods, bankAccount, newBankAccountID);
         } else if (paymentMethod.selectedPaymentMethodType === CONST.PAYMENT_METHODS.DEBIT_CARD && fundID) {
             deletePaymentCard(fundID);
@@ -417,6 +422,12 @@ function WalletPage() {
         });
 
         if (result.action === ModalActions.CONFIRM) {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the Wallet page never renders inside a SearchScopeProvider, so its old useOnyx already read the live transactions and reports
+            const [savedColumnLayouts, allTransactions, allReports] = await Onyx.multiGet([
+                ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST,
+                ONYXKEYS.COLLECTION.TRANSACTION,
+                ONYXKEYS.COLLECTION.REPORT,
+            ]);
             const savedColumnLayout = savedColumnLayouts?.[selectedCard.cardID];
             deletePersonalCard({cardID: selectedCard.cardID, card: selectedCard, allTransactions, allReports, savedColumnLayout});
         }
@@ -467,15 +478,6 @@ function WalletPage() {
     // Determines whether or not the modal popup is mounted from the bottom of the screen instead of the side mount on Web screen
     const alertTextStyle = [styles.inlineSystemMessage, styles.flexShrink1];
     const alertViewStyle = [styles.flexRow, styles.alignItemsCenter, styles.w100];
-    const headerWithBackButton = (
-        <HeaderWithBackButton
-            title={translate('common.wallet')}
-            shouldUseHeadlineHeader
-            shouldShowBackButton={shouldUseNarrowLayout}
-            shouldDisplaySearchRouter
-            shouldDisplayHelpButton
-        />
-    );
 
     const bottomMountItem: PopoverMenuItem = {
         text: paymentMethod.formattedSelectedPaymentMethod.title,
@@ -545,7 +547,8 @@ function WalletPage() {
                                       Navigation.navigate(getWiseOnboardingStatusRoute(bankAccountID));
                                       return;
                                   }
-                                  Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_GLOBAL_REIMBURSEMENTS_INTRO.getRoute(bankAccountID)));
+                                  // The intro leads into a form that saves each page to the server, so it opens only online
+                                  runWhenOnline(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_GLOBAL_REIMBURSEMENTS_INTRO.getRoute(bankAccountID))));
                               });
                               return;
                           }
@@ -625,8 +628,9 @@ function WalletPage() {
         },
     ];
 
-    const onAddPersonalCardPress = () => {
-        if (!paidGroupPolicy && Object.keys(personalCardList).length >= 2) {
+    const onAddPersonalCardPress = async () => {
+        const cardList = await Onyx.get(ONYXKEYS.CARD_LIST);
+        if (!paidGroupPolicy && Object.keys(getBankLinkedPersonalCards(cardList)).length >= 2) {
             Navigation.navigate(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE);
             return;
         }
@@ -638,13 +642,14 @@ function WalletPage() {
         Navigation.navigate(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
     };
 
-    const enableWallet = () => {
+    const enableWallet = async () => {
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
         }
 
-        if (!isUserValidated) {
+        const account = await Onyx.get(ONYXKEYS.ACCOUNT);
+        if (!isUserValidatedSelector(account)) {
             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.VERIFY_ACCOUNT.path));
             return;
         }
@@ -725,7 +730,10 @@ function WalletPage() {
                 testID="WalletPage"
                 shouldShowOfflineIndicatorInWideScreen
             >
-                {headerWithBackButton}
+                <HeaderCentralPane
+                    title={translate('common.wallet')}
+                    shouldDisplaySearchRouter
+                />
                 <View style={[styles.flex1, styles.fullScreenLoading]}>
                     <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                 </View>
@@ -738,7 +746,10 @@ function WalletPage() {
             testID="WalletPage"
             shouldShowOfflineIndicatorInWideScreen
         >
-            {headerWithBackButton}
+            <HeaderCentralPane
+                title={translate('common.wallet')}
+                shouldDisplaySearchRouter
+            />
             <ScrollView style={styles.pt3}>
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
                     <OfflineWithFeedback
@@ -802,7 +813,8 @@ function WalletPage() {
                                 </MenuItemSectionRoot>
                             </>
                             <MenuItemSectionRoot
-                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS)}
+                                onPress={startNewPersonalCardImport}
+                                linkRoute={ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS}
                             >
                                 <MenuItem.Row>
@@ -862,7 +874,7 @@ function WalletPage() {
                                     {!shouldShowLoadingSpinner && hasActivatedWallet && (
                                         <OfflineWithFeedback
                                             pendingAction={CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}
-                                            errors={walletTerms?.errors}
+                                            errors={walletTermsErrors}
                                             onClose={clearWalletTermsError}
                                             errorRowStyles={[styles.ml10, styles.mr2]}
                                             style={[styles.mb2]}

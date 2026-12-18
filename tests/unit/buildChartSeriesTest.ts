@@ -20,6 +20,10 @@ import themeColors from '@styles/theme/colors';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 
+import type {Locale as DateFnsLocale} from 'date-fns';
+
+import {de} from 'date-fns/locale/de';
+
 import {translateLocal} from '../utils/TestHelper';
 
 /** A grouped merchant result, carrying the fields the series is built from. */
@@ -527,6 +531,60 @@ describe('buildChartSeries', () => {
         expect(rows.map((row) => row.point.seriesColors)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: themeColors.yellow400}, {[CHART_SERIES_KEY.PRIMARY]: themeColors.tangerine400}]);
     });
 
+    it.each([
+        [CONST.SEARCH.GROUP_BY.DAY, '$61k daily avg'],
+        [CONST.SEARCH.GROUP_BY.WEEK, '$61k weekly avg'],
+        [CONST.SEARCH.GROUP_BY.MONTH, '$61k monthly avg'],
+        [CONST.SEARCH.GROUP_BY.QUARTER, '$61k quarterly avg'],
+        [CONST.SEARCH.GROUP_BY.YEAR, '$61k yearly avg'],
+    ] as const)('names the period in the average pill of a chart grouped by %s', (groupBy, expectedLabel) => {
+        // Given buckets of spend and their average, on a chart that names the period its average covers
+        const data = [dayGroup('2026-01-01'), dayGroup('2026-01-02')];
+
+        // When the series is built for a line chart compared against the average
+        const {series} = buildChartSeries({
+            data,
+            comparison: {amount: 6100000},
+            groupBy,
+            shouldNameAveragePeriod: true,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            view: CONST.SEARCH.VIEW.LINE,
+            getLabel,
+            getCurrencyDecimals,
+        });
+
+        // Then the pill names the grouping the chart is plotted by, so it isn't read as the average expense
+        expect(series.at(1)?.formatAverageLabel?.('$61k')).toBe(expectedLabel);
+    });
+
+    it.each([
+        {groupBy: CONST.SEARCH.GROUP_BY.DAY, shouldNameAveragePeriod: false},
+        {groupBy: CONST.SEARCH.GROUP_BY.MERCHANT, shouldNameAveragePeriod: true},
+    ])('leaves the period out of the average pill when grouped by $groupBy with shouldNameAveragePeriod $shouldNameAveragePeriod', ({groupBy, shouldNameAveragePeriod}) => {
+        // Given a chart that doesn't ask for the period, or one whose groups aren't periods
+        const data = [merchantGroup('Person', 480000), merchantGroup('Target', 190000)];
+
+        // When the series is built for a chart compared against the average
+        const {series} = buildChartSeries({
+            data,
+            comparison: {amount: 43000},
+            groupBy,
+            shouldNameAveragePeriod,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            view: CONST.SEARCH.VIEW.LINE,
+            getLabel,
+            getCurrencyDecimals,
+        });
+
+        // Then the average series carries no pill label of its own, so the chart keeps the plain "avg" pill
+        expect(series.at(1)?.isAverage).toBe(true);
+        expect(series.at(1)?.formatAverageLabel).toBeUndefined();
+    });
+
     it('names each series by the period it covers when comparing periods', () => {
         // Given this month's merchants compared against last month
         const data = [merchantGroup('Person', 480000)];
@@ -999,15 +1057,15 @@ describe('buildChartSeries with the duration metric', () => {
         expect(rows.map((row) => row.point.label)).toEqual(['Alice', 'Carol']);
     });
 
-    it('works out each share among the drawn groups rather than reading the share of spend', () => {
+    it('leaves durations without a share, since averages do not add up to a whole', () => {
         // Given members the search reported shares of total spend for, and one with no duration
         const data = [memberGroup('Alice', 3 * DAY, 10000, 10), memberGroup('Bob', DAY, 90000, 90), memberGroup('Carol', null, 0, 0)];
 
         // When the series is built for a donut plotting durations
         const {rows} = buildDurationSeries({data, view: CONST.SEARCH.VIEW.PIE});
 
-        // Then each share is the member's part of the durations drawn, so the slices split the time and not the money
-        expect(rows.map((row) => row.point.percentOfTotal)).toEqual([75, 25]);
+        // Then no member gets a share, because the share of spend says nothing about time and a share of summed averages shifts when other members change
+        expect(rows.map((row) => row.point.percentOfTotal)).toEqual([undefined, undefined]);
     });
 
     it('compares each group against its own duration in the compared rows', () => {
@@ -1035,7 +1093,7 @@ describe('buildChartSeries with the duration metric', () => {
         expect(rows.map((row) => row.point.values[CHART_SERIES_KEY.COMPARISON])).toEqual([2 * DAY, undefined]);
     });
 
-    it('works out the compared shares among the compared durations', () => {
+    it('leaves the compared durations without a share too', () => {
         // Given members and their durations in the previous period
         const data = [memberGroup('Alice', 4 * DAY), memberGroup('Bob', 2 * DAY)];
         const compared = [memberGroup('Alice', DAY), memberGroup('Bob', DAY)];
@@ -1043,9 +1101,9 @@ describe('buildChartSeries with the duration metric', () => {
         // When the series is built for a bar chart compared against those rows
         const {rows} = buildDurationSeries({data, comparison: {data: compared, color: themeColors.green200}});
 
-        // Then each series reports its own split of time, because the compared period had a different total
-        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.PRIMARY])).toEqual([(4 / 6) * 100, (2 / 6) * 100]);
-        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.COMPARISON])).toEqual([50, 50]);
+        // Then neither series reports a share, so the tooltip shows only the times being compared
+        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.PRIMARY])).toEqual([undefined, undefined]);
+        expect(rows.map((row) => row.point.seriesPercentOfTotal?.[CHART_SERIES_KEY.COMPARISON])).toEqual([undefined, undefined]);
     });
 
     it('draws the average in seconds, without converting it like an amount', () => {
@@ -1359,8 +1417,8 @@ describe('buildChartSeries labels for compared time buckets', () => {
         expect(rows.at(0)?.point.values).toEqual({[CHART_SERIES_KEY.PRIMARY]: 1000, [CHART_SERIES_KEY.COMPARISON]: 500});
     });
 
-    /** Builds a chart plotting the window on screen by day against the one before it. */
-    function buildDays(days: string[], comparedDays: string[], periods: ChartComparisonPeriods) {
+    /** Builds a chart plotting the window on screen by day against the one before it, with English dates unless another language is given. */
+    function buildDays(days: string[], comparedDays: string[], periods: ChartComparisonPeriods, dateFnsLocale?: DateFnsLocale) {
         return buildChartSeries({
             data: days.map(dayGroup),
             comparison: {data: comparedDays.map(dayGroup), color: themeColors.green200, periods},
@@ -1369,7 +1427,7 @@ describe('buildChartSeries labels for compared time buckets', () => {
             getLabel: CHART_GROUP_BY_CONFIG[CONST.SEARCH.GROUP_BY.DAY].getLabel,
             getCurrencyDecimals,
             translate: translateLocal,
-            dateFnsLocale: undefined,
+            dateFnsLocale,
             colorScheme: CONST.COLOR_SCHEME.LIGHT,
         }).rows;
     }
@@ -1400,6 +1458,26 @@ describe('buildChartSeries labels for compared time buckets', () => {
         // Then February 29 sits between February 28 and March 1, so the compared line keeps its date order
         expect(rows.map((row) => row.point.label)).toEqual(['Feb 28', 'Feb 29', 'Mar 1']);
         expect(rows.at(1)?.point.values).toEqual({[CHART_SERIES_KEY.COMPARISON]: 1000});
+    });
+
+    it('orders compared days the way the date language does', () => {
+        // cspell:ignore März
+        // Given the same comparison of 2029 against 2028 by day
+        // When the days are named with German dates
+        const rows = buildDays(
+            ['2029-02-28', '2029-03-01'],
+            ['2028-02-28', '2028-02-29', '2028-03-01'],
+            {
+                primary: {start: '2029-01-01', end: '2029-03-01'},
+                comparison: {start: '2028-01-01', end: '2028-03-01'},
+                monthsApart: 12,
+            },
+            de,
+        );
+
+        // Then each day, paired or not, puts the day before the month as German writes it. The hand-written `MMM d`
+        // produced `Feb. 28`.
+        expect(rows.map((row) => row.point.label)).toEqual(['28. Feb.', '29. Feb.', '1. März']);
     });
 
     it('numbers a compared month the current period has no month for when the months beside it are numbered', () => {

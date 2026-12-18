@@ -4,21 +4,27 @@ import useOnyx from '@hooks/useOnyx';
 
 import {resetExitSurveyForm} from '@libs/actions/ExitSurvey';
 import {closeReactNativeApp} from '@libs/actions/HybridApp';
+import {getFreeTrialText} from '@libs/SubscriptionUtils';
 import type * as TryNewDotUtils from '@libs/TryNewDotUtils';
 import {isTryNewDotLoading} from '@libs/TryNewDotUtils';
 
 import useInitialSettingsPageMenuData from '@pages/settings/useInitialSettingsPageMenuData';
 
 import CONFIG from '@src/CONFIG';
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {TryNewDot} from '@src/types/onyx';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
+import type {Policy, TryNewDot} from '@src/types/onyx';
 
+import type {OnyxCollection} from 'react-native-onyx';
+
+import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
 
 jest.mock('@hooks/useCardFeedErrors', () => () => ({personalCard: {shouldShowRBR: false}}));
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({convertToDisplayString: jest.fn()})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
+jest.mock('@hooks/useHasPaymentMethodError', () => () => false);
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useNonPersonalCardList', () => () => []);
 jest.mock('@hooks/useOnyx', () => jest.fn());
@@ -26,7 +32,6 @@ jest.mock('@hooks/usePrivateSubscription', () => () => undefined);
 jest.mock('@hooks/useSignOut', () => () => ({signOut: jest.fn(), signOutImmediately: jest.fn()}));
 jest.mock('@libs/actions/ExitSurvey', () => ({resetExitSurveyForm: jest.fn()}));
 jest.mock('@libs/actions/HybridApp', () => ({closeReactNativeApp: jest.fn()}));
-jest.mock('@libs/AgentUtils', () => ({hasAgentErrorsSelector: jest.fn()}));
 jest.mock('@libs/BankAccountUtils', () => ({hasPartiallySetupBankAccount: jest.fn(), hasPersonalBankAccountMissingInfo: jest.fn()}));
 jest.mock('@libs/CardUtils', () => ({
     hasCardPendingDigitalWalletApproval: jest.fn(),
@@ -39,28 +44,30 @@ jest.mock('@libs/TryNewDotUtils', () => {
     const actual = jest.requireActual<typeof TryNewDotUtils>('@libs/TryNewDotUtils');
     return {...actual, isTryNewDotLoading: jest.fn(actual.isTryNewDotLoading)};
 });
-jest.mock('@libs/UserUtils', () => ({expensifyLoginsSelector: jest.fn(), getProfilePageBrickRoadIndicator: jest.fn(), hasDeviceManagementError: jest.fn()}));
+jest.mock('@libs/UserUtils', () => ({
+    expensifyLoginsSelector: jest.fn(),
+    getProfilePageBrickRoadIndicator: jest.fn(),
+    hasDeviceManagementError: jest.fn(),
+    hasMissingDisplayName: jest.fn(() => false),
+}));
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress', () => () => ({shouldShowAddHomeAddress: false}));
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded', () => () => ({wiseMoreInfoNeededBankAccounts: []}));
 jest.mock('@pages/settings/useSettingsNavigationMenuData', () => () => ({accountMenuItemsData: {items: []}, generalMenuItemsData: {items: []}}));
 jest.mock('@userActions/Link', () => ({openExternalLink: jest.fn(), openOldDotLink: jest.fn()}));
-jest.mock('@userActions/PaymentMethods', () => ({hasPaymentMethodError: jest.fn()}));
 jest.mock('@userActions/Session', () => ({hasStashedSession: jest.fn(), isSupportAuthToken: jest.fn()}));
 
 describe('Account settings Classic eligibility', () => {
     let tryNewDot: TryNewDot | undefined;
     let isLoadingApp: boolean;
-    let storageStatus: 'loading' | 'loaded';
 
     beforeEach(() => {
         jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', true);
         tryNewDot = undefined;
         isLoadingApp = true;
-        storageStatus = 'loaded';
         jest.mocked(useOnyx).mockImplementation((key) => {
             switch (key) {
                 case ONYXKEYS.NVP_TRY_NEW_DOT:
-                    return [tryNewDot, {status: storageStatus}];
+                    return [tryNewDot, {status: 'loaded'}];
                 case ONYXKEYS.IS_LOADING_APP:
                     return [isLoadingApp, {status: 'loaded'}];
                 default:
@@ -75,15 +82,15 @@ describe('Account settings Classic eligibility', () => {
     });
 
     function renderMenu() {
-        return renderHook(() => useInitialSettingsPageMenuData(createMock<CurrentUserPersonalDetails>({accountID: 1})));
+        return renderHook(() => useInitialSettingsPageMenuData());
     }
 
     function findClassicItem(menu: ReturnType<typeof useInitialSettingsPageMenuData>) {
         return menu.generalMenuItemsData.items.find((item) => item.translationKey === 'exitSurvey.goToExpensifyClassic');
     }
 
-    it('passes unresolved OpenApp loading to the shared check even after storage loads', () => {
-        // Given a missing NVP with storage already loaded while OpenApp is still pending
+    it('passes unresolved OpenApp loading to the shared check', () => {
+        // Given a missing NVP while OpenApp is still pending
         // When Account settings builds its Classic item
         const {result} = renderMenu();
 
@@ -94,7 +101,7 @@ describe('Account settings Classic eligibility', () => {
 
     it('keeps the item hidden through reset and blocked-account hydration without tapping', () => {
         // Given an eligible nudged account whose Classic item is initially available
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}});
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}});
         isLoadingApp = false;
         const {result, rerender} = renderMenu();
         expect(findClassicItem(result.current)).toBeDefined();
@@ -104,7 +111,7 @@ describe('Account settings Classic eligibility', () => {
         isLoadingApp = true;
         rerender({});
         expect(findClassicItem(result.current)).toBeUndefined();
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}, isLockedToNewApp: true});
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}, isLockedToNewApp: true});
         isLoadingApp = false;
         rerender({});
 
@@ -113,17 +120,13 @@ describe('Account settings Classic eligibility', () => {
         expect(closeReactNativeApp).not.toHaveBeenCalled();
     });
 
-    it('shows the eligible nudged item after storage loads and preserves its exit action', () => {
-        // Given an eligible nudged account whose storage subscription is still loading
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}});
-        storageStatus = 'loading';
+    it('shows the eligible nudged item and preserves its exit action', () => {
+        // Given an eligible nudged account after OpenApp has finished loading
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}});
         isLoadingApp = false;
-        const {result, rerender} = renderMenu();
-        expect(findClassicItem(result.current)).toBeUndefined();
+        const {result} = renderMenu();
 
-        // When storage finishes loading and the user selects Classic
-        storageStatus = 'loaded';
-        rerender({});
+        // When the user selects Classic
         const classicItem = findClassicItem(result.current);
         expect(classicItem).toBeDefined();
         classicItem?.action();
@@ -146,10 +149,9 @@ describe('Account settings Classic eligibility', () => {
     });
 
     it('preserves web availability and the existing exit survey action', () => {
-        // Given a nudged web account with a mobile-only lock and loading storage
+        // Given a nudged web account with a mobile-only lock while OpenApp is still loading
         jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', false);
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}, isLockedToNewApp: true});
-        storageStatus = 'loading';
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}, isLockedToNewApp: true});
 
         // When the user selects the web Classic item
         const {result} = renderMenu();
@@ -160,5 +162,64 @@ describe('Account settings Classic eligibility', () => {
         // Then web still enters its exit survey rather than using the native handoff
         expect(resetExitSurveyForm).toHaveBeenCalled();
         expect(closeReactNativeApp).not.toHaveBeenCalled();
+    });
+});
+
+describe('Account settings policy subscriptions', () => {
+    const ownedPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), ownerAccountID: 1};
+    let policies: OnyxCollection<Policy>;
+
+    beforeEach(() => {
+        policies = {[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: ownedPolicy};
+        jest.mocked(useOnyx).mockImplementation((key, options) => {
+            if (key !== ONYXKEYS.COLLECTION.POLICY) {
+                return [undefined, {status: 'loaded'}];
+            }
+            // `useOnyx` returns undefined, never null, for a missing value
+            return [(options?.selector ? options.selector(policies) : policies) ?? undefined, {status: 'loaded'}];
+        });
+    });
+
+    afterEach(() => {
+        jest.clearAllMocks();
+    });
+
+    /** Runs every selector the hook subscribed to the policy collection with, as `useOnyx` does on every policy write. */
+    function selectFromPolicies(nextPolicies: OnyxCollection<Policy>): unknown[] {
+        return jest
+            .mocked(useOnyx)
+            .mock.calls.filter(([key]) => key === ONYXKEYS.COLLECTION.POLICY)
+            .map(([, options]) => {
+                if (!options?.selector) {
+                    throw new Error('Expected the policy collection to be read through a selector');
+                }
+                return options.selector(nextPolicies);
+            });
+    }
+
+    it('selects the same value when a policy field the free trial badge does not read changes', () => {
+        // Given Settings has subscribed to the policies
+        renderHook(() => useInitialSettingsPageMenuData());
+
+        // When the workspace is renamed, as any unrelated policy update does
+        const before = selectFromPolicies(policies);
+        const after = selectFromPolicies({[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: {...ownedPolicy, name: 'Renamed workspace'}});
+
+        // Then the selected value is deep-equal, so useOnyx doesn't render the Settings page
+        expect(after).toEqual(before);
+    });
+
+    it.each([
+        {case: 'owns a paid workspace', ownerAccountID: 1, expected: true},
+        {case: 'only belongs to a paid workspace someone else owns', ownerAccountID: 2, expected: false},
+    ])('tells the free trial badge whether the user $case', ({ownerAccountID, expected}) => {
+        // Given a paid workspace with the given owner
+        policies = {[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: {...ownedPolicy, ownerAccountID}};
+
+        // When Settings builds its menu
+        renderHook(() => useInitialSettingsPageMenuData());
+
+        // Then the badge text only considers the trial for an owner
+        expect(getFreeTrialText).toHaveBeenLastCalledWith(expected, expect.anything(), undefined, undefined, undefined, undefined);
     });
 });

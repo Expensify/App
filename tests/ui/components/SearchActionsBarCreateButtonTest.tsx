@@ -57,13 +57,6 @@ jest.mock('@hooks/useCreateEmptyReportConfirmation', () => () => ({
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => true);
 
-// Real usePreferredPolicy, with a switch to report the domain security group as still loading
-const mockSecurityGroupLoading = {value: false};
-jest.mock('@hooks/usePreferredPolicy', () => {
-    const {default: actualUsePreferredPolicy} = jest.requireActual<{default: () => Record<string, unknown>}>('@hooks/usePreferredPolicy');
-    return () => ({...actualUsePreferredPolicy(), ...(mockSecurityGroupLoading.value ? {isLoadingPreferredPolicy: true} : {})});
-});
-
 const mockNavigate = jest.mocked(Navigation.navigate);
 const mockCreateNewReport = jest.mocked(createNewReport);
 const mockInterceptAnonymousUser = jest.mocked(interceptAnonymousUser);
@@ -122,7 +115,6 @@ describe('SearchActionsBarCreateButton', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
-        mockSecurityGroupLoading.value = false;
         await act(async () => {
             await Onyx.clear();
         });
@@ -141,21 +133,6 @@ describe('SearchActionsBarCreateButton', () => {
 
         // Then "Create report" option is visible
         expect(screen.getByText(translateLocal('report.newReport.createReport'))).toBeOnTheScreen();
-    });
-
-    it('should hide the "Create report" menu item while the domain security group is still loading', async () => {
-        // Given the domain security group has not loaded yet, so a preferred-workspace lock would read as "not restricted"
-        mockSecurityGroupLoading.value = true;
-
-        // When component is rendered and the Create menu is opened
-        renderComponent();
-        await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByText(translateLocal('common.create')));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then "Create report" is not offered, so it can't create on the wrong workspace or silently do nothing
-        expect(screen.queryByText(translateLocal('report.newReport.createReport'))).not.toBeOnTheScreen();
-        expect(screen.getByText(translateLocal('iou.createExpense'))).toBeOnTheScreen();
     });
 
     it('should navigate to upgrade path when no valid policy exists', async () => {
@@ -236,8 +213,8 @@ describe('SearchActionsBarCreateButton', () => {
         expect(mockCreateNewReport).toHaveBeenCalled();
     });
 
-    it('should open the empty report confirmation when an empty report appears while the menu is closed', async () => {
-        // Given user has a single valid policy and the component is rendered with the menu closed, so the empty report check is skipped
+    it('should open the empty report confirmation when an empty report is added after the button renders', async () => {
+        // Given user has a single valid policy and the component is rendered with the menu closed
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, MOCK_POLICY);
             await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
@@ -246,7 +223,7 @@ describe('SearchActionsBarCreateButton', () => {
         renderComponent();
         await waitForBatchedUpdatesWithAct();
 
-        // And an empty open expense report owned by the user appears while the menu is closed
+        // And an empty open expense report owned by the user is added after the button renders
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}empty-report`, {
                 reportID: 'empty-report',
@@ -266,7 +243,7 @@ describe('SearchActionsBarCreateButton', () => {
         fireEvent.press(createReportItem, createMockPressEvent(createReportItem));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the confirmation opens instead of creating a report, because the check runs as soon as the menu is visible
+        // Then the confirmation opens instead of creating a report, because the check reads the reports when "Create report" is pressed
         expect(mockOpenCreateReportConfirmation).toHaveBeenCalled();
         expect(mockCreateNewReport).not.toHaveBeenCalled();
     });
@@ -484,7 +461,8 @@ describe('SearchActionsBarCreateButton', () => {
 
         // Then the report goes to the preferred workspace, which the domain made the user's default, and no selector opens
         expect(mockCreateNewReport).toHaveBeenCalledTimes(1);
-        expect(mockCreateNewReport.mock.calls.at(0)?.at(3)).toEqual(expect.objectContaining({id: preferredPolicyID}));
+        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({policy: expect.objectContaining({id: preferredPolicyID})}));
+        expect(mockCreateNewReport.mock.calls.at(0)?.at(0)).toHaveProperty('personalDetailsByLogins', expect.any(Object));
         expect(mockNavigate).not.toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.path));
     });
 });

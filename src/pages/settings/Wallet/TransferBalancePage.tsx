@@ -2,9 +2,10 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import CurrentWalletBalance from '@components/CurrentWalletBalance';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
+import {useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -15,6 +16,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
@@ -25,8 +27,9 @@ import {
     transferWalletBalance,
 } from '@libs/actions/PaymentMethods';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
+import getButtonState from '@libs/getButtonState';
 import Navigation from '@libs/Navigation/Navigation';
-import {calculateWalletTransferBalanceFee, formatPaymentMethods, hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
+import {calculateWalletTransferBalanceFee, formatPaymentMethods, getWalletTransferBankAccounts, hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
 
 import variables from '@styles/variables';
 
@@ -38,12 +41,30 @@ import ROUTES from '@src/ROUTES';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type {FilterMethodPaymentType} from '@src/types/onyx/WalletTransfer';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type IconAsset from '@src/types/utils/IconAsset';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 const TRANSFER_TIER_NAMES = new Set<string>([CONST.WALLET.TIER_NAME.GOLD, CONST.WALLET.TIER_NAME.PLATINUM]);
+
+function TransferMethodIcon({src, isSelected}: {src: IconAsset; isSelected: boolean}) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const {isHovered, isPressed} = useMenuItemInteraction();
+
+    return (
+        <View style={styles.popoverMenuIcon}>
+            <Icon
+                src={src}
+                width={variables.iconSizeXLarge}
+                height={variables.iconSizeXLarge}
+                fill={StyleUtils.getIconFillColor({buttonState: getButtonState({isComplete: isSelected, isActive: isHovered, isPressed}), isMenuIcon: true})}
+            />
+        </View>
+    );
+}
 
 function TransferBalancePage() {
     const {convertToDisplayString} = useCurrencyListActions();
@@ -85,7 +106,7 @@ function TransferBalancePage() {
      * Get the selected/default payment method account for wallet transfer
      */
     function getSelectedPaymentMethodAccount(): PaymentMethod | undefined {
-        const paymentMethods = formatPaymentMethods(bankAccountList ?? {}, paymentCardList, styles, translate);
+        const paymentMethods = formatPaymentMethods(getWalletTransferBankAccounts(bankAccountList ?? {}), paymentCardList, styles, translate);
 
         const defaultAccount = paymentMethods.find((method) => method.isDefault);
         const selectedAccount = paymentMethods.find(
@@ -98,7 +119,7 @@ function TransferBalancePage() {
         saveWalletTransferMethodType(filterPaymentMethodType);
 
         // If we only have a single option for the given paymentMethodType do not force the user to make a selection
-        const combinedPaymentMethods = formatPaymentMethods(bankAccountList ?? {}, paymentCardList, styles, translate);
+        const combinedPaymentMethods = formatPaymentMethods(getWalletTransferBankAccounts(bankAccountList ?? {}), paymentCardList, styles, translate);
 
         const filteredMethods = combinedPaymentMethods.filter((paymentMethod) => paymentMethod.accountType === filterPaymentMethodType);
         if (filteredMethods.length === 1) {
@@ -126,7 +147,7 @@ function TransferBalancePage() {
     if (walletTransfer?.shouldShowSuccess && !walletTransfer?.loading) {
         return (
             <ScreenWrapper testID="TransferBalancePage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.transferBalance')}
                     onBackButtonPress={dismissSuccessfulTransferBalancePage}
                 />
@@ -170,10 +191,7 @@ function TransferBalancePage() {
                 linkTranslationKey="transferAmountPage.goToWallet"
                 onLinkPress={() => Navigation.goBack(ROUTES.SETTINGS_WALLET)}
             >
-                <HeaderWithBackButton
-                    title={translate('common.transferBalance')}
-                    shouldShowBackButton
-                />
+                <HeaderWithBackButtonAndTitle title={translate('common.transferBalance')} />
                 <View style={[styles.flexGrow1, styles.flexShrink1, styles.flexBasisAuto, styles.justifyContentCenter]}>
                     <CurrentWalletBalance balanceStyles={[styles.transferBalanceBalance]} />
                 </View>
@@ -183,23 +201,25 @@ function TransferBalancePage() {
                 >
                     <View style={styles.ph5}>
                         {paymentTypes.map((paymentType) => (
-                            <MenuItem
-                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.TRANSFER_PAYMENT_TYPE}
+                            <MenuItem.Root
                                 key={paymentType.key}
-                                title={paymentType.title}
-                                description={paymentType.description}
-                                iconWidth={variables.iconSizeXLarge}
-                                iconHeight={variables.iconSizeXLarge}
-                                icon={paymentType.icon}
-                                success={selectedPaymentType === paymentType.key}
-                                wrapperStyle={{
-                                    ...styles.mt3,
-                                    ...styles.pv4,
-                                    ...styles.transferBalancePayment,
-                                    ...(selectedPaymentType === paymentType.key && styles.transferBalanceSelectedPayment),
-                                }}
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.TRANSFER_PAYMENT_TYPE}
+                                style={[styles.mt3, styles.pv4, styles.transferBalancePayment, selectedPaymentType === paymentType.key && styles.transferBalanceSelectedPayment]}
                                 onPress={() => navigateToChooseTransferAccount(paymentType.type)}
-                            />
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Leading>
+                                        <TransferMethodIcon
+                                            src={paymentType.icon}
+                                            isSelected={selectedPaymentType === paymentType.key}
+                                        />
+                                    </MenuItem.Leading>
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{paymentType.title}</MenuItem.Title>
+                                        <MenuItem.Description>{paymentType.description}</MenuItem.Description>
+                                    </MenuItem.Content>
+                                </MenuItem.Row>
+                            </MenuItem.Root>
                         ))}
                     </View>
                     <Text style={[styles.pt8, styles.ph5, styles.pb1, styles.textLabelSupporting, styles.justifyContentStart]}>{translate('transferAmountPage.whichAccount')}</Text>
