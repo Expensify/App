@@ -6,6 +6,7 @@ import MentionReportRenderer from '@components/HTMLEngineProvider/HTMLRenderers/
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import type * as ShowContextMenuContext from '@components/ShowContextMenuContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext, showContextMenuForReport} from '@components/ShowContextMenuContext';
 
 import CONST from '@src/CONST';
@@ -31,7 +32,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => false);
 
 jest.mock('@components/ShowContextMenuContext', () => {
-    const actual = jest.requireActual<typeof import('@components/ShowContextMenuContext')>('@components/ShowContextMenuContext');
+    const actual = jest.requireActual<typeof ShowContextMenuContext>('@components/ShowContextMenuContext');
     return {
         ...actual,
         showContextMenuForReport: jest.fn(),
@@ -264,6 +265,7 @@ describe('MentionReportRenderer', () => {
                     value={{
                         anchor: null,
                         report: chatReport,
+                        action: undefined,
                         isDisabled: false,
                         shouldDisplayContextMenu: true,
                     }}
@@ -303,6 +305,7 @@ describe('MentionReportRenderer', () => {
                     value={{
                         anchor: null,
                         report: undefined,
+                        action: undefined,
                         isDisabled: true,
                         shouldDisplayContextMenu: false,
                     }}
