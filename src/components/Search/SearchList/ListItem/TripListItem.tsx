@@ -48,6 +48,7 @@ function TripListItem({item, columns = [], showTooltip, isDisabled, onSelectRow,
             onSelectRow={onSelectRow}
             onFocus={onFocus}
             shouldSyncFocus={shouldSyncFocus}
+            shouldHandBackFocusOnRecycle
             pressableWrapperStyle={[
                 pageGutterMargin,
                 StyleUtils.getSearchRowBackgroundStyle(false),

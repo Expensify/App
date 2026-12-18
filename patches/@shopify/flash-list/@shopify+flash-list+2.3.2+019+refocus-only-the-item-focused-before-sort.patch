@@ -34,7 +34,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
      const [renderId, setRenderId] = React.useState(0);
      const containerLayout = getChildContainerLayout();
      const fixedContainerSize = horizontal
-@@ -151,6 +151,15 @@ export const ViewHolderCollection = (props) => {
+@@ -151,6 +151,16 @@ export const ViewHolderCollection = (props) => {
      // sits in a moved row, so hold it while the primary button is down.
      const isPointerDownRef = useRef(false);
      const pendingFocusRestoreRef = useRef(null);
@@ -43,30 +43,41 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
 +        const marker = findFocusedIndexFromMarker(element, containerRef.current);
 +        return marker ? getDataKey(marker.index) : null;
 +    };
-+    // The element that last took focus in the list, and the key of the item it showed when it took focus
++    // The element that last took focus in the list, the key of the item it showed when it took focus, and whether a
++    // focusout from it was seen since
 +    const focusedItemRef = useRef(null);
 +    // The element that lost focus in the current task, if any
 +    const blurredElementRef = useRef(null);
      const [sortVersion, bumpSortVersion] = useReducer((x) => x + 1, 0);
      const scheduleSortRef = useRef(() => { });
      const shouldHoldSort = useCallback(() => {
-@@ -287,6 +296,11 @@ export const ViewHolderCollection = (props) => {
+@@ -287,6 +297,18 @@ export const ViewHolderCollection = (props) => {
          }
          const onFocusIn = (e) => {
              var _a, _b;
-+            // React's refocus of a moved element keeps the key it took focus with. See details.md.
-+            const isRefocus = e.target === blurredElementRef.current;
-+            if (!isRefocus) {
-+                focusedItemRef.current = { element: e.target, itemKey: getItemKey(e.target) };
++            // React's refocus of a moved element keeps the key it took focus with. Chromium fires focusout for the
++            // move in the same task, while Firefox and Safari drop focus without any event. See details.md.
++            const focusedItem = focusedItemRef.current;
++            const isRefocus = focusedItem !== null &&
++                focusedItem.element === e.target &&
++                (e.target === blurredElementRef.current || (!focusedItem.didLoseFocus && e.relatedTarget === null));
++            if (isRefocus) {
++                focusedItem.didLoseFocus = false;
++            }
++            else {
++                focusedItemRef.current = { element: e.target, itemKey: getItemKey(e.target), didLoseFocus: false };
 +            }
              // Filter spurious focusins (recycle re-focus, mutation-phase
              // phantoms).
              const focused = findFocusedIndexFromMarker(e.target, containerRef.current);
-@@ -304,8 +318,18 @@ export const ViewHolderCollection = (props) => {
+@@ -304,8 +326,21 @@ export const ViewHolderCollection = (props) => {
              lastFocusTimeRef.current = Date.now();
              maybeDoSortOnFocus();
          };
 +        const onFocusOut = (e) => {
++            if (focusedItemRef.current !== null && focusedItemRef.current.element === e.target) {
++                focusedItemRef.current.didLoseFocus = true;
++            }
 +            blurredElementRef.current = e.target;
 +            queueMicrotask(() => {
 +                blurredElementRef.current = null;
@@ -82,7 +93,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
      }, [maybeDoSortOnFocus]);
      useLayoutEffect(() => {
          if (Platform.OS !== "web") {
-@@ -326,6 +350,15 @@ export const ViewHolderCollection = (props) => {
+@@ -326,6 +361,15 @@ export const ViewHolderCollection = (props) => {
          if (Platform.OS !== "web" || !activeElement || !activeElement.isConnected || document.activeElement === activeElement) {
              return;
          }

@@ -191,6 +191,9 @@ type ListItemPressableProps<TItem extends ListItem> = PropsWithChildren<{
     shouldShowTooltip: boolean;
     shouldPreventEnterKeySubmit?: boolean;
     shouldSyncFocus?: boolean;
+
+    /** Set it for rows in a list that reuses its cells (FlashList), so a reused cell doesn't keep the focus ring of the item it showed before */
+    shouldHandBackFocusOnRecycle?: boolean;
     shouldHighlightSelectedItem?: boolean;
     shouldDisableHoverStyle?: boolean;
 

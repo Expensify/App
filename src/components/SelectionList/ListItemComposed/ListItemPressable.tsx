@@ -45,6 +45,7 @@ function ListItemPressable<TItem extends ListItem>({
     isFocused,
     isFocusVisible = isFocused,
     shouldSyncFocus = true,
+    shouldHandBackFocusOnRecycle = false,
     onFocus = () => {},
     hoverStyle,
     onLongPressRow,
@@ -74,7 +75,7 @@ function ListItemPressable<TItem extends ListItem>({
         useCopyableTextRowPress();
 
     // Sync focus on an item
-    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus});
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldHandBackFocusOnRecycle});
 
     // List items use role="option" which doesn't natively respond to Enter key presses.
     // When the list-level keyboard shortcut is disabled (disableKeyboardShortcuts), we handle
