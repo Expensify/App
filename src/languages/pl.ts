@@ -831,7 +831,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'Jeśli zamkniesz ten ekran, będziemy musieli zamrozić Twoją kartę. Aby ponownie jej użyć, trzeba będzie ją odmrozić.',
         },
         unconfirmed: {
-            retrying: 'Utracono połączenie. Próbujemy ponownie…',
+            retrying: 'Próbujemy ponownie…',
             title: 'Nie udało się potwierdzić, że operacja się powiodła',
             retrySubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź. Spróbuj ponownie, aby mieć pewność, że wszystko się udało.',
             checkSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź, więc operacja mogła już się powieść. Sprawdź to, zanim spróbujesz ponownie.',

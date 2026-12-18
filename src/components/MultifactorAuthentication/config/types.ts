@@ -118,8 +118,11 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
      */
     onCancel?: (payload: MultifactorAuthenticationScenarioAdditionalParams<MultifactorAuthenticationScenario> | undefined) => Promise<MFAError>;
 
-    /** Whether running the action twice is safe: again with a fresh challenge, or as a re-sent copy next to the first one. */
+    /** Whether running the action twice is safe: again with a fresh challenge, or as a re-sent copy next to a first one that may still be running. */
     idempotent?: true;
+
+    /** The action waits on the user outside the modal, e.g. in a native wallet sheet, so a long wait doesn't mean a hung request. */
+    actionWaitsOnUser?: true;
 
     /**
      * Copy for the screen shown when the app can't tell whether the action went through. `retrySubtitle` shows next to

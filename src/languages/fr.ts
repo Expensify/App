@@ -819,7 +819,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'Si vous fermez cet écran, nous devrons geler votre carte. Vous devrez la dégeler pour pouvoir la réutiliser.',
         },
         unconfirmed: {
-            retrying: 'Connexion perdue. Nouvelle tentative…',
+            retrying: 'Nouvelle tentative…',
             title: "Nous n'avons pas pu confirmer que l'opération a abouti",
             retrySubtitle: "La connexion a été interrompue avant que nous recevions une réponse. Réessayez pour vous assurer que c'est fait.",
             checkSubtitle: "La connexion a été interrompue avant que nous recevions une réponse, l'opération a donc peut-être déjà abouti. Veuillez vérifier avant de réessayer.",

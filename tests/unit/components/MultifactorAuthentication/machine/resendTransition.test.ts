@@ -43,8 +43,11 @@ const OFFLINE = MFA_STATE.OFFLINE;
 const AWAITING_RESULT = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.AWAITING_RESULT}}};
 const RESEND_PENDING = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.RESEND_PENDING}};
 const DECISION_UNCONFIRMED = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: MFA_STATE.DECISION_UNCONFIRMED}};
+const CANCELLING_IN_FLIGHT = {[MFA_STATE.PROMPT]: {[MFA_STATE.AUTHORIZING]: {[MFA_STATE.EXECUTING_SCENARIO_ACTION]: MFA_STATE.CANCELLING_IN_FLIGHT}}};
 
+const REQUEST_TIMEOUT_MS = CONST.MULTIFACTOR_AUTHENTICATION.REQUEST_TIMEOUT_MS;
 const RETRY_DELAY_MS = CONST.MULTIFACTOR_AUTHENTICATION.RETRY_DELAY_MS;
+const RESEND_REASON = CONST.MULTIFACTOR_AUTHENTICATION.RESEND_REASON;
 
 const LOST: ExecuteScenarioActionOutput = {success: false, error: MFA_TEST_LOST_ANSWER_ERROR};
 const SUCCEEDED: ExecuteScenarioActionOutput = {success: true, scenarioResponse: MFA_TEST_SCENARIO_RESPONSE};
@@ -146,6 +149,11 @@ type ScenarioActionFlow = Awaited<ReturnType<typeof startScenarioAction>>;
 
 function getSetPINOrderCardContext(): Partial<MfaContext> {
     const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD;
+    return {scenarioName, scenario: getScenarioConfig(scenarioName)};
+}
+
+function getAddToDigitalWalletContext(): Partial<MfaContext> {
+    const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET;
     return {scenarioName, scenario: getScenarioConfig(scenarioName)};
 }
 
@@ -266,13 +274,15 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
         expect(snapshotToState(actor.getSnapshot()).isWaitingForNetwork).toBe(true);
         expect(snapshotToState(actor.getSnapshot()).isResending).toBe(false);
         expect(scenarioActionCalls).toHaveLength(1);
+        expect(actor.getSnapshot().context.resendReasons).toEqual([]);
 
         // When the device is back online
         actor.send({type: 'NETWORK_ONLINE'});
 
-        // Then the same signed request goes out
+        // Then the same signed request goes out, and only now counts as a re-send
         expect(isAt(AWAITING_RESULT)).toBe(true);
         expect(scenarioActionCalls).toHaveLength(2);
+        expect(actor.getSnapshot().context.resendReasons).toEqual([RESEND_REASON.NO_RESPONSE]);
 
         actor.stop();
     });
@@ -320,6 +330,205 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
         // Then the request is re-sent
         expect(isAt(AWAITING_RESULT)).toBe(true);
         expect(scenarioActionCalls).toHaveLength(2);
+
+        actor.stop();
+    });
+
+    describe('when the scenario action hangs', () => {
+        it('keeps waiting until the timeout', async () => {
+            // Given the scenario action is out
+            const {actor, clock, scenarioActionCalls, isAt} = await startScenarioAction();
+
+            // When its answer takes almost as long as the timeout
+            clock.increment(REQUEST_TIMEOUT_MS - 1);
+
+            // Then the flow keeps waiting for it
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(1);
+
+            actor.stop();
+        });
+
+        it('re-sends it as lost once the timeout passes and ignores the late answer', async () => {
+            // Given the scenario action is out
+            const {actor, clock, scenarioActionCalls, passResendPause, isAt} = await startScenarioAction();
+
+            // When no answer comes in time
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await passResendPause();
+
+            // Then the same signed request goes out again, and the re-send records why
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(2);
+            expect(scenarioActionCalls.at(1)?.input.signedChallenge).toBe(MFA_TEST_SIGNED_CHALLENGE);
+            expect(actor.getSnapshot().context.resendReasons).toEqual([RESEND_REASON.TIMEOUT]);
+            expect(snapshotToState(actor.getSnapshot()).isResending).toBe(true);
+
+            // When the first request answers late
+            scenarioActionCalls.at(0)?.resolve(SUCCEEDED);
+            await waitForBatchedUpdates();
+
+            // Then the flow keeps waiting for the re-sent one, since leaving stopped the first
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+
+            actor.stop();
+        });
+
+        it("can't confirm the result when the re-sent request hangs too", async () => {
+            // Given a hung request was re-sent
+            const {actor, clock, passResendPause, isAt} = await startScenarioAction();
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await passResendPause();
+
+            // When the re-sent one hangs as well
+            clock.increment(REQUEST_TIMEOUT_MS);
+
+            // Then the app says it can't confirm the result
+            expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
+
+            actor.stop();
+        });
+
+        it("can't confirm the result when the request re-sent after a lost answer hangs", async () => {
+            // Given a request whose answer was lost was re-sent
+            const {actor, clock, scenarioActionCalls, loseAnswerAndResend, isAt} = await startScenarioAction();
+            await loseAnswerAndResend();
+
+            // When the re-sent one hangs
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await waitForBatchedUpdates();
+
+            // Then the app says it can't confirm the result without a third request, since both re-sends share one budget
+            expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(2);
+            expect(actor.getSnapshot().context.resendReasons).toEqual([RESEND_REASON.NO_RESPONSE]);
+
+            actor.stop();
+        });
+
+        it("can't confirm a hung request without re-sending it when the action is not idempotent", async () => {
+            // Given the card order is out
+            const {actor, clock, scenarioActionCalls, isAt} = await startScenarioAction(getSetPINOrderCardContext());
+
+            // When no answer comes in time
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await waitForBatchedUpdates();
+
+            // Then nothing is re-sent, because the first order may still be running and a second one would run next to it
+            expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(1);
+            expect(actor.getSnapshot().context.resendReasons).toEqual([]);
+
+            actor.stop();
+        });
+
+        it('keeps waiting past the timeout for an action that waits on the user, and takes its late result', async () => {
+            // Given the wallet sheet is open
+            const {actor, clock, scenarioActionCalls, settleScenarioAction, isAt} = await startScenarioAction(getAddToDigitalWalletContext());
+
+            // When the user takes longer in it than a request may hang
+            clock.increment(REQUEST_TIMEOUT_MS * 3);
+            await waitForBatchedUpdates();
+
+            // Then the flow still waits for the same action, which was neither stopped nor run again
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(1);
+            expect(scenarioActionCalls.at(0)?.input.abortController.signal.aborted).toBe(false);
+            expect(actor.getSnapshot().context.resendReasons).toEqual([]);
+
+            // When the sheet finally reports success
+            await settleScenarioAction(SUCCEEDED);
+
+            // Then the flow takes that result
+            expect(actor.getSnapshot().context.scenarioResponse).toEqual(MFA_TEST_SCENARIO_RESPONSE);
+            expect(actor.getSnapshot().context.error).toBeUndefined();
+
+            actor.stop();
+        });
+
+        it('holds the re-send of a hung request while the device is offline', async () => {
+            // Given the scenario action is out and the device goes offline
+            const {actor, clock, scenarioActionCalls, passResendPause, isAt} = await startScenarioAction();
+            actor.send({type: 'NETWORK_OFFLINE'});
+
+            // When no answer comes in time
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await passResendPause();
+
+            // Then the re-send waits for the network
+            expect(isAt(RESEND_PENDING, HIDDEN, OFFLINE)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(1);
+
+            // When the device is back online
+            actor.send({type: 'NETWORK_ONLINE'});
+
+            // Then the same signed request goes out
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(2);
+
+            actor.stop();
+        });
+
+        it('hides the cancel dialog when the timeout re-sends, since the re-sent request cannot be taken back', async () => {
+            // Given the cancel dialog is up while the scenario action is out
+            const {actor, clock, cancelCalls, scenarioActionCalls, passResendPause, isAt} = await startScenarioAction();
+            actor.send({type: 'REQUEST_CANCEL'});
+            expect(isAt(AWAITING_RESULT, MFA_STATE.CANCEL_CONFIRM_VISIBLE)).toBe(true);
+
+            // When no answer comes in time
+            clock.increment(REQUEST_TIMEOUT_MS);
+            await passResendPause();
+
+            // Then the request is re-sent and the dialog is gone
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(2);
+
+            // And a confirm that was already on its way does nothing
+            actor.send({type: 'CONFIRM_CANCEL'});
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(cancelCalls).toHaveLength(0);
+
+            actor.stop();
+        });
+
+        it('leaves a confirmed cancel to its own timeout', async () => {
+            // Given the user confirmed a cancel while the scenario action was out
+            const {actor, clock, scenarioActionCalls, isAt} = await startScenarioAction();
+            actor.send({type: 'REQUEST_CANCEL'});
+            actor.send({type: 'CONFIRM_CANCEL'});
+
+            // When the request timeout passes
+            clock.increment(REQUEST_TIMEOUT_MS);
+
+            // Then nothing is re-sent, since the user asked to cancel
+            expect(isAt(CANCELLING_IN_FLIGHT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(1);
+
+            actor.stop();
+        });
+    });
+
+    it('reports every automatic and user retry with the outcome', async () => {
+        // Given a lost answer, a lost re-send and a user retry whose request hangs once
+        const {actor, clock, finalizeInputs, settleScenarioAction, passResendPause, loseAnswerAndResend} = await startScenarioAction();
+        await loseAnswerAndResend();
+        await settleScenarioAction(LOST);
+        actor.send({type: 'RETRY_WITH_NEW_CHALLENGE'});
+        await waitForBatchedUpdates();
+        clock.increment(REQUEST_TIMEOUT_MS);
+        await passResendPause();
+
+        // When the last re-send succeeds
+        await settleScenarioAction(SUCCEEDED);
+
+        // Then the outcome carries each re-send with its reason and the user's retry
+        expect(finalizeInputs.at(0)).toEqual(
+            expect.objectContaining({
+                challengeRetries: 0,
+                resendReasons: [RESEND_REASON.NO_RESPONSE, RESEND_REASON.TIMEOUT],
+                userRetries: 1,
+            }),
+        );
 
         actor.stop();
     });
@@ -386,6 +595,8 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
                     actor.send({type: 'NETWORK_OFFLINE'});
                     await settleScenarioAction(LOST);
                 },
+                // The re-send never went out.
+                resendReasons: [],
             },
             {
                 description: "can't confirm the result",
@@ -393,8 +604,9 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
                     await loseAnswerAndResend();
                     await settleScenarioAction(LOST);
                 },
+                resendReasons: [RESEND_REASON.NO_RESPONSE],
             },
-        ])('closes the modal as unconfirmed without asking when the flow $description', async ({loseAnswer}) => {
+        ])('closes the modal as unconfirmed without asking when the flow $description', async ({loseAnswer, resendReasons}) => {
             // Given the flow stopped at a lost answer
             const flow = await startScenarioAction();
             const {actor, cancelCalls, finalizeInputs} = flow;
@@ -410,6 +622,7 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
             expect(finalizeInputs).toHaveLength(1);
             expect(finalizeInputs.at(0)?.error?.reason).toBe(REASON.LOCAL_ERRORS.UNCONFIRMED);
             expect(finalizeInputs.at(0)?.isCancelConfirmed).toBe(false);
+            expect(finalizeInputs.at(0)?.resendReasons).toEqual(resendReasons);
             expect(cancelCalls).toHaveLength(0);
 
             actor.stop();
@@ -534,6 +747,7 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
             expect(actor.getSnapshot().matches(MFA_STATE.CLOSING)).toBe(true);
             expect(finalizeInputs).toHaveLength(1);
             expect(finalizeInputs.at(0)?.error?.reason).toBe(REASON.LOCAL_ERRORS.UNCONFIRMED);
+            expect(finalizeInputs.at(0)?.userRetries).toBe(1);
             expect(scenarioActionCalls).toHaveLength(2);
             expect(cancelCalls).toHaveLength(0);
 

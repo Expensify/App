@@ -24,6 +24,8 @@ import type {RunScenarioAction} from '@userActions/MultifactorAuthentication/pro
 
 import type CONST from '@src/CONST';
 
+import type {ValueOf} from 'type-fest';
+
 /**
  * The machine's context: every field the flow owns and writes. The legacy reducer that used to hold
  * the not-yet-migrated fields has been fully retired, so this is now the flow's only state - there is
@@ -115,6 +117,15 @@ type MfaContext = {
 
     /** Whether the user tried again with a fresh challenge after the app couldn't confirm the result, which stays unknown. */
     hasRetriedUnconfirmed: boolean;
+
+    /** Why each scenario action re-send in this flow happened, across every signed challenge. Reported with the outcome. */
+    resendReasons: ResendReason[];
+
+    /** Reason of the re-send still waiting for the network. Moved to `resendReasons` once its request goes out. */
+    pendingResendReason: ResendReason | undefined;
+
+    /** How many times the user tried again with a fresh challenge after the app couldn't confirm the result. */
+    userRetries: number;
 };
 
 /** The steps whose failure a fresh key registration can fix. */
@@ -125,6 +136,8 @@ type RecoverableStep =
 
 /** See `MfaContext.recoveredFrom`. */
 type RecoveredFrom = {reason: MultifactorAuthenticationReason; step: RecoverableStep};
+/** See `MfaContext.resendReasons`. */
+type ResendReason = ValueOf<typeof CONST.MULTIFACTOR_AUTHENTICATION.RESEND_REASON>;
 
 /** See `MfaContext.promptPresentationPhase`. */
 type PromptPresentationPhase =
@@ -246,6 +259,9 @@ type FinalizeOutcomeInput = {
     isCancelConfirmed: boolean;
     recoveryAttempts: number;
     recoveredFrom: RecoveredFrom | undefined;
+    challengeRetries: number;
+    resendReasons: ResendReason[];
+    userRetries: number;
 };
 
 /**
@@ -293,5 +309,6 @@ export type {
     RegisterCredentialOutput,
     RequestRegistrationChallengeInput,
     RequestRegistrationChallengeOutput,
+    ResendReason,
     ValidateDeviceInput,
 };

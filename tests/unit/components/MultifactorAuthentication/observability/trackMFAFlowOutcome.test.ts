@@ -15,6 +15,7 @@ const {captureMessage: mockCaptureMessage} = jest.requireMock<{captureMessage: j
 const {info: mockLogInfo, warn: mockLogWarn} = jest.requireMock<{default: {info: jest.Mock; warn: jest.Mock}}>('@libs/Log').default;
 
 const REASON = CONST.MULTIFACTOR_AUTHENTICATION.REASON;
+const RESEND_REASON = CONST.MULTIFACTOR_AUTHENTICATION.RESEND_REASON;
 const REGISTRATION_STATE: MFARegistrationStateSnapshot = {hasServerCredentials: true, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: true};
 
 // The reveal scenarios put the card PIN and the PAN/expiration/CVV in the scenario response body, so
@@ -36,6 +37,9 @@ function buildContext(overrides: Partial<FlowOutcomeContext> = {}): FlowOutcomeC
         softPromptApproved: false,
         recoveryAttempts: 0,
         recoveredFrom: undefined,
+        challengeRetries: 0,
+        resendReasons: [],
+        userRetries: 0,
         startState: REGISTRATION_STATE,
         endState: REGISTRATION_STATE,
         ...overrides,
@@ -102,6 +106,41 @@ describe('trackMFAFlowOutcome', () => {
             expect.objectContaining({
                 tags: expect.objectContaining({[CONST.TELEMETRY.TAGS.MFA_RECOVERY_ATTEMPTS]: '1'}),
                 extra: expect.objectContaining({recoveryAttempts: 1, recoveredFrom: RECOVERED_FROM}),
+            }),
+        );
+    });
+
+    it('reports the re-sends and retries a successful flow needed', () => {
+        // Given a flow that succeeded after a challenge retry, two re-sends and a user retry
+        const context = buildContext({challengeRetries: 1, resendReasons: [RESEND_REASON.NO_RESPONSE, RESEND_REASON.TIMEOUT], userRetries: 2});
+
+        // When its outcome is tracked
+        trackMFAFlowOutcome(context);
+
+        // Then the success log carries all of them
+        expect(mockLogInfo).toHaveBeenCalledWith('[MFA] MFA Flow Success', false, {
+            mfa: expect.objectContaining({challengeRetries: 1, resendReasons: [RESEND_REASON.NO_RESPONSE, RESEND_REASON.TIMEOUT], userRetries: 2}),
+        });
+    });
+
+    it('reports the re-sends and retries a failed flow went through', () => {
+        // Given a flow that failed after a challenge retry, two re-sends and a user retry
+        const context = buildContext({
+            isSuccessful: false,
+            error: createLocalMFAError(REASON.LOCAL_ERRORS.UNCONFIRMED, 'failed after re-sends'),
+            challengeRetries: 1,
+            resendReasons: [RESEND_REASON.NO_RESPONSE, RESEND_REASON.TIMEOUT],
+            userRetries: 2,
+        });
+
+        // When its outcome is tracked
+        trackMFAFlowOutcome(context);
+
+        // Then the error event carries all of them
+        expect(mockCaptureMessage).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({
+                extra: expect.objectContaining({challengeRetries: 1, resendReasons: [RESEND_REASON.NO_RESPONSE, RESEND_REASON.TIMEOUT], userRetries: 2}),
             }),
         );
     });

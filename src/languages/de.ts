@@ -820,7 +820,7 @@ const translations: TranslationDeepObject<typeof en> = {
             ifYouCloseWeWillFreezeCard: 'Wenn Sie diesen Bildschirm schließen, müssen wir Ihre Karte sperren. Sie müssen sie entsperren, um sie wieder nutzen zu können.',
         },
         unconfirmed: {
-            retrying: 'Verbindung unterbrochen. Neuer Versuch…',
+            retrying: 'Neuer Versuch…',
             title: 'Wir konnten nicht bestätigen, dass es geklappt hat',
             retrySubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Versuche es erneut, um sicherzugehen, dass es erledigt ist.',
             checkSubtitle:

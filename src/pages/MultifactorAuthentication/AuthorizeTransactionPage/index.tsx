@@ -61,9 +61,10 @@ function MultifactorAuthenticationScenarioAuthorizeTransactionPage({route}: Mult
 
     const onSilentlyDenyTransaction = () => {
         // The modal hides offline, so this only catches a confirm that lands before it does. Nothing is sent then,
-        // so leaving makes no decision and the review comes back once online.
+        // so leaving makes no decision and the review comes back once online. A Deny the user already tapped stays
+        // their decision, and `denyTransaction` may still re-send it.
         if (isOffline) {
-            addBreadcrumb('Offline back-navigation (no deny sent)', {transactionID}, 'warning');
+            addBreadcrumb(isDenyingTransaction ? 'Offline back-navigation (deny already sent)' : 'Offline back-navigation (no deny sent)', {transactionID}, 'warning');
             Navigation.closeRHPFlow();
             return;
         }
