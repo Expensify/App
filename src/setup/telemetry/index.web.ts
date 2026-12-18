@@ -1,5 +1,3 @@
-import Log from '@libs/Log';
-import {isRecord} from '@libs/ObjectUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
@@ -20,30 +18,11 @@ export default function (): void {
     scheduleIdle(() => {
         // Rspack module timing path (ModuleInitTimingPlugin injected __moduleInitTimes).
         // Use typeof guard — bare identifier throws ReferenceError if ModuleInitTimingPlugin didn't run (e.g. Storybook, stale cache)
-        const initTimes = typeof __moduleInitTimes !== 'undefined' ? __moduleInitTimes : undefined;
+        const initTimes = typeof __moduleInitTimes !== 'undefined' ? (__moduleInitTimes as Record<string, number>) : undefined;
 
-        // Fetch the moduleId → path map emitted at build time as a separate asset.
-        // This avoids embedding the map in the runtime chunk (no startup cost).
-        (async () => {
-            try {
-                const res = await fetch('/module-names.json');
-                const rawModuleNames: unknown = await res.json();
-                let moduleNames: Record<string, string> | undefined;
-                if (initTimes && isRecord(rawModuleNames)) {
-                    moduleNames = {};
-                    for (const id of Object.keys(initTimes)) {
-                        const name = Object.hasOwn(rawModuleNames, id) ? rawModuleNames[id] : undefined;
-                        if (typeof name === 'string') {
-                            moduleNames[id] = name;
-                        }
-                    }
-                }
-                reportModuleInitTimes(initTimes, moduleNames, 1);
-            } catch (error: unknown) {
-                // Map unavailable (e.g. Storybook, local dev without asset) — fall back to numeric IDs.
-                Log.warn('[Telemetry] Failed to fetch module-names.json, falling back to numeric IDs', {error});
-                reportModuleInitTimes(initTimes, undefined, 1);
-            }
-        })();
+        // Report numeric module IDs. Resolving them needed /module-names.json (~250 KB), which every session downloaded
+        // just to name the modules of a breadcrumb that is only read when an error is reported. The map is still emitted
+        // with each build, so the IDs can be resolved against the matching release.
+        reportModuleInitTimes(initTimes, undefined, 1);
     });
 }
