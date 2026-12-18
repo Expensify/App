@@ -26,7 +26,7 @@ import type {LayoutChangeEvent, ViewStyle} from 'react-native';
 import type {TapGesture} from 'react-native-gesture-handler';
 import type {PermissionStatus} from 'react-native-permissions';
 import type {AnimatedStyle} from 'react-native-reanimated';
-import type {CameraDevice, CameraOutput, CameraRef, CameraSessionConfig} from 'react-native-vision-camera';
+import type {CameraDevice, CameraOutput, CameraRef, CameraSessionConfig, Constraint} from 'react-native-vision-camera';
 
 import React, {useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -45,6 +45,9 @@ type CameraViewportProps = {
 
     /** Outputs the session streams to, such as the photo output captures are taken from */
     outputs: CameraOutput[];
+
+    /** Session preferences in priority order. VisionCamera selects the closest supported configuration. */
+    constraints?: Constraint[];
 
     /** Aspect ratio used to size the camera viewfinder */
     cameraAspectRatio: number | undefined;
@@ -118,6 +121,7 @@ function CameraViewport({
     camera,
     device,
     outputs,
+    constraints,
     cameraAspectRatio,
     isInLandscapeMode,
     shouldFillPortraitViewport = true,
@@ -192,6 +196,7 @@ function CameraViewport({
                         ref={camera}
                         device={device}
                         outputs={outputs}
+                        constraints={constraints}
                         style={[styles.flex1, shouldHidePreview && styles.opacity0]}
                         zoom={shouldHidePreview ? 1 : getZoomProp(device)}
                         torchMode={getTorchModeProp(device.hasTorch, isTorchOn)}
