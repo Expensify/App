@@ -235,10 +235,10 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
         await waitForBatchedUpdatesWithAct();
         await pressThumbsUpBubble();
 
-        // Then the toggle uses the skin tone stored at the press, not the one stored when the reactions were shown, and ignores the tone when it compares reactions, because the bubble stands for the emoji in every tone
+        // Then the toggle uses the skin tone stored at the press, not the one stored when the reactions were shown (the fifth argument)
         expect(mockToggleEmojiReaction).toHaveBeenCalledTimes(1);
-        // The fifth argument is the skin tone and the ninth is ignoreSkinToneOnCompare
         expect(mockToggleEmojiReaction.mock.lastCall?.[4]).toBe(STORED_SKIN_TONE);
+        // And it ignores the tone when it compares reactions (the ninth argument), because the bubble stands for the emoji in every tone
         expect(mockToggleEmojiReaction.mock.lastCall?.[8]).toBe(true);
     });
 

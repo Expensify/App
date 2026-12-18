@@ -288,7 +288,8 @@ describe('MoreMenuPopover', () => {
         expect(onClose).not.toHaveBeenCalled();
         // And every pick hands over the lookup it navigates after, so the opener can wait for it
         expect(pickedItemOpenings.at(0)).toBeInstanceOf(Promise);
-        expect(pickedItemOpenings.slice(1)).toEqual([insightsNavigation, workspacesNavigation]);
+        expect(pickedItemOpenings.at(1)).toBe(insightsNavigation);
+        expect(pickedItemOpenings.at(2)).toBe(workspacesNavigation);
     });
 
     it('opens a section for the stored session', async () => {

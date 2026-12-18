@@ -574,7 +574,7 @@ describe('SearchBulkActionsButton bulk pay', () => {
     });
 
     it('pays with the bank accounts and billing state stored when the pay option is pressed', async () => {
-        // Given the bulk actions bar is shown, and then the bank accounts and billing state are stored, so only a read at the press can see them
+        // Given the bulk actions bar is shown, and then the bank accounts and billing state are stored
         render(<SearchBulkActionsButton queryJSON={queryJSON} />);
         await Onyx.multiSet({
             [ONYXKEYS.BANK_ACCOUNT_LIST]: bankAccountList,
