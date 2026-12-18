@@ -581,8 +581,14 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                                     isPending={detection.isAutoCapturePending}
                                                 />
                                                 {/* With a receipt already in view, auto-capture fires before the toast's time is up, and the
-                                                toast would cover the hold-still hint the whole time. */}
-                                                {isReceiptEnhancementToastVisible && !detection.isAutoCapturePending && <ReceiptEnhancementToast onHide={hideReceiptEnhancementToast} />}
+                                                toast would cover the hold-still hint the whole time. It stays mounted while hidden, so a hold
+                                                that breaks off doesn't restart its timer. */}
+                                                {isReceiptEnhancementToastVisible && (
+                                                    <ReceiptEnhancementToast
+                                                        isHidden={detection.isAutoCapturePending}
+                                                        onHide={hideReceiptEnhancementToast}
+                                                    />
+                                                )}
                                                 {(!isReceiptEnhancementToastVisible || detection.isAutoCapturePending) && canAutoCapture && (
                                                     <AutoCaptureGuidancePill
                                                         guidance={detection.autoCaptureGuidance}
