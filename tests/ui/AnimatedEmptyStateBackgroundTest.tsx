@@ -1,10 +1,9 @@
-import {fireEvent, render} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ScreenVisibilityProvider from '@components/ScreenWrapper/ScreenVisibilityProvider';
+import Text from '@components/Text';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-
-import Log from '@libs/Log';
 
 import AnimatedEmptyStateBackground from '@pages/inbox/report/AnimatedEmptyStateBackground';
 
@@ -14,7 +13,7 @@ import type * as Reanimated from 'react-native-reanimated';
 
 import React from 'react';
 import {ErrorBoundary} from 'react-error-boundary';
-import {PixelRatio, Text, View} from 'react-native';
+import {PixelRatio, View} from 'react-native';
 
 type MockSensorReading = {x: number; y: number; z: number; interfaceOrientation: number};
 
@@ -34,6 +33,7 @@ type MockSharedValueUpdater<Value> = (currentValue: Value) => Value;
 // How many gyroscope listeners are mounted, so a test can tell whether the background is still listening
 let mockSensorListenerCount = 0;
 const mockRegisterSensor = jest.fn();
+const mockLogWarn = jest.fn();
 const mockReactions = new Set<MockReaction>();
 let mockSensorReading: MockSensorReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
 let mockStyleUpdater: (() => {transform?: MockTransform}) | undefined;
@@ -115,11 +115,19 @@ jest.mock('@hooks/useStyleUtils', () => () => ({
 }));
 jest.mock('@hooks/useThemeIllustrations', () => () => ({EmptyStateBackgroundImage: () => null}));
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: 300, windowHeight: 700}));
+jest.mock('@components/Text', () => {
+    const {Text: MockText} = jest.requireActual<{Text: typeof Text}>('react-native');
+    return MockText;
+});
 jest.mock('@components/ImageSVG', () => {
-    const {View: MockView} = jest.requireActual<typeof import('react-native')>('react-native');
+    const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
     return () => <MockView testID="background-image" />;
 });
-jest.mock('@libs/Log', () => ({warn: jest.fn()}));
+jest.mock('@libs/Log', () => ({
+    warn: (...args: unknown[]) => {
+        mockLogWarn(...args);
+    },
+}));
 
 // One screen pixel in the units of the style
 const ONE_PIXEL = 1 / PixelRatio.get();
@@ -160,7 +168,7 @@ describe('AnimatedEmptyStateBackground', () => {
     beforeEach(() => {
         mockSensorListenerCount = 0;
         mockRegisterSensor.mockReset();
-        jest.mocked(Log.warn).mockClear();
+        mockLogWarn.mockClear();
         mockReactions.clear();
         mockSensorReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
         mockStyleUpdater = undefined;
@@ -191,25 +199,30 @@ describe('AnimatedEmptyStateBackground', () => {
                 <ScreenVisibilityProvider isVisible={isVisible}>
                     <View>
                         <AnimatedEmptyStateBackground />
-                        <Text onPress={onReportAction}>Report action</Text>
+                        <Text
+                            onPress={onReportAction}
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_CREATED}
+                        >
+                            Report action
+                        </Text>
                     </View>
                 </ScreenVisibilityProvider>
             </ErrorBoundary>
         );
 
         // When the report mounts and sensor registration fails
-        const {getByTestId, getByText, queryByText, rerender} = render(report(true));
-        fireEvent.press(getByText('Report action'));
+        const {rerender} = render(report(true));
+        fireEvent.press(screen.getByText('Report action'));
 
         // Then only decorative motion is disabled; the report stays usable and the failure is nonfatal
-        expect(getByTestId('background-image')).toBeOnTheScreen();
+        expect(screen.getByTestId('background-image')).toBeOnTheScreen();
         expect(onReportAction).toHaveBeenCalledTimes(1);
-        expect(queryByText('App error page')).toBeNull();
+        expect(screen.queryByText('App error page')).toBeNull();
         expect(onAppError).not.toHaveBeenCalled();
         expect(mockSensorListenerCount).toBe(0);
         expect(mockReactions.size).toBe(0);
         expect(mockStyleUpdater?.().transform).toEqual([{translateX: 0}, {translateY: 0}, {scale: 1.15}]);
-        expect(Log.warn).toHaveBeenCalledWith('[AnimatedEmptyStateBackground] Gyroscope unavailable, decorative motion disabled', {error: sensorError.message});
+        expect(mockLogWarn).toHaveBeenCalledWith('[AnimatedEmptyStateBackground] Gyroscope unavailable, decorative motion disabled', {error: sensorError.message});
         const registrationAttempts = mockRegisterSensor.mock.calls.length;
         expect(registrationAttempts).toBeGreaterThan(0);
 
@@ -223,9 +236,9 @@ describe('AnimatedEmptyStateBackground', () => {
 
         // Then the failed boundary stays mounted and denied access is not retried
         expect(mockRegisterSensor).toHaveBeenCalledTimes(registrationAttempts);
-        expect(Log.warn).toHaveBeenCalledTimes(1);
-        expect(getByTestId('background-image')).toBeOnTheScreen();
-        fireEvent.press(getByText('Report action'));
+        expect(mockLogWarn).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('background-image')).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Report action'));
         expect(onReportAction).toHaveBeenCalledTimes(2);
         expect(onAppError).not.toHaveBeenCalled();
     });
