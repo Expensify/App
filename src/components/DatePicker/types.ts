@@ -24,7 +24,7 @@ type DatePickerBaseProps = ForwardedFSClassProps & {
     maxDate?: Date;
 
     /** A function that is passed by FormWrapper */
-    onInputChange?: (value: string) => void | Promise<void>;
+    onInputChange?: (value: string) => void;
 
     /** A function that is passed by FormWrapper */
     onTouched?: () => void;
