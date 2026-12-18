@@ -123,6 +123,9 @@ type UseSearchSelectorReturn = {
     /** Function to toggle selection state of an option */
     toggleSelection: (option: OptionData) => void;
 
+    /** Selects several options in one update, skipping the ones that are already selected */
+    selectOptions: (options: OptionData[]) => void;
+
     /** Function to reset selection state of an option */
     resetSelection: () => void;
 
@@ -291,6 +294,15 @@ function usePersonalDetailSearchSelectorBase({
 
     const existingAccountIDs = new Set(optionsWithContacts?.map((option) => option.accountID.toString()));
 
+    // Toggling the options one by one would read the same selection each time and keep only the last one
+    const selectOptions = (options: OptionData[]) => {
+        const newOptions = options.filter((option) => !selectedAccountIDs.has(option.accountID.toString())).map((option) => ({...option, isSelected: true}));
+        const newSet = new Set([...selectedAccountIDs, ...newOptions.map((option) => option.accountID.toString())]);
+        setSelectedAccountIDs(newSet);
+        setExtraOptions((prev) => [...prev, ...newOptions.filter((option) => !existingAccountIDs.has(option.accountID.toString()))]);
+        onSelectionChange?.(Array.from(newSet), [...selectedOptions, ...newOptions]);
+    };
+
     /**
      * Toggle selection state of option based on selection mode
      */
@@ -368,6 +380,7 @@ function usePersonalDetailSearchSelectorBase({
         },
         totalOptionsCount: optionsWithContacts?.length ?? 0,
         toggleSelection,
+        selectOptions,
         resetSelection,
         areOptionsInitialized,
         contactState: undefined,

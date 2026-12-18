@@ -72,6 +72,7 @@ describe('UserSelector', () => {
             },
             totalOptionsCount: OPTION_COUNT,
             toggleSelection: jest.fn(),
+            selectOptions: jest.fn(),
             resetSelection: jest.fn(),
             areOptionsInitialized: true,
             contactState: undefined,

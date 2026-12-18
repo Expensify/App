@@ -90,6 +90,7 @@ function buildSearchSelector(debouncedSearchTerm = '', personalDetails: OptionDa
         selectedNonExistingOptions: [],
         totalOptionsCount: 0,
         toggleSelection: jest.fn(),
+        selectOptions: jest.fn(),
         resetSelection: jest.fn(),
         areOptionsInitialized: true,
     };

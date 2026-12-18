@@ -495,6 +495,57 @@ describe('usePersonalDetailSearchSelector selectedNonExistingOptions', () => {
     });
 });
 
+describe('usePersonalDetailSearchSelector selectOptions', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+            await Onyx.multiSet(MOCK_ONYX_STATE);
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterAll(async () => {
+        await act(async () => {
+            await Onyx.clear();
+        });
+    });
+
+    it('selects several options at once and keeps the ones that were already selected', async () => {
+        // Given a selector where a user that is not a contact is already selected
+        const onSelectionChange = jest.fn();
+        const {result} = renderHook(() =>
+            usePersonalDetailSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+                initialSelected: new Set([String(NON_EXISTING_USER.accountID)]),
+                initialExtraOptions: [{...NON_EXISTING_USER, isSelected: true}],
+                onSelectionChange,
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When that user is selected again together with a contact and another new user
+        const options = [NON_EXISTING_USER, EXISTING_CONTACT, SECOND_NON_EXISTING_USER];
+        act(() => {
+            result.current.selectOptions(options);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all three are selected exactly once, and the parent hears about it in a single call,
+        // because toggling them one by one would deselect the first user and keep only the last addition
+        expect(result.current.selectedOptions).toHaveLength(3);
+        expect(onSelectionChange).toHaveBeenCalledTimes(1);
+        expect(onSelectionChange).toHaveBeenCalledWith(
+            options.map((option) => String(option.accountID)),
+            expect.any(Array),
+        );
+    });
+});
+
 describe('usePersonalDetailSearchSelector search term trimming', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
