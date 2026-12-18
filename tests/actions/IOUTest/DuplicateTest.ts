@@ -893,11 +893,11 @@ describe('actions/Duplicate', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: transactionThreadReport1.reportID,
                 introSelected: undefined,
-                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: allPersonalDetails,
                 participants,
                 newReportObject: transactionThreadReport1,
@@ -905,11 +905,11 @@ describe('actions/Duplicate', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: transactionThreadReport2.reportID,
                 introSelected: undefined,
-                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: allPersonalDetails,
                 participants,
                 newReportObject: transactionThreadReport1,

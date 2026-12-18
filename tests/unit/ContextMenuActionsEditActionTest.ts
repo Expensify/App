@@ -126,7 +126,7 @@ describe('ContextMenuActions editAction', () => {
     });
     it.each([
         ['the stored guided setup flag when the NVP has one', false],
-        ['no guided setup flag when the NVP has none, so openReport keeps its own fallback', undefined],
+        ['no guided setup flag when the NVP has none, so openReport treats the flow as not completed', undefined],
     ])('sends %s when opening the expense to edit it', (_description, storedFlag) => {
         // Given a money request action, and an onboarding NVP holding the stored flag while the selector reads the flow as finished
         const openReportSpy = jest.spyOn(require('@userActions/Report'), 'openReport').mockImplementation(() => {});

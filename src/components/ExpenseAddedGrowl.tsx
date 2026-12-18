@@ -26,7 +26,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Dispatch, SetStateAction} from 'react';
 
-import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {useEffect, useRef, useState} from 'react';
 
@@ -87,7 +87,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [hasCompletedGuidedSetupFlow] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasCompletedGuidedSetupFlowSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
@@ -173,7 +173,8 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
                 iouReportAction: iouAction,
                 transaction,
                 personalDetails,
-                hasCompletedGuidedSetupFlow,
+                isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
+                hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                 fullPolicySnapshotLastModified,
             });
             threadReportID = optimisticThread?.reportID;

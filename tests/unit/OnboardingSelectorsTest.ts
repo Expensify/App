@@ -171,7 +171,7 @@ describe('onboardingSelectors', () => {
             // When the selector runs
             const result = guidedSetupAndTourStatusWithStoredFlagSelector(onboarding);
 
-            // Then only the derived flag defaults to true, so openReport can still apply its own fallback to the stored one
+            // Then only the derived flag defaults to true, and the stored one stays undefined, which openReport treats as not completed and sends the guided setup
             expect(result).toEqual({isSelfTourViewed: false, hasCompletedGuidedSetupFlow: true, storedHasCompletedGuidedSetupFlow: undefined});
         });
     });
