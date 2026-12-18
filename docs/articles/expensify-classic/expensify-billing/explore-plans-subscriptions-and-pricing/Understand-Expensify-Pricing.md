@@ -99,7 +99,7 @@ Learn how to [manage annual subscription settings](/articles/expensify-classic/e
 
 ## How the Expensify Card discount works
 
-Control workspaces with an annual subscription can receive up to a 50% discount on their subscription pricing based on Expensify Card usage.
+Control workspacescan receive up to a 50% discount on their subscription pricing based on Expensify Card usage.
 
 Your discount is calculated based on the percentage of all approved USD expenses in your workspace during the billing month that were incurred on the Expensify Card. As that percentage increases, your subscription discount increases proportionally, up to a maximum of 50%.
 
