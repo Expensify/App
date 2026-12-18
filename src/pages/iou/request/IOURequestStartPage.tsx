@@ -431,10 +431,14 @@ function IOURequestStartPage({
                                                 {() => (
                                                     <TabScreenWithFocusTrapWrapper>
                                                         {isFromGlobalCreate && iouRequestStartPolicies?.hasMultipleTimePolicies ? (
-                                                            <IOURequestStepTimeWorkspace
-                                                                route={route}
-                                                                navigation={navigation}
-                                                            />
+                                                            <>
+                                                                {/* The hours step below registers the Time tab's guard itself, so only the workspace list needs this one */}
+                                                                <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
+                                                                <IOURequestStepTimeWorkspace
+                                                                    route={route}
+                                                                    navigation={navigation}
+                                                                />
+                                                            </>
                                                         ) : (
                                                             <IOURequestStepHours
                                                                 route={route}
