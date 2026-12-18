@@ -46,26 +46,27 @@ type WithReportAndReportActionOrNotFoundProps = PlatformStackScreenProps<
 
 type WithReportOrNotFoundImplProps<TProps extends WithReportAndReportActionOrNotFoundProps> = {
     WrappedComponent: ComponentType<TProps>;
-} & TProps;
+    wrappedProps: TProps;
+};
 
-function WithReportOrNotFoundImpl<TProps extends WithReportAndReportActionOrNotFoundProps>({WrappedComponent, ...props}: WithReportOrNotFoundImplProps<TProps>) {
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${props.route.params.reportID}`);
+function WithReportOrNotFoundImpl<TProps extends WithReportAndReportActionOrNotFoundProps>({WrappedComponent, wrappedProps}: WithReportOrNotFoundImplProps<TProps>) {
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${wrappedProps.route.params.reportID}`);
 
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${props.route.params.reportID}`);
+    const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${wrappedProps.route.params.reportID}`);
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const {isBetaEnabled} = usePermissions();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${props.route.params.reportID}`);
+    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${wrappedProps.route.params.reportID}`);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const guideAccountIDs = useGuideAccountIDs();
     const hasGuidesEmails = hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), guideAccountIDs);
 
     const parentReportAction = useParentReportAction(report);
-    let linkedReportAction: OnyxEntry<OnyxTypes.ReportAction> = reportActions?.[`${props.route.params.reportActionID}`];
+    let linkedReportAction: OnyxEntry<OnyxTypes.ReportAction> = reportActions?.[`${wrappedProps.route.params.reportActionID}`];
     const hasReportActions = !!reportActions;
 
     // Handle threads if needed
@@ -82,7 +83,7 @@ function WithReportOrNotFoundImpl<TProps extends WithReportAndReportActionOrNotF
             return;
         }
         openReport({
-            reportID: props.route.params.reportID,
+            reportID: wrappedProps.route.params.reportID,
             introSelected,
             conciergeChat,
             hasReportActions,
@@ -91,7 +92,7 @@ function WithReportOrNotFoundImpl<TProps extends WithReportAndReportActionOrNotF
             hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shouldUseNarrowLayout, props.route.params.reportID, currentUserAccountID]);
+    }, [shouldUseNarrowLayout, wrappedProps.route.params.reportID, currentUserAccountID]);
 
     // Perform all the loading checks
     const isLoadingReport = isLoadingReportData && !report?.reportID;
@@ -112,7 +113,7 @@ function WithReportOrNotFoundImpl<TProps extends WithReportAndReportActionOrNotF
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             report={report}
             parentReport={parentReport}
             reportAction={linkedReportAction}
@@ -126,7 +127,7 @@ export default function <TProps extends WithReportAndReportActionOrNotFoundProps
         return (
             <WithReportOrNotFoundImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }

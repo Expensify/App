@@ -22,16 +22,16 @@ function getDisplayName(details: PersonalDetails, formatPhoneNumber: LocaleConte
 /**
  * Function to sort users. It compares weights, display names, and accountIDs in that order
  */
-function getSortedPersonalDetails(
-    personalDetails: Array<PersonalDetails & {weight: number}>,
+function getSortedPersonalDetails<T extends PersonalDetails & {weight?: number}>(
+    personalDetails: T[],
     localeCompare: LocaleContextProps['localeCompare'],
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     translate: LocaleContextProps['translate'],
-) {
+): T[] {
     // Resolve the translation once, not per comparison.
     const hiddenText = translate('common.hidden');
     return personalDetails.sort((first, second) => {
-        if (first.weight !== second.weight) {
+        if (first.weight !== undefined && second.weight !== undefined && first.weight !== second.weight) {
             return first.weight - second.weight;
         }
 

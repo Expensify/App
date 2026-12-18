@@ -39,12 +39,11 @@ function useComposerFocus({composerRef, suggestionsRef, actionButtonRef, initial
     };
 
     const onBlur = (event: BlurEvent) => {
-        const webEvent = event as unknown as FocusEvent;
         setIsFocused(false);
         if (suggestionsRef.current) {
             suggestionsRef.current.resetSuggestions();
         }
-        if (webEvent.relatedTarget && webEvent.relatedTarget === actionButtonRef.current) {
+        if ('relatedTarget' in event && event.relatedTarget && event.relatedTarget === actionButtonRef.current) {
             isKeyboardVisibleWhenShowingModalRef.current = true;
         }
     };

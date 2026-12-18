@@ -91,16 +91,13 @@ function SuggestionMention({
     // Filter reports to only include those that can be mentioned within the current policy
     const mentionableReportsSelector = useCallback(
         (reports: OnyxCollection<Report>) => {
-            return Object.keys(reports ?? {}).reduce(
-                (acc, reportID) => {
-                    const report = reports?.[reportID];
-                    if (report && canReportBeMentionedWithinPolicy(report, policyID)) {
-                        acc[reportID] = report;
-                    }
-                    return acc;
-                },
-                {} as Record<string, Report>,
-            );
+            return Object.keys(reports ?? {}).reduce<Record<string, Report>>((acc, reportID) => {
+                const report = reports?.[reportID];
+                if (report && canReportBeMentionedWithinPolicy(report, policyID)) {
+                    acc[reportID] = report;
+                }
+                return acc;
+            }, {});
         },
         [policyID],
     );
@@ -407,7 +404,7 @@ function SuggestionMention({
 
             // Create a set to track logins that have already been seen
             const seenLogins = new Set<string>();
-            const filteredPersonalDetails = Object.values(personalDetailsParam ?? {}).filter((detail) => {
+            const filteredPersonalDetails = Object.values(personalDetailsParam ?? {}).filter((detail): detail is PersonalDetails & {weight?: number} => {
                 // If we don't have user's primary login, that member is not known to the current user and hence we do not allow them to be mentioned
                 if (!detail?.login || detail.isOptimisticPersonalDetail) {
                     return false;
@@ -438,7 +435,7 @@ function SuggestionMention({
                 }
                 seenLogins.add(detail.login);
                 return true;
-            }) as Array<PersonalDetails & {weight: number}>;
+            });
 
             // At this point we are sure that the details are not null, since empty user details have been filtered in the previous step
             const sortedPersonalDetails = getSortedPersonalDetails(filteredPersonalDetails, localeCompare, formatPhoneNumber, translate);
