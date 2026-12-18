@@ -22,6 +22,8 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 | Clean React Patterns | `CLEAN-REACT-PATTERNS-*` | Composition, component ownership, state structure, prop typing, function components |
 | UI | `UI-*` | Loading indicators, scrollable pages, styling conventions |
 | Privacy | `PRIVACY-*` | FullStory masking of sensitive data |
+| Betas | `BETA-*` | Testing advisories for changes that affect other beta features |
+| Onyx | `ONYX-*` | Onyx reads and hook selection |
 
 ## Quick Reference
 
@@ -95,6 +97,9 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 
 ### Privacy
 - [PRIVACY-1](rules/privacy-1-mask-sensitive-data.md) — Mask sensitive data in FullStory
+
+### Betas
+- [BETA-1](rules/beta-1-call-out-affected-betas.md) — Call out changes that affect another beta feature
 
 ### Onyx
 - [ONYX-1](rules/onyx-1-no-render-reachable-onyx-read.md) — Keep Onyx reads off the render path and out of a written tick
