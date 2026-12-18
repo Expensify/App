@@ -1501,6 +1501,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        copyChartImage: '画像としてコピー',
+        copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
+        chartImageCopied: '画像をコピーしました',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',

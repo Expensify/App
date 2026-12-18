@@ -993,6 +993,7 @@ const SENTRY_LABEL = {
         CONTROL_DATE: 'Insights-ControlDate',
         CHART_MENU_VIEW_ON_SPEND: 'Insights-ChartMenuViewOnSpend',
         CHART_MENU_DOWNLOAD_CSV: 'Insights-ChartMenuDownloadCSV',
+        CHART_MENU_COPY_IMAGE: 'Insights-ChartMenuCopyImage',
         CHART_MENU_EXCLUDE: 'Insights-ChartMenuExclude',
         EXCLUSIONS_NOTE: 'Insights-ExclusionsNote',
         EDIT_EXCLUSIONS: 'Insights-EditExclusions',
