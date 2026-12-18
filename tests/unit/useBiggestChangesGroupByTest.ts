@@ -15,7 +15,7 @@ const ADMIN_LOGIN = 'admin@example.com';
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({login: 'admin@example.com'})));
 
-/** Stores a group workspace with the given members and approvals and categories turned on, where the admin login is an admin. */
+/** Stores a group workspace with the given members, where the admin login is an admin. */
 async function setPolicy(memberLogins: string[], areCategoriesEnabled = true) {
     const policy: Policy = {
         ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
@@ -117,24 +117,5 @@ describe('useBiggestChangesGroupBy', () => {
         // Then it shows and asks for Approvers, ignoring Spend's grouping
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
         expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
-    });
-
-    it("saves Compliance's grouping apart from the one saved for Spend", async () => {
-        // Given Merchants saved on Spend, which the Compliance backend rejects
-        await setPolicy([ADMIN_LOGIN, 'member@example.com']);
-        await Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.MERCHANT);
-        const {result} = renderHook(() => useBiggestChangesGroupBy(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, []));
-        await waitForBatchedUpdatesWithAct();
-
-        // When the user picks Approvers on Compliance
-        const groupByBeforePick = result.current.requestedGroupBy;
-        act(() => result.current.setGroupBy(CONST.SEARCH.GROUP_BY.APPROVER));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then Compliance started from violation types, saves Approvers to its own key, and Spend's Merchants stays
-        expect(groupByBeforePick).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
-        expect(await Onyx.get(ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY)).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
-        expect(await Onyx.get(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY)).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 });

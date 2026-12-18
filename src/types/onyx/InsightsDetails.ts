@@ -52,7 +52,6 @@ type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy
     /** Expenses in the period, or violations on Compliance */
     count: number;
 
-    /** Missing on Compliance */
     currency?: string;
 
     /** The item's spend per period before the summarized one, or its violations on Compliance */
