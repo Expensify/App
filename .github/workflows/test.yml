@@ -31,6 +31,7 @@ jobs:
         with:
           # On a PR, HEAD is the merge commit and HEAD^1 the base it merges into, which --changedSince diffs against.
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Check for changes that need a full run
         id: fullRun
@@ -41,6 +42,20 @@ jobs:
 
       - name: Setup Node
         uses: ./.github/actions/composite/setupNode
+
+      - name: Cache Jest cache
+        id: cache-jest-cache
+        # v5.0.1
+        uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: .jest-cache
+          # Per-shard key: each shard only instruments the ~1/16 of suites it runs, so a single
+          # shared key freezes one shard's partial cache for all shards. The hash refreshes the
+          # cache when dependencies or Babel config change; restore-keys warms it in between.
+          # The key includes the shard count: shard N of 16 runs different suites than shard N of 8, and an exact
+          # match on another layout's cache would stop this shard from ever saving its own.
+          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
+          restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-
 
       - name: Pick shard count
         id: shards
