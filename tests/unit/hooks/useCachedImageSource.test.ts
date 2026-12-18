@@ -1,6 +1,6 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
-import useCachedImageSource from '@hooks/useCachedImageSource';
+import useCachedImageSource from '@hooks/useCachedImageSource.web';
 
 import CONST from '@src/CONST';
 
