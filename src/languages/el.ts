@@ -1552,6 +1552,8 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        noViolationData: 'Δεν υπάρχουν δεδομένα παραβάσεων για αυτήν την περίοδο.',
+        violationTypes: 'Τύποι παραβάσεων',
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',

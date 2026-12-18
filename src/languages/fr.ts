@@ -1517,6 +1517,8 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Créer',
             lessThanHours: (formattedHours: string) => `<${formattedHours} heures`,
         },
+        noViolationData: 'Aucune donnée d’infraction pour cette période.',
+        violationTypes: 'Types d’infractions',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',

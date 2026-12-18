@@ -37,16 +37,24 @@ type InsightsDetailsHistoryPeriod = {
 /** The field each Biggest changes item is named by, for each grouping */
 type InsightsBiggestChangeItemByGroupBy = Record<typeof CONST.SEARCH.GROUP_BY.CATEGORY, {category: string}> &
     Record<typeof CONST.SEARCH.GROUP_BY.MERCHANT, {merchant: string}> &
-    Record<typeof CONST.SEARCH.GROUP_BY.FROM, {accountID: number}>;
+    Record<typeof CONST.SEARCH.GROUP_BY.FROM, {accountID: number}> &
+    Record<typeof CONST.SEARCH.GROUP_BY.APPROVER, {accountID: number}> &
+    Record<typeof CONST.SEARCH.GROUP_BY.VIOLATION, {violation: string}>;
 
-/** What the Biggest changes section groups the period's spend by */
+/** What the Biggest changes section groups the period's spend or violations by */
 type InsightsBiggestChangesGroupBy = keyof InsightsBiggestChangeItemByGroupBy;
 
-/** One item of the Biggest changes section, with its spend in the summarized period and its own average */
+/** One item of the Biggest changes section, with its spend or violations in the summarized period and its own average */
 type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy = InsightsBiggestChangesGroupBy> = {
-    total: number;
+    /** Spend in the period, in the currency's smallest unit. Missing on Compliance. */
+    total?: number;
+
+    /** Expenses in the period, or violations on Compliance */
     count: number;
-    currency: string;
+
+    currency?: string;
+
+    /** The item's spend per period before the summarized one, or its violations on Compliance */
     average: number;
 } & InsightsBiggestChangeItemByGroupBy[TGroupBy];
 

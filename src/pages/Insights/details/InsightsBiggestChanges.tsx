@@ -1,4 +1,4 @@
-/** Biggest changes section of the Details panel, listing the items whose spend in the period moved furthest from their own average. */
+/** Biggest changes section of the Details panel, listing the items whose spend or violations in the period moved furthest from their own average. */
 import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
@@ -7,10 +7,11 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
-import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsSummary} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsDetailsBiggestChange, InsightsDetailsSummary} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -26,6 +27,8 @@ import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 
 type InsightsBiggestChangesProps = {
+    dashboardID: InsightsDashboardID;
+
     /** Largest change first */
     changes: InsightsDetailsBiggestChange[] | undefined;
 
@@ -44,9 +47,23 @@ type InsightsBiggestChangesProps = {
     /** The period the panel summarizes, which the panels the rows open cover too */
     period: ChartPeriod;
     periodGroupBy: InsightsTimeGroupBy;
+    violationStage: InsightsViolationStage | undefined;
 };
 
-function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGroupByChange, state, onRetry, asOfDate, period, periodGroupBy}: InsightsBiggestChangesProps) {
+function InsightsBiggestChanges({
+    dashboardID,
+    changes,
+    summary,
+    groupBy,
+    groupByOptions,
+    onGroupByChange,
+    state,
+    onRetry,
+    asOfDate,
+    period,
+    periodGroupBy,
+    violationStage,
+}: InsightsBiggestChangesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
@@ -63,6 +80,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
             <InsightsDetailsSectionHeader title={translate('insightsPage.biggestChanges')}>
                 <InsightsBiggestChangesControl
+                    dashboardID={dashboardID}
                     groupBy={groupBy}
                     options={groupByOptions}
                     onChange={onGroupByChange}
@@ -84,7 +102,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                         variant="label"
                         style={[styles.textSupporting, styles.p4]}
                     >
-                        {translate('insightsPage.noSpenderData')}
+                        {translate(dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? 'insightsPage.noViolationData' : 'insightsPage.noSpenderData')}
                     </Text>
                 )}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
@@ -94,11 +112,13 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                             style={index < rows.length - 1 && styles.borderBottom}
                         >
                             <InsightsBiggestChangeRow
+                                dashboardID={dashboardID}
                                 change={change}
                                 groupBy={groupBy}
                                 asOfDate={asOfDate}
                                 period={period}
                                 periodGroupBy={periodGroupBy}
+                                violationStage={violationStage}
                             />
                         </View>
                     ))}

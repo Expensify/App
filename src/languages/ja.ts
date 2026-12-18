@@ -1500,6 +1500,8 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        noViolationData: 'この期間の違反データはありません。',
+        violationTypes: '違反の種類',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
