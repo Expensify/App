@@ -246,12 +246,7 @@ describe('actions/PolicyMember', () => {
             await waitForBatchedUpdates();
 
             const optimisticPolicy = await getOnyxValue(policyKey);
-            const pendingAdmin = {
-                role: CONST.POLICY.ROLE.ADMIN,
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                errorFields: {},
-            };
+            const pendingAdmin = {role: CONST.POLICY.ROLE.ADMIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
             expect(optimisticPolicy?.employeeList).toEqual({
                 [editorEmail]: pendingAdmin,
                 [guestEmail]: pendingAdmin,
@@ -261,62 +256,16 @@ describe('actions/PolicyMember', () => {
             mockFetch.fail();
             await mockFetch.resume();
 
-            // Then each selected member gets their own role back and an inline error, also kept on the role field for the member profile,
-            // while the unselected member stays unchanged
+            // Then each selected member gets their own role back and an inline error, while the unselected member stays unchanged
             const updatedPolicy = await getOnyxValue(policyKey);
             const failureMessage = TestHelper.translateLocal('workspace.editor.genericFailureMessage');
-            const failedMember = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, pendingFields: {}, errors: TestHelper.anyObject, errorFields: {role: TestHelper.anyObject}};
             expect(updatedPolicy?.employeeList).toEqual({
-                [editorEmail]: {...employeeList[editorEmail], ...failedMember},
-                [guestEmail]: {...employeeList[guestEmail], ...failedMember},
+                [editorEmail]: {...employeeList[editorEmail], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: TestHelper.anyObject},
+                [guestEmail]: {...employeeList[guestEmail], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: TestHelper.anyObject},
                 [otherEmail]: employeeList[otherEmail],
             });
             expect(Object.values(updatedPolicy?.employeeList?.[editorEmail]?.errors ?? {})).toEqual([failureMessage]);
-            expect(Object.values(updatedPolicy?.employeeList?.[guestEmail]?.errorFields?.role ?? {})).toEqual([failureMessage]);
-        });
-
-        it('restores only the role when a role change fails, so another field edited offline keeps its own rollback', async () => {
-            // Given a role change made while a custom field edit was still unconfirmed, and that custom field edit already rolled back to the server value
-            const memberEmail = 'member@example.com';
-            const policy: PolicyType = {
-                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
-                employeeList: {[memberEmail]: {email: memberEmail, role: CONST.POLICY.ROLE.USER, employeeUserID: 'Rejected'}},
-            };
-            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
-            const {failureData} = Member.buildUpdateWorkspaceMembersRoleOnyxData(policy, [memberEmail], [1], CONST.POLICY.ROLE.ADMIN);
-            await Onyx.set(policyKey, {...policy, employeeList: {[memberEmail]: {email: memberEmail, role: CONST.POLICY.ROLE.ADMIN, employeeUserID: 'Accepted'}}});
-
-            // When the role change fails too
-            await Onyx.update(failureData);
-
-            // Then the role goes back, the custom field keeps the value the server accepted, and the members list and the role field share one error
-            const failedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
-            expect(failedMember?.role).toBe(CONST.POLICY.ROLE.USER);
-            expect(failedMember?.employeeUserID).toBe('Accepted');
-            expect(failedMember?.errorFields?.role).toEqual(failedMember?.errors);
-        });
-
-        it('restores the role the server last accepted when two changes of it both fail', async () => {
-            // Given a member
-            const memberEmail = 'member@example.com';
-            const policy: PolicyType = {
-                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
-                employeeList: {[memberEmail]: {email: memberEmail, role: CONST.POLICY.ROLE.USER}},
-            };
-            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
-            await Onyx.set(policyKey, policy);
-
-            // When the role is changed to admin and back before the first change is saved, and the server rejects both
-            const firstChange = Member.buildUpdateWorkspaceMembersRoleOnyxData(policy, [memberEmail], [1], CONST.POLICY.ROLE.ADMIN);
-            await Onyx.update(firstChange.optimisticData);
-            const secondChange = Member.buildUpdateWorkspaceMembersRoleOnyxData(await getOnyxValue(policyKey), [memberEmail], [1], CONST.POLICY.ROLE.USER);
-            await Onyx.update(secondChange.optimisticData);
-            await Onyx.update(firstChange.failureData);
-            await Onyx.update(secondChange.failureData);
-
-            // Then the member keeps their member role, not the admin role the server never accepted
-            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
-            expect(updatedMember?.role).toBe(CONST.POLICY.ROLE.USER);
+            expect(Object.values(updatedPolicy?.employeeList?.[guestEmail]?.errors ?? {})).toEqual([failureMessage]);
         });
 
         it('still includes members after an empty slot in the role update data', () => {
@@ -366,14 +315,14 @@ describe('actions/PolicyMember', () => {
                         value: expect.objectContaining({
                             employeeList: {
                                 [member1]: {
+                                    email: member1,
                                     role: CONST.POLICY.ROLE.USER,
                                     pendingAction: null,
-                                    pendingFields: {role: null},
                                 },
                                 [member2]: {
+                                    email: member2,
                                     role: CONST.POLICY.ROLE.USER,
                                     pendingAction: null,
-                                    pendingFields: {role: null},
                                 },
                             },
                         }),
@@ -399,85 +348,6 @@ describe('actions/PolicyMember', () => {
             );
         });
     });
-    describe('clearMemberFieldError', () => {
-        it('keeps another field’s error in the members list when one field’s error is dismissed on the profile', async () => {
-            // Given a member whose role change and office change both failed
-            const memberEmail = 'member@example.com';
-            const member = {
-                role: CONST.POLICY.ROLE.USER,
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                errors: {roleError: 'Role failed', officeError: 'Office failed'},
-                errorFields: {role: {roleError: 'Role failed'}, officeID: {officeError: 'Office failed'}},
-            };
-            const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), employeeList: {[memberEmail]: member}};
-            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
-            await Onyx.set(policyKey, policy);
-
-            // When the role error is dismissed on the member profile
-            Member.clearMemberFieldError(policy.id, memberEmail, member, 'role');
-            await waitForBatchedUpdates();
-
-            // Then only the role error is gone, and the members list still shows the office error
-            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
-            expect(updatedMember?.errorFields?.role).toBeUndefined();
-            expect(updatedMember?.errorFields?.officeID).toEqual({officeError: 'Office failed'});
-            expect(updatedMember?.errors).toEqual({officeError: 'Office failed'});
-            expect(updatedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-        });
-
-        it('keeps the member pending when an error is dismissed while another field change is still saving', async () => {
-            // Given a member whose office change failed while a role change is still waiting to be saved
-            const memberEmail = 'member@example.com';
-            const member = {
-                role: CONST.POLICY.ROLE.USER,
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                errors: {officeError: 'Office failed'},
-                errorFields: {officeID: {officeError: 'Office failed'}},
-            };
-            const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), employeeList: {[memberEmail]: member}};
-            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
-            await Onyx.set(policyKey, policy);
-
-            // When the office error is dismissed on the member profile
-            Member.clearMemberFieldError(policy.id, memberEmail, member, 'officeID');
-            await waitForBatchedUpdates();
-
-            // Then the error is gone, but the members list still shows the member as saving
-            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
-            expect(updatedMember?.errors).toBeUndefined();
-            expect(updatedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-        });
-
-        it('clears the field errors on the profile when the error is dismissed in the members list', async () => {
-            // Given a member whose role change and work arrangement change both failed
-            const memberEmail = 'member@example.com';
-            const policy = {
-                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
-                employeeList: {
-                    [memberEmail]: {
-                        role: CONST.POLICY.ROLE.USER,
-                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                        errors: {roleError: 'Role failed', workError: 'Work arrangement failed'},
-                        errorFields: {role: {roleError: 'Role failed'}, hasOfficeWorkArrangement: {workError: 'Work arrangement failed'}},
-                    },
-                },
-            };
-            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
-            await Onyx.set(policyKey, policy);
-
-            // When the admin dismisses the row's error in the members list
-            Member.clearUpdateMemberRoleError(policy.id, memberEmail);
-            await waitForBatchedUpdates();
-
-            // Then the profile no longer shows either field error
-            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
-            expect(updatedMember?.errors).toBeUndefined();
-            expect(updatedMember?.errorFields?.role).toBeUndefined();
-            expect(updatedMember?.errorFields?.hasOfficeWorkArrangement).toBeUndefined();
-        });
-    });
-
     describe('requestWorkspaceOwnerChange', () => {
         it('Change the workspace`s owner', async () => {
             const fakePolicy: PolicyType = createRandomPolicy(0);

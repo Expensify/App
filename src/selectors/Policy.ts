@@ -25,6 +25,7 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
@@ -260,7 +261,6 @@ const createTimeSensitiveAdminPoliciesSelector =
                 policyAccountID: policy.policyAccountID,
             });
         }
-
         for (const policy of getActivePolicies(policies, currentUserLogin)) {
             if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
                 continue;
@@ -655,7 +655,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>
@@ -802,6 +802,8 @@ const areInvoicesEnabledSelector = (policy: OnyxEntry<Policy>) => policy?.areInv
 
 const policyDefaultBankAccountIDSelector = (policy: OnyxEntry<Policy>) => policy?.achAccount?.bankAccountID;
 
+const policyGlobalReimbursementFXPreferCompanySelector = (policy: OnyxEntry<Policy>) => !!policy?.globalReimbursementFXPreferCompany;
+
 /** The policy fields that attribute a payment to a bank account (see `getBankAccountLastFourDigits`). */
 const policyPaymentAttributionSelector = (policy: OnyxEntry<Policy>): PolicyPaymentAttribution | undefined =>
     policy ? {achAccount: policy.achAccount, reimburser: policy.reimburser} : undefined;
@@ -900,6 +902,7 @@ export {
     policyTypeSelector,
     areInvoicesEnabledSelector,
     policyDefaultBankAccountIDSelector,
+    policyGlobalReimbursementFXPreferCompanySelector,
     policyPaymentAttributionSelector,
     createAdminPoliciesSelector,
     isAdminForPolicyByIDSelector,
