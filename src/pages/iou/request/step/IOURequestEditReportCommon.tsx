@@ -27,6 +27,7 @@ import {canSubmitPerDiemExpenseFromWorkspace, isPerDiemEnabled, isPolicyAdmin, i
 import {canAddTransaction, getIconsForExpenseReport, isIOUReport, isOpenExpenseReport, isOpenReport, isReportOwner, isSelfDM, sortOutstandingReportsBySelected} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {isPerDiemRequest as isPerDiemRequestUtil} from '@libs/TransactionUtils';
+import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
 
 import {callIfAuthenticated} from '@userActions/Session';
 
@@ -357,7 +358,7 @@ function IOURequestEditReportCommon({
         const destinationReport = outstandingReports.find((report) => report?.reportID === item.value);
         const numberOfTransactionsToMove =
             transactionIDs?.filter((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID !== item.value).length ?? 1;
-        if ((destinationReport?.transactionCount ?? 0) + numberOfTransactionsToMove > CONST.REPORT.MAX_TRANSACTIONS) {
+        if (wouldExceedMaxTransactions(destinationReport, numberOfTransactionsToMove)) {
             showConfirmModal({
                 title: translate('iou.moveExpenses'),
                 prompt: translate('iou.moveExpensesMaxTransactionsError'),
