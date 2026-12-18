@@ -2,11 +2,11 @@ import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
 import {View} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 type NumberedItemRendererProps = {tnode: TNode; index: number};
 

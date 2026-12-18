@@ -34,7 +34,7 @@ function useDiscardChangesConfirmation({
     onConfirm,
     onTabSwitchDiscard,
     shouldCloseRHPOnDiscard = false,
-    shouldPromptWhenUnfocused,
+    shouldPromptWhenUnfocused = false,
     isNavigationInsideFlow,
 }: UseDiscardChangesConfirmationOptions): DiscardChangesConfirmation {
     const {translate} = useLocalize();

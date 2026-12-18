@@ -3,11 +3,7 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {Keyboard} from 'react-native';
 import {KeyboardEvents} from 'react-native-keyboard-controller';
 
-import type {DismissKeyboardOptions} from './types';
-
-type SimplifiedKeyboardEvent = {
-    height?: number;
-};
+import type {DismissKeyboardOptions, SimplifiedKeyboardEvent} from './types';
 
 let isVisible = false;
 
@@ -47,7 +43,7 @@ const dismiss = (options?: DismissKeyboardOptions): Promise<void> => {
     });
 };
 
-const dismissKeyboardAndExecute = (cb: () => void): Promise<void> => {
+const dismissKeyboardAndExecute = (cb: () => void | Promise<void>): Promise<void> => {
     return new Promise((resolve) => {
         if (!isVisible) {
             cb();
@@ -72,5 +68,4 @@ const isKeyboardVisible = () => isVisible;
 
 const utils = {dismiss, dismissKeyboardAndExecute, subscribeKeyboardVisibilityChange, isKeyboardVisible};
 
-export type {SimplifiedKeyboardEvent};
 export default utils;

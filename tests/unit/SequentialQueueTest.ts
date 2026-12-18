@@ -1,5 +1,7 @@
-import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction} from '@libs/actions/RequestConflictUtils';
+import {applyUpdates} from '@libs/actions/OnyxUpdateManager/utils/applyUpdates';
+import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
@@ -163,6 +165,33 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should keep the latest replacement after its dependencies and before an immediately queued detach', async () => {
+        SequentialQueue.pause();
+        try {
+            // Given an upload followed by the request that opens its transaction thread
+            await SequentialQueue.push({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID: '1', receiptState: 'first'}});
+            await SequentialQueue.push({command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '2'}});
+
+            // When a new upload supersedes it and a detach is queued without waiting for persistence
+            const replacementPush = SequentialQueue.push({
+                command: WRITE_COMMANDS.REPLACE_RECEIPT,
+                data: {transactionID: '1', receiptState: 'latest'},
+                checkAndFixConflictingRequest: (persistedRequests) => resolveReplaceReceiptConflicts(persistedRequests, '1'),
+            });
+            const detachPush = SequentialQueue.push({command: WRITE_COMMANDS.DETACH_RECEIPT, data: {transactionID: '1'}});
+            await Promise.all([replacementPush, detachPush]);
+
+            // Then the dependency precedes the surviving upload, and the final detach cannot be overtaken
+            expect(getAll().map((queuedRequest) => [queuedRequest.command, queuedRequest.data?.receiptState])).toEqual([
+                [WRITE_COMMANDS.OPEN_REPORT, undefined],
+                [WRITE_COMMANDS.REPLACE_RECEIPT, 'latest'],
+                [WRITE_COMMANDS.DETACH_RECEIPT, undefined],
+            ]);
+        } finally {
+            SequentialQueue.unpause();
+        }
+    });
+
     it('should push two requests with conflict resolution and push', () => {
         SequentialQueue.push(request);
         const requestWithConflictResolution: Request<never> = {
@@ -216,6 +245,31 @@ describe('SequentialQueue', () => {
 
             // The new request is in the persisted queue with the expected accountID.
             expect(getAll().some((r) => r.data?.accountID === 56789)).toBe(true);
+        } finally {
+            await mockFetch.resume();
+        }
+    });
+
+    it('keeps an ongoing receipt upload while collapsing only waiting replacements', async () => {
+        // Given an upload that may already have reached the server
+        mockFetch.pause();
+        try {
+            await SequentialQueue.push({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID: '1', receiptState: 'ongoing'}});
+            await waitForBatchedUpdates();
+            expect(getOngoingRequest()?.data?.receiptState).toBe('ongoing');
+
+            // When two newer receipt uploads are queued while it is in flight
+            for (const receiptState of ['waiting', 'latest']) {
+                await SequentialQueue.push({
+                    command: WRITE_COMMANDS.REPLACE_RECEIPT,
+                    data: {transactionID: '1', receiptState},
+                    checkAndFixConflictingRequest: (persistedRequests) => resolveReplaceReceiptConflicts(persistedRequests, '1'),
+                });
+            }
+
+            // Then the ongoing request survives and only the latest waiting file remains
+            expect(getOngoingRequest()?.data?.receiptState).toBe('ongoing');
+            expect(getAll()).toEqual([expect.objectContaining({data: expect.objectContaining({receiptState: 'latest'})})]);
         } finally {
             await mockFetch.resume();
         }
@@ -386,6 +440,76 @@ describe('SequentialQueue', () => {
         expect(SequentialQueue.getQueueFlushedData()).toEqual([flushedUpdate]);
     });
 
+    it('should apply queueFlushedData when the queue drained while paused and unpauses with nothing left', async () => {
+        // Given the queue is paused to catch up on missed updates after its last request saved flush data
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+
+        // When the queue unpauses with no requests left
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data is applied right away instead of waiting for some later request to drain the queue
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
+    });
+
+    it('should leave the flush data to the leader when a tab that lost leadership while paused unpauses', async () => {
+        // Given the queue is paused with flush data saved, and another tab became the leader meanwhile
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+        mockedIsClientTheLeader.mockReturnValue(false);
+
+        // When this tab unpauses anyway, for example through the pause watchdog
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+        mockedIsClientTheLeader.mockReturnValue(true);
+
+        // Then the flush data stays for the new leader to apply after its own queue drains
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([flushedUpdate]);
+    });
+
+    it('should apply the flush data of a deferred response only after that response is applied', async () => {
+        // Given a write whose response has a gap in update IDs, so it pauses the queue and is deferred until the gap closes
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        const deferredRequest: AnyRequest = {command: WRITE_COMMANDS.OPEN_REPORT, data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}, queueFlushedData: [flushedUpdate]};
+        const lastUpdateID = 2;
+        const previousUpdateID = 1;
+        const deferredResponse: Response<typeof ONYXKEYS.NVP_PRIORITY_MODE> = {
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            lastUpdateID,
+            previousUpdateID,
+            onyxData: [{key: ONYXKEYS.NVP_PRIORITY_MODE, onyxMethod: Onyx.METHOD.SET, value: CONST.PRIORITY_MODE.GSD}],
+        };
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({...deferredResponse, shouldPauseQueue: true});
+        SequentialQueue.push(deferredRequest);
+        await waitForBatchedUpdates();
+        processSpy.mockRestore();
+
+        // When the gap fetch got queued behind earlier writes, so the queue unpauses before the deferred response is replayed
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data hasn't landed, because it would get ahead of the response it belongs to
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toBeUndefined();
+
+        // When the deferred response is replayed in the next catch-up cycle and the queue unpauses again
+        SequentialQueue.pause();
+        await applyUpdates({[lastUpdateID]: {type: CONST.ONYX_UPDATE_TYPES.HTTPS, lastUpdateID, previousUpdateID, request: deferredRequest, response: deferredResponse}});
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the response and its flush data both land
+        expect(await getOnyxValue(ONYXKEYS.NVP_PRIORITY_MODE)).toBe(CONST.PRIORITY_MODE.GSD);
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
+    });
+
     it('should treat a request as success and drain it without retry when the server says the record already exists', async () => {
         await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
         await clearPersistedRequests();
@@ -461,6 +585,41 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should log a [Receipt] rolledBack line when every request is set to fail', async () => {
+        // Given the network is set to fail every request, which applies each request's failure data
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true, shouldForceOffline: false});
+        await clearPersistedRequests();
+        await waitForBatchedUpdates();
+
+        const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
+        const logInfoSpy = jest.spyOn(Log, 'info');
+
+        try {
+            // When a merchant edit with failure data for its transaction goes through the queue
+            const editRequest: Request<OnyxKey> = {
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                data: {transactionID: '91'},
+                failureData: [{key: `${ONYXKEYS.COLLECTION.TRANSACTION}91`, onyxMethod: 'merge', value: {merchant: 'Old merchant'}}],
+            };
+            SequentialQueue.push(editRequest);
+            await waitForBatchedUpdates();
+
+            // Then the rollback is logged with the reason and the reverted field name, so the dashboard can count it
+            expect(logInfoSpy).toHaveBeenCalledWith(
+                expect.stringContaining('rolled back'),
+                false,
+                expect.objectContaining({event: 'rolledBack', trigger: 'failAll', transactionID: '91', revertedTransactionFields: 'merchant'}),
+            );
+            expect(getAll().length).toBe(0);
+        } finally {
+            offlineSpy.mockRestore();
+            processSpy.mockRestore();
+            logInfoSpy.mockRestore();
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
+        }
+    });
+
     it('should reset the shared throttle when the queue stops because the app went offline', async () => {
         const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
         mockFetch.mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
@@ -515,6 +674,66 @@ describe('SequentialQueue', () => {
             ]);
         } finally {
             processSpy.mockRestore();
+        }
+    });
+
+    it('clears a pending Concierge turn when a queued write fails permanently with shouldFailAllRequests', async () => {
+        // Given a Concierge message with a local pending turn and simulated permanent failures enabled.
+        const reportID = '9001';
+        const reportActionID = 'action-fail-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-fail-1',
+        });
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        await waitForBatchedUpdates();
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+
+        try {
+            // When SequentialQueue drops the request and applies failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+                failureData: [],
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the local Concierge turn is cleared instead of staying stuck for 120s.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        } finally {
+            processSpy.mockRestore();
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: false});
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+    });
+
+    it('keeps a pending Concierge turn when a retried write rejects with DUPLICATE_RECORD', async () => {
+        // Given a Concierge message whose first attempt may have already reached the server.
+        const reportID = '9002';
+        const reportActionID = 'action-dup-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-dup-1',
+        });
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.DUPLICATE_RECORD));
+
+        try {
+            // When SequentialQueue drops the duplicate retry without applying failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the pending turn remains waiting for the server reply or completion.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual([reportActionID]);
+        } finally {
+            processSpy.mockRestore();
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
         }
     });
 });

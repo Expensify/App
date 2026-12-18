@@ -18,6 +18,7 @@ import type {SearchFilter} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {ReactNode, Ref} from 'react';
@@ -59,8 +60,11 @@ type FilterListProps = FilterItemCallbacks & {
     /** Called as the cursor travels over the list. Web only - it reports the movement inside a row, which `onHoverIn` only reports entering. */
     onPointerMove?: (event: {clientX: number; clientY: number}) => void;
 
-    /** Called when the cursor leaves the list, so the consumer can settle whatever it was still waiting on for the last row. Web only. */
-    onPointerLeave?: (event: {clientX: number}) => void;
+    /**
+     * Called when the cursor leaves the list, so the consumer can settle whatever it was still waiting on for the last row. Web only.
+     * It gets the list's mouse leave event, which keeps the position in `nativeEvent`.
+     */
+    onPointerLeave?: (event: {nativeEvent: {clientX: number}}) => void;
 };
 
 type FilterItemProps = FilterItemCallbacks & {
@@ -76,7 +80,7 @@ function FilterItem({filterKey, isSelected, type, onPress, onHoverIn, onFocus}: 
     const theme = useTheme();
 
     const {icon} = FILTER_VIEW_MAP[filterKey];
-    const labelKey = getFilterViewLabelKey(filterKey, type);
+    const label = translate(getFilterViewLabelKey(filterKey, type));
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', icon]);
 
     const getPressableBackgroundStyle = (pressed: boolean) => {
@@ -95,7 +99,8 @@ function FilterItem({filterKey, isSelected, type, onPress, onHoverIn, onFocus}: 
         <PressableWithFeedback
             style={({pressed}) => [styles.typeFilterMenu, getPressableBackgroundStyle(pressed)]}
             accessible
-            accessibilityLabel={filterKey}
+            accessibilityLabel={label}
+            role={CONST.ROLE.BUTTON}
             onHoverIn={() => onHoverIn?.(filterKey)}
             onFocus={() => onFocus?.(filterKey)}
             onPress={() => onPress?.(filterKey)}
@@ -113,7 +118,7 @@ function FilterItem({filterKey, isSelected, type, onPress, onHoverIn, onFocus}: 
                         numberOfLines={2}
                         style={[styles.flex1]}
                     >
-                        {translate(labelKey)}
+                        {label}
                     </Text>
                     <Icon
                         src={icons.ArrowRight}

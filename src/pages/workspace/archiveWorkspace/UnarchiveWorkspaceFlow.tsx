@@ -9,7 +9,6 @@ import {close} from '@libs/actions/Modal';
 import {unarchivePolicy} from '@libs/actions/Policy/Policy';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useEffect, useRef} from 'react';
 
@@ -19,6 +18,9 @@ type UnarchiveWorkspaceFlowProps = {
 
     /** Called when the flow is finished or abandoned, so the parent can unmount this component */
     onDismiss: () => void;
+
+    /** Called after the user confirms unarchiving the workspace */
+    onUnarchiveComplete?: () => void;
 };
 
 /**
@@ -28,13 +30,11 @@ type UnarchiveWorkspaceFlowProps = {
  * Unarchiving is online only: it unlocks writes on the policy, so any edit made afterward depends on it, and the
  * archived policy data available locally may be incomplete. While offline we show the offline modal instead.
  */
-function UnarchiveWorkspaceFlow({policyID, onDismiss}: UnarchiveWorkspaceFlowProps) {
+function UnarchiveWorkspaceFlow({policyID, onDismiss, onUnarchiveComplete}: UnarchiveWorkspaceFlowProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {showConfirmModal} = useConfirmModal();
-    const [policy, policyResult] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-
-    const isLoadingData = isLoadingOnyxValue(policyResult);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
 
     // The modal callbacks below run after the effect that created them, so they read the latest network state from a ref.
     const isOfflineRef = useRef(isOffline);
@@ -42,10 +42,10 @@ function UnarchiveWorkspaceFlow({policyID, onDismiss}: UnarchiveWorkspaceFlowPro
         isOfflineRef.current = isOffline;
     }, [isOffline]);
 
-    // Closes the popover (if still open) and shows the confirmation modal once the policy entry has loaded.
+    // Closes the popover (if still open) and shows the confirmation modal once, on mount.
     const hasStartedRef = useRef(false);
     useEffect(() => {
-        if (hasStartedRef.current || isLoadingData) {
+        if (hasStartedRef.current) {
             return;
         }
         hasStartedRef.current = true;
@@ -86,6 +86,7 @@ function UnarchiveWorkspaceFlow({policyID, onDismiss}: UnarchiveWorkspaceFlowPro
                     policyName: policy?.name,
                     archivedDate: policy?.archivedDate,
                 });
+                onUnarchiveComplete?.();
                 onDismiss();
             });
         });

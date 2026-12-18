@@ -11,7 +11,7 @@ import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, PolicyTagLists, QuickAction, RecentWaypoint} from '@src/types/onyx';
+import type {Policy, PolicyTagLists, QuickAction, RecentWaypoint, ReportAction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {SplitShares} from '@src/types/onyx/Transaction';
 
@@ -28,6 +28,7 @@ import DistanceRequestUtils from '../../../src/libs/DistanceRequestUtils';
 import createRandomPolicy from '../../utils/collections/policies';
 import {createRandomReport, createSelfDM} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
+import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
 import {convertToDisplayString, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
@@ -44,7 +45,10 @@ jest.mock('@libs/actions/IOU/TrackExpense', () => {
     return {
         ...actual,
         trackExpense: jest.fn(),
-        requestMoney: jest.fn(),
+        planTrackExpense: jest.fn(),
+        commitTrackExpense: jest.fn(),
+        planRequestMoney: jest.fn(),
+        commitRequestMoney: jest.fn(),
     };
 });
 
@@ -106,6 +110,7 @@ jest.mock('@libs/Navigation/helpers/cleanupAfterExpenseCreate', () => ({
 
 describe('MoneyRequest', () => {
     const currentUserAccountID = 111;
+    const CURRENT_USER_EMAIL = 'test@example.com';
     const TEST_USER_ACCOUNT_ID = 123;
     const SELF_DM_REPORT_ID = '2';
     const TEST_LATITUDE = 37.7749;
@@ -136,13 +141,15 @@ describe('MoneyRequest', () => {
         const selfDMReport = createSelfDM(Number(SELF_DM_REPORT_ID), TEST_USER_ACCOUNT_ID);
 
         const baseParams = {
+            personalDetailsByLogins: {[CURRENT_USER_EMAIL]: {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL}},
             isVendorMatchingBetaEnabled: false,
             conciergeChat: undefined,
             transactions: [fakeTransaction],
             iouType: CONST.IOU.TYPE.REQUEST,
             report: fakeReport,
-            currentUserAccountID: 111,
-            currentUserEmail: 'test@example.com',
+            currentUserAccountID,
+            currentUserEmail: CURRENT_USER_EMAIL,
+            currentUserPersonalDetails: {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL},
             shouldGenerateTransactionThreadReport: false,
             isASAPSubmitBetaEnabled: false,
             transactionViolations: {},
@@ -175,10 +182,10 @@ describe('MoneyRequest', () => {
         it('should call trackExpense for TRACK iouType', async () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, allTransactionDrafts: {}, delegateAccountID: undefined});
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledTimes(1);
-            expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(0);
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledTimes(1);
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(0);
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     report: fakeReport,
                     isDraftPolicy: false,
@@ -204,7 +211,7 @@ describe('MoneyRequest', () => {
             );
 
             // Deferral is channel-driven; the action no longer receives a shouldDeferForSearch / shouldHandleNavigation flag.
-            const lastTrackExpenseParams = jest.mocked(TrackExpense.trackExpense).mock.calls.at(-1)?.at(0);
+            const lastTrackExpenseParams = jest.mocked(TrackExpense.planTrackExpense).mock.calls.at(-1)?.at(0);
             expect(lastTrackExpenseParams && 'shouldDeferForSearch' in lastTrackExpenseParams).toBeFalsy();
             expect(lastTrackExpenseParams && 'shouldHandleNavigation' in lastTrackExpenseParams).toBeFalsy();
         });
@@ -218,7 +225,7 @@ describe('MoneyRequest', () => {
                 conciergeChat,
                 iouType: CONST.IOU.TYPE.TRACK,
             });
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
 
             createTransaction({
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -226,16 +233,27 @@ describe('MoneyRequest', () => {
                 conciergeChat,
                 iouType: CONST.IOU.TYPE.SEND,
             });
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+        });
+
+        it('plans the expense with the given current user details', () => {
+            // Given current user details with a display name and avatar
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};
+
+            // When an expense is created for another person
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, currentUserPersonalDetails, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the expense is planned with those current user details
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
         });
 
         it('should call requestMoney for non-TRACK (SEND) iouType', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.SEND, allTransactionDrafts: {}, delegateAccountID: undefined});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(1);
-            expect(TrackExpense.trackExpense).toHaveBeenCalledTimes(0);
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledTimes(0);
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     report: fakeReport,
                     participantParams: expect.objectContaining({
@@ -277,7 +295,7 @@ describe('MoneyRequest', () => {
                 policyParams: {policy: undefined, policyTagList},
             });
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     policyParams: expect.objectContaining({policyTagList}),
                 }),
@@ -295,7 +313,7 @@ describe('MoneyRequest', () => {
                 policyParams: {policy: undefined, policyTagList},
             });
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     policyParams: expect.objectContaining({policyTagList}),
                 }),
@@ -311,8 +329,8 @@ describe('MoneyRequest', () => {
 
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, files, allTransactionDrafts: {}, delegateAccountID: undefined});
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledTimes(files.length);
-            const trackExpenseCallsHaveDeferFlag = jest.mocked(TrackExpense.trackExpense).mock.calls.some(([params]) => !!params && 'shouldDeferAPIWrite' in params);
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledTimes(files.length);
+            const trackExpenseCallsHaveDeferFlag = jest.mocked(TrackExpense.planTrackExpense).mock.calls.some(([params]) => !!params && 'shouldDeferAPIWrite' in params);
             expect(trackExpenseCallsHaveDeferFlag).toBe(false);
         });
 
@@ -321,7 +339,7 @@ describe('MoneyRequest', () => {
 
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, allTransactionDrafts: {}, delegateAccountID: undefined});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         receipt: expect.objectContaining({
@@ -336,7 +354,7 @@ describe('MoneyRequest', () => {
         it('should default currentUserEmail to empty for requestMoney when not provided', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, currentUserEmail: undefined, allTransactionDrafts: {}, delegateAccountID: undefined});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     currentUserEmailParam: '',
                 }),
@@ -370,7 +388,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     existingTransactionDraft: draftTransaction,
                     draftTransactionIDs: [draftTransaction.transactionID],
@@ -381,7 +399,7 @@ describe('MoneyRequest', () => {
         it('should default draftTransactionIDs to empty array when allTransactionDrafts is undefined', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, allTransactionDrafts: undefined, delegateAccountID: undefined});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     draftTransactionIDs: [],
                 }),
@@ -398,7 +416,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         billable: true,
@@ -411,7 +429,7 @@ describe('MoneyRequest', () => {
         it('should pass undefined existingTransactionDraft when no matching draft exists', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, allTransactionDrafts: {}, delegateAccountID: undefined});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     existingTransactionDraft: undefined,
                     draftTransactionIDs: [],
@@ -423,13 +441,13 @@ describe('MoneyRequest', () => {
         it('should pass the receipt transaction as existingTransaction to requestMoney', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: fakeTransaction}));
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: fakeTransaction}));
         });
 
         it('should pass the receipt transaction as existingTransaction to trackExpense', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK});
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: fakeTransaction}));
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: fakeTransaction}));
         });
 
         it('should compute draftTransactionIDs from allTransactionDrafts', () => {
@@ -446,7 +464,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     draftTransactionIDs: expect.arrayContaining([draft1.transactionID, draft2.transactionID]),
                 }),
@@ -457,7 +475,7 @@ describe('MoneyRequest', () => {
             const gpsPoint = {lat: TEST_LATITUDE, long: TEST_LONGITUDE};
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, gpsPoint, delegateAccountID: undefined});
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         gpsPoint,
@@ -494,7 +512,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         taxCode: 'TAX_DEFAULT_123',
@@ -532,7 +550,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         taxCode: 'TAX_DEFAULT_789',
@@ -570,7 +588,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         taxCode: 'TAX_CUSTOM_999',
@@ -596,7 +614,7 @@ describe('MoneyRequest', () => {
                 delegateAccountID: undefined,
             });
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         taxCode: '',
@@ -615,14 +633,14 @@ describe('MoneyRequest', () => {
 
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.SEND, files, allTransactionDrafts: {}});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(files.length);
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(files.length);
         });
 
         it('should fall back to requestMoney when iouType is TRACK but report is null', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, report: undefined, allTransactionDrafts: {}});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(1);
-            expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+            expect(TrackExpense.planTrackExpense).not.toHaveBeenCalled();
         });
 
         it('should pass policyRecentlyUsedCurrencies to requestMoney when provided', () => {
@@ -630,7 +648,7 @@ describe('MoneyRequest', () => {
 
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, policyRecentlyUsedCurrencies, allTransactionDrafts: {}});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     policyRecentlyUsedCurrencies,
                 }),
@@ -640,7 +658,7 @@ describe('MoneyRequest', () => {
         it('should default policyRecentlyUsedCurrencies to empty array for requestMoney when not provided', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, policyRecentlyUsedCurrencies: undefined, allTransactionDrafts: {}});
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     policyRecentlyUsedCurrencies: [],
                 }),
@@ -652,7 +670,7 @@ describe('MoneyRequest', () => {
 
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, introSelected, allTransactionDrafts: {}});
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     introSelected,
                 }),
@@ -673,7 +691,7 @@ describe('MoneyRequest', () => {
                 },
             });
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     draftTransactionIDs: expect.arrayContaining([draft1.transactionID, draft2.transactionID]),
                 }),
@@ -683,7 +701,7 @@ describe('MoneyRequest', () => {
         it('should default reimbursable to true when not explicitly provided', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, allTransactionDrafts: {}});
 
-            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         reimbursable: true,
@@ -707,7 +725,7 @@ describe('MoneyRequest', () => {
                 allTransactionDrafts: {},
             });
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
                         currency: 'GBP',
@@ -726,7 +744,7 @@ describe('MoneyRequest', () => {
                 allTransactionDrafts: {},
                 delegateAccountID: undefined,
             });
-            const requestMoneyArg = jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.at(0);
+            const requestMoneyArg = jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.at(0);
             expect(requestMoneyArg?.optimisticTransactionID).toBe('ui-id-1');
         });
 
@@ -741,8 +759,83 @@ describe('MoneyRequest', () => {
                 allTransactionDrafts: {},
                 delegateAccountID: undefined,
             });
-            const requestMoneyArg = jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.at(0);
+            const requestMoneyArg = jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.at(0);
             expect(requestMoneyArg?.optimisticChatReportID).toBe('ui-resolved-chat');
+        });
+
+        it('should defer auto-submit for non-final receipts and carry existingIOUReport across a multi-file batch', () => {
+            // Given a multi-file receipt batch on a workspace chat without ASAP Submit beta
+            const firstIOUReport = createRandomReport(50, undefined);
+            const firstReportPreviewAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({reportActionID: 'preview-1'});
+            const firstPlan = createMock<NonNullable<ReturnType<typeof TrackExpense.planRequestMoney>>>({
+                iouReport: firstIOUReport,
+                reportPreviewAction: firstReportPreviewAction,
+                transactionID: 'tx-1',
+            });
+            jest.mocked(TrackExpense.planRequestMoney).mockReturnValueOnce(firstPlan);
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+                {...fakeReceiptFile, transactionID: '333'},
+            ];
+
+            // When createTransaction processes the batch
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, allTransactionDrafts: {}, delegateAccountID: undefined});
+
+            // Then earlier receipts defer auto-submit, the planned receipt is written, and the next receipt reuses its report and preview
+            expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.map(([params]) => params.shouldDeferAutoSubmit)).toEqual([true, true, false]);
+            expect(TrackExpense.commitRequestMoney).toHaveBeenCalledWith(firstPlan);
+            expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(1)?.at(0)?.existingIOUReport).toBe(firstIOUReport);
+            expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(1)?.at(0)?.existingReportPreviewAction).toBe(firstReportPreviewAction);
+        });
+
+        it('should commit each planned tracked receipt and carry its report to the next receipt, skipping a receipt that cannot be planned', () => {
+            // Given a two-receipt tracked batch where only the first receipt can be planned
+            const firstIOUReport = createRandomReport(60, undefined);
+            const firstReportPreviewAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({reportActionID: 'track-preview-1'});
+            const firstPlan = createMock<NonNullable<ReturnType<typeof TrackExpense.planTrackExpense>>>({
+                iouReport: firstIOUReport,
+                reportPreviewAction: firstReportPreviewAction,
+                transactionID: 'track-tx-1',
+            });
+            jest.mocked(TrackExpense.planTrackExpense).mockReturnValueOnce(firstPlan).mockReturnValueOnce(undefined);
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+            ];
+
+            // When createTransaction tracks the batch
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, files, allTransactionDrafts: {}, delegateAccountID: undefined});
+
+            // Then only the planned receipt is written, and the second receipt is planned against the first receipt's report and preview
+            expect(TrackExpense.commitTrackExpense).toHaveBeenCalledTimes(1);
+            expect(TrackExpense.commitTrackExpense).toHaveBeenCalledWith(firstPlan);
+            expect(jest.mocked(TrackExpense.planTrackExpense).mock.calls.at(1)?.at(0)?.existingIOUReport).toBe(firstIOUReport);
+            expect(jest.mocked(TrackExpense.planTrackExpense).mock.calls.at(1)?.at(0)?.existingReportPreviewAction).toBe(firstReportPreviewAction);
+        });
+
+        it('should not defer auto-submit for multi-file scan batches on a chat report when ASAP Submit beta is enabled', () => {
+            // Given two scan transactions submitted on a chat report under ASAP Submit beta
+            const firstReceiptTransaction = {...createRandomTransaction(11), transactionID: '111', iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN};
+            const secondReceiptTransaction = {...createRandomTransaction(12), transactionID: '222', iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN};
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+            ];
+
+            // When createTransaction processes the batch
+            createTransaction({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                isASAPSubmitBetaEnabled: true,
+                transactions: [firstReceiptTransaction, secondReceiptTransaction],
+                files,
+                allTransactionDrafts: {},
+                delegateAccountID: undefined,
+            });
+
+            // Then neither receipt defers auto-submit because each scan creates its own report
+            expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.map(([params]) => params.shouldDeferAutoSubmit)).toEqual([false, false]);
         });
     });
 
@@ -760,20 +853,27 @@ describe('MoneyRequest', () => {
         const secondSplitParticipantID = '101';
 
         const selfDMReport = createSelfDM(Number(SELF_DM_REPORT_ID), TEST_USER_ACCOUNT_ID);
+        const CURRENT_USER_LOGIN = 'test@test.com';
+        const CURRENT_USER_ACCOUNT_ID = 1;
 
         const baseParams = {
+            personalDetailsByLogins: {[CURRENT_USER_LOGIN]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_LOGIN}},
             isVendorMatchingBetaEnabled: false,
             iouType: CONST.IOU.TYPE.CREATE,
             report: fakeReport,
-            moneyRequestReportTransactions: [],
             policy: fakePolicy,
             transaction: fakeTransaction,
             reportID: '1',
             transactionID: '121',
             personalDetails: {},
             waypoints: {},
-            currentUserLogin: 'test@test.com',
-            currentUserAccountID: 1,
+            currentUserLogin: CURRENT_USER_LOGIN,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            currentUserPersonalDetails: {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                login: CURRENT_USER_LOGIN,
+                email: CURRENT_USER_LOGIN,
+            },
             backToReport: undefined,
             shouldSkipConfirmation: false,
             defaultExpensePolicy: undefined,
@@ -802,7 +902,7 @@ describe('MoneyRequest', () => {
             formatPhoneNumber,
             delegateAccountID: undefined,
             participants: getMoneyRequestParticipantOptions({
-                currentUserAccountID: 1,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 report: fakeReport,
                 policy: fakePolicy,
                 personalDetails: {},
@@ -818,6 +918,7 @@ describe('MoneyRequest', () => {
             }),
             participantsPolicyTags: {},
             rules: undefined,
+            existingTransactionDraft: undefined,
         };
         const splitShares: SplitShares = {
             [firstSplitParticipantID]: {
@@ -854,6 +955,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.goBack).toHaveBeenCalledWith(backTo);
@@ -867,6 +969,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: undefined,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.goBack).toHaveBeenCalledWith(backTo);
@@ -888,6 +991,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Split.resetSplitShares).toHaveBeenCalledWith(splitTransaction, undefined, undefined, 1, getCurrencyDecimalsLocal);
@@ -905,9 +1009,29 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+        });
+
+        it('threads currentUserPersonalDetails through to trackExpense when skipping confirmation', () => {
+            // Given a track distance expense that skips confirmation
+            // When the distance step navigates
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                manualDistance: 20,
+                shouldSkipConfirmation: true,
+                iouType: CONST.IOU.TYPE.TRACK,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then trackExpense gets the caller's details instead of reading the current user from Onyx
+            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails: baseParams.currentUserPersonalDetails}));
         });
 
         it('call trackExpense for TRACK iouType when from manual distance step and skipping confirmation', async () => {
@@ -920,6 +1044,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Split.resetSplitShares).not.toHaveBeenCalled();
@@ -970,6 +1095,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             const transactionParams = jest.mocked(Split.planDistanceRequest).mock.calls.at(-1)?.at(0)?.transactionParams;
@@ -1009,6 +1135,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1034,6 +1161,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1062,6 +1190,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1119,6 +1248,7 @@ describe('MoneyRequest', () => {
                 ],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1177,6 +1307,71 @@ describe('MoneyRequest', () => {
             );
         });
 
+        it('plans the distance request with the given draft transaction when skipping confirmation', () => {
+            // Given a draft transaction for a non-track distance expense that skips confirmation
+            const existingTransactionDraft = {...fakeTransaction, transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                existingTransactionDraft,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the distance request is planned with that draft
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
+        });
+
+        it('plans the skip-confirm distance request with the given current user details', () => {
+            // Given current user details with a display name and avatar, and a submit distance expense that skips confirmation
+            const currentUserPersonalDetails = {...baseParams.currentUserPersonalDetails, displayName: 'Distance User', avatar: 'https://example.com/distance-user.png'};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                currentUserPersonalDetails,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the distance request is planned with those current user details
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
+        it('plans a split distance request with the given workspace draft when skipping confirmation', () => {
+            // Given a draft of the chat's workspace, which isn't saved yet
+            const policyDraft = createMock<Policy>({id: baseParams.report?.policyID, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT});
+
+            // When the distance step submits a split that skips confirmation
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft,
+            });
+
+            // Then the split is planned with that workspace draft, so a new expense report follows the workspace's settings
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({iouType: CONST.IOU.TYPE.SPLIT, policyDraft}));
+        });
+
         it('should plan a distance request for non-TRACK iouType when from manual distance step and skipping confirmation', async () => {
             // Given a manual distance of 20 entered on the distance step for a non-track expense that skips confirmation
             // When the distance step submits it, which writes the expense without a confirmation page
@@ -1189,6 +1384,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the request is planned with that distance and the transaction's details, and with none of the navigation flags the action used to take
@@ -1237,6 +1433,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the request is planned with no distance and the transaction's details, and with none of the navigation flags the action used to take
@@ -1282,6 +1479,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1317,6 +1515,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1336,15 +1535,27 @@ describe('MoneyRequest', () => {
         });
 
         it('should navigate to confirmation page for CREATE flow from global menu', async () => {
+            // Given a new odometer draft with prefilled participants but no initialized rate
+            const transaction = {
+                ...fakeTransaction,
+                isFromGlobalCreate: true,
+                isFromFloatingActionButton: true,
+                reportID: fakeReport.reportID,
+                participants: [{accountID: 0, isPolicyExpenseChat: true, reportID: fakeReport.reportID, selected: true}],
+                comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            };
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
             // getPolicyExpenseChat resolves reports via ReportUtils' internal Onyx cache, which isn't populated
             // in this bare unit-test harness, so return the policy expense chat report directly.
             jest.mocked(getPolicyExpenseChat).mockReturnValueOnce(fakeReport);
 
+            // When Next initializes the default recipient for the first time
             handleMoneyRequestStepDistanceNavigation({
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 ...baseParams,
+                transaction,
+                odometerDistance: 100,
                 report: undefined,
                 defaultExpensePolicy: fakePolicy,
                 isAutoReporting: true,
@@ -1352,9 +1563,11 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
+            // Then the default workspace and its rate are assigned rather than skipped because participants exist
             const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${baseParams.transactionID}`);
             expect(updatedTransaction).toMatchObject({
                 reportID: fakeReport.reportID,
@@ -1378,6 +1591,127 @@ describe('MoneyRequest', () => {
             );
         });
 
+        it.each([
+            {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, distance: 62.14, hasOriginReport: false},
+            {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, distance: 124.27, hasOriginReport: false},
+            {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, distance: 100, hasOriginReport: false},
+            {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, distance: 62.14, hasOriginReport: true},
+        ])('preserves the selected odometer workspace and latest $distance $unit (origin report: $hasOriginReport)', async ({unit, distance, hasOriginReport}) => {
+            // Given a workspace chosen on confirmation and a stale transaction quantity after editing the readings
+            const selectedReportID = 'selected-workspace-report';
+            const transaction = {
+                ...fakeTransaction,
+                transactionID: baseParams.transactionID,
+                isFromGlobalCreate: true,
+                isFromFloatingActionButton: true,
+                reportID: selectedReportID,
+                participants: [{accountID: 0, isPolicyExpenseChat: true, reportID: selectedReportID, selected: true}],
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                comment: {
+                    odometerStart: 1000,
+                    odometerEnd: 1100,
+                    odometerUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'selected-rate', distanceUnit: unit, quantity: 1},
+                },
+            };
+            const latestTransaction = {...transaction, comment: {...transaction.comment, customUnit: {...transaction.comment.customUnit, quantity: distance}}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${baseParams.transactionID}`, latestTransaction);
+
+            // When Next runs again, the originating route and its participants still point at the default workspace
+            handleMoneyRequestStepDistanceNavigation({
+                ...baseParams,
+                transaction,
+                report: hasOriginReport ? fakeReport : undefined,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                defaultExpensePolicy: fakePolicy,
+                odometerDistance: distance,
+                unit,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the selected recipient, rate, readings and freshly saved distance survive without another conversion
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${baseParams.transactionID}`)).toEqual(latestTransaction);
+            expect(Navigation.navigate).toHaveBeenCalledWith(
+                ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, baseParams.transactionID, selectedReportID),
+            );
+        });
+
+        it.each([
+            {sourceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, targetUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, distance: 62.14, expectedDistance: 100, isGPS: false},
+            {sourceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, targetUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, distance: 124.28, expectedDistance: 200.01, isGPS: false},
+            {sourceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, targetUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, distance: 100, expectedDistance: 62.14, isGPS: false},
+            {sourceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, targetUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, distance: 100, expectedDistance: 100, isGPS: false},
+            {sourceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, targetUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, distance: 62.14, expectedDistance: 100, isGPS: true},
+            {sourceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, targetUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, distance: 100, expectedDistance: 100, isGPS: true},
+        ])('initializes default recipient with $distance $sourceUnit converted to $targetUnit (GPS: $isGPS)', async ({sourceUnit, targetUnit, distance, expectedDistance, isGPS}) => {
+            // Given a draft without a selected recipient whose transaction prop has a stale quantity
+            const rateID = 'default-distance-rate';
+            const defaultPolicy: Policy = {
+                ...fakePolicy,
+                autoReporting: true,
+                customUnits: {
+                    distance: {
+                        customUnitID: 'distance',
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        attributes: {unit: targetUnit},
+                        rates: {[rateID]: {customUnitRateID: rateID, name: 'Default rate', rate: 70, currency: CONST.CURRENCY.USD, enabled: true}},
+                    },
+                },
+            };
+            const transaction = {
+                ...fakeTransaction,
+                transactionID: baseParams.transactionID,
+                isFromGlobalCreate: true,
+                isFromFloatingActionButton: true,
+                reportID: 'other-workspace-report',
+                participants: [],
+                iouRequestType: isGPS ? CONST.IOU.REQUEST_TYPE.DISTANCE_GPS : CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                comment: {
+                    odometerStart: 1000,
+                    odometerEnd: 1100,
+                    odometerUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'other-rate', distanceUnit: sourceUnit, quantity: 1},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${defaultPolicy.id}`, defaultPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${baseParams.transactionID}`, transaction);
+            jest.mocked(getPolicyExpenseChat).mockReturnValueOnce(fakeReport);
+
+            // When the first Next selects the default workspace, using the distance just entered rather than the stale quantity
+            handleMoneyRequestStepDistanceNavigation({
+                ...baseParams,
+                transaction,
+                report: undefined,
+                defaultExpensePolicy: defaultPolicy,
+                isAutoReporting: true,
+                odometerDistance: isGPS ? undefined : distance,
+                gpsDistance: isGPS ? distance + 10 : undefined,
+                gpsModifiedDistance: isGPS ? distance : undefined,
+                gpsCoordinates: isGPS ? '[]' : undefined,
+                unit: sourceUnit,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then recipient, rate and distance agree, without converting the raw readings or their original unit
+            const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${baseParams.transactionID}`);
+            expect(updatedTransaction).toMatchObject({
+                reportID: fakeReport.reportID,
+                participants: [{accountID: 0, isPolicyExpenseChat: true, reportID: fakeReport.reportID, selected: true}],
+                comment: {
+                    odometerStart: 1000,
+                    odometerEnd: 1100,
+                    odometerUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    customUnit: {customUnitRateID: rateID, distanceUnit: targetUnit, quantity: expectedDistance},
+                },
+            });
+        });
+
         it('should use UNREPORTED_REPORT_ID for transaction when autoReporting is disabled', async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
@@ -1395,6 +1729,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -1410,6 +1745,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -1435,6 +1771,7 @@ describe('MoneyRequest', () => {
                 amountOwed: 8010,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -1462,6 +1799,7 @@ describe('MoneyRequest', () => {
                 ownerBillingGracePeriodEnd: pastDate,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -1486,6 +1824,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.CREATE,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             const lastCallArgs = jest.mocked(shouldUseDefaultExpensePolicy).mock.calls.at(-1) ?? [];
@@ -1502,6 +1841,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1524,6 +1864,7 @@ describe('MoneyRequest', () => {
                 },
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1547,6 +1888,7 @@ describe('MoneyRequest', () => {
                 },
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1570,36 +1912,82 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.TRACK,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Split.resetSplitShares).not.toHaveBeenCalled();
         });
 
-        it('should call trackExpense with odometerDistance as distance and forward odometerStart and odometerEnd', () => {
+        it('should forward the original odometer unit and readings when tracking without confirmation', () => {
+            // Given readings entered in kilometers for a distance now displayed in miles
+            const odometerUnit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS;
+
+            // When tracking immediately without waiting for the draft's Onyx writes
             handleMoneyRequestStepDistanceNavigation({
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 ...baseParams,
-                odometerDistance: 25,
+                odometerDistance: 15.53,
                 odometerStart: 1000,
                 odometerEnd: 1025,
+                odometerUnit,
+                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
                 manualDistance: undefined,
                 shouldSkipConfirmation: true,
                 iouType: CONST.IOU.TYPE.TRACK,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
+            // Then the original unit accompanies the readings rather than the destination unit
             expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
                 expect.objectContaining({
                     transactionParams: expect.objectContaining({
-                        distance: 25,
+                        distance: 15.53,
                         odometerStart: 1000,
                         odometerEnd: 1025,
+                        odometerUnit,
                         validWaypoints: undefined,
                     }),
                 }),
             );
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
+        });
+
+        it('should forward the original odometer unit and readings when submitting without confirmation', () => {
+            // Given readings entered in kilometers for an expense using a miles rate
+            const odometerUnit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS;
+
+            // When submitting immediately without waiting for the draft's Onyx writes
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                odometerDistance: 15.53,
+                odometerStart: 1000,
+                odometerEnd: 1025,
+                odometerUnit,
+                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                manualDistance: undefined,
+                shouldSkipConfirmation: true,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the create request retains the readings' unit so the backend can convert them
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionParams: expect.objectContaining({
+                        distance: 15.53,
+                        odometerStart: 1000,
+                        odometerEnd: 1025,
+                        odometerUnit,
+                        validWaypoints: undefined,
+                    }),
+                }),
+            );
+            expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
         });
 
         it('should call trackExpense with gpsDistance as distance and forward gpsCoordinates', () => {
@@ -1613,6 +2001,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.TRACK,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
@@ -1639,6 +2028,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.SUBMIT,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the GPS distance and coordinates go into the plan, and the expense is not tracked instead
@@ -1663,6 +2053,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.SUBMIT,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(

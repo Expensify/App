@@ -1,4 +1,6 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {ChartStackStage} from '@components/Search/buildStackedSeries';
+import {getStageDuration} from '@components/Search/chartMetricValue';
 import type {GroupedItem} from '@components/Search/types';
 
 import {translate as translatePhrase} from '@libs/Localize';
@@ -49,6 +51,11 @@ function quarterGroup(year: number, quarter: number, count: number): GroupedItem
 /** Exports quarters as of October 28, 2026 */
 function exportQuarters(data: GroupedItem[], shouldShowRunningTotal = false) {
     return buildInsightsChartCSV({data, groupBy: CONST.SEARCH.GROUP_BY.QUARTER, currency: CONST.CURRENCY.USD, getCurrencyDecimals, translate, today: '2026-10-28', shouldShowRunningTotal});
+}
+
+/** Exports the sources the Handled by table lists */
+function exportHandledBy(data: GroupedItem[]) {
+    return buildInsightsChartCSV({data, groupBy: CONST.SEARCH.GROUP_BY.HANDLED_BY, currency: CONST.CURRENCY.USD, getCurrencyDecimals, translate, today: AFTER_EVERY_PERIOD});
 }
 
 describe('buildInsightsChartCSV', () => {
@@ -240,5 +247,126 @@ describe('buildInsightsChartCSV', () => {
 
         // Then the CSV carries the durations the chart shows, not a money total the chart never draws
         expect(csv).toBe('\uFEFFFrom,Reports,Average days\r\nAlex Smith,2,2.5');
+    });
+
+    it('writes a stacked chart one column per stage, leaving unavailable stages empty', () => {
+        // Given a month whose reports took no time to approve and were never paid, charted with the submit, approve and pay stages
+        const month: GroupedItem = {
+            ...GROUP_FIELDS,
+            groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
+            year: 2026,
+            month: 2,
+            formattedMonth: 'February 2026',
+            shortFormattedMonth: 'Feb',
+            sortKey: 202602,
+            submitAverageTime: 1.5 * CONST.DATE.SECONDS_PER_DAY,
+            approveAverageTime: 0,
+            reimburseAverageTime: null,
+        };
+        const toStage = (label: string, durationField: 'submitAverageTime' | 'approveAverageTime' | 'reimburseAverageTime'): ChartStackStage => ({
+            key: label,
+            label,
+            color: '',
+            comparisonColor: '',
+            getValue: (item) => getStageDuration(item, durationField),
+        });
+        const stages = [toStage('Created → Submitted', 'submitAverageTime'), toStage('Submitted → Approved', 'approveAverageTime'), toStage('Approved → Paid', 'reimburseAverageTime')];
+
+        // When the chart is exported
+        const csv = buildInsightsChartCSV({
+            data: [month],
+            groupBy: CONST.SEARCH.GROUP_BY.MONTH,
+            currency: CONST.CURRENCY.USD,
+            getCurrencyDecimals,
+            translate,
+            today: AFTER_EVERY_PERIOD,
+            countDimension: CONST.SEARCH.CHART_COUNT_DIMENSION.REPORT,
+            metric: CONST.SEARCH.CHART_METRIC.DURATION,
+            stages,
+        });
+
+        // Then each stage gets its own column in days, an instant approval reads 0.0, and the unpaid stage is left empty rather than read as 0 days
+        expect(csv).toBe('\uFEFFDate,Reports,Created → Submitted,Submitted → Approved,Approved → Paid\r\n2026-02-01,2,1.5,0.0,');
+    });
+
+    it('writes each Handled by source with its share, reports and average hours', () => {
+        // Given members who took 52.8 hours on average and agents who took 6 minutes
+        const data: GroupedItem[] = [
+            {
+                ...GROUP_FIELDS,
+                groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE,
+                formattedHandledBy: 'Members',
+                count: 100,
+                percentOfTotal: 90.91,
+                averageDuration: 52.8 * CONST.DATE.SECONDS_PER_HOUR,
+            },
+            {
+                ...GROUP_FIELDS,
+                groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT,
+                formattedHandledBy: 'Agents',
+                count: 10,
+                percentOfTotal: 9.09,
+                averageDuration: 0.1 * CONST.DATE.SECONDS_PER_HOUR,
+            },
+        ];
+
+        // When the table is exported
+        const csv = exportHandledBy(data);
+
+        // Then it carries the table's columns rather than a money total, and hours keep two decimals so minutes don't read as 0
+        expect(csv).toBe('\uFEFFSource,Share,Reports,Average hours\r\nMembers,90.9,100,52.80\r\nAgents,9.1,10,0.10');
+    });
+
+    it('leaves out the Handled by sources with no reports', () => {
+        // Given members who handled every report and rules that handled none, which the table hides
+        const data: GroupedItem[] = [
+            {
+                ...GROUP_FIELDS,
+                groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE,
+                formattedHandledBy: 'Members',
+                count: 5,
+                percentOfTotal: 100,
+                averageDuration: CONST.DATE.SECONDS_PER_HOUR,
+            },
+            {
+                ...GROUP_FIELDS,
+                groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES,
+                formattedHandledBy: 'Rules',
+                count: 0,
+                percentOfTotal: 0,
+                averageDuration: null,
+            },
+        ];
+
+        // When the table is exported
+        const csv = exportHandledBy(data);
+
+        // Then only the source the table lists is written, so the CSV matches what's on screen
+        expect(csv).toBe('\uFEFFSource,Share,Reports,Average hours\r\nMembers,100.0,5,1.00');
+    });
+
+    it('leaves the average hours empty for a Handled by source without an average', () => {
+        // Given rules that handled reports but came back with no average time
+        const data: GroupedItem[] = [
+            {
+                ...GROUP_FIELDS,
+                groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES,
+                formattedHandledBy: 'Rules',
+                count: 3,
+                percentOfTotal: 100,
+                averageDuration: null,
+            },
+        ];
+
+        // When the table is exported
+        const csv = exportHandledBy(data);
+
+        // Then the cell is left empty rather than read as 0 hours
+        expect(csv).toBe('\uFEFFSource,Share,Reports,Average hours\r\nRules,100.0,3,');
     });
 });

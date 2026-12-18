@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, within} from '@testing-library/react-native';
+import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -90,6 +90,7 @@ describe('Insights controls', () => {
     });
 
     afterEach(async () => {
+        cleanup();
         await Onyx.clear();
         jest.clearAllMocks();
         jest.restoreAllMocks();
@@ -101,6 +102,7 @@ describe('Insights controls', () => {
         renderWithProviders(
             <InsightsPageControls
                 filters={FILTERS}
+                shouldShowWorkspaceControl
                 defaultFilters={{...FILTERS, policyIDs: [], groupCurrency: 'PLN'}}
                 onChange={jest.fn()}
                 onExport={jest.fn()}
@@ -124,6 +126,7 @@ describe('Insights controls', () => {
         const controls = (isExportDisabled: boolean) => (
             <InsightsPageControls
                 filters={FILTERS}
+                shouldShowWorkspaceControl
                 defaultFilters={FILTERS}
                 onChange={jest.fn()}
                 onExport={onExport}
@@ -163,6 +166,7 @@ describe('Insights controls', () => {
         renderWithProviders(
             <InsightsPageControls
                 filters={FILTERS}
+                shouldShowWorkspaceControl
                 defaultFilters={FILTERS}
                 onChange={jest.fn()}
                 onExport={onExport}
@@ -192,6 +196,7 @@ describe('Insights controls', () => {
         renderWithProviders(
             <InsightsPageControls
                 filters={FILTERS}
+                shouldShowWorkspaceControl
                 defaultFilters={FILTERS}
                 onChange={jest.fn()}
                 onExport={jest.fn()}
@@ -233,6 +238,7 @@ describe('Insights controls', () => {
             <InsightsGroupByDropdown
                 groupBy={CONST.SEARCH.GROUP_BY.MONTH}
                 defaultGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
+                shouldShowRunningTotalOption
                 options={getInsightsGroupByOptions({preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS})}
                 onChange={onChange}
             />,
@@ -259,6 +265,7 @@ describe('Insights controls', () => {
         renderWithProviders(
             <InsightsTagLevelControl
                 tagLevel={1}
+                label="Department"
                 options={[
                     {value: 1, label: 'Department'},
                     {value: 2, label: 'Location'},
@@ -289,6 +296,7 @@ describe('Insights controls', () => {
         renderWithProviders(
             <InsightsTagLevelControl
                 tagLevel={2}
+                label="Location"
                 options={[
                     {value: 1, label: 'Department'},
                     {value: 2, label: 'Location'},
@@ -313,6 +321,7 @@ describe('Insights controls', () => {
             <InsightsGroupByDropdown
                 groupBy={CONST.SEARCH.GROUP_BY.QUARTER}
                 defaultGroupBy={INSIGHTS_RUNNING_TOTAL_GROUP_BY}
+                shouldShowRunningTotalOption
                 options={getInsightsGroupByOptions({preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS})}
                 onChange={onChange}
             />,
@@ -354,6 +363,7 @@ describe('Insights controls', () => {
             <InsightsGroupByDropdown
                 groupBy={CONST.SEARCH.GROUP_BY.WEEK}
                 defaultGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
+                shouldShowRunningTotalOption
                 options={getInsightsGroupByOptions(date)}
                 onChange={jest.fn()}
             />,
@@ -376,6 +386,7 @@ describe('Insights controls', () => {
             <InsightsGroupByDropdown
                 groupBy={CONST.SEARCH.GROUP_BY.DAY}
                 defaultGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
+                shouldShowRunningTotalOption
                 options={getInsightsGroupByOptions(date)}
                 onChange={onChange}
             />,
@@ -397,6 +408,7 @@ describe('Insights controls', () => {
             <InsightsGroupByDropdown
                 groupBy={CONST.SEARCH.GROUP_BY.MONTH}
                 defaultGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
+                shouldShowRunningTotalOption
                 options={getInsightsGroupByOptions({preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS})}
                 onChange={onChange}
             />,
@@ -412,12 +424,33 @@ describe('Insights controls', () => {
         expect(onChange).toHaveBeenCalledWith({groupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY});
     });
 
+    it('hides running total for a chart that cannot plot it', async () => {
+        // Given a headline chart that isn't a line chart, like the stacked Workflow efficiency bars, with running total saved as the grouping
+        renderWithProviders(
+            <InsightsGroupByDropdown
+                groupBy={INSIGHTS_RUNNING_TOTAL_GROUP_BY}
+                defaultGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
+                shouldShowRunningTotalOption={false}
+                options={getInsightsGroupByOptions({preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS})}
+                onChange={jest.fn()}
+            />,
+        );
+
+        // When the user opens the control, whose pill reads the month the chart is plotted by instead of Running total
+        await openPill(/^(Month|search\.filters\.groupBy\.month)$/);
+
+        // Then Running total isn't offered, since picking it wouldn't change the chart
+        expect(screen.getByText(/^(Quarter|search\.filters\.groupBy\.quarter)$/)).toBeOnTheScreen();
+        expect(screen.queryByText(/^(Running total|insightsPage\.runningTotal)$/)).toBeNull();
+    });
+
     it('labels the pill Running total when it is the selection', async () => {
         // Given the headline chart with running total as the grouping
         renderWithProviders(
             <InsightsGroupByDropdown
                 groupBy={INSIGHTS_RUNNING_TOTAL_GROUP_BY}
                 defaultGroupBy={CONST.SEARCH.GROUP_BY.MONTH}
+                shouldShowRunningTotalOption
                 options={getInsightsGroupByOptions({preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS})}
                 onChange={jest.fn()}
             />,
@@ -446,27 +479,5 @@ describe('Insights controls', () => {
 
         // Then no workspace is selected, which reports on all of them
         expect(onChange).toHaveBeenCalledWith([]);
-    });
-
-    it('hides Workspace when the account has only one group workspace to pick from', async () => {
-        // Given an account with a single group workspace next to its personal one, which the workspace selector never lists
-        await Onyx.clear();
-        const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), id: POLICY_ID, name: POLICY_NAME};
-        const personalPolicy: Policy = {...createRandomPolicy(2, CONST.POLICY.TYPE.PERSONAL), id: 'P1'};
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}P1`, personalPolicy);
-        await waitForBatchedUpdatesWithAct();
-
-        // When the workspace control renders
-        renderWithProviders(
-            <InsightsWorkspaceControl
-                value={[]}
-                onChange={jest.fn()}
-            />,
-        );
-        await waitForBatchedUpdatesWithAct();
-
-        // Then no pill is offered, since picking the only workspace can't narrow the dashboard any further
-        expect(screen.queryByText(/^(Workspace|workspace\.common\.workspace)/)).not.toBeOnTheScreen();
     });
 });

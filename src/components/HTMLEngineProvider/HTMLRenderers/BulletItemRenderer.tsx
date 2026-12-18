@@ -7,11 +7,11 @@ import {fontScale, lineHeightScale} from '@styles/typography';
 
 import CONST from '@src/CONST';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
 import {View} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 function BulletItemRenderer({tnode}: {tnode: TNode}) {
     const styles = useThemeStyles();

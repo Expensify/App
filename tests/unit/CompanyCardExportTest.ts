@@ -864,6 +864,97 @@ describe('getExportMenuItem - Zoho Books', () => {
     });
 });
 
+describe('getExportMenuItem - Digits', () => {
+    const exportsTo = translateLocal('common.exportsTo');
+    const defaultSuffix = translateLocal('common.default').toLocaleLowerCase();
+
+    function createDigitsPolicy(exportOverrides?: {exportToMultipleAccounts?: boolean; creditCardAccountID?: string; cardProgramAccounts?: Record<string, string>}) {
+        return createBasePolicy({
+            digits: {
+                config: {
+                    export: {
+                        exportToMultipleAccounts: exportOverrides?.exportToMultipleAccounts ?? true,
+                        creditCardAccountID: exportOverrides?.creditCardAccountID,
+                        cardProgramAccounts: exportOverrides?.cardProgramAccounts,
+                    },
+                },
+                data: {
+                    accounts: [
+                        {id: 'dg-1', name: 'Amex Card', type: 'Liabilities', subtype: CONST.DIGITS_ACCOUNT_SUBTYPE.CREDIT_CARDS, isActive: false},
+                        {id: 'dg-2', name: 'Visa Card', type: 'Liabilities', subtype: CONST.DIGITS_ACCOUNT_SUBTYPE.CREDIT_CARDS, isActive: true},
+                        {id: 'dg-3', name: 'Operating Checking', type: 'Assets', subtype: CONST.DIGITS_ACCOUNT_SUBTYPE.BANK_ACCOUNTS, isActive: false},
+                        {id: 'dg-4', name: 'Office Supplies', type: 'Expenses', subtype: 'OperatingExpenses', isActive: true},
+                    ],
+                },
+            },
+        });
+    }
+
+    it('marks the account the exporter falls back to as the default while no company card account is saved', () => {
+        // Given a workspace exporting to multiple accounts with no company card account saved, and a card with no account of its own
+        const policy = createDigitsPolicy();
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.DIGITS, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then it shows the first active credit card account, because that's where the exporter sends the card's expenses
+        expect(result?.title).toBe(`${exportsTo} Visa Card (${defaultSuffix})`);
+        expect(result?.shouldShowMenuItem).toBe(true);
+        expect(result?.exportType).toBe(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT);
+    });
+
+    it('marks the saved company card account as the default once the admin picks one', () => {
+        // Given a workspace whose saved company card account is an inactive one
+        const policy = createDigitsPolicy({creditCardAccountID: 'dg-1'});
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.DIGITS, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the saved account is the default, even though it's inactive, because the admin chose it
+        expect(result?.title).toBe(`${exportsTo} Amex Card (${defaultSuffix})`);
+    });
+
+    it("uses the card feed's account when the feed overrides the workspace account", () => {
+        // Given the card's feed exports to its own account
+        const policy = createDigitsPolicy({cardProgramAccounts: {[CONST.COMPANY_CARD.FEED_BANK_NAME.VISA]: 'dg-3'}});
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT, undefined, CONST.COMPANY_CARD.FEED_BANK_NAME.VISA);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.DIGITS, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the card follows its feed's account, which is the card's default
+        expect(result?.title).toBe(`${exportsTo} Operating Checking (${defaultSuffix})`);
+    });
+
+    it('offers inactive bank and credit card accounts too, and drops the default marker for a card with its own account', () => {
+        // Given a card that exports to its own account, in a workspace with inactive bank and credit card accounts and an expense account
+        const policy = createDigitsPolicy();
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT, 'dg-3');
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.DIGITS, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the title has no default marker, and every bank and credit card account is offered with the default first,
+        // because Digits marks an account inactive until it has ledger activity, so a new company has no active ones
+        expect(result?.title).toBe(`${exportsTo} Operating Checking`);
+        expect(result?.data?.map((item) => item.keyForList)).toEqual(['dg-2', 'dg-1', 'dg-3']);
+    });
+
+    it('hides the menu item when the workspace does not export to multiple accounts', () => {
+        // Given a workspace with exporting to multiple accounts turned off
+        const policy = createDigitsPolicy({exportToMultipleAccounts: false});
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.DIGITS, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the card details page shows no Exports to row, because the exporter ignores per-card accounts while the toggle is off
+        expect(result?.shouldShowMenuItem).toBeFalsy();
+    });
+});
+
 describe('getExportMenuItem - Business Central', () => {
     function createBusinessCentralPolicy(nonReimbursable: ValueOf<typeof CONST.BUSINESS_CENTRAL_EXPORT_DESTINATION>, exportOverrides: PartialDeep<BusinessCentralExport> = {}) {
         return createBasePolicy({

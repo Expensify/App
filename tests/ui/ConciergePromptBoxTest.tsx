@@ -7,8 +7,8 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import type Mention from '@components/MentionSuggestions/types';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import useAskConcierge from '@components/Search/SearchRouter/useAskConcierge';
+import {KeyboardShownRefContext} from '@components/withKeyboardState';
 
-import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import type * as UseLocalizeModule from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -42,7 +42,8 @@ const SHORT_PLACEHOLDER = 'homePage.conciergePrompt.inputPlaceholderMobile';
 const ADD_ATTACHMENT = 'reportActionCompose.addAttachment';
 // `translate` resolves to the key in tests, so the greeting matches whichever time-of-day key the clock lands on.
 const GREETING = /^homePage\.conciergePrompt\.good/;
-const PLUS_BUTTON = 'accessibilityHints.openActionsMenu';
+const PLUS_BUTTON = 'accessibilityHints.openConciergeActionsMenu';
+const FAB_BUTTON = 'accessibilityHints.openActionsMenu';
 const SEND_BUTTON = 'common.send';
 const TEAMMATE = {accountID: 2, login: 'alex@expensify.com', displayName: 'Alex Adams'};
 const OTHER_TEAMMATE = {accountID: 3, login: 'blake@expensify.com', displayName: 'Blake Brown'};
@@ -154,8 +155,6 @@ jest.mock('@react-navigation/core', () => ({
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
-jest.mock('@hooks/useKeyboardState', () => jest.fn());
-
 jest.mock('@libs/Browser', () => ({
     ...jest.requireActual<typeof BrowserModule>('@libs/Browser'),
     isSafari: jest.fn(() => false),
@@ -188,20 +187,24 @@ const mockUsePersonalDetails = jest.mocked(usePersonalDetails);
 const mockUseAskConcierge = jest.mocked(useAskConcierge);
 const mockUseIsFocused = jest.mocked(useIsFocused);
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
-const mockUseKeyboardState = jest.mocked(useKeyboardState);
 const mockIsSafari = jest.mocked(isSafari);
 const mockClose = jest.mocked(close);
 const mockIsAnonymousUser = jest.mocked(isAnonymousUser);
 const mockSignOutAndRedirectToSignIn = jest.mocked(signOutAndRedirectToSignIn);
 
+// Stands in for the ref KeyboardStateProvider keeps up to date, so tests can show or hide the keyboard without a re-render.
+const keyboardShownRef = {current: false};
+
 function ConciergePromptBoxWrapper({isCopyLoading = false}: {isCopyLoading?: boolean} = {}) {
     const [isMenuVisible, setIsMenuVisible] = useState(false);
     return (
-        <ConciergePromptBox
-            isMenuVisible={isMenuVisible}
-            setIsMenuVisible={setIsMenuVisible}
-            isCopyLoading={isCopyLoading}
-        />
+        <KeyboardShownRefContext.Provider value={keyboardShownRef}>
+            <ConciergePromptBox
+                isMenuVisible={isMenuVisible}
+                setIsMenuVisible={setIsMenuVisible}
+                isCopyLoading={isCopyLoading}
+            />
+        </KeyboardShownRefContext.Provider>
     );
 }
 
@@ -222,13 +225,7 @@ function setResponsiveLayout(shouldUseNarrowLayout: boolean) {
 }
 
 function setKeyboardShown(isKeyboardShown: boolean) {
-    mockUseKeyboardState.mockReturnValue({
-        isKeyboardShown,
-        isKeyboardActive: isKeyboardShown,
-        keyboardHeight: isKeyboardShown ? 300 : 0,
-        keyboardActiveHeight: isKeyboardShown ? 300 : 0,
-        isKeyboardAnimatingRef: {current: false},
-    });
+    keyboardShownRef.current = isKeyboardShown;
 }
 
 function setAskConcierge(shouldShowAskConcierge = true) {
@@ -658,13 +655,12 @@ describe('ConciergePromptBox', () => {
         });
 
         it('does not submit while the on-screen keyboard is up', () => {
-            // Given a narrow layout with the keyboard shown, where Enter inserts a newline instead
-            setResponsiveLayout(true);
-            setKeyboardShown(true);
+            // Given a wide layout, so only the keyboard decides whether Enter submits, and a typed message
             render(<ConciergePromptBoxWrapper />);
             fireEvent.changeText(getInput(), 'Where is my expense?');
 
-            // When Enter is pressed
+            // When the keyboard comes up without re-rendering the box, as KeyboardStateProvider does, and Enter is pressed
+            setKeyboardShown(true);
             pressEnter();
 
             // Then nothing is sent
@@ -690,6 +686,16 @@ describe('ConciergePromptBox', () => {
 
             // Then the menu closes
             expect(screen.queryByLabelText(ADD_ATTACHMENT)).toBeNull();
+        });
+
+        it('names the "+" button apart from the FAB, which is on Home too', () => {
+            // Given the box, which sits on Home next to the FAB named "Open actions menu"
+            // When it renders
+            render(<ConciergePromptBoxWrapper />);
+
+            // Then its "+" button has its own name, so screen readers and agents can tell the two buttons apart
+            expect(screen.getByLabelText(PLUS_BUTTON)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(FAB_BUTTON)).toBeNull();
         });
 
         it('opens the picker after the menu finishes closing', () => {

@@ -1,22 +1,30 @@
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
+import {useModal} from '@components/Modal/Global/ModalContext';
+import PayViaABADownloadModal from '@components/PayViaABADownloadModal';
+import type {SearchQueryString} from '@components/Search/types';
 
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import type HttpsError from '@libs/Errors/HttpsError';
+import Log from '@libs/Log';
+import Navigation from '@libs/Navigation/Navigation';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
+import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
-import {payViaABA} from '@userActions/IOU/PayMoneyRequest';
+import {payViaABA, payViaABAOnSearch} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
+import noop from 'lodash/noop';
 import {useState} from 'react';
 
+import useConfirmModal from './useConfirmModal';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
-import useDecisionModal from './useDecisionModal';
 import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
@@ -30,15 +38,19 @@ type PayReportsViaABAOptions = {
 };
 
 /**
- * Returns a function that pays reports by downloading their ABA file, and tells the user when the download fails.
- * Locked accounts are shown the locked account modal instead, and unvalidated ones verify their account before it downloads.
- * Also returns whether a download is in progress, so the Pay button can show it's loading.
+ * Returns functions that pay reports via ABA. One downloads the ABA file for the given reports and shows its progress in a
+ * download modal, the other pays all reports matching a search and builds the file in the background.
+ * Locked accounts are shown the locked account modal instead, workspaces with overdue billing go to the restricted action
+ * page, and unvalidated accounts verify before paying.
+ * Also returns whether a payment is still in progress, so the Pay button can show a loader, and a function that tells the
+ * user why reports on different workspaces can't be paid together.
  */
 function usePayViaABA() {
     const {translate, formatPhoneNumber} = useLocalize();
     const {accountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const {showDecisionModal} = useDecisionModal();
+    const modal = useModal();
+    const {showConfirmModal} = useConfirmModal();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
@@ -62,46 +74,64 @@ function usePayViaABA() {
         return name ? translate('iou.missingABADepositAccount', {name}) : translate('iou.submittersMissingABADepositAccount');
     };
 
-    const downloadABAFile = (reports: ReportToPayViaABA[], policy: OnyxEntry<Policy>, {shouldReimburseHeldTransactions, onPaid}: PayReportsViaABAOptions) => {
+    const downloadABAFile = (reports: ReportToPayViaABA[], {shouldReimburseHeldTransactions, onPaid}: PayReportsViaABAOptions) => {
         setIsDownloadingABAFile(true);
-        payViaABA({
+        const abaFileRequest = payViaABA({
             reportIDs: reports.map((report) => report.reportID),
-            policy,
             shouldReimburseHeldTransactions,
             introSelected,
             isSelfTourViewed,
             currentUserAccountID: accountID,
             conciergeChat,
             delegateAccountID,
-            userBillingGracePeriodEnds,
-            amountOwed,
-            ownerBillingGracePeriodEnd,
-            translate,
             onPaid,
-            onDownloadFailed: (error) => {
-                showDecisionModal({
-                    title: translate('common.downloadFailedTitle'),
-                    prompt: getDownloadFailedPrompt(reports, error),
-                    secondOptionText: translate('common.buttonConfirm'),
-                });
-            },
-        }).finally(() => setIsDownloadingABAFile(false));
+        });
+        deferModalPresentationAfterPopoverDismiss(() => {
+            modal.showModal({component: PayViaABADownloadModal, props: {abaFileRequest, getDownloadFailedMessage: (error) => getDownloadFailedPrompt(reports, error)}});
+        });
+        abaFileRequest.catch(noop).finally(() => setIsDownloadingABAFile(false));
     };
 
     // Pay via ABA is always picked from a menu, so anything blocking it is shown once that menu has closed
-    const payReportsViaABA = (reports: ReportToPayViaABA[], policy: OnyxEntry<Policy>, options: PayReportsViaABAOptions = {}) => {
+    const payIfAllowed = (policy: OnyxEntry<Policy>, pay: () => void) => {
         if (isAccountLocked) {
             deferModalPresentationAfterPopoverDismiss(showLockedAccountModal);
             return;
         }
-        if (!isUserValidated) {
-            deferModalPresentationAfterPopoverDismiss(() => verifyAccountAndResume(() => downloadABAFile(reports, policy, options)));
+        if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;
         }
-        downloadABAFile(reports, policy, options);
+        if (!isUserValidated) {
+            deferModalPresentationAfterPopoverDismiss(() => verifyAccountAndResume(pay));
+            return;
+        }
+        pay();
     };
 
-    return {payReportsViaABA, isDownloadingABAFile};
+    const payReportsViaABA = (reports: ReportToPayViaABA[], policy: OnyxEntry<Policy>, options: PayReportsViaABAOptions = {}) => {
+        payIfAllowed(policy, () => downloadABAFile(reports, options));
+    };
+
+    const payAllMatchingReportsViaABA = (jsonQuery: SearchQueryString, policy: OnyxEntry<Policy>) => {
+        // The export download modal opens as soon as the payment starts, so we wait for the menu to close first
+        payIfAllowed(policy, () => deferModalPresentationAfterPopoverDismiss(() => payViaABAOnSearch(jsonQuery)));
+    };
+
+    // An ABA file pays from one workspace's withdrawal account
+    const showDifferentWorkspacesError = () => {
+        Log.info('[BulkPay] Blocking Pay via ABA: the reports are on different workspaces');
+        deferModalPresentationAfterPopoverDismiss(() => {
+            showConfirmModal({
+                title: translate('iou.payViaABA'),
+                prompt: translate('iou.payViaABADifferentWorkspaces'),
+                confirmText: translate('common.buttonConfirm'),
+                shouldShowCancelButton: false,
+            });
+        });
+    };
+
+    return {payReportsViaABA, payAllMatchingReportsViaABA, showDifferentWorkspacesError, isDownloadingABAFile};
 }
 
 export default usePayViaABA;

@@ -10,13 +10,13 @@ import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Report, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
 import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
+import {useReportAttributesSelector} from './useReportAttributes';
 
 type UseFilteredOptionsConfig = {
     /** Whether the hook should be enabled (default: true) */
@@ -98,8 +98,8 @@ type FilteredReportAttributes = Record<string, Pick<ReportAttributes, 'reportErr
 
 const createReportAttributesSelector =
     (shouldStoreReportErrors: boolean, shouldShowBrickRoadIndicator: boolean) =>
-    (reportAttributes: OnyxEntry<ReportAttributesDerivedValue>): FilteredReportAttributes | undefined => {
-        if ((!shouldStoreReportErrors && !shouldShowBrickRoadIndicator) || !reportAttributes?.reports) {
+    (reportAttributes: ReportAttributesDerivedValue): FilteredReportAttributes | undefined => {
+        if (!shouldStoreReportErrors && !shouldShowBrickRoadIndicator) {
             return undefined;
         }
         const map: FilteredReportAttributes = {};
@@ -196,18 +196,15 @@ function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFil
 
     const {accountID} = useCurrentUserPersonalDetails();
     const {formatPhoneNumber, translate} = useLocalize();
-    const [reports, reportsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelector});
-    const [reportAttributes, reportAttributesMetadata] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: reportAttributesSelector});
-    const [reportNameValuePairs, reportNameValuePairsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: privateIsArchivedSelector});
+    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelector});
+    const reportAttributes = useReportAttributesSelector(reportAttributesSelector);
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: privateIsArchivedSelector});
     const allPersonalDetails = usePersonalDetails();
 
-    const isLoading = !enabled || isLoadingOnyxValue(reportsMetadata, reportAttributesMetadata, reportNameValuePairsMetadata);
-
-    // The whole derivation chain is skipped while loading (or disabled), so a consumer that only holds the Onyx
+    // The whole derivation chain is skipped while disabled, so a consumer that only holds the Onyx
     // subscriptions doesn't rebuild these maps on every collection update.
-    const optionsData = isLoading
-        ? undefined
-        : buildOptionsData({
+    const optionsData = enabled
+        ? buildOptionsData({
               accountID,
               allPersonalDetails,
               includeLoginsOnly,
@@ -219,7 +216,8 @@ function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFil
               translate,
               shouldStoreReportErrors,
               shouldShowBrickRoadIndicator,
-          });
+          })
+        : undefined;
 
     return {
         options: optionsData?.options,

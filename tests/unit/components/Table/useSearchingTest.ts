@@ -67,6 +67,27 @@ describe('useSearching middleware', () => {
         expect(secondResult).toBe(firstResult);
     });
 
+    it('passes only the remaining rows to the search callback', () => {
+        // Given an earlier filter removed a row that could otherwise keep a section header visible
+        const items = createItems();
+        const filteredItems = items.slice(1);
+        const callback = jest.fn(matchesName);
+        const {result} = renderSearching(callback);
+        act(() => {
+            result.current.methods.updateSearchString('ap');
+        });
+
+        // When searching the filtered rows
+        const searchedItems = result.current.middleware(filteredItems);
+
+        // Then the callback cannot see the excluded row when deciding whether a section has matching children
+        expect(searchedItems).toEqual([items[1]]);
+        expect(callback).toHaveBeenCalledTimes(filteredItems.length);
+        for (const item of filteredItems) {
+            expect(callback).toHaveBeenCalledWith(item, 'ap', filteredItems);
+        }
+    });
+
     it('searches again when the search string changes', () => {
         // Given a search whose result was already built
         const items = createItems();

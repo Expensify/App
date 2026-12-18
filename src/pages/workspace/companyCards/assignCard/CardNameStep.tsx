@@ -2,7 +2,7 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -29,6 +29,8 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditExpensifyCardNameForm';
 
 import React from 'react';
+
+import withAssignCardAccess from './withAssignCardAccess';
 
 type CardNameStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_CARD_NAME>;
 
@@ -77,7 +79,7 @@ function CardNameStep({route}: CardNameStepProps) {
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
                 <CollapsibleHeaderOnKeyboard>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('workspace.moreFeatures.companyCards.cardName')}
                         onBackButtonPress={() => {
                             setAssignCardStepAndData({isEditing: false});
@@ -112,4 +114,4 @@ function CardNameStep({route}: CardNameStepProps) {
     );
 }
 
-export default CardNameStep;
+export default withAssignCardAccess(CardNameStep);

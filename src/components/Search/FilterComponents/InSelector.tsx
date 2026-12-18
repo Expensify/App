@@ -1,10 +1,12 @@
 import {useActivePolicyContext} from '@components/ActivePolicyProvider';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchFilterCommonProps} from '@components/Search/types';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {TextInputOptions} from '@components/SelectionList/types';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -58,6 +60,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
+    const accountIDToName = useAccountIDToNameMap();
     const personalDetails = usePersonalDetails();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const {options, isLoading, getReportByID} = useFilteredOptions({
@@ -120,6 +123,12 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     isTrackIntentUser,
                     pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[id],
                     formatPhoneNumber,
+                    accountIDToName,
+                    // Derived from personalDetails instead of read from the provider's store, which publishes a render later,
+                    // so the option always gets a login map that matches the list it's built from. It's derived here, where it's
+                    // used, because React Compiler treats the returned map as mutable: computed at the top of the component, its
+                    // mutable range would span every buildReportOption call and the hooks in between, dropping memoization.
+                    personalDetailsByLogin: getPersonalDetailsByLogin(personalDetails),
                 }),
             ),
             isSelected,
@@ -131,6 +140,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             report,
             {},
             {
+                report: reportData,
                 dateFnsLocale,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
@@ -147,6 +157,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                 currentUserAccountID,
                 rules,
                 formatPhoneNumber,
+                accountIDToName,
             },
         );
         return {...report, alternateText};
@@ -181,11 +192,13 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                   lastActions,
                   currentUserLogin: currentUserEmail,
                   conciergeReportID,
+                  reportAttributesDerived,
                   isTrackIntentUser,
                   translate,
                   getReportByID,
                   rules,
                   formatPhoneNumber,
+                  accountIDToName,
               }).options;
 
     const chatOptions = filterAndOrderOptions({

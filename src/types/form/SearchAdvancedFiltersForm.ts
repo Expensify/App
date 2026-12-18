@@ -4,6 +4,7 @@ import type {
     ReportFieldNegatedKey,
     ReportFieldTextKey,
     SearchAmountFilterKeys,
+    SearchColumnType,
     SearchCustomColumnIds,
     SearchDateFilterKeys,
     SearchFooterCount,
@@ -28,6 +29,7 @@ const TEXT_FILTER_KEYS = new Set<SearchTextFilterKeys>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID,
@@ -40,10 +42,12 @@ const TEXT_FILTER_KEYS = new Set<SearchTextFilterKeys>([
 const DATE_FILTER_KEYS: SearchDateFilterKeys[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN,
 ];
@@ -51,6 +55,7 @@ const DATE_FILTER_KEYS: SearchDateFilterKeys[] = [
 const AMOUNT_FILTER_KEYS: SearchAmountFilterKeys[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_DEBITED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_REIMBURSED,
@@ -70,6 +75,8 @@ const NEGATABLE_FILTER_KEYS = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM,
 ] as const;
 
 type SearchNegatableFilterKeys = TupleToUnion<typeof NEGATABLE_FILTER_KEYS>;
@@ -99,6 +106,12 @@ const FILTER_KEYS = {
     SUBMITTED_BEFORE: 'submittedBefore',
     SUBMITTED_RANGE: 'submittedRange',
 
+    ANY_SUBMISSION_NOT: 'anySubmissionNot',
+    ANY_SUBMISSION_ON: 'anySubmissionOn',
+    ANY_SUBMISSION_AFTER: 'anySubmissionAfter',
+    ANY_SUBMISSION_BEFORE: 'anySubmissionBefore',
+    ANY_SUBMISSION_RANGE: 'anySubmissionRange',
+
     APPROVED_NOT: 'approvedNot',
     APPROVED_ON: 'approvedOn',
     APPROVED_AFTER: 'approvedAfter',
@@ -122,6 +135,12 @@ const FILTER_KEYS = {
     EXPORTED_AFTER: 'exportedAfter',
     EXPORTED_BEFORE: 'exportedBefore',
     EXPORTED_RANGE: 'exportedRange',
+
+    EXPORT_FAILED_NOT: 'exportFailedNot',
+    EXPORT_FAILED_ON: 'exportFailedOn',
+    EXPORT_FAILED_AFTER: 'exportFailedAfter',
+    EXPORT_FAILED_BEFORE: 'exportFailedBefore',
+    EXPORT_FAILED_RANGE: 'exportFailedRange',
 
     POSTED_NOT: 'postedNot',
     POSTED_ON: 'postedOn',
@@ -173,6 +192,9 @@ const FILTER_KEYS = {
     REPORT_ID_NOT: 'reportIDNot',
     REPORT_ID: 'reportID',
 
+    TRANSACTION_ID_NOT: 'transactionIDNot',
+    TRANSACTION_ID: 'transactionID',
+
     AMOUNT_NOT: 'amountNot',
     AMOUNT_EQUAL_TO: 'amountEqualTo',
     AMOUNT_LESS_THAN_NOT: 'amountLessThanNot',
@@ -210,6 +232,12 @@ const FILTER_KEYS = {
 
     RECEIPT_TYPE_NOT: 'receiptTypeNot',
     RECEIPT_TYPE: 'receiptType',
+
+    TRAVEL_TYPE_NOT: 'travelTypeNot',
+    TRAVEL_TYPE: 'travelType',
+
+    TRAVEL_PLATFORM_NOT: 'travelPlatformNot',
+    TRAVEL_PLATFORM: 'travelPlatform',
 
     VIOLATION_NOT: 'violationNameNot',
     VIOLATION: 'violationName',
@@ -271,6 +299,8 @@ const FILTER_KEYS = {
 
     DECLINED_NOT: 'declinedNot',
     DECLINED: 'declined',
+    DECLINED_UNRESOLVED: 'declinedUnresolved',
+    DECLINED_UNRESOLVED_NOT: 'declinedUnresolvedNot',
     HELD_NOT: 'heldNot',
     HELD: 'held',
 
@@ -282,6 +312,13 @@ const FILTER_KEYS = {
 
     IS_NOT: 'isNot',
     IS: 'is',
+
+    CONVERTED_AMOUNT_NOT: 'convertedAmountNot',
+    CONVERTED_AMOUNT_EQUAL_TO: 'convertedAmountEqualTo',
+    CONVERTED_AMOUNT_LESS_THAN: 'convertedAmountLessThan',
+    CONVERTED_AMOUNT_LESS_THAN_OR_EQUAL_TO: 'convertedAmountLessThanOrEqualTo',
+    CONVERTED_AMOUNT_GREATER_THAN: 'convertedAmountGreaterThan',
+    CONVERTED_AMOUNT_GREATER_THAN_OR_EQUAL_TO: 'convertedAmountGreaterThanOrEqualTo',
 
     PURCHASE_AMOUNT_NOT: 'purchaseAmountNot',
     PURCHASE_AMOUNT_EQUAL_TO: 'purchaseAmountEqualTo',
@@ -302,6 +339,8 @@ const FILTER_KEYS = {
     REPORT_FIELD: 'reportField',
 
     COLUMNS: 'columns',
+    LEFT_PINNED_COLUMNS: 'leftPinnedColumns',
+    RIGHT_PINNED_COLUMNS: 'rightPinnedColumns',
     LIMIT: 'limit',
 
     FOOTER_COUNT: 'footerCount',
@@ -328,6 +367,10 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPENSE_TYPE_NOT,
         FILTER_KEYS.RECEIPT_TYPE,
         FILTER_KEYS.RECEIPT_TYPE_NOT,
+        FILTER_KEYS.TRAVEL_TYPE,
+        FILTER_KEYS.TRAVEL_TYPE_NOT,
+        FILTER_KEYS.TRAVEL_PLATFORM,
+        FILTER_KEYS.TRAVEL_PLATFORM_NOT,
         FILTER_KEYS.VIOLATION,
         FILTER_KEYS.VIOLATION_NOT,
         FILTER_KEYS.TRANSACTION_STATUS,
@@ -397,10 +440,14 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.BILLABLE_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.HELD,
         FILTER_KEYS.HELD_NOT,
         FILTER_KEYS.REPORT_ID,
         FILTER_KEYS.REPORT_ID_NOT,
+        FILTER_KEYS.TRANSACTION_ID,
+        FILTER_KEYS.TRANSACTION_ID_NOT,
         FILTER_KEYS.SUBMITTED_ON,
         FILTER_KEYS.SUBMITTED_NOT,
         FILTER_KEYS.SUBMITTED_AFTER,
@@ -416,6 +463,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.ANY_APPROVAL_AFTER,
         FILTER_KEYS.ANY_APPROVAL_BEFORE,
         FILTER_KEYS.ANY_APPROVAL_RANGE,
+        FILTER_KEYS.ANY_SUBMISSION_ON,
+        FILTER_KEYS.ANY_SUBMISSION_NOT,
+        FILTER_KEYS.ANY_SUBMISSION_AFTER,
+        FILTER_KEYS.ANY_SUBMISSION_BEFORE,
+        FILTER_KEYS.ANY_SUBMISSION_RANGE,
         FILTER_KEYS.PAID_ON,
         FILTER_KEYS.PAID_NOT,
         FILTER_KEYS.PAID_AFTER,
@@ -426,6 +478,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_AFTER,
         FILTER_KEYS.EXPORTED_BEFORE,
         FILTER_KEYS.EXPORTED_RANGE,
+        FILTER_KEYS.EXPORT_FAILED_ON,
+        FILTER_KEYS.EXPORT_FAILED_NOT,
+        FILTER_KEYS.EXPORT_FAILED_AFTER,
+        FILTER_KEYS.EXPORT_FAILED_BEFORE,
+        FILTER_KEYS.EXPORT_FAILED_RANGE,
         FILTER_KEYS.EXPORTER,
         FILTER_KEYS.EXPORTER_NOT,
         FILTER_KEYS.EXPORTED_TO,
@@ -436,6 +493,12 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.ACTION_NOT,
         FILTER_KEYS.HAS,
         FILTER_KEYS.HAS_NOT,
+        FILTER_KEYS.CONVERTED_AMOUNT_EQUAL_TO,
+        FILTER_KEYS.CONVERTED_AMOUNT_NOT,
+        FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN,
+        FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN_OR_EQUAL_TO,
+        FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN,
+        FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.PURCHASE_AMOUNT_EQUAL_TO,
         FILTER_KEYS.PURCHASE_AMOUNT_NOT,
         FILTER_KEYS.PURCHASE_AMOUNT_GREATER_THAN,
@@ -458,6 +521,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.REPORT_FIELD,
         FILTER_KEYS.ATTENDEE_NOT,
         FILTER_KEYS.COLUMNS,
+        FILTER_KEYS.LEFT_PINNED_COLUMNS,
+        FILTER_KEYS.RIGHT_PINNED_COLUMNS,
         FILTER_KEYS.LIMIT,
         FILTER_KEYS.FOOTER_COUNT,
         FILTER_KEYS.FOOTER_TOTAL,
@@ -499,7 +564,6 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.AMOUNT_REIMBURSED_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.CURRENCY,
         FILTER_KEYS.CURRENCY_NOT,
-        FILTER_KEYS.GROUP_CURRENCY,
         FILTER_KEYS.PAYER,
         FILTER_KEYS.PAYER_NOT,
         FILTER_KEYS.PAID_BY,
@@ -512,6 +576,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.PAID_STATUS_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.WITHDRAWN_AFTER,
         FILTER_KEYS.WITHDRAWN_BEFORE,
         FILTER_KEYS.WITHDRAWN_ON,
@@ -539,6 +605,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_ON,
         FILTER_KEYS.EXPORTED_NOT,
         FILTER_KEYS.EXPORTED_RANGE,
+        FILTER_KEYS.EXPORT_FAILED_AFTER,
+        FILTER_KEYS.EXPORT_FAILED_BEFORE,
+        FILTER_KEYS.EXPORT_FAILED_ON,
+        FILTER_KEYS.EXPORT_FAILED_NOT,
+        FILTER_KEYS.EXPORT_FAILED_RANGE,
         FILTER_KEYS.EXPORTER,
         FILTER_KEYS.EXPORTED_TO,
         FILTER_KEYS.EXPORTED_TO_NOT,
@@ -556,6 +627,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.ORDER_DEAL_NUMBERS_NOT,
         FILTER_KEYS.REPORT_FIELD,
         FILTER_KEYS.COLUMNS,
+        FILTER_KEYS.LEFT_PINNED_COLUMNS,
+        FILTER_KEYS.RIGHT_PINNED_COLUMNS,
         FILTER_KEYS.FOOTER_COUNT,
         FILTER_KEYS.FOOTER_TOTAL,
         FILTER_KEYS.FOOTER_CURRENCY,
@@ -649,6 +722,12 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTER_NOT,
         FILTER_KEYS.ACTION,
         FILTER_KEYS.ACTION_NOT,
+        FILTER_KEYS.CONVERTED_AMOUNT_EQUAL_TO,
+        FILTER_KEYS.CONVERTED_AMOUNT_NOT,
+        FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN,
+        FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN_OR_EQUAL_TO,
+        FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN,
+        FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.PURCHASE_AMOUNT_EQUAL_TO,
         FILTER_KEYS.PURCHASE_AMOUNT_NOT,
         FILTER_KEYS.PURCHASE_AMOUNT_GREATER_THAN,
@@ -663,6 +742,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.REPORT_FIELD,
         FILTER_KEYS.TITLE_NOT,
         FILTER_KEYS.COLUMNS,
+        FILTER_KEYS.LEFT_PINNED_COLUMNS,
+        FILTER_KEYS.RIGHT_PINNED_COLUMNS,
     ]),
 
     [CONST.SEARCH.DATA_TYPES.TRIP]: new Set([
@@ -748,6 +829,12 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_TO_NOT,
         FILTER_KEYS.ACTION,
         FILTER_KEYS.ACTION_NOT,
+        FILTER_KEYS.CONVERTED_AMOUNT_EQUAL_TO,
+        FILTER_KEYS.CONVERTED_AMOUNT_NOT,
+        FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN,
+        FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN_OR_EQUAL_TO,
+        FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN,
+        FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.PURCHASE_AMOUNT_EQUAL_TO,
         FILTER_KEYS.PURCHASE_AMOUNT_NOT,
         FILTER_KEYS.PURCHASE_AMOUNT_GREATER_THAN,
@@ -760,6 +847,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.TITLE_NOT,
         FILTER_KEYS.REPORT_FIELD,
         FILTER_KEYS.COLUMNS,
+        FILTER_KEYS.LEFT_PINNED_COLUMNS,
+        FILTER_KEYS.RIGHT_PINNED_COLUMNS,
     ]),
 
     [CONST.SEARCH.DATA_TYPES.CHAT]: new Set([
@@ -819,6 +908,10 @@ type MerchantMatchType = typeof CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO | typeof 
 type ReceiptTypeValue = ValueOf<typeof CONST.SEARCH.RECEIPT_TYPE>;
 type ReceiptTypeValues = ReceiptTypeValue[];
 type TransactionStatusValue = ValueOf<typeof CONST.SEARCH.TRANSACTION_STATUS>;
+type TravelTypeValue = ValueOf<typeof CONST.SEARCH.TRAVEL_TYPE>;
+type TravelTypeValues = TravelTypeValue[];
+type TravelPlatformValue = ValueOf<typeof CONST.SEARCH.TRAVEL_PLATFORM>;
+type TravelPlatformValues = TravelPlatformValue[];
 
 type SearchAdvancedFiltersForm = Form<
     SearchAdvancedFiltersKey,
@@ -827,6 +920,8 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.VIEW]: SearchView;
         [FILTER_KEYS.TYPE]: SearchDataTypes;
         [FILTER_KEYS.COLUMNS]: SearchCustomColumnIds[];
+        [FILTER_KEYS.LEFT_PINNED_COLUMNS]: SearchColumnType[];
+        [FILTER_KEYS.RIGHT_PINNED_COLUMNS]: SearchColumnType[];
 
         [FILTER_KEYS.STATUS]: string[];
         [FILTER_KEYS.STATUS_NOT]: string[];
@@ -842,6 +937,12 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.SUBMITTED_AFTER]: string;
         [FILTER_KEYS.SUBMITTED_BEFORE]: string;
         [FILTER_KEYS.SUBMITTED_RANGE]: string;
+
+        [FILTER_KEYS.ANY_SUBMISSION_ON]: string;
+        [FILTER_KEYS.ANY_SUBMISSION_NOT]: string;
+        [FILTER_KEYS.ANY_SUBMISSION_AFTER]: string;
+        [FILTER_KEYS.ANY_SUBMISSION_BEFORE]: string;
+        [FILTER_KEYS.ANY_SUBMISSION_RANGE]: string;
 
         [FILTER_KEYS.APPROVED_ON]: string;
         [FILTER_KEYS.APPROVED_NOT]: string;
@@ -866,6 +967,12 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.EXPORTED_AFTER]: string;
         [FILTER_KEYS.EXPORTED_BEFORE]: string;
         [FILTER_KEYS.EXPORTED_RANGE]: string;
+
+        [FILTER_KEYS.EXPORT_FAILED_ON]: string;
+        [FILTER_KEYS.EXPORT_FAILED_NOT]: string;
+        [FILTER_KEYS.EXPORT_FAILED_AFTER]: string;
+        [FILTER_KEYS.EXPORT_FAILED_BEFORE]: string;
+        [FILTER_KEYS.EXPORT_FAILED_RANGE]: string;
 
         [FILTER_KEYS.POSTED_ON]: string;
         [FILTER_KEYS.POSTED_NOT]: string;
@@ -920,6 +1027,9 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.REPORT_ID]: string;
         [FILTER_KEYS.REPORT_ID_NOT]: string;
 
+        [FILTER_KEYS.TRANSACTION_ID]: string;
+        [FILTER_KEYS.TRANSACTION_ID_NOT]: string;
+
         [FILTER_KEYS.AMOUNT_EQUAL_TO]: string;
         [FILTER_KEYS.AMOUNT_NOT]: string;
         [FILTER_KEYS.AMOUNT_LESS_THAN]: string;
@@ -959,6 +1069,12 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.RECEIPT_TYPE]: ReceiptTypeValues;
         [FILTER_KEYS.RECEIPT_TYPE_NOT]: ReceiptTypeValues;
+
+        [FILTER_KEYS.TRAVEL_TYPE]: TravelTypeValues;
+        [FILTER_KEYS.TRAVEL_TYPE_NOT]: TravelTypeValues;
+
+        [FILTER_KEYS.TRAVEL_PLATFORM]: TravelPlatformValues;
+        [FILTER_KEYS.TRAVEL_PLATFORM_NOT]: TravelPlatformValues;
 
         [FILTER_KEYS.VIOLATION]: ViolationName[];
         [FILTER_KEYS.VIOLATION_NOT]: ViolationName[];
@@ -1016,6 +1132,8 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.DECLINED]: BooleanValue;
         [FILTER_KEYS.DECLINED_NOT]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED_NOT]: BooleanValue;
         [FILTER_KEYS.HELD]: BooleanValue;
         [FILTER_KEYS.HELD_NOT]: BooleanValue;
 
@@ -1027,6 +1145,13 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.IS]: IsFilterValues;
         [FILTER_KEYS.IS_NOT]: IsFilterValues;
+
+        [FILTER_KEYS.CONVERTED_AMOUNT_EQUAL_TO]: string;
+        [FILTER_KEYS.CONVERTED_AMOUNT_NOT]: string;
+        [FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN]: string;
+        [FILTER_KEYS.CONVERTED_AMOUNT_GREATER_THAN_OR_EQUAL_TO]: string;
+        [FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN]: string;
+        [FILTER_KEYS.CONVERTED_AMOUNT_LESS_THAN_OR_EQUAL_TO]: string;
 
         [FILTER_KEYS.PURCHASE_AMOUNT_EQUAL_TO]: string;
         [FILTER_KEYS.PURCHASE_AMOUNT_NOT]: string;
@@ -1064,13 +1189,12 @@ export type {
     HasFilterValue,
     HasFilterValues,
     IsFilterValue,
-    IsFilterValues,
     ExpenseTypeValue,
-    ExpenseTypeValues,
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
-    SearchNegatableFilterKeys,
+    TravelTypeValue,
+    TravelPlatformValue,
 };
 export default FILTER_KEYS;
 export {TEXT_FILTER_KEYS, DATE_FILTER_KEYS, ALLOWED_TYPE_FILTERS, AMOUNT_FILTER_KEYS, NEGATABLE_FILTERS};

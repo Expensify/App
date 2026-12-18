@@ -63,7 +63,10 @@ function SearchPage({route}: SearchPageProps) {
     // Spend tab reopens.
     const hasSpendBeenShown = useHasTabBeenShown(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
     useSearchPageSetup(hasSpendBeenShown ? currentSearchQueryJSON : undefined);
-    useSeedMyExpensesSearch();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    // With flat nav the search is a fixed Expenses item instead of a saved one. Seeding waits for the betas, so a beta user
+    // doesn't get a saved search that is deleted right after.
+    useSeedMyExpensesSearch(isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV) === false);
     useReleaseOptionListCaches();
 
     // Adjust state during rendering rather than in a useEffect: the value is consumed in the same
@@ -93,7 +96,9 @@ function SearchPage({route}: SearchPageProps) {
         searchResults = {...currentSearchResults, data: {}};
     } else if (currentSearchResults?.data != null || currentSearchResults?.errors) {
         searchResults = currentSearchResults;
-    } else if (isSorting) {
+    } else if (isSorting && isSearchDataLoaded(lastNonEmptySearchResults, currentSearchQueryJSON)) {
+        // Only a sort-only change can reuse the previous results. Any other change (group by, view) needs a fresh snapshot,
+        // and handing Search data from another query makes it render the empty state until the response lands.
         searchResults = lastNonEmptySearchResults;
     }
 
@@ -125,15 +130,16 @@ function SearchPage({route}: SearchPageProps) {
         [route.key],
     );
 
-    const prevIsLoading = usePrevious(currentSearchResults?.isLoading);
+    // search() writes the loading flag under `search`, so read it there or isSorting never turns off.
+    const prevIsLoading = usePrevious(currentSearchResults?.search?.isLoading);
 
     useEffect(() => {
-        if (!isSorting || !prevIsLoading || currentSearchResults?.isLoading) {
+        if (!isSorting || !prevIsLoading || currentSearchResults?.search?.isLoading) {
             return;
         }
 
         setIsSorting(false);
-    }, [currentSearchResults?.isLoading, isSorting, prevIsLoading]);
+    }, [currentSearchResults?.search?.isLoading, isSorting, prevIsLoading]);
 
     const [lastResolvedSearch, setLastResolvedSearch] = useState<{queryJSON: SearchQueryJSON; searchResults: SearchResults} | undefined>(undefined);
 
@@ -168,7 +174,6 @@ function SearchPage({route}: SearchPageProps) {
     const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : currentSearchQueryJSON;
     const contentSearchResults = shouldHoldLastResolvedSearch ? lastResolvedSearch.searchResults : searchResults;
 
-    const {isBetaEnabled} = usePermissions();
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const handleSearchAction = (value: SearchParams | string) => {
         if (typeof value === 'string') {

@@ -8,14 +8,20 @@ import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Report from './Report';
-import type Transaction from './Transaction';
-import type TransactionViolations from './TransactionViolation';
+import type Rule from './Rule';
 
 /**
  * The attributes of a report.
  */
 type ReportAttributes = {
     reportName: string;
+
+    /**
+     * The report's stored `reportName`, without the display decoration that `reportName` adds, such as the archived suffix.
+     * Only set for chat rooms for now, since room mentions are its only use (`<mention-report>` tags render the stored name).
+     * Set it for other report types when another use needs it.
+     */
+    rawReportName?: string;
     /**
      * Whether the report is empty (has no visible messages).
      */
@@ -49,7 +55,7 @@ type ReportAttributes = {
 };
 
 /** Report names keyed by reportID, the only part of the report attributes that option rows read for reports other than their own */
-type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName'>>;
+type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName' | 'rawReportName'>>;
 
 /**
  * The derived value for report attributes.
@@ -63,28 +69,14 @@ type ReportAttributesDerivedValue = {
 };
 
 /**
- * The transactions and violations of a report.
- */
-type ReportTransactionsAndViolations = {
-    /**
-     * The transactions of the report.
-     */
-    transactions: Record<string, Transaction>;
-    /**
-     * The violations of the report.
-     */
-    violations: Record<string, TransactionViolations>;
-};
-
-/**
- * The derived value for report transactions.
- */
-type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransactionsAndViolations>;
-
-/**
  * The derived value for report outstanding reports.
  */
 type OutstandingReportsByPolicyIDDerivedValue = Record<string, OnyxCollection<Report>>;
+
+/**
+ * The workspace approval workflow rules, grouped by the policy ID they belong to.
+ */
+type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
 
 /**
  * The derived value for visible report actions.
@@ -193,11 +185,6 @@ type CardFeedErrors = {
 type CardFeedErrorsDerivedValue = CardFeedErrors;
 
 /**
- * The derived value for merged non-personal and workspace card feeds.
- */
-type NonPersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
  */
 type SortedReportActionsDerivedValue = {
@@ -223,12 +210,6 @@ type PersonalAndWorkspaceCardListDerivedValue = CardList;
 type LoginToAccountIDMapDerivedValue = Record<string, number>;
 
 /**
- * The accountIDs of every Expensify Guide known to the personal details list, sorted ascending.
- * Lets callers check for a guide participant without re-scanning the whole list (see issue #66413).
- */
-type GuideAccountIDsDerivedValue = number[];
-
-/**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
  */
 type SpendDataSignatureDerivedValue = {
@@ -251,16 +232,13 @@ export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
-    ReportTransactionsAndViolationsDerivedValue,
-    ReportTransactionsAndViolations,
     OutstandingReportsByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,

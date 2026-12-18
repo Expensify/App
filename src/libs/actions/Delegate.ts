@@ -51,6 +51,9 @@ const KEYS_TO_PRESERVE_DELEGATE_ACCESS = [
     // before the dismissal value round-trips back from the server.
     ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW,
 
+    // Otherwise a new user would see the trial reminder after switching back in their first session
+    ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
+
     // We need to preserve the sidebar loaded state since we never unmount the sidebar when connecting as a delegate
     // This allows the report screen to load correctly when the delegate token expires and the delegate is returned to their original account.
     ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
@@ -136,6 +139,10 @@ type WithValidateCode = {
     validateCode: string;
 };
 
+type WithOptionalValidateCode = {
+    validateCode?: string;
+};
+
 type WithFieldName = {
     // Constrain to known keys to avoid misspells at call sites
     fieldName: 'addDelegate' | 'updateDelegateRole' | 'connect' | 'removeDelegator' | 'removeDelegate';
@@ -192,7 +199,7 @@ type RemoveDelegateParams = WithEmail & WithDelegatedAccess;
 type ClearDelegateErrorsByFieldParams = WithEmail & WithFieldName & WithDelegatedAccess;
 
 // Update existing delegate role (requires code)
-type UpdateDelegateRoleParams = WithEmail & WithRole & WithValidateCode & WithDelegatedAccess;
+type UpdateDelegateRoleParams = WithEmail & WithRole & WithOptionalValidateCode & WithDelegatedAccess;
 
 // Is connected as delegate?
 type IsConnectedAsDelegateParams = WithDelegatedAccess;
@@ -963,6 +970,11 @@ function updateDelegateRole({email, role, validateCode, delegatedAccess}: Update
             value: {
                 isLoading: false,
                 delegatedAccess: {
+                    errorFields: {
+                        updateDelegateRole: {
+                            [email]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('delegate.genericError'),
+                        },
+                    },
                     delegates: delegatedAccess.delegates.map((delegate) =>
                         delegate.email === email
                             ? {

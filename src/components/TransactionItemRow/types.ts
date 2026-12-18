@@ -45,6 +45,9 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
     /** formatted "merchant" value used for displaying and sorting on Reports page */
     formattedMerchant?: string;
 
+    /** Violation messages for the Violations column */
+    formattedViolations?: string;
+
     /** information about whether to show merchant, that is provided on Reports page */
     shouldShowMerchant?: boolean;
 
@@ -68,6 +71,18 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** Whether the expense was ever rejected, provided on search transactions when the Rejected column is shown or sorted by */
     declined?: SearchTransaction['declined'];
+
+    /** Submit-time violation names, included when there is a has:submitted-violation filter */
+    submittedViolations?: SearchTransaction['submittedViolations'];
+
+    /** Approve-time violation names, included when there is a has:approved-violation filter */
+    approvedViolations?: SearchTransaction['approvedViolations'];
+
+    /** The feed name provided on search transactions */
+    feedName?: SearchTransaction['feedName'];
+
+    /** Feed label provided on search transactions */
+    feedLabel?: SearchTransaction['feedLabel'];
 };
 
 /**
@@ -177,6 +192,7 @@ type TransactionItemRowNarrowComputedData = {
     bgActiveStyles: StyleProp<ViewStyle>;
     merchant: string;
     merchantOrDescription: string;
+    selectionAccessibilityLabel: string;
     missingFieldError: string;
     categoryForDisplay: string;
     createdAt: string;

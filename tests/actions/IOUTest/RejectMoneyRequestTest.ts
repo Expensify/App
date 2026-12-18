@@ -14,6 +14,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import Onyx from 'react-native-onyx';
 
@@ -163,6 +164,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             });
 
             // Then: Should return navigation route to chat report
@@ -191,6 +194,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             });
             await waitForBatchedUpdates();
 
@@ -259,6 +264,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             });
             await waitForBatchedUpdates();
 
@@ -270,6 +277,69 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 }),
                 expect.anything(),
             );
+            writeSpy.mockRestore();
+        });
+
+        it('moves the rejected expense to an open report from the passed allReports instead of the global Onyx collection', async () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            const openReportOnlyInParam = {
+                ...createRandomReport(3, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: TEST_USER_ACCOUNT_ID,
+                managerID: MANAGER_ACCOUNT_ID,
+                total: 0,
+                currency: CONST.CURRENCY.USD,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                policyID: policy?.id,
+                chatReportID: chatReport?.reportID,
+            };
+
+            const secondTransaction = {
+                ...createRandomTransaction(2),
+                reportID: iouReport?.reportID,
+                amount,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Test Merchant',
+                transactionID: '2',
+            };
+
+            // Given: An expense report with two expenses in Onyx, and an open report that exists only in the
+            // passed allReports (not in Onyx), to prove the function looks up the open report from the parameter.
+            const expenseReport = {...iouReport, type: CONST.REPORT.TYPE.EXPENSE, total: amount * 2};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`, secondTransaction);
+            await waitForBatchedUpdates();
+
+            const onyxReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+            expect(onyxReports?.[`${ONYXKEYS.COLLECTION.REPORT}${openReportOnlyInParam.reportID}`]).toBeUndefined();
+            const passedReports = {...onyxReports, [`${ONYXKEYS.COLLECTION.REPORT}${openReportOnlyInParam.reportID}`]: openReportOnlyInParam};
+
+            // When: Reject one of the expenses with the open report passed in allReports
+            if (!transaction?.transactionID || !iouReport?.reportID) {
+                throw new Error('Required transaction or report data is missing');
+            }
+            rejectMoneyRequest({
+                transactionID: transaction.transactionID,
+                reportID: iouReport.reportID,
+                comment,
+                policy,
+                currentUserAccountIDParam: TEST_USER_ACCOUNT_ID,
+                currentUserLogin: TEST_USER_EMAIL,
+                isASAPSubmitBetaEnabled: true,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                isChatReportArchived: false,
+                allReports: passedReports,
+            });
+            await waitForBatchedUpdates();
+
+            // Then: The expense is moved to the open report from the parameter rather than a newly created one
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_MONEY_REQUEST, expect.objectContaining({rejectedToReportID: openReportOnlyInParam.reportID}), expect.anything());
             writeSpy.mockRestore();
         });
 
@@ -310,6 +380,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 options: {
                     sharedRejectedToReportID,
                     existingRejectedReport,
@@ -329,6 +401,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 options: {
                     sharedRejectedToReportID,
                     existingRejectedReport,
@@ -406,6 +480,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     rules: undefined,
                     reportTransactionsCollection: {},
+                    isChatReportArchived: false,
+                    allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 });
 
                 await waitForBatchedUpdates();
@@ -437,6 +513,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     rules: undefined,
                     reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                    isChatReportArchived: false,
+                    allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 });
                 await waitForBatchedUpdates();
 
@@ -468,6 +546,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     rules: undefined,
                     reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                    isChatReportArchived: false,
+                    allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 });
                 await waitForBatchedUpdates();
 
@@ -515,6 +595,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     rules: undefined,
                     reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                    isChatReportArchived: false,
+                    allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 });
                 await waitForBatchedUpdates();
                 await mockFetch?.resume?.();
@@ -527,7 +609,10 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // Then: The stale copy stays listed on the report it was rejected from so the error can be dismissed there
                 const rejectedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                 expect(rejectedTransaction?.rejectFailedFromReportID).toBe(iouReport.reportID);
-                const reportTransactionsAndViolations = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
+                const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(
+                    await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION),
+                    await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS),
+                );
                 expect(Object.keys(reportTransactionsAndViolations?.[iouReport.reportID]?.transactions ?? {})).toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                 expect(reportTransactionsAndViolations?.[MOVED_TO_REPORT_ID]?.transactions ?? {}).toEqual({});
             });
@@ -558,6 +643,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     rules: undefined,
                     reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                    isChatReportArchived: false,
+                    allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
                 });
                 await waitForBatchedUpdates();
 
@@ -626,6 +713,8 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction, [secondTransaction.transactionID]: secondTransaction},
+                isChatReportArchived: false,
+                allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             });
             await waitForBatchedUpdates();
 
@@ -713,6 +802,45 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             writeSpy.mockRestore();
         });
 
+        it('sends the additional Onyx data with the reject request', async () => {
+            // Given the extra updates a caller like Search adds, e.g. the row's loading state, so they succeed or roll back with this report's reject
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the one REJECT_EXPENSE_REPORT write so the test can inspect it, it never sends a request
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}` as const;
+            const additionalOnyxData = {
+                optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: true}}],
+                successData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: false}}],
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: false}}],
+            };
+
+            // When the report is rejected with that data
+            rejectExpenseReport(
+                expenseReport,
+                SUBMITTER_ACCOUNT_ID,
+                comment,
+                TEST_USER_ACCOUNT_ID,
+                CURRENT_USER_DISPLAY_NAME,
+                CURRENT_USER_AVATAR,
+                false,
+                undefined,
+                undefined,
+                additionalOnyxData,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the request carries the extra updates next to its own, so the server's answer for this report settles them
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REJECT_EXPENSE_REPORT,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([...additionalOnyxData.optimisticData, expect.objectContaining({key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`})]),
+                    successData: expect.arrayContaining(additionalOnyxData.successData),
+                    failureData: expect.arrayContaining(additionalOnyxData.failureData),
+                }),
+            );
+            writeSpy.mockRestore();
+        });
+
         it('should optimistically update the report when rejecting to submitter', async () => {
             rejectExpenseReport(expenseReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
             await waitForBatchedUpdates();
@@ -751,6 +879,90 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             expect(commentAction?.actorAccountID).toBe(TEST_USER_ACCOUNT_ID);
             expect(commentAction?.person?.[0]?.text).toBe(CURRENT_USER_DISPLAY_NAME);
             expect(commentAction?.avatar).toBe(CURRENT_USER_AVATAR);
+        });
+
+        it('deletes a bill optimistically, clears its actions on success, and restores it on failure when rejecting to the start', async () => {
+            // Given a submitted bill that the approver rejects back to the invoice sender
+            const vendorAccountID = 5;
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, billSenderAccountID: vendorAccountID};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await waitForBatchedUpdates();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spies on API.write to verify the optimistic, success, and failure Onyx payloads
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When rejectExpenseReport runs targeting the invoice sender
+            rejectExpenseReport(billReport, vendorAccountID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the bill is deleted optimistically, success cleans up actions without resurrecting the report, and failure restores the bill with an error
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REJECT_EXPENSE_REPORT,
+                expect.objectContaining({
+                    reportID: billReport.reportID,
+                    targetAccountID: vendorAccountID,
+                }),
+                expect.objectContaining({
+                    optimisticData: [
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`,
+                            value: null,
+                        }),
+                    ],
+                    successData: [
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${billReport.reportID}`,
+                            value: null,
+                        }),
+                    ],
+                    failureData: [
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`,
+                            value: expect.objectContaining({
+                                reportID: billReport.reportID,
+                                errors: expect.any(Object),
+                            }),
+                        }),
+                    ],
+                }),
+            );
+            writeSpy.mockRestore();
+        });
+
+        it('keeps a bill submitted with its receiver as the manager when rejecting to the bill receiver', async () => {
+            // Given a submitted bill whose receiver was its last approver
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, billSenderAccountID: 5};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await waitForBatchedUpdates();
+
+            // When rejectExpenseReport runs targeting the bill receiver
+            rejectExpenseReport(billReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the bill stays submitted and moves to its receiver, because only the invoice sender target deletes it
+            const updatedBill = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`);
+            expect(updatedBill?.managerID).toBe(SUBMITTER_ACCOUNT_ID);
+            expect(updatedBill?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+        });
+
+        it.each([CONST.REPORT.STATUS_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED])('keeps a bill submitted with status %s when rejecting to a previous approver', async (statusNum) => {
+            // Given a submitted bill, which can have a closed status after a canceled payment
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, statusNum};
+            const previousApproverID = 4;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await waitForBatchedUpdates();
+
+            // When rejectExpenseReport runs targeting the previous approver
+            rejectExpenseReport(billReport, previousApproverID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the bill keeps its state and status and moves to the previous approver
+            const updatedBill = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`);
+            expect(updatedBill?.managerID).toBe(previousApproverID);
+            expect(updatedBill?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(updatedBill?.statusNum).toBe(statusNum);
         });
     });
 

@@ -75,9 +75,9 @@ function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProvider
             currentDefaultSearchQueryJSON && currentSearchQueryJSON
                 ? hasFiltersChangedFromDefault(currentSearchQueryJSON, currentDefaultSearchQueryJSON)
                 : !!searchAdvancedFiltersForm &&
-                  ObjectUtils.typedKeys<SearchAdvancedFiltersKey, SearchAdvancedFiltersForm[SearchAdvancedFiltersKey]>(searchAdvancedFiltersForm).filter((key) =>
+                  ObjectUtils.typedKeys<SearchAdvancedFiltersKey, SearchAdvancedFiltersForm[SearchAdvancedFiltersKey]>(searchAdvancedFiltersForm).some((key) =>
                       shouldShowFilter(SKIPPED_SEARCH_FILTERS, key, searchAdvancedFiltersForm?.[key], searchAdvancedFiltersForm?.type),
-                  ).length > 0,
+                  ),
     };
 
     const searchAdvancedFiltersActionValue: SearchAdvancedFiltersActionValue = {

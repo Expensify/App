@@ -8,7 +8,7 @@ order: 1
 
 Expensify integrates directly with NetSuite to automate report exports, customize your coding preferences, and leverage NetSuite's advanced features. Follow the steps below to set up the integration.
 
-**Note:** New NetSuite connections use OAuth 2.0, which you can only set up in New Expensify. To connect NetSuite, switch to New Expensify and follow the steps in [Connect to NetSuite in New Expensify](/articles/new-expensify/connections/netsuite/Connect-To-NetSuite). After you connect, the connection works in both Expensify Classic and New Expensify.
+**Note:** New NetSuite connections use OAuth 2.0, which you can only set up in New Expensify. To connect NetSuite, switch to New Expensify and follow the steps in [Connect to NetSuite in New Expensify](/articles/new-expensify/connections/accounting/netsuite/Connect-To-NetSuite). After you connect, the connection works in both Expensify Classic and New Expensify.
 
 # Before You Connect NetSuite to Expensify
 
@@ -36,7 +36,7 @@ The latest bundle version includes the permissions Expensify needs for OAuth 2.0
 
 # Step 2: Enable Token-Based Authentication
 
-**Note:** Steps 2–4 and Step 12 describe how existing token-based connections were set up. You can no longer create a new token-based connection. Existing token-based connections keep working until they migrate to OAuth 2.0, and we'll let you know well before token-based authentication is removed. To set up a new connection, follow the steps in [Connect to NetSuite in New Expensify](/articles/new-expensify/connections/netsuite/Connect-To-NetSuite).
+**Note:** Steps 2–4 and Step 12 describe how existing token-based connections were set up. You can no longer create a new token-based connection. Existing token-based connections keep working until they migrate to OAuth 2.0, and we'll let you know well before token-based authentication is removed. To set up a new connection, follow the steps in [Connect to NetSuite in New Expensify](/articles/new-expensify/connections/accounting/netsuite/Connect-To-NetSuite).
 
 1. In NetSuite, navigate to **Setup > Company > Enable Features > SuiteCloud > Manage Authentication**.
 2. Enable **Token-Based Authentication**.
@@ -156,9 +156,9 @@ After connecting, the NetSuite connection will sync, and the configuration dialo
 
 ## Can negative expenses be exported to NetSuite? 
 
-Yes, you can export reports with negative totals to NetSuite by selecting **Vendor Bill** as your export option. Instead of a bill, a vendor credit will be created in NetSuite. 
+Yes. If you choose **Expense Reports**, the reimbursable total determines whether negative expenses can export. If the reimbursable total is positive, the report can include a negative expense. A report with only company card expenses can also export with a negative total.
 
-**Important**: Only enable this if you pay employees/vendors outside of Expensify.
+If the reimbursable total is negative, NetSuite rejects the report with the error "Transaction was not in balance". To export a negative reimbursable total, choose **Vendor Bills** for reimbursable expenses. NetSuite creates a **Vendor Credit** instead of a bill.
 
 ---
 

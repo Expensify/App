@@ -1,12 +1,18 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import FormHelpMessage from '@components/FormHelpMessage';
+import Header from '@components/Header';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {convertPolicyEmployeesToApprovalWorkflows} from '@libs/WorkflowUtils';
+import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
+import {getIsOffline, setForceOffline} from '@libs/NetworkState';
+import Parser from '@libs/Parser';
+import {convertApprovalWorkflowRulesToWorkflows, convertPolicyEmployeesToApprovalWorkflows, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import WorkspaceWorkflowsApprovalsEditPage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsEditPage';
 
@@ -15,6 +21,7 @@ import type * as WorkflowActions from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 import type {ApprovalWorkflowOnyx, Approver, Member} from '@src/types/onyx/ApprovalWorkflow';
@@ -70,6 +77,8 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
+    navigate: jest.fn(),
+    getActiveRoute: jest.fn(() => ''),
     getActiveRouteWithoutParams: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
     dismissModal: jest.fn(),
@@ -140,13 +149,28 @@ const bobsWorkflowRoute = {
 
 const Stack = createStackNavigator();
 
-const renderEditPage = (route = mockRoute) =>
+function buildConfirmedMemberDraft(isDefault = false): ApprovalWorkflowOnyx {
+    const destination = {members: [{email: BOB_EMAIL, displayName: 'bob'}], approvers: [{email: CAROL_EMAIL, displayName: 'carol'}], isDefault};
+    return {
+        ...INITIAL_APPROVAL_WORKFLOW,
+        ...destination,
+        action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+        originalApprovers: destination.approvers,
+        memberWorkflow: {policyID: POLICY_ID, member: destination.members[0], isConfirmed: true, destination},
+    };
+}
+
+type EditPageTestRoute = Omit<typeof mockRoute, 'params'> & {
+    params: WorkspaceSplitNavigatorParamList[typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT];
+};
+
+const renderEditPage = (route: EditPageTestRoute = mockRoute) =>
     render(
         <NavigationContainer>
             <Stack.Navigator>
                 <Stack.Screen name={SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT}>
                     {() => (
-                        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                        <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
                             <WorkspaceWorkflowsApprovalsEditPage
                                 // @ts-expect-error - route type from navigator
                                 route={route}
@@ -159,6 +183,28 @@ const renderEditPage = (route = mockRoute) =>
     );
 
 describe('WorkspaceWorkflowsApprovalsEditPage', () => {
+    it.each([false, true])('returns Members editor Back to its entry point (from chooser: %s)', async (fromChooser) => {
+        // Given a confirmed draft, optionally opened by selecting a destination in Choose workflow
+        const draft = buildConfirmedMemberDraft();
+        if (fromChooser && draft.memberWorkflow) {
+            draft.memberWorkflow.chooserApprover = {email: CAROL_EMAIL, displayName: 'carol'};
+        }
+        await act(async () => Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft));
+        const view = renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the member editor's Back button is pressed
+        fireEvent.press(view.UNSAFE_getByType(Header.BackButton));
+
+        // Then chooser entries open above the retained editor; direct entries still return to the member
+        if (fromChooser) {
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(POLICY_ID, 0, CAROL_EMAIL));
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+        } else {
+            expect(Navigation.goBack).toHaveBeenCalled();
+        }
+    });
+
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -173,6 +219,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             const personalDetails = buildPersonalDetailsList();
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${POLICY_ID}`, {hasOnceLoaded: true});
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
             await Onyx.merge(ONYXKEYS.SESSION, {email: ALICE_EMAIL, accountID: ALICE_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();
@@ -183,9 +230,165 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         jest.restoreAllMocks();
         jest.clearAllMocks();
         await act(async () => {
+            setForceOffline(false);
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
+    });
+
+    it.each([false, true])('requires the Control upgrade for an inactive custom join (alreadyMember=%s)', async (alreadyMember) => {
+        // Given retained custom routing on a downgraded workspace, even if its stored membership already matches
+        const draft = buildConfirmedMemberDraft();
+        if (!alreadyMember && draft.memberWorkflow?.destination) {
+            draft.memberWorkflow.destination = {...draft.memberWorkflow.destination, members: []};
+        }
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+        });
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+        // When the retained custom destination is saved
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('common.save')}));
+        await waitForBatchedUpdatesWithAct();
+        // Then the upgrade opens rather than navigating away and persisting the custom routing
+        expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining('upgrade'));
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('shows Everyone after a default join and only enables meaningful edits, including offline', async () => {
+        // Given a default destination whose persisted membership and chain already match
+        const draft = buildConfirmedMemberDraft(true);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            setForceOffline(true);
+        });
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+        expect(getIsOffline()).toBe(true);
+        expect(screen.getByText(translateLocal('workspace.common.everyone'))).toBeOnTheScreen();
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
+        // When a real secondary-approver edit is made and then reverted
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [...draft.approvers, {email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: 50000}]});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).not.toBeDisabled();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: draft.approvers});
+        });
+        await waitForBatchedUpdatesWithAct();
+        // Then reverting disables Save again, without treating offline state as a reason to block real edits
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
+    });
+
+    it.each([false, true])('enables opening-chain edits without changing the first approver, including offline (limitOnly=%s)', async (limitOnly) => {
+        // Given an unchanged opening chain and no first-approver destination confirmation
+        const originalApprovers: Approver[] = [{email: CAROL_EMAIL, displayName: 'carol'}];
+        if (limitOnly) {
+            originalApprovers.push({email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: 50000});
+        }
+        const draft: ApprovalWorkflowOnyx = {
+            action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            members: [{email: BOB_EMAIL, displayName: 'bob'}],
+            approvers: originalApprovers,
+            originalApprovers,
+            availableMembers: [],
+            usedApproverEmails: [],
+            isDefault: false,
+            memberWorkflow: {policyID: POLICY_ID, member: {email: BOB_EMAIL, displayName: 'bob'}, isConfirmed: false},
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+        });
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
+
+        // When an approver is added or just an existing limit changes, without Confirm
+        await act(async () => {
+            setForceOffline(true);
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {
+                approvers: [originalApprovers[0], {email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: limitOnly ? 60000 : 50000}],
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Save is enabled, but the edit is still draft-only and Delete stays absent
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).not.toBeDisabled();
+        expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+        expect(updateApprovalWorkflowRules).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(screen.queryByText(translateLocal('common.delete'))).not.toBeOnTheScreen();
+
+        // When the chain is reverted, Save becomes a no-op again
+        await act(async () => Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: originalApprovers}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
+    });
+
+    it('disables fresh legacy Save when another member starts needing its onward route after Confirm', async () => {
+        // Given a confirmed one-approver draft whose onward routing was needed only by Bob
+        const draft: ApprovalWorkflowOnyx = {
+            action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            members: [{email: BOB_EMAIL, displayName: 'bob'}],
+            approvers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            originalApprovers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            availableMembers: [],
+            usedApproverEmails: [],
+            isDefault: false,
+            memberWorkflow: {policyID: POLICY_ID, member: {email: BOB_EMAIL, displayName: 'bob'}, isConfirmed: true},
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[CAROL_EMAIL]: {forwardsTo: ALICE_EMAIL}}});
+        });
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: translateLocal('workflowsCreateApprovalsPage.submitButton')})).not.toBeDisabled();
+        // When Alice starts submitting through Carol while the editor remains open
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[ALICE_EMAIL]: {submitsTo: CAROL_EMAIL}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+        // Then Save disables before navigating away, preserving the draft for correction
+        const save = screen.getByRole('button', {name: translateLocal('workflowsCreateApprovalsPage.submitButton')});
+        expect(save).toBeDisabled();
+        fireEvent.press(save);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it.each([true, false])('uses the appropriate Members not-found subtitle for a permission failure (denied=%s)', async (isPermissionDenied) => {
+        // Given a valid member draft, with either restricted workflows or a mismatched route
+        const draft: ApprovalWorkflowOnyx = {
+            action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            members: [{email: BOB_EMAIL, displayName: 'bob'}],
+            approvers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            originalApprovers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            availableMembers: [],
+            usedApproverEmails: [],
+            isDefault: false,
+            memberWorkflow: {policyID: POLICY_ID, member: {email: BOB_EMAIL, displayName: 'bob'}, isConfirmed: false},
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            if (isPermissionDenied) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL,
+                    dynamicExternalWorkflowHidePeople: true,
+                });
+            }
+        });
+
+        // When the member editor is opened
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: isPermissionDenied ? BOB_EMAIL : CAROL_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only a permission restriction uses the unauthorized subtitle
+        expect(screen.getByText(translateLocal(isPermissionDenied ? 'workspace.common.notAuthorized' : 'notFound.pageNotFound'))).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal(isPermissionDenied ? 'notFound.pageNotFound' : 'workspace.common.notAuthorized'))).not.toBeOnTheScreen();
     });
 
     it('preserves pending edits when resuming an EDIT-mode workflow on first mount', async () => {
@@ -248,9 +451,10 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         expect(emails).toContain(ALICE_EMAIL);
     });
 
-    it('makes the workflow the default one when it is saved with everyone in it', async () => {
+    it('makes the workflow the default one when it is saved with every visible member despite hidden staff', async () => {
         // Given Bob approves Carol's workflow while the default workflow routes Alice and Bob to Alice
         const bobEmail = 'bob@example.com';
+        const staffEmail = 'guide@team.expensify.com';
         const bobAccountID = 2;
         const carolEmail = 'carol@example.com';
         const carolAccountID = 3;
@@ -260,6 +464,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
                 employeeList: {
                     [bobEmail]: {email: bobEmail, submitsTo: ALICE_EMAIL},
                     [carolEmail]: {email: carolEmail, submitsTo: bobEmail},
+                    [staffEmail]: {email: staffEmail, submitsTo: ALICE_EMAIL},
                 },
             });
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -296,7 +501,12 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // Then Bob becomes the default approver, so Bob's workflow is the only one left and it is the default one
         await waitFor(async () => expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`))?.approver).toBe(bobEmail));
         const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`);
-        const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails: {}, localeCompare: (a: string, b: string) => a.localeCompare(b)});
+        const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({
+            policy,
+            personalDetails: {},
+            localeCompare: (a: string, b: string) => a.localeCompare(b),
+            currentUserLogin: ALICE_EMAIL,
+        });
         expect(approvalWorkflows).toHaveLength(1);
         expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
         expect(approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([bobEmail]);
@@ -343,8 +553,9 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             expect(updateApprovalWorkflow).not.toHaveBeenCalled();
         });
 
-        it('keeps writing to employeeList under MULTIPLE_APPROVERS while a policy without rules has an over-limit approver', async () => {
-            // Given the beta is on, and the policy has no rules while Alice sends reports over her limit to Carol
+        it('writes rules under MULTIPLE_APPROVERS for a policy without rules whose over-limit approver sends reports along the workflow', async () => {
+            // Given the beta is on, and the policy has no rules while Alice sends reports over her limit to Carol, who approves
+            // them, just as the workflow ends after Alice for every other report
             await act(async () => {
                 await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[ALICE_EMAIL]: {approvalLimit: 10000, overLimitForwardsTo: CAROL_EMAIL}}});
@@ -360,60 +571,68 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             const [, options] = jest.mocked(Navigation.goBack).mock.calls.at(-1) ?? [];
             options?.afterTransition?.();
 
-            // Then the save goes to employeeList rather than writing rules, which would change where reports over Alice's limit go
-            expect(updateApprovalWorkflow).toHaveBeenCalledTimes(1);
+            // Then it's saved as rules, which send the reports over Alice's limit to Carol the same way
+            expect(updateApprovalWorkflowRules).toHaveBeenCalledTimes(1);
+            expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+        });
+
+        it("doesn't open a workflow whose employee settings fork some reports away from it", async () => {
+            // Given the beta is on, and Carol sends Bob's reports to Alice, but the ones over 500.00 to Bob, who approves them,
+            // so Alice never gets them
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                    employeeList: {[CAROL_EMAIL]: {email: CAROL_EMAIL, forwardsTo: ALICE_EMAIL, approvalLimit: 50000, overLimitForwardsTo: BOB_EMAIL}},
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin opens Bob's workflow for editing
+            renderEditPage(bobsWorkflowRoute);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the editor isn't shown, since saving the workflow would drop its fork unseen, which only removing it should do
+            expect(screen.queryByText(translateLocal('common.save'))).toBeNull();
             expect(updateApprovalWorkflowRules).not.toHaveBeenCalled();
         });
 
-        describe('of a workflow the employee settings route some reports another way', () => {
-            beforeEach(async () => {
-                // Carol sends Bob's reports to Alice, but the ones over 500.00 to Bob, who approves them, so Alice never gets them. Alice's
-                // own reports are already routed by rules, so saving Bob's workflow writes rules too.
-                await act(async () => {
-                    await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
-                    await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}aliceSubmitRule`, {
-                        scope: CONST.RULES.SCOPE.POLICY,
-                        scopeID: POLICY_ID,
-                        triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
-                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: [ALICE_EMAIL]},
-                        actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ALICE_EMAIL}]]),
-                    });
-                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
-                        employeeList: {[CAROL_EMAIL]: {email: CAROL_EMAIL, forwardsTo: ALICE_EMAIL, approvalLimit: 50000, overLimitForwardsTo: BOB_EMAIL}},
-                    });
+        it.each([true, false])('warns before a Members destination drops employee routing forks (confirm=%s)', async (confirm) => {
+            // Given a confirmed Members destination still has a hidden employee-routing fork
+            const policy = {
+                ...buildPolicy(),
+                employeeList: {...buildPolicy().employeeList, [CAROL_EMAIL]: {email: CAROL_EMAIL, forwardsTo: ALICE_EMAIL, approvalLimit: 50000, overLimitForwardsTo: BOB_EMAIL}},
+            };
+            const original = convertApprovalWorkflowRulesToWorkflows({
+                policy,
+                personalDetails: buildPersonalDetailsList(),
+                rules: {},
+                localeCompare: (a, b) => a.localeCompare(b),
+            }).approvalWorkflows.find((workflow) => workflow.approvers[0]?.email === CAROL_EMAIL);
+            if (!original) {
+                throw new Error('Expected the employee-routed destination');
+            }
+            const draft = buildConfirmedMemberDraft();
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+                await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                    ...draft,
+                    approvers: [
+                        {email: CAROL_EMAIL, displayName: 'carol'},
+                        {email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: 100000},
+                    ],
+                    memberWorkflow: {policyID: POLICY_ID, member: {email: BOB_EMAIL, displayName: 'bob'}, isConfirmed: true, destination: original},
                 });
             });
-
-            it('warns that saving it as rules changes where those reports go, and saves once the admin confirms', async () => {
-                // Given the workflow is open for editing
-                renderEditPage(bobsWorkflowRoute);
-                await waitForBatchedUpdatesWithAct();
-
-                // When the admin saves it and confirms
-                fireEvent.press(screen.getByText(translateLocal('common.save')));
-                await waitForBatchedUpdatesWithAct();
-
-                // Then they were warned, and the workflow is saved as rules
-                expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: translateLocal('workflowsEditApprovalsPage.hiddenRoutesTitle')}));
-                const [, options] = jest.mocked(Navigation.goBack).mock.calls.at(-1) ?? [];
-                options?.afterTransition?.();
-                expect(updateApprovalWorkflowRules).toHaveBeenCalledTimes(1);
-            });
-
-            it('keeps the workflow as it is when the admin cancels the warning', async () => {
-                // Given the workflow is open for editing, and the admin will cancel the warning
-                mockShowConfirmModal.mockImplementationOnce(() => Promise.resolve({action: 'CLOSE'}));
-                renderEditPage(bobsWorkflowRoute);
-                await waitForBatchedUpdatesWithAct();
-
-                // When the admin saves it
-                fireEvent.press(screen.getByText(translateLocal('common.save')));
-                await waitForBatchedUpdatesWithAct();
-
-                // Then nothing is saved and the editor stays open
-                expect(Navigation.goBack).not.toHaveBeenCalled();
-                expect(updateApprovalWorkflowRules).not.toHaveBeenCalled();
-            });
+            mockShowConfirmModal.mockImplementationOnce(() => Promise.resolve({action: confirm ? 'CONFIRM' : 'CLOSE'}));
+            renderEditPage({...bobsWorkflowRoute, params: {...bobsWorkflowRoute.params, memberToMove: BOB_EMAIL}});
+            await waitForBatchedUpdatesWithAct();
+            // When Save is pressed and the admin confirms or cancels the warning
+            fireEvent.press(screen.getByText(translateLocal('common.save')));
+            await waitForBatchedUpdatesWithAct();
+            // Then saving can navigate away only after explicit confirmation
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: translateLocal('workflowsEditApprovalsPage.hiddenRoutesTitle')}));
+            expect(Navigation.goBack).toHaveBeenCalledTimes(confirm ? 1 : 0);
         });
     });
 
@@ -454,7 +673,11 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the approver shows the error right away, before any Save attempt
+            expect(screen.getByRole(CONST.ROLE.BUTTON, {name: `${removedEmail}. ${translateLocal('workflowsPage.approverNotWorkspaceMember')}`})).toBeOnTheScreen();
             expect(await screen.findByText(translateLocal('workflowsPage.approverNotWorkspaceMember'))).toBeOnTheScreen();
+            const errorMessage = screen.UNSAFE_getAllByType(FormHelpMessage).find((message) => message.props.message === translateLocal('workflowsPage.approverNotWorkspaceMember'));
+            expect(errorMessage?.props.shouldShowRedDotIndicator).toBe(true);
+            expect(errorMessage?.props.style).toEqual(expect.arrayContaining([expect.objectContaining({alignItems: 'flex-start'})]));
 
             // And saving is blocked until the admin picks a new approver or deletes the workflow
             jest.mocked(Navigation.goBack).mockClear();
@@ -462,6 +685,81 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await waitForBatchedUpdatesWithAct();
             expect(Navigation.goBack).not.toHaveBeenCalled();
         });
+    });
+
+    it('includes the expenses-from error in the row accessible name and clears it after repair', async () => {
+        // Given an editable workflow with a member validation error
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                approvers: [{email: ALICE_EMAIL, displayName: 'alice'}],
+                originalApprovers: [{email: ALICE_EMAIL, displayName: 'alice'}],
+                members: [{email: BOB_EMAIL, displayName: 'bob'}],
+                availableMembers: [],
+                usedApproverEmails: [],
+                isDefault: false,
+                errors: {members: 'common.error.fieldRequired'},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the editor opens, the row must announce the error rather than only display it
+        renderEditPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the interactive row includes both its member label and the localized error
+        const errorLabel = `bob. ${translateLocal('common.error.fieldRequired')}`;
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: errorLabel})).toBeOnTheScreen();
+
+        // When the member error is repaired
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then stale error copy is no longer part of the row's name
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'bob'})).toBeOnTheScreen();
+        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: errorLabel})).not.toBeOnTheScreen();
+    });
+
+    it('announces circular-reference errors without reading HTML formatting aloud', async () => {
+        // Given a circular-reference error whose visual copy contains HTML formatting
+        const invalidApproverIndex = 1;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                approvers: [
+                    {email: ALICE_EMAIL, displayName: 'alice'},
+                    {email: BOB_EMAIL, displayName: 'bob'},
+                ],
+                originalApprovers: [{email: ALICE_EMAIL, displayName: 'alice'}],
+                members: [{email: CAROL_EMAIL, displayName: 'carol'}],
+                availableMembers: [],
+                usedApproverEmails: [],
+                isDefault: false,
+                errors: {[`approver-${invalidApproverIndex}`]: 'workflowsPage.approverCircularReference'},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the editor exposes the invalid approver to assistive technology
+        renderEditPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its name includes the useful error text, not the visual markup
+        const errorText = translateLocal('workflowsPage.approverCircularReference', 'bob', 'alice');
+        const errorLabel = `bob. ${Parser.htmlToText(errorText)}`;
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: errorLabel})).toBeOnTheScreen();
+        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: `bob. ${errorText}`})).not.toBeOnTheScreen();
+
+        // When the error is cleared, the row must stop announcing the old problem
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then only the approver name remains
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'bob'})).toBeOnTheScreen();
     });
 
     describe('shared approver hint', () => {

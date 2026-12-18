@@ -7,6 +7,8 @@ import useFilesValidation from '@hooks/useFilesValidation';
 import type * as FileUtilsModule from '@libs/fileDownload/FileUtils';
 import {resizeImageIfNeeded} from '@libs/fileDownload/FileUtils';
 import convertHeicImage from '@libs/fileDownload/heicConverter';
+import Log from '@libs/Log';
+import adoptDerivedFile from '@libs/ReceiptStorage/adoptDerivedFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
 import CONST from '@src/CONST';
@@ -52,7 +54,11 @@ jest.mock('@libs/fileDownload/FileUtils', () => {
     };
 });
 
+// adoptDerivedFile has its own tests. Here we only check which files go into it and that validation passes its result on.
+jest.mock('@libs/ReceiptStorage/adoptDerivedFile', () => jest.fn());
+
 const mockValidateAttachmentFile = jest.mocked(validateAttachmentFile);
+const mockAdoptDerivedFile = jest.mocked(adoptDerivedFile);
 const mockConvertHeicImage = jest.mocked(convertHeicImage);
 const mockResizeImageIfNeeded = jest.mocked(resizeImageIfNeeded);
 
@@ -106,6 +112,7 @@ describe('useFilesValidation', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetMockConfirmModal();
+        mockAdoptDerivedFile.mockImplementation((input, output) => Promise.resolve(output));
     });
 
     describe('guard & edge cases', () => {
@@ -237,6 +244,90 @@ describe('useFilesValidation', () => {
         });
     });
 
+    describe('file validation error logging', () => {
+        it.each([1, 2])('sends one server log for the size warning when selecting %i oversized receipts', async (fileCount) => {
+            // Given oversized PDF receipts that cannot be resized automatically
+            const files = Array.from({length: fileCount}, (_, index) =>
+                createFile({uri: `file-${index}`, name: 'receipt.pdf', type: 'application/pdf', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1}),
+            );
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
+            const logInfo = jest.spyOn(Log, 'info');
+
+            // When receipt validation displays the deduplicated size warning
+            const {result, onFilesValidated} = setup();
+            triggerValidation(result, files);
+
+            // Then the warning is sent to the server once, without file names or paths
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            expect(logInfo).toHaveBeenCalledTimes(1);
+            expect(logInfo).toHaveBeenCalledWith('[useFilesValidation] File validation error shown', true, {
+                error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE,
+                isValidatingReceipts: true,
+                isValidatingMultipleFiles: fileCount > 1,
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+            });
+            expect(onFilesValidated).not.toHaveBeenCalled();
+        });
+
+        describe.each([true, false])('when validating receipts is %s', (isValidatingReceipts) => {
+            it.each([
+                CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE,
+                CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE,
+                CONST.FILE_VALIDATION_ERRORS.FILE_TOO_SMALL,
+                CONST.FILE_VALIDATION_ERRORS.FILE_INVALID,
+                CONST.FILE_VALIDATION_ERRORS.FILE_CORRUPTED,
+                CONST.FILE_VALIDATION_ERRORS.FOLDER_NOT_ALLOWED,
+                CONST.FILE_VALIDATION_ERRORS.PROTECTED_FILE,
+                CONST.FILE_VALIDATION_ERRORS.IMAGE_DIMENSIONS_TOO_LARGE,
+                CONST.FILE_VALIDATION_ERRORS.IMAGE_CONVERSION_FAILED,
+            ])('sends a server log when displaying %s', async (error) => {
+                // Given a terminal validation failure, without an image recovery path
+                const file = createFile({uri: 'file-invalid', name: 'attachment.pdf', type: 'application/pdf'});
+                mockInvalid(error);
+                const logInfo = jest.spyOn(Log, 'info');
+
+                // When displaying the warning in a receipt or chat attachment flow
+                const {result} = setup();
+                triggerValidation(result, [file], [], {isValidatingReceipts});
+
+                // Then the server receives the stable error code and context, not file names or paths
+                await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+                expect(logInfo).toHaveBeenCalledTimes(1);
+                expect(logInfo).toHaveBeenCalledWith('[useFilesValidation] File validation error shown', true, {
+                    error,
+                    isValidatingReceipts,
+                    isValidatingMultipleFiles: false,
+                    maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+                });
+            });
+        });
+
+        it('does not log a size warning hidden by cancellation of an earlier error', async () => {
+            // Given a wrong-type receipt followed by an oversized PDF receipt
+            const files = [createFile({uri: 'file-invalid'}), createFile({uri: 'file-large', name: 'receipt.pdf'})];
+            mockValidateAttachmentFile
+                .mockResolvedValueOnce({isValid: false, error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE})
+                .mockResolvedValueOnce({isValid: false, error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE});
+            const logInfo = jest.spyOn(Log, 'info');
+
+            // When the user cancels at the first warning
+            const {result} = setup();
+            triggerValidation(result, files);
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            await resolveModal('CLOSE');
+
+            // Then the size warning was never displayed or logged
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(logInfo).toHaveBeenCalledTimes(1);
+            expect(logInfo).toHaveBeenCalledWith('[useFilesValidation] File validation error shown', true, {
+                error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE,
+                isValidatingReceipts: true,
+                isValidatingMultipleFiles: true,
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+            });
+        });
+    });
+
     describe('multiple sequential error modals', () => {
         it('walks through multiple errors one at a time, switching to non-cancellable wording on the last one, and resets without proceeding once all files are invalid', async () => {
             const firstInvalidFile = createFile({uri: 'file-1'});
@@ -280,14 +371,25 @@ describe('useFilesValidation', () => {
         }
 
         it('shows the max file limit modal immediately and validates only the truncated list once confirmed', async () => {
+            // Given more files than a batch allows
             const {maxFileLimit, files} = createOverLimitFiles();
             mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}) as ValidateAttachmentResult);
+            const logInfo = jest.spyOn(Log, 'info');
 
+            // When validating the batch
             const {result, onFilesValidated} = setup();
             triggerValidation(result, files);
 
             await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
             expect(getShowConfirmModalOption('title')).toBe('attachmentPicker.someFilesCantBeUploaded');
+            // Then the count warning is logged even though individual validation has not started
+            expect(logInfo).toHaveBeenCalledTimes(1);
+            expect(logInfo).toHaveBeenCalledWith('[useFilesValidation] File validation error shown', true, {
+                error: CONST.FILE_VALIDATION_ERRORS.MAX_FILE_LIMIT_EXCEEDED,
+                isValidatingReceipts: true,
+                isValidatingMultipleFiles: true,
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+            });
             // The limit is enforced up front, so no file is validated until the user confirms.
             expect(mockValidateAttachmentFile).not.toHaveBeenCalled();
 
@@ -321,15 +423,21 @@ describe('useFilesValidation', () => {
 
     describe('HEIC/HEIF conversion', () => {
         it('converts a HEIC file and includes the converted result', async () => {
+            // Given a HEIC that can be converted without a user-visible error
             const heicFile = createFile({uri: 'file-heic', name: 'photo.heic'});
             const convertedFile = createFile({uri: 'file-heic-converted', name: 'photo.jpg', size: 2048});
             mockInvalid(CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE);
             mockConvertHeicImage.mockImplementation((file, callbacks) => callbacks?.onSuccess?.(convertedFile));
+            const logInfo = jest.spyOn(Log, 'info');
 
+            // When receipt validation recovers through conversion
             const {result, onFilesValidated} = setup();
             triggerValidation(result, [heicFile]);
 
+            // Then the conversion signal is not reported as a displayed validation error
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([convertedFile], []));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(logInfo).not.toHaveBeenCalled();
         });
 
         it('blocks the file and shows an error when HEIC conversion fails', async () => {
@@ -347,7 +455,7 @@ describe('useFilesValidation', () => {
 
         it('routes an oversized converted receipt image to resizing, then includes the resized result', async () => {
             const heicFile = createFile({uri: 'file-heic', name: 'photo.heic'});
-            const oversizedConvertedFile = createFile({uri: 'file-heic-converted', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1});
+            const oversizedConvertedFile = createFile({uri: 'file-heic-converted', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
             const resizedFile = createFile({uri: 'file-heic-resized', name: 'photo.jpg', size: 1024});
             mockInvalid(CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE);
             mockConvertHeicImage.mockImplementation((file, callbacks) => callbacks?.onSuccess?.(oversizedConvertedFile));
@@ -357,7 +465,88 @@ describe('useFilesValidation', () => {
             triggerValidation(result, [heicFile], [], {isValidatingReceipts: true});
 
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
-            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(oversizedConvertedFile);
+            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(oversizedConvertedFile, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+        });
+    });
+
+    describe('keeping converted and resized files', () => {
+        it('passes on the adopted copy of a converted HEIC', async () => {
+            // Given a HEIC whose JPEG lands in the image cache
+            const heicFile = createFile({uri: 'file:///receipts/photo.heic', name: 'photo.heic'});
+            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/photo.jpg', name: 'photo.jpg'});
+            const adoptedFile = createFile({uri: 'file:///receipts/photo_1.jpg', source: 'file:///receipts/photo_1.jpg', name: 'photo.jpg'});
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE);
+            mockConvertHeicImage.mockImplementation((file, callbacks) => callbacks?.onSuccess?.(convertedFile));
+            mockAdoptDerivedFile.mockResolvedValue(adoptedFile);
+
+            // When it is validated as a receipt
+            const {result, onFilesValidated} = setup();
+            triggerValidation(result, [heicFile], [], {isValidatingReceipts: true});
+
+            // Then the expense gets the copy in the receipts folder, which a cleared cache can't take away
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([adoptedFile], []));
+            expect(mockAdoptDerivedFile).toHaveBeenCalledWith(heicFile, convertedFile, 'convert');
+        });
+
+        it('adopts the converted file before resizing it', async () => {
+            // Given a HEIC that converts to a JPEG above the receipt limit
+            const heicFile = createFile({uri: 'file:///receipts/photo.heic', name: 'photo.heic'});
+            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/photo.jpg', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
+            const adoptedConvertedFile = {...convertedFile, uri: 'file:///receipts/photo_1.jpg'};
+            const resizedFile = createFile({uri: 'file:///cache/ImageManipulator/resized.jpg', name: 'photo.jpg'});
+            const adoptedResizedFile = {...resizedFile, uri: 'file:///receipts/photo_2.jpg'};
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE);
+            mockConvertHeicImage.mockImplementation((file, callbacks) => callbacks?.onSuccess?.(convertedFile));
+            mockAdoptDerivedFile.mockImplementation((input, output) => Promise.resolve(output === convertedFile ? adoptedConvertedFile : adoptedResizedFile));
+            mockResizeImageIfNeeded.mockResolvedValue(resizedFile);
+
+            // When it is validated as a receipt
+            const {result, onFilesValidated} = setup();
+            triggerValidation(result, [heicFile], [], {isValidatingReceipts: true});
+
+            // Then the resize reads the adopted JPEG, so adopting the resized file can delete it
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([adoptedResizedFile], []));
+            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(adoptedConvertedFile, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+            expect(mockAdoptDerivedFile).toHaveBeenNthCalledWith(2, adoptedConvertedFile, resizedFile, 'resize');
+        });
+
+        it('keeps the selection order of a HEIC that was converted and resized', async () => {
+            // Given two JPEGs and then a HEIC that converts above the receipt limit. Before the fix the resized HEIC lost
+            // its position and sorted between the two JPEGs.
+            const firstFile = createFile({uri: 'file:///receipts/first.jpg', name: 'first.jpg'});
+            const secondFile = createFile({uri: 'file:///receipts/second.jpg', name: 'second.jpg'});
+            const heicFile = createFile({uri: 'file:///receipts/third.heic', name: 'third.heic'});
+            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/third.jpg', name: 'third.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
+            const resizedFile = createFile({uri: 'file:///cache/ImageManipulator/third-resized.jpg', name: 'third.jpg'});
+            mockValidateAttachmentFile
+                .mockResolvedValueOnce({isValid: true, file: firstFile})
+                .mockResolvedValueOnce({isValid: true, file: secondFile})
+                .mockResolvedValueOnce({isValid: false, error: CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE});
+            mockConvertHeicImage.mockImplementation((file, callbacks) => callbacks?.onSuccess?.(convertedFile));
+            mockResizeImageIfNeeded.mockResolvedValue(resizedFile);
+
+            // When all three are validated as receipts
+            const {result, onFilesValidated} = setup();
+            triggerValidation(result, [firstFile, secondFile, heicFile], [], {isValidatingReceipts: true});
+
+            // Then the HEIC stays last
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([firstFile, secondFile, resizedFile], []));
+        });
+
+        it('resizes a chat attachment against the attachment limit', async () => {
+            // Given an image too large for a chat attachment
+            const largeImage = createFile({uri: 'file-large', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
+            const resizedFile = createFile({uri: 'file-resized', name: 'photo.jpg'});
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
+            mockResizeImageIfNeeded.mockResolvedValue(resizedFile);
+
+            // When it is validated as an attachment
+            const {result, onFilesValidated} = setup();
+            triggerValidation(result, [largeImage], [], {isValidatingReceipts: false});
+
+            // Then chat attachments still resize against their own configured limit
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
+            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(largeImage, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
         });
     });
 
@@ -397,15 +586,21 @@ describe('useFilesValidation', () => {
 
     describe('image resizing', () => {
         it('resizes an oversized image and includes the resized result', async () => {
+            // Given an oversized receipt image that can be resized successfully
             const largeImage = createFile({uri: 'file-large', name: 'photo.jpg'});
             const resizedFile = createFile({uri: 'file-resized', name: 'photo.jpg', size: 1024});
             mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
             mockResizeImageIfNeeded.mockResolvedValue(resizedFile);
+            const logInfo = jest.spyOn(Log, 'info');
 
+            // When receipt validation recovers through resizing
             const {result, onFilesValidated} = setup();
             triggerValidation(result, [largeImage]);
 
+            // Then no size warning is displayed or logged
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(logInfo).not.toHaveBeenCalled();
         });
 
         it('surfaces a dimensions-too-large error when resizing rejects with that specific reason', async () => {

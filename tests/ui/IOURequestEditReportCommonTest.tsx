@@ -98,7 +98,6 @@ function ReportPickerWithActions({action, transaction}: {action: IOUAction; tran
         action,
         transaction,
         transactionID: transaction.transactionID,
-        iouType: CONST.IOU.TYPE.SUBMIT,
         reportIDFromRoute: FAKE_REPORT_ID,
         goBack: jest.fn(),
     });
@@ -300,6 +299,33 @@ describe('IOURequestEditReportCommon', () => {
             expect(screen.queryByText('Expense Report')).toBeNull();
         });
 
+        it.each([CONST.REPORT.MAX_TRANSACTIONS - 1, CONST.REPORT.MAX_TRANSACTIONS])('checks a move to a report with %i expenses', async (transactionCount) => {
+            // Given the selection includes one expense already on the destination and one new expense
+            const selectReport = jest.fn();
+            const sourceReport = {reportID: 'source', ownerAccountID: FAKE_ACCOUNT_ID, policyID: FAKE_POLICY_ID};
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`, sourceReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${FAKE_REPORT_ID}`, {transactionCount});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${FAKE_TRANSACTION_ID}`, {transactionID: FAKE_TRANSACTION_ID, reportID: FAKE_REPORT_ID});
+            });
+            await waitForBatchedUpdatesWithAct();
+            renderIOURequestEditReportCommon({selectedReportID: sourceReport.reportID, selectedPolicyID: FAKE_POLICY_ID, transactionIDs: [FAKE_TRANSACTION_ID, 'incoming'], selectReport});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user chooses that destination
+            fireEvent.press(screen.getByText('Expense Report'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the existing expense does not count twice, and reaching the limit is allowed
+            if (transactionCount === CONST.REPORT.MAX_TRANSACTIONS) {
+                expect(selectReport).not.toHaveBeenCalled();
+                expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: translateLocal('iou.moveExpensesMaxTransactionsError')}));
+                return;
+            }
+            expect(selectReport).toHaveBeenCalledTimes(1);
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        });
+
         const setUpCommuterExclusionTest = async () => {
             const currentReport: Report = {
                 reportID: 'currentReport',
@@ -366,6 +392,7 @@ describe('IOURequestEditReportCommon', () => {
             renderIOURequestEditReportCommon({selectedReportID: currentReport.reportID, transactionIDs: [FAKE_TRANSACTION_ID], selectReport});
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(screen.getByText('Expense Report'));
+            await waitForBatchedUpdatesWithAct();
 
             expect(mockShowConfirmModal).not.toHaveBeenCalled();
             expect(selectReport).toHaveBeenCalledTimes(1);
@@ -428,6 +455,7 @@ describe('IOURequestEditReportCommon', () => {
             });
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(screen.getByText('Expense Report'));
+            await waitForBatchedUpdatesWithAct();
 
             expect(mockShowConfirmModal).not.toHaveBeenCalled();
             expect(selectReport).toHaveBeenCalledTimes(1);
@@ -516,6 +544,7 @@ describe('IOURequestEditReportCommon', () => {
 
             // When the destination report is selected
             fireEvent.press(screen.getByText('Expense Report'));
+            await waitForBatchedUpdatesWithAct();
 
             // Then the move is blocked and the warning is shown through the global confirm modal
             expect(selectReport).not.toHaveBeenCalled();
