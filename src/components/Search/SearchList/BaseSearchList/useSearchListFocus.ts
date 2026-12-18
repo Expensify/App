@@ -41,7 +41,7 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
     const activeElementRole = useActiveElementRole();
     const {focusedCellId, isEditingCell} = useEditingCellState();
 
-    const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
+    const [isModalVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isModalActiveSelector});
 
     const setHasKeyBeenPressed = () => {
         if (hasKeyBeenPressed.current) {

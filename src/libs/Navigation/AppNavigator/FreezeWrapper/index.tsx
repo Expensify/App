@@ -27,7 +27,7 @@ type FreezeWrapperProps = ChildrenProps & {
 function FreezeWrapper({children, freezeWhenInTabBackground = true, shouldStayUnfrozen = false}: FreezeWrapperProps) {
     const navigation = useNavigation();
     const currentRoute = useRoute();
-    const [isAnyModalOpen] = useOnyx(ONYXKEYS.MODAL, {
+    const [isAnyModalOpen] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {
         selector: (modal) => !!modal?.isVisible || !!modal?.willAlertModalBecomeVisible,
     });
 

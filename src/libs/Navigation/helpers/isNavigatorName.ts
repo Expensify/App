@@ -13,7 +13,7 @@ const FULL_SCREENS_SET = new Set([
     NAVIGATORS.WORKSPACE_NAVIGATOR,
 ]);
 // Root-level navigators that render as an overlay/modal on top of the current screen. These do NOT go through the
-// shared `Modal` component, so they never set `ONYXKEYS.MODAL` — the only way to know one is open is the navigation state.
+// shared `Modal` component, so they never set `ONYXKEYS.RAM_ONLY_MODAL` — the only way to know one is open is the navigation state.
 const MODAL_NAVIGATORS_SET = new Set<string>([
     NAVIGATORS.RIGHT_MODAL_NAVIGATOR,
     NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR,

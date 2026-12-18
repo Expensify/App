@@ -6,7 +6,7 @@ import {isModalCoveringSelector} from '@selectors/Modal';
 import {useEffect, useRef} from 'react';
 
 function useCloseOnModalCover(isVisible: boolean, close: () => void): void {
-    const [isCovered] = useOnyx(ONYXKEYS.MODAL, {selector: isModalCoveringSelector});
+    const [isCovered] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isModalCoveringSelector});
     const wasCoveredRef = useRef(isCovered);
     useEffect(() => {
         const wasCovered = wasCoveredRef.current;

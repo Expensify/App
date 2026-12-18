@@ -80,7 +80,7 @@ function flushQueue(): Promise<void> {
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
             ONYXKEYS.ACCOUNT,
             ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM,
-            ONYXKEYS.MODAL,
+            ONYXKEYS.RAM_ONLY_MODAL,
             ONYXKEYS.NETWORK,
             ONYXKEYS.PRESERVED_USER_SESSION,
         ]);
