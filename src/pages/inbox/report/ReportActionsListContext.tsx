@@ -48,7 +48,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         transactionThreadReport,
         isReportArchived,
         isReportTransactionThread,
-        shouldBeAlignedToTop,
+        shouldWaitForUnreadAnchor,
         isReportLoadPending,
         hasOnceLoadedReportActions,
         isLoadingInitialReportActions,
@@ -57,6 +57,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
     } = readinessSignals;
 
@@ -78,7 +79,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // for this report: after `hasOnceLoadedReportActions` is set, a later "mark as unread" must not
     // bring back this loading gate (we are not re-opening the report from a cold cache).
     const isUnreadMessagePageLoadingInitially =
-        !shouldBeAlignedToTop && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
+        shouldWaitForUnreadAnchor && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
 
     // Once all the above conditions are met, we can consider the report ready.
     const isReportLoading = isInitiallyLoadingReport || isUnreadMessagePageLoadingInitially;
@@ -99,10 +100,12 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
-    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingReportActions;
+    // Until `VISIBLE_REPORT_ACTIONS` covers this report, an empty list may only mean its visibility isn't computed yet.
+    const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
+    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isWaitingForVisibleReportActions;
 
     const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingReportActions);
+    const shouldShowDerivedTimingSkeleton = hasDerivedValueTimingIssue || (!isReportTransactionThread && isWaitingForVisibleReportActions);
 
     return {
         shouldShowLoadingSkeleton,

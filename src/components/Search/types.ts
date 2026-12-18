@@ -6,6 +6,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
 import type CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import type {Report, ReportAction, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -32,6 +33,7 @@ import type {
     TransactionViolationGroupListItemType,
     TransactionPaidByGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionWeekGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionYearGroupListItemType,
@@ -131,6 +133,12 @@ type SelectedTransactionInfo = {
      * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
     groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
 
+    /**
+     * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
+     * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
+     */
+    uncheckedRows?: Record<string, SelectedTransactionInfo>;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
@@ -211,6 +219,16 @@ type SearchChartCountDimension = ValueOf<typeof CONST.SEARCH.CHART_COUNT_DIMENSI
 // PieChart is not implemented so we exclude it here to prevent TypeScript errors in `SearchChartView.tsx`.
 type ChartView = Exclude<SearchView, 'table'>;
 type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
+
+/** A table column's heading: its label or icon, and how it sorts. */
+type SearchColumnConfig = {
+    columnName: SearchColumnType;
+    translationKey: TranslationPaths | undefined;
+    icon?: IconAsset;
+    isColumnSortable: boolean;
+    sortColumnName?: SearchSortBy;
+    canEdit?: boolean;
+};
 type SearchDatePreset = ValueOf<typeof CONST.SEARCH.DATE_PRESETS>;
 type SearchWithdrawalType = ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>;
 type SearchWithdrawalStatus = Array<ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>>;
@@ -242,7 +260,7 @@ type SearchQueryContextValue = {
     currentSearchQueryJSON: Readonly<SearchQueryJSON> | undefined;
     currentDefaultSearchQueryJSON: SearchQueryJSON | undefined;
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>;
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
 };
 
@@ -411,6 +429,7 @@ type SearchDateFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN
     | ReportFieldTextKey;
@@ -445,6 +464,14 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+
+/** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
+type SearchQueryTextKey =
+    | UserFriendlyKey
+    | `${typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD}${string}`
+    | SearchFilterKey
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER;
 
 type RawFilterKey = SyntaxFilterKey | ValueOf<typeof CONST.SEARCH.SYNTAX_ROOT_KEYS>;
 
@@ -548,7 +575,8 @@ type GroupedItem =
     | TransactionApproverGroupListItemType
     | TransactionViolationGroupListItemType
     | TransactionPaidByGroupListItemType
-    | TransactionWorkflowStageGroupListItemType;
+    | TransactionWorkflowStageGroupListItemType
+    | TransactionHandledByGroupListItemType;
 
 type SearchChartDataRow = {
     /** The point plotted on the chart */
@@ -609,12 +637,14 @@ export type {
     RawQueryFilter,
     SearchFilterKey,
     UserFriendlyKey,
+    SearchQueryTextKey,
     SearchAutocompleteResult,
     PaymentData,
     BulkPaySelectionData,
     SearchAutocompleteQueryRange,
     SearchParams,
     TableColumnSize,
+    SearchColumnConfig,
     SearchGroupBy,
     SearchView,
     SearchFooterCount,

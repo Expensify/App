@@ -24,7 +24,8 @@ const cropOrRotateImage: CropOrRotateImage = async (uri, actions, options) => {
             try {
                 const response = await fetch(result.uri);
                 const blob = await response.blob();
-                const file = new File([blob], options.name || 'fileName.jpeg', {type: options.type || 'image/jpeg'});
+                // GIF edits use PNG to preserve transparency, so the filename must match.
+                const file = new File([blob], options.name?.replace(/\.gif$/i, `.${format}`) || `fileName.${format}`, {type: `image/${format}`});
                 file.uri = URL.createObjectURL(file);
                 return file;
             } finally {

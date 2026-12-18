@@ -20,6 +20,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
@@ -67,6 +68,7 @@ function InsightsExcludeList({dashboardID, chart}: InsightsExcludeListProps) {
     const applyExclusions = () => {
         const hasChanges = selectedItemKeys.length !== savedItemKeys.length || selectedItemKeys.some((key) => !savedItemKeys.includes(key));
         if (hasChanges) {
+            startInsightsDashboardContentLoadSpan();
             saveInsightsExclusions(getExclusionsSearchKey(chart.graphKey), selectedItemKeys);
         }
         Navigation.goBack();

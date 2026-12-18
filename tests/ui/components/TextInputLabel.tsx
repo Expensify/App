@@ -4,15 +4,15 @@ import TextInputLabel from '@components/TextInput/TextInputLabel';
 import LabelScaleSettleListener from '@components/TextInput/TextInputLabel/LabelScaleSettleListener';
 import type TextInputLabelProps from '@components/TextInput/TextInputLabel/types';
 
-import {useSharedValue} from 'react-native-reanimated';
+import {makeMutable} from 'react-native-reanimated';
 
 describe('TextInputLabel', () => {
     const renderLabel = (props: TextInputLabelProps) => {
         return render(<TextInputLabel {...props} />);
     };
 
-    const labelTranslateY = useSharedValue(0);
-    const labelScale = useSharedValue(1);
+    const labelTranslateY = makeMutable(0);
+    const labelScale = makeMutable(1);
 
     it('should render label with ellipsizeMode="tail" and numberOfLines=1 when isMultiline is false', () => {
         const longLabel = 'This is a very long label that should be shortened';
@@ -55,8 +55,8 @@ describe('TextInputLabel (web)', () => {
     // Jest resolves the native label by default, but truncation is only measured on web
     const WebTextInputLabel = jest.requireActual<{default: typeof TextInputLabel}>('../../../src/components/TextInput/TextInputLabel/index.tsx').default;
 
-    const labelTranslateY = useSharedValue(0);
-    const labelScale = useSharedValue(1);
+    const labelTranslateY = makeMutable(0);
+    const labelScale = makeMutable(1);
 
     it('should only measure truncation when onTruncationChange is passed', () => {
         // Given a label without a truncation callback, which is how most text inputs render it

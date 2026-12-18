@@ -6,12 +6,14 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
 import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import {useReportStatus} from '@hooks/useReportAttributes';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -20,7 +22,6 @@ import useUnreadMarker from '@hooks/useUnreadMarker';
 import {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {shouldHidePayAction} from '@libs/ReportActionsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -37,25 +38,21 @@ import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListP
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type * as OnyxTypes from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useState} from 'react';
 
 import type {ReportActionsListProps} from './types';
 
-import filterHiddenSupportTicketSurveys from './filterHiddenSupportTicketSurveys';
 import ReportActionsListFloatingMessageCounter from './ReportActionsListFloatingMessageCounter';
 import useReportActionsListData from './useReportActionsListData';
+import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
-import useReportActionsListScroll from './useReportActionsListScroll';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
- * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScroll`). `ReportActionsSkeletonGuard`
+ * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScrollBehavior`). `ReportActionsSkeletonGuard`
  * mounts it only once content is ready, so those hooks never run while a skeleton shows.
  */
 function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) {
@@ -71,18 +68,13 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
-        sortedAllReportActions,
-        sortedReportActions: unfilteredReportActions,
-        sortedVisibleReportActions: unfilteredVisibleReportActions,
+        sortedReportActions,
+        sortedVisibleReportActions,
+        visibleActionsWithHiddenSurveys,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
-
-    // Remove rows hidden by the renderer before calculating summary counts, headers, and scroll positions.
-    const paymentFilteredReportActions = report?.isWaitingOnBankAccount ? unfilteredReportActions.filter((action) => !shouldHidePayAction(action, true)) : unfilteredReportActions;
-    const paymentFilteredVisibleReportActions = report?.isWaitingOnBankAccount
-        ? unfilteredVisibleReportActions.filter((action) => !shouldHidePayAction(action, true))
-        : unfilteredVisibleReportActions;
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
@@ -101,35 +93,9 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     useRetireMerchantRuleSuggestionOnLeave(reportID);
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
-    // Hidden surveys must not become unread targets that have no rendered row.
-    const sortedReportActions = filterHiddenSupportTicketSurveys({
-        reportActions: paymentFilteredReportActions,
-        sortedAllReportActions,
-        report,
-        reportNameValuePairs,
-    });
-    const sortedVisibleReportActions = filterHiddenSupportTicketSurveys({
-        reportActions: paymentFilteredVisibleReportActions,
-        sortedAllReportActions,
-        report,
-        reportNameValuePairs,
-    });
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
 
-    const reportAttributesSelector = (value: OnyxEntry<OnyxTypes.ReportAttributesDerivedValue>) => {
-        const attrs = value?.reports?.[reportID];
-        if (!attrs) {
-            return undefined;
-        }
-        return {
-            actionBadge: attrs.actionBadge,
-            actionTargetReportActionID: attrs.actionTargetReportActionID,
-            brickRoadStatus: attrs.brickRoadStatus,
-        };
-    };
-    const [reportAttributes] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
-        selector: reportAttributesSelector,
-    });
+    const reportAttributes = useReportStatus(reportID);
 
     const {getScrollOffset} = useActionListContext();
     const [hasScrolledOverThreshold, setHasScrolledOverThreshold] = useState(() => getScrollOffset() >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
@@ -145,7 +111,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID,
-        report,
         transactionThreadReport,
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
@@ -161,33 +126,25 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     });
     const {listData, reportActionIDToDisplayIndex, unreadMarkerListIndex, focusRequestedReportActionID, draftAutoScrollKey, isDraftPendingCompletion} = reportActionsListData;
 
-    const {
-        listID,
-        listProps,
-        shouldBeAlignedToTop,
-        isFloatingMessageCounterVisible,
-        isActionBadgeAboveViewport,
-        isActionBadgeBelowViewport,
-        scrollToBottomAndMarkReportAsRead,
-        scrollToActionBadgeTarget,
-    } = useReportActionsListScroll({
-        reportID,
-        // Hidden surveys still prove that the selected page contains the newest action.
-        sortedVisibleReportActions: paymentFilteredVisibleReportActions,
-        renderedVisibleReportActions: listData,
-        reportActionIDToDisplayIndex,
-        hasScrolledOverThreshold,
-        markNewestActionAsRead,
-        completeSkippedMarkAsRead,
-        unreadMarkerReportActionID,
-        unreadMarkerReportActionIndex: unreadMarkerListIndex,
-        draftAutoScrollKey,
-        focusRequestedReportActionID,
-        actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
-        linkedReportActionID,
-        onScrolledOverThresholdChange: setHasScrolledOverThreshold,
-        onLayout: recordTimeToMeasureItemLayout,
-    });
+    const {listID, listProps, isFloatingMessageCounterVisible, isActionBadgeAboveViewport, isActionBadgeBelowViewport, scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget} =
+        useReportActionsListProps({
+            reportID,
+            // Hidden surveys still prove that the selected page contains the newest action.
+            sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
+            renderedVisibleReportActions: listData,
+            reportActionIDToDisplayIndex,
+            hasScrolledOverThreshold,
+            markNewestActionAsRead,
+            completeSkippedMarkAsRead,
+            unreadMarkerReportActionID,
+            unreadMarkerReportActionIndex: unreadMarkerListIndex,
+            draftAutoScrollKey,
+            focusRequestedReportActionID,
+            actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
+            linkedReportActionID,
+            onScrolledOverThresholdChange: setHasScrolledOverThreshold,
+            onLayout: recordTimeToMeasureItemLayout,
+        });
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 
@@ -294,7 +251,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderScrollComponent={renderActionSheetAwareScrollView}
                     contentContainerStyle={styles.chatContentScrollView}
                     ListHeaderComponent={listHeaderComponent}
-                    ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
+                    ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
                     // Android scrolls a focused input into view from where it would sit if its row were not flipped by the

@@ -15,6 +15,7 @@ import {
     getFileNameWithFallback,
     getFileValidationErrorText,
     getImageDimensionsAfterResize,
+    getMimeType,
     isErrorResponseForFileDownload,
     isHighResolutionImage,
     isLabelledDng,
@@ -57,6 +58,37 @@ describe('FileUtils', () => {
             const file = splitExtensionFromFileName('image');
             expect(file.fileName).toEqual('image');
             expect(file.fileExtension).toEqual('');
+        });
+    });
+
+    describe('getMimeType', () => {
+        it.each([
+            ['mp4', 'video/mp4'],
+            ['MP4', 'video/mp4'],
+            ['mov', 'video/quicktime'],
+            ['webm', 'video/webm'],
+            ['mkv', 'video/x-matroska'],
+            ['avi', 'video/x-msvideo'],
+            ['3gp', 'video/3gpp'],
+            ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            ['txt', 'text/plain'],
+            ['csv', 'text/csv'],
+            ['pdf', 'application/pdf'],
+            ['html', 'text/html'],
+            ['xml', 'application/xml'],
+            ['zip', 'application/zip'],
+        ])('should resolve the %s extension to %s', (fileExtension, expectedMimeType) => {
+            // Given an extension the Android "Open" action hands to the OS to pick a viewer
+            // When the MIME type is resolved
+            // Then it is a specific type, because application/octet-stream leaves the OS with no app that can open the file
+            expect(getMimeType(fileExtension)).toBe(expectedMimeType);
+        });
+
+        it('should fall back to application/octet-stream for an unrecognized extension', () => {
+            // Given an extension the helper does not know
+            // When the MIME type is resolved
+            // Then the generic binary type is returned
+            expect(getMimeType('nope')).toBe('application/octet-stream');
         });
     });
 
@@ -692,19 +724,31 @@ describe('FileUtils', () => {
             expect(result).toEqual({uri: 'file://resized.jpg', name: 'large.jpg', type: 'image/jpeg', width: 3000, height: 2000});
         });
 
-        it('should resize a 12 MiB image when given the receipt limit', async () => {
-            // Given a 12 MiB receipt: over the 10 MiB receipt limit, under the 24 MiB attachment limit
+        it('should resize an image above the receipt limit', async () => {
+            // Given a receipt that is too large for the server
             jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
             jest.mocked(ImageSize.getSize).mockResolvedValue({width: 8000, height: 6000});
             jest.mocked(getImageManipulator).mockResolvedValue(Object.assign(new File(['resized'], 'receipt.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg'}));
-            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1};
 
             // When it is resized against the receipt limit
-            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
 
             // Then it is resized instead of being uploaded over the receipt limit
             expect(getImageManipulator).toHaveBeenCalled();
             expect(result.uri).toBe('file://resized.jpg');
+        });
+
+        it('should not resize a 12 MiB receipt image', async () => {
+            // Given a receipt above 10 MiB but below the server's 24 MiB limit
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+
+            // When checking whether it needs resizing against the receipt limit
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+
+            // Then it retains its original quality because the server accepts its size
+            expect(getImageManipulator).not.toHaveBeenCalled();
+            expect(result).toBe(file);
         });
 
         it('should not resize a 12 MiB image when no limit is given', async () => {
@@ -743,6 +787,24 @@ describe('FileUtils', () => {
             parameters.some(() => false);
             return path;
         };
+
+        it.each([
+            [false, 'attachmentPicker.sizeExceededWithLimit'],
+            [true, 'attachmentPicker.sizeLimitExceeded'],
+        ])('uses the 24 MB receipt limit in the warning when multiple files is %s', (isValidatingMultipleFiles, translationKey) => {
+            // Given a receipt size error for a single file or a batch
+            const recordTranslation = jest.fn();
+            const translate: LocaleContextProps['translate'] = (path, ...parameters) => {
+                recordTranslation(path, ...parameters);
+                return path;
+            };
+
+            // When formatting the warning
+            getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE, isValidatingMultipleFiles}, {isValidatingReceipt: true});
+
+            // Then the displayed limit matches the new upload limit
+            expect(recordTranslation).toHaveBeenCalledWith(translationKey, 24);
+        });
 
         it('should return correct error text for IMAGE_DIMENSIONS_TOO_LARGE', () => {
             const result = getFileValidationErrorText(mockTranslate, {error: CONST.FILE_VALIDATION_ERRORS.IMAGE_DIMENSIONS_TOO_LARGE});

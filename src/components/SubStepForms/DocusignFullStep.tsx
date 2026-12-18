@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import mapCurrencyToCountry from '@libs/mapCurrencyToCountry';
+import {hasOwnKey} from '@libs/ObjectUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import {clearErrorFields, clearErrors, setDraftValues, setErrorFields} from '@userActions/FormActions';
@@ -132,7 +133,10 @@ function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackB
                     size={CONST.BUTTON_SIZE.LARGE}
                     style={[styles.w100, styles.mb15]}
                     onPress={() => {
-                        openLink(CONST.DOCUSIGN_POWERFORM_LINK[country as 'CA' | 'AU' | 'US'], environmentURL, false, session);
+                        if (!hasOwnKey(CONST.DOCUSIGN_POWERFORM_LINK, country)) {
+                            return;
+                        }
+                        openLink(CONST.DOCUSIGN_POWERFORM_LINK[country], environmentURL, false, session);
                     }}
                 >
                     <Button.Text>{translate('docusignStep.takeMeTo')}</Button.Text>
