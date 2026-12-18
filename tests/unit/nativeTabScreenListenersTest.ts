@@ -1,7 +1,7 @@
 import navigateToInboxTab from '@components/Navigation/NavigationTabBar/navigateToInboxTab';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
-import tabScreenListeners, {isNativeTabSelectionEnabled} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabScreenListeners';
+import tabScreenListeners, {isNativeTabItemSelectedOverCurrentTabOnPress, isNativeTabSelectionEnabled} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabScreenListeners';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -74,8 +74,23 @@ describe('tabScreenListeners', () => {
         expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.REPORTS, unrestored)).toBe(true);
         expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.EXPENSES, anonymous)).toBe(false);
         expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.REPORTS, anonymous)).toBe(false);
-        // And More is never selected by a tap, because it opens a menu rather than a tab
+        // And a tap never switches to More, because it opens a menu rather than a tab
         expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.MORE, unrestored)).toBe(false);
+    });
+
+    it('has the bar select More over the current screen at the tap only for a signed-in user', () => {
+        // Given a signed-in user, whose More press opens the menu that keeps More selected, and an anonymous user, whose
+        // More press shows the sign-in modal instead
+        const signedIn = {isAnonymousUser: false};
+        const anonymous = {isAnonymousUser: true};
+
+        // When the bar is told which items it selects itself at the tap without switching tabs
+        // Then More is one only for the signed-in user, since nothing would keep it selected for the anonymous one
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.NATIVE_TAB_ITEM.MORE, signedIn)).toBe(true);
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.NATIVE_TAB_ITEM.MORE, anonymous)).toBe(false);
+        // And no other item is, as their taps switch to a tab
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.NATIVE_TAB_ITEM.EXPENSES, signedIn)).toBe(false);
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.HOME, signedIn)).toBe(false);
     });
 
     it('leaves the placeholder presses to their own handlers', () => {

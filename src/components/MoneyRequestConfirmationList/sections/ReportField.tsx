@@ -1,5 +1,6 @@
 import DropdownField from '@components/DropdownField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
+import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import useLocalize from '@hooks/useLocalize';
@@ -8,7 +9,7 @@ import useOutstandingReports from '@hooks/useOutstandingReports';
 import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -64,6 +65,7 @@ type ReportFieldProps = {
 
 function ReportField({selectedParticipants, iouType, reportID, reportActionID, action, transactionID, isPerDiemRequest, isPolicyExpenseChat}: ReportFieldProps) {
     const {shouldUseDropdownRows} = useExpenseFormLayout();
+    const {onActiveFieldChange} = useConfirmationFields();
     const {translate, localeCompare} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const ownerAccountID = selectedParticipants?.at(0)?.ownerAccountID;
@@ -147,7 +149,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         return [reportIDToUse, reportToUse ?? undefined] as const;
     })();
 
-    const derivedReportName = useDerivedReportNameByReportID(selectedReportID);
+    const derivedReportName = useReportName(selectedReportID);
 
     const reportName = (() => {
         const name = getReportName(selectedReport, derivedReportName);
@@ -185,6 +187,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
                     // flattened first. Plain names pass through unchanged, with their entities decoded.
                     value={Parser.htmlToText(reportName)}
                     onPress={openReportPage}
+                    onOpen={onActiveFieldChange}
                     shouldOpenInDropdown={shouldOpenInDropdown}
                     listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                     renderDropdown={(dropdownProps) =>
