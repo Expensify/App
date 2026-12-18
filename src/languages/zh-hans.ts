@@ -1082,6 +1082,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > 公司卡片`,
             },
             fixPersonalCardConnection: {title: ({cardName}: {cardName?: string}) => (cardName ? `修复 ${cardName} 个人卡连接` : '修复个人银行卡连接'), subtitle: '钱包'},
+            retryFailedExports: {
+                title: ({integrationName}: {integrationName: string}) => `将导出失败的报表重新导出到 ${integrationName}`,
+                subtitle: ({policyName}: {policyName: string}) => policyName,
+            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `修复 ${integrationName} 连接`,
                 defaultSubtitle: '工作区',
@@ -1767,6 +1771,7 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: '扫描多张收据',
         scanMultipleReceiptsDescription: '一次性拍下所有收据的照片，然后自行确认详情，或由我们替你完成。',
         receiptScanInProgress: '收据扫描进行中',
+        failedExportToRetry: ({integrationName}: {integrationName: string}) => `此报表导出到 ${integrationName} 时失败。您现在可以重新导出。`,
         receiptScanInProgressDescription: '收据扫描中。请稍后再查看，或立即输入详细信息。',
         removeFromReport: '从报表中移除',
         moveToPersonalSpace: '将报销移至你的个人空间',
@@ -8600,6 +8605,23 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `您的 QuickBooks Online 连接将于 ${date} 过期。`,
+            failedExportsToRetry: {
+                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
+                    one: `1 份报表导出到 ${integrationName} 失败。`,
+                    other: `${count} 份报表导出到 ${integrationName} 失败。`,
+                }),
+                title: '导出失败',
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `此报表未能导出到 ${integrationName}。选择它以重新导出或忽略此失败。`,
+                    other: `这些报表未能导出到 ${integrationName}。请选择要重新导出或忽略的报表。`,
+                }),
+                reportDetails: ({date}: {date: string}) => `失败于 ${date}`,
+                exportReports: ({count}: {count: number}) => ({
+                    one: '导出 1 份报表',
+                    other: `导出 ${count} 份报表`,
+                }),
+                emptyState: '没有需要查看的导出失败',
+            },
             qboConnectionExpired: ({date}: {date: string}) => `您与 QuickBooks Online 的连接已于 ${date} 过期。`,
             netSuiteOAuthMigrationRequired: '请在 2027 年 2 月前将您的 NetSuite 连接升级到 OAuth 2.0。',
             netSuiteOAuthMigrationRequiredUrgent: '您的 NetSuite 连接需要立即升级到 OAuth 2.0。',

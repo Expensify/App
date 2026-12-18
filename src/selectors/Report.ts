@@ -231,8 +231,8 @@ const createOutstandingReportsForPolicySelector =
         outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID];
 
 /**
- * Selects archived report NVPs for the current report and possible "Move expense" destination reports.
- * This limits updates to data used to determine whether each destination report is archived.
+ * Selects archived report NVPs for the current report and possible "Move expense" destination reports, and the `exportFailedTime` of the current report.
+ * This limits updates to data used to determine whether each destination report is archived and whether the export of the current report failed.
  */
 const createMoveExpenseReportNVPSelector = (outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>, currentReportID: string | undefined) => {
     const moveExpenseReportIDs = new Set<string>();
@@ -253,11 +253,15 @@ const createMoveExpenseReportNVPSelector = (outstandingReportsByPolicyID: OnyxEn
         for (const reportID of moveExpenseReportIDs) {
             const key = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}` as const;
             const reportNVP = reportNameValuePairs?.[key];
-            if (!isArchivedReport(reportNVP)) {
+            const exportFailedTime = reportID === currentReportID ? reportNVP?.exportFailedTime : undefined;
+            if (!isArchivedReport(reportNVP) && !exportFailedTime) {
                 continue;
             }
 
-            moveExpenseReportNVPs[key] = {private_isArchived: reportNVP?.private_isArchived};
+            moveExpenseReportNVPs[key] = {
+                ...(isArchivedReport(reportNVP) && {private_isArchived: reportNVP?.private_isArchived}),
+                ...(exportFailedTime && {exportFailedTime}),
+            };
         }
 
         return moveExpenseReportNVPs;

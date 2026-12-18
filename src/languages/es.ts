@@ -1080,6 +1080,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: ({cardName}: {cardName?: string}) => (cardName ? `Arreglar la conexión de la tarjeta personal de ${cardName}` : 'Arreglar la conexión de la tarjeta personal'),
                 subtitle: 'Billetera',
             },
+            retryFailedExports: {
+                title: ({integrationName}: {integrationName: string}) => `Volver a exportar los informes con errores a ${integrationName}`,
+                subtitle: ({policyName}: {policyName: string}) => policyName,
+            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `Reconectar con ${integrationName}`,
                 defaultSubtitle: 'Espacio de trabajo',
@@ -1821,6 +1825,7 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Escanea varios recibos',
         scanMultipleReceiptsDescription: 'Haz fotos de todos tus recibos a la vez y confirma los detalles tú mismo o nosotros lo haremos por ti.',
         receiptScanInProgress: 'Escaneado de recibo en proceso',
+        failedExportToRetry: ({integrationName}: {integrationName: string}) => `No se pudo exportar este informe a ${integrationName}. Ahora puedes exportarlo de nuevo.`,
         receiptScanInProgressDescription: 'Escaneado de recibo en proceso. Vuelve a comprobarlo más tarde o introduce los detalles ahora.',
         removeFromReport: 'Eliminar del informe',
         moveToPersonalSpace: 'Mover gastos a tu espacio personal',
@@ -8844,6 +8849,23 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
+            failedExportsToRetry: {
+                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
+                    one: `1 informe no se pudo exportar a ${integrationName}.`,
+                    other: `${count} informes no se pudieron exportar a ${integrationName}.`,
+                }),
+                title: 'Exportaciones fallidas',
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Este informe no se pudo exportar a ${integrationName}. Selecciónalo para exportarlo de nuevo o para ignorar el error.`,
+                    other: `Estos informes no se pudieron exportar a ${integrationName}. Selecciona los informes que quieres exportar de nuevo o ignorar.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Falló el ${date}`,
+                exportReports: ({count}: {count: number}) => ({
+                    one: 'Exportar 1 informe',
+                    other: `Exportar ${count} informes`,
+                }),
+                emptyState: 'No hay exportaciones fallidas para revisar',
+            },
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Tu conexión con NetSuite requiere una actualización inmediata a OAuth 2.0.',

@@ -667,7 +667,14 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
     return !hasBankPaymentAction;
 }
 
-function isExportAction(currentUserAccountID: number, currentUserLogin: string, report: Report, policy?: Policy, reportActions?: OnyxEntry<ReportActions> | ReportAction[]): boolean {
+/**
+ * Returns true when the user can export the reports of the policy to its accounting integration.
+ */
+function canExportToIntegration(policy: Policy, login: string): boolean {
+    return canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) || isPreferredExporter(policy, login);
+}
+
+function isExportAction(currentUserAccountID: number, currentUserLogin: string, report: Report, policy?: Policy, exportFailedTime?: string | number): boolean {
     if (!policy) {
         return false;
     }
@@ -682,7 +689,7 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
         return (
             connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO &&
             (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.SUBMITTED &&
-            hasExportErrorUtils(reportActions, report) &&
+            hasExportErrorUtils(report, exportFailedTime) &&
             (isReportManagerUtils(report, currentUserAccountID) || isPolicyAdmin(policy, currentUserLogin))
         );
     }
@@ -702,9 +709,7 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
         return false;
     }
 
-    const hasAccountingExportPermission = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
-
-    return hasAccountingExportPermission || isPreferredExporter(policy, currentUserLogin);
+    return canExportToIntegration(policy, currentUserLogin);
 }
 
 function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: string, report: Report, bankAccountList: OnyxEntry<BankAccountList>, policy?: Policy): boolean {
@@ -745,9 +750,7 @@ function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: stri
         return true;
     }
 
-    const hasAccountingExportPermission = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
-
-    return hasAccountingExportPermission || isPreferredExporter(policy, currentUserLogin);
+    return canExportToIntegration(policy, currentUserLogin);
 }
 
 function isHoldAction(
@@ -1220,7 +1223,7 @@ function getSecondaryReportActions({
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
 
     const isExported = isExportedUtils(reportActions, report);
-    const hasExportError = hasExportErrorUtils(reportActions, report);
+    const hasExportError = hasExportErrorUtils(report, reportNameValuePairs?.exportFailedTime);
     const didExportFail = !isExported && hasExportError;
 
     // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
@@ -1458,9 +1461,10 @@ function getReportAccountingExportActions(
     bankAccountList: OnyxEntry<BankAccountList>,
     policy?: Policy,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
+    exportFailedTime?: string | number,
 ): Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> = [];
-    if (isExportAction(currentUserAccountID, currentUserLogin, report, policy, reportActions) && !isExportInProgress(reportActions)) {
+    if (isExportAction(currentUserAccountID, currentUserLogin, report, policy, exportFailedTime) && !isExportInProgress(reportActions)) {
         options.push(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
     }
 
@@ -1637,6 +1641,7 @@ function getSecondaryTransactionThreadActions({
     return options;
 }
 export {
+    canExportToIntegration,
     getSecondaryReportActions,
     getSecondaryTransactionThreadActions,
     isMergeActionForSelectedTransactions,
