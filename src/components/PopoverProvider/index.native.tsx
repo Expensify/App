@@ -1,6 +1,8 @@
+import type {RefObject} from 'react';
+
 import React, {useContext} from 'react';
 
-import type {PopoverContextProps} from './types';
+import type {AnchorType, PopoverContextProps} from './types';
 
 type PopoverStateContextType = {
     isOpen: boolean;
@@ -11,7 +13,7 @@ type PopoverStateContextType = {
 type PopoverActionsContextType = {
     onOpen: () => void;
     close: () => void;
-    setActivePopoverExtraAnchorRef: () => void;
+    setActivePopoverExtraAnchorRef: (ref?: RefObject<AnchorType>) => void;
 };
 
 const defaultPopoverActionsContext: PopoverActionsContextType = {
