@@ -388,8 +388,8 @@ export default {
     checkboxTableHitAreaInset: (40 - checkboxSize) / 2,
     // WCAG 2.5.8 (target size, level AA) minimum for a pointer target
     selectionButtonMinimumHitArea: 24,
-    radioButtonSize: 20,
-    radioButtonCaretSize: 14,
+    radioButtonSize: 16,
+    radioButtonDotSize: 6,
     checkboxLabelActiveOpacity: 0.7,
     checkboxLabelHoverOpacity: 1,
     avatarChatSpacing: 12,

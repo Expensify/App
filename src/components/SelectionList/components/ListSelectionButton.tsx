@@ -32,6 +32,9 @@ type ListSelectionButtonProps<TItem extends ListItem> = {
 
     /** Tab index for the button, pass -1 to remove it from the tab order */
     tabIndex?: -1 | 0;
+
+    /** Whether the row that presses this button is hovered */
+    isHovered?: boolean;
 };
 
 function ListSelectionButton<TItem extends ListItem>({
@@ -46,6 +49,7 @@ function ListSelectionButton<TItem extends ListItem>({
     shouldUseOptimisticSelection = false,
     testID,
     tabIndex,
+    isHovered,
 }: ListSelectionButtonProps<TItem>) {
     const label = accessibilityLabel ?? item.text ?? '';
 
@@ -81,6 +85,7 @@ function ListSelectionButton<TItem extends ListItem>({
             testID={testID ?? `${CONST.SELECTION_BUTTON_TEST_ID}${label}`}
             tabIndex={tabIndex}
             accessible={false}
+            isHovered={isHovered}
         />
     );
 }
