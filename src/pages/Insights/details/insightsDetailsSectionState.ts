@@ -66,6 +66,7 @@ function getInsightsDetailsSectionStates({details, isOffline, biggestChangesGrou
             responseJsonCode: hasBiggestChangesErrors ? details?.biggestChangesResponseJsonCode?.[biggestChangesGroupBy] : details?.detailsResponseJsonCode,
         }),
         [CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES]: topExpensesState,
+        [CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN]: getState(details?.breakdown !== undefined),
     };
     return {
         ...stateBySection,

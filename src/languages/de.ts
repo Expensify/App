@@ -1515,6 +1515,7 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Erstellen',
             lessThanHours: (formattedHours: string) => `<${formattedHours} Stunden`,
         },
+        topSubmitters: 'Top-Einreichende',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',

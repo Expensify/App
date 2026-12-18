@@ -1552,6 +1552,7 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        topSubmitters: 'Κορυφαίοι υποβάλλοντες',
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',

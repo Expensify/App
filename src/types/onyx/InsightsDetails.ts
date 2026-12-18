@@ -50,6 +50,23 @@ type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy
     average: number;
 } & InsightsBiggestChangeItemByGroupBy[TGroupBy];
 
+/** What the Breakdown section lists: submitters on a violation type's panel, violation types on a member's */
+type InsightsBreakdownGroupBy = typeof CONST.SEARCH.GROUP_BY.FROM | typeof CONST.SEARCH.GROUP_BY.VIOLATION;
+
+/** The item's violations across the Date range, broken down by the other dimension, most violations first */
+type InsightsDetailsBreakdown = {
+    groupBy: InsightsBreakdownGroupBy;
+    items: Array<
+        {
+            /** Expense-level violations, leaving out report-level ones */
+            count: number;
+
+            /** Percentage of the panel's item's violations */
+            shareOfTotal: number;
+        } & ({accountID: number} | {violation: string})
+    >;
+};
+
 /** Data of one Insights Details panel */
 type InsightsDetails = {
     summary?: InsightsDetailsSummary;
@@ -59,6 +76,8 @@ type InsightsDetails = {
 
     /** Items with the largest change from their own average, largest first, keyed by grouping */
     biggestChanges?: {[TGroupBy in InsightsBiggestChangesGroupBy]?: Array<InsightsDetailsBiggestChange<TGroupBy>>};
+
+    breakdown?: InsightsDetailsBreakdown;
 
     /** Errors of the request for the whole panel */
     detailsErrors?: Errors;
@@ -76,5 +95,5 @@ type InsightsDetails = {
     eligiblePolicyIDs?: string[];
 };
 
-export type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary};
+export type {InsightsBiggestChangesGroupBy, InsightsBreakdownGroupBy, InsightsDetailsBiggestChange, InsightsDetailsBreakdown, InsightsDetailsHistoryPeriod, InsightsDetailsSummary};
 export default InsightsDetails;

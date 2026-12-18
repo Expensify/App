@@ -1500,6 +1500,7 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        topSubmitters: '上位の提出者',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
