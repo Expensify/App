@@ -1,9 +1,11 @@
 import Button from '@components/Button';
 import EmptySelectionListContent from '@components/EmptySelectionListContent';
 import FormHelpMessage from '@components/FormHelpMessage';
+import {PressableWithoutFeedback} from '@components/Pressable';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section} from '@components/SelectionList/SelectionListWithSections/types';
+import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -115,7 +117,7 @@ function MoneyRequestAttendeeSelector({
             ],
         }));
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, selectOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
         includeUserToInvite: true,
         excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
@@ -229,6 +231,20 @@ function MoneyRequestAttendeeSelector({
 
         if (availableOptions.commaSeparatedOptions.length > 0) {
             newSections.push({
+                customHeader: (
+                    <PressableWithoutFeedback
+                        style={[styles.ph5, styles.pv3]}
+                        onPress={() => {
+                            selectOptions(availableOptions.commaSeparatedOptions);
+                            setSearchTerm('');
+                        }}
+                        accessibilityRole={CONST.ROLE.BUTTON}
+                        accessibilityLabel={translate('workspace.people.selectAll')}
+                        sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST.ATTENDEES_SELECT_ALL}
+                    >
+                        <Text style={styles.link}>{translate('workspace.people.selectAll')}</Text>
+                    </PressableWithoutFeedback>
+                ),
                 data: availableOptions.commaSeparatedOptions,
                 sectionIndex: 3,
             });

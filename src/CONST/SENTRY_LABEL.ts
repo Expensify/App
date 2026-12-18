@@ -1775,6 +1775,7 @@ const SENTRY_LABEL = {
         PARTICIPANTS_NEW_WORKSPACE_BUTTON: 'MoneyRequest-ParticipantsNewWorkspaceButton',
         PARTICIPANTS_IMPORT_CONTACTS_ITEM: 'MoneyRequest-ParticipantsImportContacts',
         ATTENDEES_SAVE_BUTTON: 'MoneyRequest-AttendeesSaveButton',
+        ATTENDEES_SELECT_ALL: 'MoneyRequest-AttendeesSelectAll',
         CONFIRMATION_SUBMIT_BUTTON: 'MoneyRequest-ConfirmationSubmitButton',
         CONFIRMATION_SPLIT_BUTTON: 'MoneyRequest-ConfirmationSplitButton',
         CONFIRMATION_TRACK_BUTTON: 'MoneyRequest-ConfirmationTrackButton',
