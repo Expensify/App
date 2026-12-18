@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
     },
     common: {
+        dateSegments: {year: 'Année', month: 'Mois', day: 'Jour'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} jour`,
             other: `${count} jours`,
@@ -471,8 +472,7 @@ const translations: TranslationDeepObject<typeof en> = {
             `Si vous quittez cet espace de travail, vous serez remplacé en tant qu’exportateur préféré par ${workspaceOwner}, le responsable de l’espace de travail.`,
         leaveWorkspaceConfirmationTechContact: (workspaceOwner: string) =>
             `Si vous quittez cet espace de travail, vous serez remplacé en tant que contact technique par ${workspaceOwner}, le responsable de l'espace de travail.`,
-        leaveWorkspaceReimburser:
-            'Vous ne pouvez pas quitter cet espace de travail en tant que rembourseur. Définissez un nouveau rembourseur dans Espaces de travail > Effectuer ou suivre les paiements, puis réessayez.',
+        leaveWorkspaceReimburser: 'Vous ne pouvez pas quitter cet espace de travail en tant que payeur. Veuillez définir un nouveau payeur dans Workflows > Paiements, puis réessayer.',
         reimbursable: 'Remboursable',
         nonReimbursable: 'Non remboursable',
         editYourProfile: 'Modifier votre profil',
@@ -580,6 +580,16 @@ const translations: TranslationDeepObject<typeof en> = {
         exportsTo: 'Exports vers',
         shareReport: 'Partager la note de frais',
         reportShared: 'Note de frais partagée',
+        archive: 'Archiver',
+        leaveWorkspacesConfirmation: 'Si vous quittez ces espaces de travail :',
+        leaveWorkspacesConsequenceMember: 'Vous ne pourrez pas leur soumettre de dépenses',
+        leaveWorkspacesConsequenceAuditor: 'Vous ne pourrez pas afficher leurs notes de frais et leurs paramètres',
+        leaveWorkspacesConsequenceAdmin: 'Vous ne pourrez pas gérer leurs paramètres',
+        leaveWorkspacesConsequenceApprover: 'Le responsable de l’espace de travail vous remplacera dans le workflow d’approbation',
+        leaveWorkspacesConsequenceExporter: 'Le responsable de l’espace de travail vous remplacera comme exportateur préféré',
+        leaveWorkspacesConsequenceTechContact: 'Le responsable de l’espace de travail vous remplacera en tant que contact technique',
+        leaveWorkspacesFailed:
+            'Vous ne pouvez pas quitter les espaces de travail dont vous êtes le responsable ou sur lesquels vous êtes défini comme payeur. Veuillez vérifier ceux‑ci, puis réessayer.',
         dayCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
             one: (count: number) => `${formattedCount ?? count} jour`,
             other: (count: number) => `${formattedCount ?? count} jours`,
@@ -601,6 +611,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Dépense suivante',
         previousReport: 'Note de frais précédente',
         nextReport: 'Note de frais suivante',
+        showCalendar: (fieldName: string) => `Afficher le calendrier pour ${fieldName}`,
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -1427,6 +1438,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Dépenses signalées',
         noFlaggedExpensesInRange: 'Aucune dépense signalée dans cet intervalle',
+        editRule: 'Modifier la règle',
         biggestChanges: 'Principaux changements',
         noSpenderData: 'Aucune donnée sur les dépensiers pour cette période.',
         chartEmptyState: {
@@ -1660,6 +1672,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Améliorations des reçus activées',
         processingReceipt: 'Traitement du reçu...',
         receiptCaptured: 'Reçu capturé',
+        autoCaptureHoldStill: 'Ne bougez pas, capture du reçu en cours',
         shutter: 'Prendre une photo',
         gallery: 'Galerie',
         deleteReceipt: 'Supprimer le reçu',
@@ -2067,6 +2080,10 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Vous ne pouvez pas soumettre cette note de frais, car toutes les dépenses sont en attente. Supprimez le blocage pour soumettre.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car toutes les dépenses sont en attente. Supprimez le blocage pour continuer.',
+            heldCorporateCardExpensesDescription:
+                'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
+            heldCorporateCardExpensesMarkAsDoneDescription:
+                'Vous ne pouvez pas marquer cette note de frais comme terminée, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour continuer.',
             reportsNotSubmittedTitle: 'Soumettre des notes de frais',
             reportsNotMarkedAsDoneTitle: 'Marquer les notes de frais comme terminées',
             reportsNotSubmittedDescription: "Ces notes de frais n'ont pas pu être soumises. Vérifiez qu'aucune dépense n'est en attente ou en suspens, puis réessayez.",
@@ -2159,7 +2176,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Nous n’avons pas pu configurer ce paiement. Notre partenaire de paiement ne peut pas envoyer d’argent vers un compte bancaire en ${currency} pour le moment, et nous avons été informés. Pour payer maintenant, utilisez un autre moyen de paiement et marquez la note de frais comme payée.`,
             downloadReceipt: 'Télécharger le reçu',
-            paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
+            paymentServicesProvidedByWise: 'Les services de paiement sont fournis par Wise',
             companyPaid: 'Payé par l’entreprise',
             vet: 'VET (taux effectif)',
             floatingRateNote: ({currency}: {currency: string}) => `Le taux de change ${currency} n’est pas garanti, de sorte que le montant que le salarié reçoit est une estimation.`,
@@ -3307,7 +3324,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Vérifions que tout est correct',
             representative: {
                 title: 'Nous avons besoin de quelques informations',
-                description: 'Nous sommes tenus de recueillir ces informations pour traiter les paiements.',
+                description: 'Nous recueillons ces informations afin que notre prestataire de paiement puisse traiter vos paiements internationaux.',
                 legalFirstName: 'Prénom légal',
                 legalLastName: 'Nom de famille légal',
                 ssn: 'Numéro de sécurité sociale ou ITIN',
@@ -3567,13 +3584,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Accepter les conditions',
-                subtitle: 'Veuillez accepter les conditions ci-dessous.',
+                subtitle: 'Pour traiter vos remboursements internationaux, Expensify s’associe à Wise. Veuillez accepter les conditions ci-dessous.',
                 certify: 'Je certifie que les informations fournies sont exactes et véridiques.',
                 expensifyTerms: `J’accepte les <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">conditions générales</a> et la <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">politique de confidentialité</a> d’Expensify.`,
                 expensifyTermsAccessibilityLabel: 'J’accepte les conditions générales et la politique de confidentialité d’Expensify.',
-                wiseTerms: `En cliquant sur Confirmer, j’accepte les <a href="${CONST.WISE.TERMS_URL}">Conditions d’utilisation</a> de Wise, je consens à recevoir des documents électroniques comme indiqué dans la <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Politique de communications électroniques</a> de Wise, ainsi que sa <a href="${CONST.WISE.PRIVACY_URL}">Politique de confidentialité</a>.`,
+                wiseTerms: `<strong>En cliquant sur Confirmer</strong>, j’autorise Wise à traiter mes transferts et j’accepte les <a href="${CONST.WISE.TERMS_URL}">Conditions d’utilisation</a> de Wise, je consens à recevoir des documents électroniques comme décrit dans la <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Politique de communications électroniques</a> de Wise et j’accepte la <a href="${CONST.WISE.PRIVACY_URL}">Politique de confidentialité</a> de Wise.`,
                 wiseTermsAccessibilityLabel:
-                    'En cliquant sur Confirmer, j’accepte les Conditions d’utilisation de Wise, je consens à recevoir des documents électroniques comme indiqué dans la Politique de communications électroniques de Wise, ainsi que sa Politique de confidentialité.',
+                    'En cliquant sur Confirmer, j’autorise Wise à traiter mes transferts et j’accepte les Conditions d’utilisation de Wise, je consens à recevoir des documents électroniques comme décrit dans la Politique de communications électroniques de Wise et j’accepte la Politique de confidentialité de Wise.',
                 error: 'Veuillez accepter toutes les conditions pour continuer.',
             },
             moreInfoNeeded: {
@@ -3589,6 +3606,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Compte approuvé', heading: 'Approuvé pour être payé dans le monde entier', description: "Payez les membres où qu'ils soient."},
             rejected: {title: 'Compte bancaire rejeté', heading: 'Notre partenaire a rejeté votre compte bancaire', description: "Discutez avec Concierge pour plus d'informations."},
+            kycReviewError: {title: 'Problème de vérification', description: 'Un problème est survenu du côté de notre partenaire de paiement. Veuillez réessayer.'},
             directDebitRequired: {
                 headerTitle: 'Autoriser le prélèvement automatique',
                 title: 'Autoriser le prélèvement automatique',
@@ -3912,9 +3930,22 @@ ${amount} pour ${merchant} - ${date}`,
         submitButton: 'Ajouter un workflow',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Choisir un flux de travail',
+        createNewWorkflow: 'Créer un nouveau flux de travail',
+        memberNewWorkflowHeader: 'Ajoutez d’autres approbateurs et confirmez.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Ajouter un nouveau flux de travail pour ${member} avec ${approver} comme premier approbateur.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} est le premier approbateur dans plus d’un flux de travail. Choisissez celui que ${member} doit rejoindre.`,
+        memberChangeDescription: ({member}: {member: string}) => `Modifier le premier approbateur déplace uniquement ${member} vers un autre flux de travail.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} rejoindra ce flux de travail.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} passera à ce nouveau flux de travail.`,
         title: 'Modifier le workflow d’approbation',
         deleteTitle: 'Supprimer le workflow d’approbation',
         deletePrompt: 'Voulez-vous vraiment supprimer ce workflow d’approbation ? Tous les membres suivront ensuite le workflow par défaut.',
+        hiddenRoutesTitle: 'Certaines notes de frais seront acheminées différemment',
+        hiddenRoutesPrompt:
+            'Ce flux de travail a été configuré avec des approbateurs qui envoient certaines notes de frais à d’autres approbateurs, en fonction du total de la note de frais. L’enregistrer conserve uniquement les approbateurs affichés ici, de sorte que chaque note de frais passera par eux.',
     },
     workflowsExpensesFromPage: {
         title: 'Dépenses de',
@@ -5824,7 +5855,6 @@ ${amount} pour ${merchant} - ${date}`,
             categories: 'Catégories',
             vendors: 'Fournisseurs',
             noVendorsFound: 'Aucun fournisseur trouvé',
-            noVendorsFoundDescription: 'Ajoutez des fournisseurs dans votre logiciel de comptabilité et resynchronisez la connexion.',
             tags: 'Tags',
             customField1: 'Champ personnalisé 1',
             customField2: 'Champ personnalisé 2',
@@ -5862,7 +5892,7 @@ ${amount} pour ${merchant} - ${date}`,
             archive: 'Archiver l’espace de travail',
             archiveConfirmation: 'Voulez-vous vraiment archiver cet espace de travail ?',
             archiveWithThirdPartyCardsConfirmation:
-                'Voulez-vous vraiment archiver cet espace de travail ? Cela désassignera toutes les cartes de crédit des utilisateurs et supprimera définitivement toutes les dépenses de carte non soumises.',
+                'Voulez-vous vraiment archiver cet espace de travail ? Cela retirera l’assignation de toutes les cartes de crédit des membres et supprimera définitivement toutes les dépenses de carte non soumises.',
             archiveWithExpensifyCardsConfirmation:
                 'Voulez-vous vraiment archiver cet espace de travail ? Cela fixera toutes les limites des Expensify Card à 0 $ et refusera automatiquement toute nouvelle tentative d’achat.',
             unarchive: 'Désarchiver',
@@ -5939,6 +5969,8 @@ ${amount} pour ${merchant} - ${date}`,
                         return 'Éditeur';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Administrateur de carte';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Administrateur des intégrations';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Administrateur des personnes';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -5996,6 +6028,28 @@ ${amount} pour ${merchant} - ${date}`,
             roleSelectorDescription: `Assignez un rôle pour gérer les autorisations d’espace de travail d’un membre. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Comparer les rôles d’espace de travail</a>.`,
             roleSelectorFeedback: 'Vous ne voyez pas le rôle dont vous avez besoin ?',
             roleSelectorFeedbackLink: 'Faites-le nous savoir',
+            archiveWorkspacesConfirmation: 'Voulez-vous vraiment archiver ces espaces de travail ?',
+            archiveWorkspacesConfirmationWithConsequences: 'Voulez-vous vraiment archiver ces espaces de travail ? Cela va :',
+            archiveConsequenceExpensifyCardLimits: 'Définir toutes les limites de la Carte Expensify à 0 $',
+            archiveConsequenceDeclinePurchases: 'Refuser automatiquement toute nouvelle tentative d’achat',
+            archiveConsequenceUnassignCards: "Retirer l'assignation de toutes les cartes de crédit des membres",
+            archiveConsequenceDeleteCardExpenses: 'Supprimer définitivement toutes les dépenses par carte non soumises',
+            setAsDefaultShort: 'Définir comme valeur par défaut',
+            exportMembers: 'Exporter les membres',
+            archiveWorkspacesTitle: () => ({
+                one: 'Archiver 1 espace de travail ?',
+                other: (count: number) => `Archiver ${count} espaces de travail ?`,
+            }),
+            leaveWorkspacesTitle: () => ({
+                one: 'Quitter 1 espace de travail ?',
+                other: (count: number) => `Quitter ${count} espaces de travail ?`,
+            }),
+            leftWorkspacesTitle: (count: number, total: number) => `A quitté ${count} espace(s) de travail sur ${total}`,
+            archivedWorkspacesTitle: (count: number, total: number) => `${count} espaces de travail sur ${total} archivés`,
+            archiveWorkspacesFailed:
+                'Vous ne pouvez pas archiver les espaces de travail dont vous n’êtes pas le responsable ou qui sont déjà archivés. Veuillez vérifier ceux-ci, puis réessayer.',
+            exportedMembersWorkspacesTitle: (count: number, total: number) => `Membres exportés de ${count} sur ${total} espaces de travail`,
+            exportMembersFailed: 'Vous ne pouvez pas exporter les membres des espaces de travail dont vous ne pouvez pas gérer les membres. Veuillez vérifier ceux-ci, puis réessayer.',
         },
         createdForClient: {
             title: 'Vous avez créé un espace de travail pour votre client !',
@@ -6016,6 +6070,9 @@ ${amount} pour ${merchant} - ${date}`,
             },
         },
         connections: {
+            activeConnections: 'Connexions actives',
+            otherConnections: 'Autres connexions',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label} : ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'Tous',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Comptabilité',
@@ -6115,6 +6172,7 @@ ${amount} pour ${merchant} - ${date}`,
             missingPerDiemUnit: 'Le per diem n’est pas configuré correctement sur cet espace de travail. Veuillez contacter Concierge pour obtenir de l’aide.',
         },
         qbd: {
+            companyFile: 'Fichier de société',
             exportOutOfPocketExpensesDescription: 'Définissez comment les dépenses hors poche sont exportées vers QuickBooks Desktop.',
             exportOutOfPocketExpensesCheckToggle: 'Marquer les chèques comme « imprimer plus tard »',
             exportDescription: 'Configurez comment les données Expensify sont exportées vers QuickBooks Desktop.',
@@ -6533,6 +6591,7 @@ ${amount} pour ${merchant} - ${date}`,
                 'Lorsque votre entreprise prend en charge le coût de conversion de devise pour un paiement effectué à l’étranger, nous comptabiliserons ce coût dans ce compte dans Sage Intacct sous forme d’écriture de journal.',
         },
         certinia: {
+            salesforceInstanceURL: 'URL de l’instance Salesforce',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -6756,6 +6815,8 @@ ${amount} pour ${merchant} - ${date}`,
                 inviteEmployees: 'Inviter les employés et définir les approbations',
                 inviteEmployeesDescription:
                     'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. Votre workflow d’approbation sera par défaut une approbation par le responsable et pourra être davantage configuré sur la page *Membres*.',
+                inviteEmployeesWithApproversDescription:
+                    'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. NetSuite définit leurs approbateurs, vos workflows d’approbation sont donc gérés dans NetSuite.',
                 autoCreateEntities: 'Créer automatiquement des employés/fournisseurs',
                 enableCategories: 'Activer les nouvelles catégories importées',
                 customFormID: 'ID de formulaire personnalisé',
@@ -7152,6 +7213,16 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un paiement sera généré dans ce compte.',
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchroniser les règlements de Carte Expensify en ${currency}`,
+                description: (currency: string) => `Nous créerons chaque règlement en ${currency} comme une transaction bancaire sur le compte ci-dessous.`,
+                selectAccountFirst: 'Sélectionnez un compte bancaire pour activer cette option.',
+                selectActiveAccount: (currency: string) => `Sélectionnez un compte bancaire actif en ${currency} pour activer cette option.`,
+                bankAccount: {
+                    label: (currency: string) => `Compte de règlement en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte bancaire en ${currency} à partir duquel les règlements de votre Carte Expensify sont effectués.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidée',
             travelBillingSettlementAccount: {
                 label: 'Compte de règlement de facturation de voyage consolidée',
@@ -8448,6 +8519,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             cardAdmins: 'Administrateurs de cartes',
             peopleAdmins: 'Administrateurs des personnes',
             paymentsAdmins: 'Administrateurs des paiements',
+            integrationAdmins: 'Administrateurs des intégrations',
             members: 'Membres',
             workArrangement: 'Modalités de travail',
             officeBased: 'Basé au bureau',
@@ -8604,6 +8676,9 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Une erreur s’est produite avec une connexion configurée dans Expensify Classic. [Accédez à Expensify Classic pour corriger ce problème.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Accédez à Expensify Classic pour gérer vos paramètres.',
+            errorODIntegrationNonAdmin:
+                "Une erreur s'est produite avec une connexion configurée dans Expensify Classic. Contactez un administrateur de l'espace de travail pour résoudre ce problème.",
+            goToODToSettingsNonAdmin: "Cette connexion est gérée dans Expensify Classic. Contactez un administrateur de l'espace de travail pour gérer ses paramètres.",
             integrationWaitlist: {
                 comingSoon: 'Bientôt disponible',
                 joinWaitlist: 'Rejoindre la liste d’attente',
@@ -10259,7 +10334,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 describeRulePlaceholder: 'Bloquer toutes les dépenses supérieures à 2 000 $',
                 selectTemplateOrDescribe: 'Sélectionnez un modèle ou décrivez une règle pour continuer',
                 describe: 'Décrire',
-                describeRule: 'Décrivez votre règle avec vos propres mots et Concierge la créera pour vous',
+                describeRule: 'Décrivez votre règle et laissez Concierge la créer pour vous',
                 describeRuleInputLabel: 'Décrivez la règle',
                 promptErrors: {
                     unsupported: 'Cette règle n’est pas encore prise en charge — nous y travaillons. Essayez une autre règle pour le moment.',
@@ -10519,6 +10594,9 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             syncNow: 'Synchroniser maintenant',
             disconnect: 'Déconnecter',
             disconnectTitle: (providerName: string) => `Déconnecter ${providerName}`,
+            manageConnection: 'Gérer la connexion',
+            manageConnectionTitle: (providerName: string) => `Gérer la connexion à ${providerName}`,
+            manageConnectionPrompt: (providerName: string) => `Vous vous reconnecterez à ${providerName}. Vos paramètres restent inchangés.`,
             disconnectPrompt: (providerName: string) => `Êtes-vous sûr de vouloir déconnecter ${providerName} ?`,
             lastSync: (relativeDate: string) => `Dernière synchronisation ${relativeDate}`,
             notSync: 'Non synchronisé',
@@ -11014,6 +11092,43 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             enableNewAccountsTitle: 'Activer les comptes nouvellement importés',
             enableNewAccountsDescription: 'Les nouveaux comptes COUNT seront disponibles en tant que catégories.',
             tagGroupsImport: 'Les groupes de tags COUNT que vous activez sont importés en tant que tags',
+            exportDescription: 'Configurer l’exportation des données Expensify vers COUNT.',
+            exportReimbursable: {
+                label: 'Exporter les dépenses remboursables en tant que',
+                value: 'Factures fournisseurs',
+            },
+            exportDate: {
+                label: 'Date de facture fournisseur',
+                description: 'Utiliser cette date lors de l’exportation des notes de frais vers COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Date de la dernière dépense',
+                        description: 'Date de la dépense la plus récente sur la note de frais.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Date d’exportation',
+                        description: 'Date d’exportation de la note de frais vers COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Date de soumission',
+                        description: 'Date à laquelle la note de frais a été soumise pour approbation.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Fournisseur par défaut pour toutes les cartes de l’entreprise',
+                description: 'Choisissez un fournisseur COUNT par défaut pour les dépenses qui ne correspondent pas automatiquement.',
+            },
+            companyCardAccount: {
+                label: "Compte de carte d'entreprise",
+                description: 'Choisissez où exporter les transactions de carte de société.',
+            },
+            noVendorsFound: 'Aucun fournisseur trouvé',
+            noVendorsFoundDescription: 'Veuillez ajouter des fournisseurs dans COUNT et synchroniser à nouveau la connexion',
+            noAccountsFound: 'Aucun compte trouvé',
+            noAccountsFoundDescription: 'Veuillez ajouter des comptes bancaires ou de cartes de crédit dans COUNT, puis synchroniser à nouveau la connexion',
+            cardFeedsWithBankFeed:
+                'Activez les flux de cartes d’entreprise qui ont déjà un flux bancaire dans COUNT. Leurs dépenses sont exportées en tant que reçus de dépenses, et les autres en tant que transactions.',
         },
     },
     getAssistancePage: {
@@ -11837,6 +11952,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Relevé de ${monthName} ${year}`,
+        notReadySubtitle: 'Ce relevé sera disponible une fois le mois terminé.',
     },
     keyboardShortcutsPage: {
         title: 'Raccourcis clavier',
@@ -11921,6 +12037,10 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
             emptyMissingReceiptResults: {title: 'Aucun reçu manquant', subtitle: 'Chaque brouillon et chaque dépense de carte en cours a un reçu.'},
+            emptyOutOfPolicyResults: {
+                title: 'Aucune dépense hors politique',
+                subtitle: 'Aucune dépense n’a été approuvée avec une violation de la politique au cours des 30 derniers jours.',
+            },
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12018,7 +12138,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             describeSearch: {
                 title: 'Décrivez votre recherche',
-                description: 'Décrivez en anglais simple les dépenses que vous souhaitez voir et nous appliquerons automatiquement les bons filtres.',
+                description: 'Décrivez les dépenses que vous voulez voir et nous appliquerons automatiquement les filtres appropriés.',
                 inputLabel: 'Décrivez votre recherche',
                 buttonText: 'Appliquer',
             },
@@ -12065,6 +12185,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             paidBy: 'Payé par',
             paid: 'Payé',
             exported: 'Exporté',
+            exportFailed: 'Échec de l’exportation',
             posted: 'Publié',
             withdrawn: 'Retiré',
             billable: 'Facturable',
@@ -12280,6 +12401,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             monthEndClose: 'Clôture de fin de mois',
             exceptions: 'Exceptions',
             missingReceipt: 'Reçu manquant',
+            audit: 'Audit',
+            outOfPolicy: 'Hors politique',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
@@ -12299,6 +12422,18 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             updateExisting: 'Mettre à jour l’existant',
         },
         chartValueUnavailable: 'Indisponible',
+        mergeReportsSuggestion: {
+            title: 'Fusionner ces notes de frais à la place ?',
+            description: 'Vous déplacez toutes les dépenses de cette note de frais vers une autre. La fusion le fait en une seule étape.',
+            findMergeReports: 'La prochaine fois, allez dans Dépenses > Notes de frais, sélectionnez les deux notes de frais et choisissez Fusionner les notes de frais.',
+            deletesEmptyReport: 'La fusion supprime également la note de frais vide.',
+            justMove: 'Déplacer simplement',
+            mergeReports: 'Fusionner les notes de frais',
+            destinationUnavailableTitle: 'Note de frais indisponible',
+            destinationUnavailableDescription: 'La note de frais sélectionnée n’est plus disponible. Choisissez-en une autre pour déplacer vos dépenses.',
+            mergeBlockedTitle: 'Impossible de fusionner les notes de frais',
+            mergeBlockedDescription: 'Les notes de frais ou les dépenses sélectionnées ont changé. La fusion n’est plus possible.',
+        },
     },
     genericErrorPage: {
         title: 'Oups, quelque chose s’est mal passé !',
@@ -12778,6 +12913,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         odometer: {
             startReading: 'Commencer la lecture',
             endReading: 'Fin de lecture',
+            startAndEndReadings: (startReading: string, endReading: string) => `Compteur kilométrique début : ${startReading}, fin : ${endReading}`,
             saveForLater: 'Enregistrer pour plus tard',
             totalDistance: 'Distance totale',
             startMessageWeb:
@@ -13842,6 +13978,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         conciergeWillSend: 'Concierge vous enverra le fichier sous peu.',
         currentView: 'Vue actuelle',
         currentViewGroupsOnly: 'Vue actuelle (groupes uniquement)',
+        expensifyCardSettlements: 'Règlements de la Carte Expensify',
         convertedCurrency: 'Devise convertie',
         taxCurrency: 'Devise de la taxe',
         totalPerAttendeeCurrency: 'Devise par participant',
