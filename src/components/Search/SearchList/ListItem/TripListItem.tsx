@@ -16,7 +16,7 @@ import type {TripListItemProps} from './types';
 import TripListItemRow from './TripListItemRow';
 
 /**
- * A trip row in search results. Tapping the row or its View action opens the trip room.
+ * A trip row in search results. Tapping the row or its Review or View action opens the trip room.
  */
 function TripListItem({item, columns = [], showTooltip, isDisabled, onSelectRow, onFocus, shouldSyncFocus, isLastItem}: TripListItemProps) {
     const styles = useThemeStyles();
@@ -60,7 +60,7 @@ function TripListItem({item, columns = [], showTooltip, isDisabled, onSelectRow,
                     item={item}
                     columns={columns}
                     showTooltip={!!showTooltip}
-                    onViewPress={() => onSelectRow(item)}
+                    onOpenTripPress={() => onSelectRow(item)}
                 />
             </View>
         </ListItemComposed>
