@@ -73,6 +73,7 @@ function useReceiptThumbnailSource({transaction, receiptPath, receiptFilename}: 
         isLocalFile,
         resolvedThumbnail,
         resolvedReceiptImage,
+        resolvedReceiptImageUri,
         effectiveReceiptSource,
         hasReceiptImageOrThumbnail,
     };
