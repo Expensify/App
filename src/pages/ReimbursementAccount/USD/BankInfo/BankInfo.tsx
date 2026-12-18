@@ -1,5 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -8,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
 import {isRecord} from '@libs/ObjectUtils';
-import {getBankAccountIDAsNumber, getStringField} from '@libs/ReimbursementAccountUtils';
+import {getBankAccountIDAsNumber} from '@libs/ReimbursementAccountUtils';
 
 import getSubStepValues from '@pages/ReimbursementAccount/utils/getSubStepValues';
 
@@ -61,11 +62,11 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
         if (!isRecord(submitData)) {
             return;
         }
-        const routingNumber = getStringField(submitData, BANK_INFO_STEP_KEYS.ROUTING_NUMBER);
-        const accountNumber = getStringField(submitData, BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER);
-        const bankName = getStringField(submitData, BANK_INFO_STEP_KEYS.BANK_NAME);
-        const plaidAccessToken = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
-        const plaidMask = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_MASK);
+        const routingNumber = getStringParam(submitData, BANK_INFO_STEP_KEYS.ROUTING_NUMBER);
+        const accountNumber = getStringParam(submitData, BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER);
+        const bankName = getStringParam(submitData, BANK_INFO_STEP_KEYS.BANK_NAME);
+        const plaidAccessToken = getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
+        const plaidMask = getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_MASK);
         const isSavingsValue = submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS];
         const isSavings = typeof isSavingsValue === 'boolean' ? isSavingsValue : false;
 
@@ -80,7 +81,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
                     [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: routingNumber ?? '',
                     [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: accountNumber ?? '',
                     [BANK_INFO_STEP_KEYS.BANK_NAME]: bankName ?? values?.bankName ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? values?.plaidAccountID,
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? values?.plaidAccountID,
                     [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: plaidAccessToken ?? values?.plaidAccessToken ?? '',
                     [BANK_INFO_STEP_KEYS.PLAID_MASK]: plaidMask ?? values?.mask ?? '',
                     [BANK_INFO_STEP_KEYS.IS_SAVINGS]: isSavings,
@@ -90,7 +91,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
             didStartRequest = true;
         } else if (setupType === CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID) {
             const previousPlaidAccountID = reimbursementAccount?.achData?.plaidAccountID;
-            const newPlaidAccountID = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
+            const newPlaidAccountID = getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
             const plaidAccountIDChanged = !!bankAccountID && !!previousPlaidAccountID && previousPlaidAccountID !== newPlaidAccountID;
             if (plaidAccountIDChanged) {
                 deletePaymentBankAccount(bankAccountID, undefined);
@@ -101,7 +102,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
                     [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: routingNumber ?? '',
                     [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: accountNumber ?? '',
                     [BANK_INFO_STEP_KEYS.BANK_NAME]: bankName ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? '',
                     [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: plaidAccessToken ?? '',
                     [BANK_INFO_STEP_KEYS.PLAID_MASK]: plaidMask ?? '',
                     [BANK_INFO_STEP_KEYS.IS_SAVINGS]: isSavings,

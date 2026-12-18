@@ -1,4 +1,4 @@
-import {getStringField} from '@libs/ReimbursementAccountUtils';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 
 import CONST from '@src/CONST';
 import type {ReimbursementAccountForm} from '@src/types/form';
@@ -70,17 +70,17 @@ function getValuesForOwner(beneficialOwnerBeingModifiedID: string, reimbursement
     } as const;
 
     return {
-        firstName: getStringField(reimbursementAccountDraft, INPUT_KEYS.firstName) ?? '',
-        lastName: getStringField(reimbursementAccountDraft, INPUT_KEYS.lastName) ?? '',
-        nationality: getStringField(reimbursementAccountDraft, INPUT_KEYS.nationality) ?? '',
-        ownershipPercentage: getStringField(reimbursementAccountDraft, INPUT_KEYS.ownershipPercentage) ?? '',
-        dob: getStringField(reimbursementAccountDraft, INPUT_KEYS.dob) ?? '',
-        ssn: getStringField(reimbursementAccountDraft, INPUT_KEYS.ssn) ?? '',
-        street: getStringField(reimbursementAccountDraft, INPUT_KEYS.street) ?? '',
-        city: getStringField(reimbursementAccountDraft, INPUT_KEYS.city) ?? '',
-        state: getStringField(reimbursementAccountDraft, INPUT_KEYS.state) ?? '',
-        zipCode: getStringField(reimbursementAccountDraft, INPUT_KEYS.zipCode) ?? '',
-        country: getStringField(reimbursementAccountDraft, INPUT_KEYS.country) ?? '',
+        firstName: getStringParam(reimbursementAccountDraft, INPUT_KEYS.firstName) ?? '',
+        lastName: getStringParam(reimbursementAccountDraft, INPUT_KEYS.lastName) ?? '',
+        nationality: getStringParam(reimbursementAccountDraft, INPUT_KEYS.nationality) ?? '',
+        ownershipPercentage: getStringParam(reimbursementAccountDraft, INPUT_KEYS.ownershipPercentage) ?? '',
+        dob: getStringParam(reimbursementAccountDraft, INPUT_KEYS.dob) ?? '',
+        ssn: getStringParam(reimbursementAccountDraft, INPUT_KEYS.ssn) ?? '',
+        street: getStringParam(reimbursementAccountDraft, INPUT_KEYS.street) ?? '',
+        city: getStringParam(reimbursementAccountDraft, INPUT_KEYS.city) ?? '',
+        state: getStringParam(reimbursementAccountDraft, INPUT_KEYS.state) ?? '',
+        zipCode: getStringParam(reimbursementAccountDraft, INPUT_KEYS.zipCode) ?? '',
+        country: getStringParam(reimbursementAccountDraft, INPUT_KEYS.country) ?? '',
         proofOfOwnership: getFileValues(reimbursementAccountDraft[INPUT_KEYS.proofOfOwnership]),
         copyOfID: getFileValues(reimbursementAccountDraft[INPUT_KEYS.copyOfID]),
         addressProof: getFileValues(reimbursementAccountDraft[INPUT_KEYS.addressProof]),

@@ -3,8 +3,6 @@ import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAcc
 
 import type {ValueOf} from 'type-fest';
 
-import {hasOwnKey, isRecord} from './ObjectUtils';
-
 type ReimbursementAccountStepToOpen = ValueOf<typeof REIMBURSEMENT_ACCOUNT_ROUTE_NAMES> | '';
 
 const REIMBURSEMENT_ACCOUNT_ROUTE_NAMES = {
@@ -49,16 +47,5 @@ const hasInProgressVBBA = (achData?: ACHDataReimbursementAccount, isNonUSDWorksp
     return hasInProgressUSDVBBA(achData);
 };
 
-/**
- * Reads an own string property from an unknown form or draft object, returning undefined if the value is not a record or the property is missing or not a string.
- */
-function getStringField(data: unknown, key: string): string | undefined {
-    if (!isRecord(data) || !hasOwnKey(data, key)) {
-        return undefined;
-    }
-    const value = data[key];
-    return typeof value === 'string' ? value : undefined;
-}
-
-export {getBankAccountIDAsNumber, getStringField, hasInProgressUSDVBBA, hasInProgressVBBA, REIMBURSEMENT_ACCOUNT_ROUTE_NAMES};
+export {getBankAccountIDAsNumber, hasInProgressUSDVBBA, hasInProgressVBBA, REIMBURSEMENT_ACCOUNT_ROUTE_NAMES};
 export type {ReimbursementAccountStepToOpen};

@@ -1,4 +1,5 @@
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 import SingleFieldStep from '@components/SubStepForms/SingleFieldStep';
 
 import useLocalize from '@hooks/useLocalize';
@@ -7,7 +8,6 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
 import {getDefaultCompanyWebsite} from '@libs/BankAccountUtils';
-import {getStringField} from '@libs/ReimbursementAccountUtils';
 import {getFieldRequiredErrors, isValidWebsite} from '@libs/ValidationUtils';
 
 import getCurrencyForNonUSDBankAccount from '@pages/ReimbursementAccount/NonUSD/utils/getCurrencyForNonUSDBankAccount';
@@ -53,7 +53,7 @@ function Website({onNext, onMove, isEditing}: WebsiteProps) {
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext: (values) => {
-            const website = Str.sanitizeURL(getStringField(values, COMPANY_WEBSITE) ?? '', CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
+            const website = Str.sanitizeURL(getStringParam(values, COMPANY_WEBSITE) ?? '', CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
             setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {[COMPANY_WEBSITE]: website});
             onNext();
         },

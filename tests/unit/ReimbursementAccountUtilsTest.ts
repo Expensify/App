@@ -5,7 +5,7 @@ import type {ReimbursementAccount} from '../../src/types/onyx';
 import type {ACHDataReimbursementAccount} from '../../src/types/onyx/ReimbursementAccount';
 
 import CONST from '../../src/CONST';
-import {getBankAccountIDAsNumber, getStringField} from '../../src/libs/ReimbursementAccountUtils';
+import {getBankAccountIDAsNumber} from '../../src/libs/ReimbursementAccountUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import {getBankInfoStepValues} from '../../src/pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getSubStepValues from '../../src/pages/ReimbursementAccount/utils/getSubStepValues';
@@ -115,35 +115,6 @@ describe('ReimbursementAccountUtils', () => {
 
             // Then the null is skipped like a missing value, so the user sees the name saved in corpay
             expect(values[INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME]).toBe('Corpay Inc');
-        });
-    });
-
-    describe('getStringField', () => {
-        const inheritedWebsiteRecord: Record<string, unknown> = {};
-        Reflect.setPrototypeOf(inheritedWebsiteRecord, {website: 'https://inherited.example.com'});
-
-        it.each([
-            ['a non-empty string field', {website: 'https://example.com'}, 'website', 'https://example.com'],
-            ['an empty string field', {website: ''}, 'website', ''],
-            ['a missing key', {other: 'value'}, 'website', undefined],
-            ['a numeric field', {website: 123}, 'website', undefined],
-            ['a boolean field', {website: true}, 'website', undefined],
-            ['a null field', {website: null}, 'website', undefined],
-            ['an undefined field', {website: undefined}, 'website', undefined],
-            ['an array field', {website: ['https://example.com']}, 'website', undefined],
-            ['a nested object field', {website: {url: 'https://example.com'}}, 'website', undefined],
-            ['an inherited string property', inheritedWebsiteRecord, 'website', undefined],
-            ['undefined data', undefined, 'website', undefined],
-            ['null data', null, 'website', undefined],
-            ['array data', ['https://example.com'], '0', undefined],
-            ['primitive string data', 'https://example.com', '0', undefined],
-        ] as const)('returns the expected value for %s', (_, data, key, expected) => {
-            // Given an unknown reimbursement account form submission or draft object, which callers narrow before sanitizing URLs, saving drafts, or calling bank APIs
-            // When reading a text field with getStringField
-            const result = getStringField(data, key);
-
-            // Then own string values (including '') are returned as-is while missing, non-string, non-record, and inherited prototype properties return undefined so callers fall back safely
-            expect(result).toBe(expected);
         });
     });
 });
