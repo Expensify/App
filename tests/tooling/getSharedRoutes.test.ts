@@ -79,6 +79,7 @@ describe('getSharedRoutes', () => {
         ['not JSON', 'not json'],
         ['an empty list', '[]'],
         ['a list with a value that is not a path segment', '["inbox", ".*"]'],
+        ['a list with no route of the build', '["signin"]'],
     ])('warns and uses the development copy when the named file is %s', (_description, contents) => {
         // Given a deploy that names a shared routes file it can't use
         writeSharedRoutesFile(contents);
@@ -90,5 +91,12 @@ describe('getSharedRoutes', () => {
         // Then the build goes on with the development copy and says so
         expect(sharedRoutes).toEqual(devSharedRoutes);
         expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    test('stops the build when none of its routes is in the development copy', () => {
+        // Given a build that names no shared routes file and has none of the development copy's routes
+        // When the build reads the shared routes
+        // Then it stops, because no route would be shared
+        expect(() => getSharedRoutes(['r', 'search'])).toThrow();
     });
 });
