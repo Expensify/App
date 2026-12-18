@@ -1910,6 +1910,33 @@ describe('Table', () => {
             });
         });
 
+        it('should ignore ref scroll calls while the empty state replaces the list', () => {
+            // Given a table with no rows, so it shows its empty state and no list is mounted.
+            const props = createDefaultProps();
+            const tableRef = React.createRef<TableHandle<TestItem, TestColumnKey>>();
+            render(
+                <Table<TestItem, TestColumnKey>
+                    ref={tableRef}
+                    data={[]}
+                    columns={props.columns}
+                    renderItem={props.renderItem}
+                    keyExtractor={props.keyExtractor}
+                >
+                    <Table.EmptyState title="No items yet" />
+                    <Table.Header />
+                    <Table.Body />
+                </Table>,
+            );
+            expect(screen.queryByTestId('flash-list')).toBeNull();
+
+            // When a caller scrolls through the table ref.
+            const result = tableRef.current?.scrollToIndex({index: 0, animated: false});
+
+            // Then nothing scrolls and the call does not throw, since there is no list to scroll yet.
+            expect(result).toBeUndefined();
+            expect(mockFlashListScrollToIndex).not.toHaveBeenCalled();
+        });
+
         it('should defer sticky table header activation when the declared header returns', () => {
             const props = createDefaultProps();
             const renderTable = (shouldShowTableHeader: boolean) => (

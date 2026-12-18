@@ -150,15 +150,28 @@ type TableMethods<ColumnKey extends string = string, FilterKey extends string = 
     SelectionMethods &
     HighlightingMethods;
 
+/** The FlashList methods that the Table forwards through its ref. */
+type TableListMethodName = 'scrollToIndex' | 'scrollToItem' | 'scrollToOffset' | 'getLayout' | 'computeVisibleIndices' | 'getFirstVisibleIndex';
+
+/**
+ * FlashList methods forwarded through the Table's ref. Each one returns `undefined` while the list is not mounted,
+ * because the table shows its empty state instead of the list.
+ *
+ * @template DataType - The type of items in the table's data array.
+ */
+type TableListMethods<DataType extends TableData> = {
+    [Method in TableListMethodName]: (...args: Parameters<FlashListRef<DataType>[Method]>) => ReturnType<FlashListRef<DataType>[Method]> | undefined;
+};
+
 /**
  * The ref handle type for the Table component.
- * Provides access to both FlashList methods and custom table control methods.
+ * Provides access to the FlashList methods callers use and custom table control methods.
  *
  * @template DataType - The type of items in the table's data array.
  * @template ColumnKey - A string literal type representing the valid column keys.
  * @template FilterKey - A string literal type representing the valid filter keys.
  */
-type TableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string> = FlashListRef<DataType> &
+type TableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string> = TableListMethods<DataType> &
     TableMethods<ColumnKey, FilterKey> & {
         /** Method to get all of the processed data after filtering, searching, and sorting have been applied. */
         getProcessedData: () => Array<TableRow<DataType>>;
