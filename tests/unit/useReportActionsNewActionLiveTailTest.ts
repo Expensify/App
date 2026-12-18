@@ -228,7 +228,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('clears the report screen param after loading the live tail without changing the focused route', async () => {
         const params = buildParams();
-        await setInitialReportActionsLoading(params.reportID, true);
+        await setIsOpenReportQueued(params.reportID, true);
         renderHook(() => useReportActionsNewActionLiveTail(params));
 
         act(() => {
@@ -238,7 +238,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
 
-        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        await act(() => setIsOpenReportQueued(params.reportID, false));
 
         expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
@@ -274,14 +274,14 @@ describe('useReportActionsNewActionLiveTail', () => {
         // No NavigationContext in the side panel tree, so `useNavigation` resolves to the fallback stub.
         mockNavigation = {...FALLBACK_NAVIGATION_CONTEXT_VALUE};
         const params = buildParams();
-        await setInitialReportActionsLoading(params.reportID, true);
+        await setIsOpenReportQueued(params.reportID, true);
         renderHook(() => useReportActionsNewActionLiveTail(params));
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
         });
 
-        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        await act(() => setIsOpenReportQueued(params.reportID, false));
 
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
     });
@@ -289,14 +289,14 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('skips the setParams dispatch in the side panel but still advances the live-tail jump', async () => {
         mockIsInSidePanel = true;
         const params = buildParams();
-        await setInitialReportActionsLoading(params.reportID, true);
+        await setIsOpenReportQueued(params.reportID, true);
         renderHook(() => useReportActionsNewActionLiveTail(params));
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
         });
 
-        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        await act(() => setIsOpenReportQueued(params.reportID, false));
 
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
