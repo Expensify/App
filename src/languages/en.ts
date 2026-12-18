@@ -9800,6 +9800,12 @@ const translations = {
                             return 'Syncing vendors';
                         case 'odooSyncJournals':
                             return 'Syncing journals';
+                        case 'odooSyncPayments':
+                            return 'Syncing vendor payments';
+                        case 'odooSyncCardSettlements':
+                            return 'Syncing card settlements';
+                        case 'odooSyncTravelSettlements':
+                            return 'Syncing travel settlements';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
                         case 'countSyncTitle':

@@ -26,6 +26,7 @@ function OdooExpensifyCardSettlementJournalPage({policy}: WithPolicyConnectionsP
             title="workspace.odoo.settlementJournal.label"
             description="workspace.odoo.settlementJournal.description"
             shouldBeBlocked={!isExpensifyCardsEnabled || !syncExpensifyCardSettlements}
+            currency={CONST.CURRENCY.USD}
             onSelectJournal={updateOdooSettlementsJournal}
         />
     );

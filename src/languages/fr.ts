@@ -8918,6 +8918,12 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                             return 'Synchronisation des fournisseurs';
                         case 'odooSyncJournals':
                             return 'Synchronisation des journaux';
+                        case 'odooSyncPayments':
+                            return 'Synchronisation des paiements fournisseurs';
+                        case 'odooSyncCardSettlements':
+                            return 'Synchronisation des règlements de carte';
+                        case 'odooSyncTravelSettlements':
+                            return 'Synchronisation des règlements de voyage';
                         case 'odooSyncConnection':
                             return 'Initialisation de la connexion à Odoo';
                         case 'countSyncTitle':

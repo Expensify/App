@@ -8912,6 +8912,12 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                             return 'Synchronizowanie dostawców';
                         case 'odooSyncJournals':
                             return 'Synchronizowanie dzienników';
+                        case 'odooSyncPayments':
+                            return 'Synchronizowanie płatności dla dostawców';
+                        case 'odooSyncCardSettlements':
+                            return 'Synchronizowanie rozliczeń karty';
+                        case 'odooSyncTravelSettlements':
+                            return 'Synchronizowanie rozliczeń podróży';
                         case 'odooSyncConnection':
                             return 'Inicjowanie połączenia z Odoo';
                         case 'countSyncTitle':

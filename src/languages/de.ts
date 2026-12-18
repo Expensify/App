@@ -8903,6 +8903,12 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Anbieter werden synchronisiert';
                         case 'odooSyncJournals':
                             return 'Journale werden synchronisiert';
+                        case 'odooSyncPayments':
+                            return 'Lieferantenzahlungen werden synchronisiert';
+                        case 'odooSyncCardSettlements':
+                            return 'Kartenausgleiche werden synchronisiert';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reiseabrechnungen werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
                         case 'countSyncTitle':

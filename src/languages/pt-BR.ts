@@ -8836,6 +8836,12 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                             return 'Sincronizando fornecedores';
                         case 'odooSyncJournals':
                             return 'Sincronizando diários';
+                        case 'odooSyncPayments':
+                            return 'Sincronizando pagamentos a fornecedores';
+                        case 'odooSyncCardSettlements':
+                            return 'Sincronizando liquidações de cartão';
+                        case 'odooSyncTravelSettlements':
+                            return 'Sincronizando acertos de viagem';
                         case 'odooSyncConnection':
                             return 'Inicializando conexão com o Odoo';
                         case 'countSyncTitle':

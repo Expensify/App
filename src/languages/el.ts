@@ -9012,6 +9012,12 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός προμηθευτών';
                         case 'odooSyncJournals':
                             return 'Γίνεται συγχρονισμός ημερολογίων';
+                        case 'odooSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
+                        case 'odooSyncCardSettlements':
+                            return 'Συγχρονισμός διακανονισμών κάρτας';
+                        case 'odooSyncTravelSettlements':
+                            return 'Συγχρονισμός εκκαθαρίσεων ταξιδιών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'countSyncTitle':

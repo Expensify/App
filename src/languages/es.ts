@@ -8746,6 +8746,12 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando proveedores';
                         case 'odooSyncJournals':
                             return 'Sincronizando diarios';
+                        case 'odooSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
+                        case 'odooSyncCardSettlements':
+                            return 'Sincronizando liquidaciones de tarjetas';
+                        case 'odooSyncTravelSettlements':
+                            return 'Sincronizando liquidaciones de viaje';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
                         case 'countSyncTitle':

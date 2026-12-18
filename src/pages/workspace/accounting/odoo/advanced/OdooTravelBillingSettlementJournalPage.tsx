@@ -29,6 +29,7 @@ function OdooTravelBillingSettlementJournalPage({policy}: WithPolicyConnectionsP
             title="workspace.odoo.travelBillingSettlementJournal.label"
             description="workspace.odoo.travelBillingSettlementJournal.description"
             shouldBeBlocked={!isTravelBillingEnabled || !syncTravelInvoicingSettlements}
+            currency={CONST.CURRENCY.USD}
             onSelectJournal={updateOdooTravelInvoicingSettlementsJournal}
         />
     );

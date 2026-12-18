@@ -54,11 +54,14 @@ type OdooBankJournalSelectorProps = {
     /** Whether the setting this journal belongs to is off or unavailable, in which case the page can't be opened */
     shouldBeBlocked: boolean;
 
+    /** When set, only journals in this currency are listed. Settlements pass USD because they are paid in USD. */
+    currency?: string;
+
     /** Saves the picked journal, given the previously selected one so a failed update can restore it */
     onSelectJournal: (policyID: string, journalID: OdooJournal['id'], oldJournalID?: OdooJournal['id']) => void;
 };
 
-function OdooBankJournalSelector({policy, settingName, displayName, title, description, shouldBeBlocked, onSelectJournal}: OdooBankJournalSelectorProps) {
+function OdooBankJournalSelector({policy, settingName, displayName, title, description, shouldBeBlocked, currency, onSelectJournal}: OdooBankJournalSelectorProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
@@ -68,7 +71,7 @@ function OdooBankJournalSelector({policy, settingName, displayName, title, descr
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID) : undefined;
 
     const data: JournalListItem[] = (policy?.connections?.odoo?.data?.journals ?? [])
-        .filter((journal) => journal.type === CONST.ODOO_JOURNAL_TYPE.BANK)
+        .filter((journal) => journal.type === CONST.ODOO_JOURNAL_TYPE.BANK && (!currency || journal.currency === currency))
         .map((journal) => ({
             value: journal.id,
             text: journal.name,

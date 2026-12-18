@@ -30,11 +30,11 @@ jest.mock('@components/SelectionScreen', () => ({data, onSelectRow}: {data: Capt
 
 const POLICY_ID = 'policy-1';
 
-function createJournal(id: string, name: string, type: string): OdooJournal {
-    return {id, name, code: id, type};
+function createJournal(id: string, name: string, type: string, currency: string = CONST.CURRENCY.USD): OdooJournal {
+    return {id, name, code: id, type, currency};
 }
 
-function renderSelector(journals: OdooJournal[], onSelectJournal = jest.fn(), billPaymentJournalID?: string) {
+function renderSelector(journals: OdooJournal[], onSelectJournal = jest.fn(), billPaymentJournalID?: string, currency?: string) {
     const policy: Policy = {
         ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
         id: POLICY_ID,
@@ -49,6 +49,7 @@ function renderSelector(journals: OdooJournal[], onSelectJournal = jest.fn(), bi
             title="workspace.odoo.billPaymentJournal.label"
             description="workspace.odoo.billPaymentJournal.description"
             shouldBeBlocked={false}
+            currency={currency}
             onSelectJournal={onSelectJournal}
         />,
     );
@@ -77,6 +78,31 @@ describe('OdooBankJournalSelector', () => {
         // When the admin opens the journal picker
         // Then only the bank journal is offered, since payments and settlements post to a bank journal's outstanding payments account
         expect(mockListedJournals).toEqual([{value: '1', text: 'Bank', isSelected: true}]);
+    });
+
+    it('lists only journals in the given currency for a settlement picker', () => {
+        // Given an Odoo company with a USD bank journal and a EUR bank journal
+        const journals = [createJournal('1', 'USD Bank', CONST.ODOO_JOURNAL_TYPE.BANK), createJournal('2', 'EUR Bank', CONST.ODOO_JOURNAL_TYPE.BANK, CONST.CURRENCY.EUR)];
+
+        // When a settlement picker that only takes USD journals is opened
+        renderSelector(journals, jest.fn(), undefined, CONST.CURRENCY.USD);
+
+        // Then only the USD journal is offered, because settlements are paid in USD
+        expect(mockListedJournals).toEqual([{value: '1', text: 'USD Bank', isSelected: false}]);
+    });
+
+    it('lists bank journals in every currency when no currency is given', () => {
+        // Given an Odoo company with a USD bank journal and a EUR bank journal
+        const journals = [createJournal('1', 'USD Bank', CONST.ODOO_JOURNAL_TYPE.BANK), createJournal('2', 'EUR Bank', CONST.ODOO_JOURNAL_TYPE.BANK, CONST.CURRENCY.EUR)];
+
+        // When the bill payment picker, which passes no currency, is opened
+        renderSelector(journals);
+
+        // Then both journals are offered, because bill payments can be made from a journal in any currency
+        expect(mockListedJournals).toEqual([
+            {value: '1', text: 'USD Bank', isSelected: false},
+            {value: '2', text: 'EUR Bank', isSelected: false},
+        ]);
     });
 
     it('saves a newly picked journal with the old one so a failure can restore it', () => {
