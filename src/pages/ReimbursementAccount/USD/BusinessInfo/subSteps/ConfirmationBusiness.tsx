@@ -63,11 +63,16 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
             errors.hasNoConnectionToCannabis = translate('bankAccount.error.restrictedBusiness');
         }
 
+        return errors;
+    };
+
+    const handleSubmit = () => {
         if (!validIncorporationType) {
-            errors[BUSINESS_INFO_STEP_KEYS.INCORPORATION_TYPE] = translate('common.error.fieldRequired');
+            onMove(BUSINESS_INFO_STEP_INDEXES.COMPANY_TYPE);
+            return;
         }
 
-        return errors;
+        onNext();
     };
 
     const defaultCheckboxState = reimbursementAccountDraft?.[BUSINESS_INFO_STEP_KEYS.HAS_NO_CONNECTION_TO_CANNABIS] ?? false;
@@ -155,12 +160,12 @@ function ConfirmationBusiness({onNext, onMove}: SubPageProps) {
             <FormProvider
                 formID={ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM}
                 validate={validate}
-                onSubmit={onNext}
+                onSubmit={handleSubmit}
                 scrollContextEnabled
                 submitButtonText={translate('common.confirm')}
                 style={[styles.mh5, styles.flexGrow1]}
                 enabledWhenOffline={false}
-                shouldHideFixErrorsAlert={!!validIncorporationType}
+                shouldHideFixErrorsAlert
             >
                 <InputWrapper
                     InputComponent={CheckboxWithLabel}

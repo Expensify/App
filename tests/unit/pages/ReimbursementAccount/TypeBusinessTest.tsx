@@ -1,6 +1,6 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
-import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import type FormWrapper from '@components/Form/FormWrapper';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import ConfirmationBusiness from '@pages/ReimbursementAccount/USD/BusinessInfo/subSteps/ConfirmationBusiness';
@@ -14,7 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CompanyStepProps} from '@src/types/form/ReimbursementAccountForm';
 import type {ReimbursementAccount} from '@src/types/onyx';
 
-import type {StyleProp, ViewStyle} from 'react-native';
+import type ReactNative from 'react-native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -23,29 +23,29 @@ import createMock from '../../../utils/createMock';
 import {translateLocal} from '../../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
-type ValidateFn = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>) => FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>;
+type MockFormWrapperProps = React.ComponentProps<typeof FormWrapper>;
 
-type MockFormProviderProps = {
-    children: React.ReactNode;
-    validate?: ValidateFn;
-    shouldHideFixErrorsAlert?: boolean;
-};
+// Keep real FormProvider and InputWrapper so validation, error filtering, and submit gating run as in production.
+jest.mock('@components/Form/FormWrapper', () => {
+    const reactNative = jest.requireActual<typeof ReactNative>('react-native');
+    return {
+        __esModule: true,
+        default: ({children, errors, onSubmit}: MockFormWrapperProps) => (
+            <reactNative.View>
+                <reactNative.Pressable
+                    testID="submit"
+                    onPress={() => {
+                        onSubmit();
+                    }}
+                />
+                <reactNative.Text testID="form-errors">{JSON.stringify(errors)}</reactNative.Text>
+                {children}
+            </reactNative.View>
+        ),
+    };
+});
 
-type MockInputWrapperProps = {
-    InputComponent: React.ComponentType<{
-        value?: string;
-        label: string;
-        wrapperStyle: StyleProp<ViewStyle>;
-    }>;
-    defaultValue?: string | boolean;
-    label?: string;
-    wrapperStyle?: StyleProp<ViewStyle>;
-};
-
-let mockValidate: ValidateFn | undefined;
-let mockDefaultValue: string | boolean | undefined;
-let mockShouldHideFixErrorsAlert: boolean | undefined;
-
+jest.mock('@components/CheckboxWithLabel', () => ({__esModule: true, default: () => null}));
 jest.mock('@pages/ReimbursementAccount/USD/BusinessInfo/subSteps/TypeBusiness/BusinessTypePicker/BusinessTypeSelectorModal', () => jest.fn(() => null));
 jest.mock('@userActions/Session', () => ({
     callIfAuthenticated: jest.fn((callback: () => void) => callback),
@@ -58,36 +58,10 @@ jest.mock('@components/ScrollView', () => {
 
     return MockScrollView;
 });
-
-// Capture the form's validate callback and alert flag while still rendering the real step content.
-jest.mock('@components/Form/FormProvider', () => {
-    function MockFormProvider({children, validate, shouldHideFixErrorsAlert}: MockFormProviderProps) {
-        mockValidate = validate;
-        mockShouldHideFixErrorsAlert = shouldHideFixErrorsAlert;
-        return children;
-    }
-
-    return MockFormProvider;
-});
-
-// Forward string defaultValue directly to BusinessTypePicker so tests verify the default value and rendered label together.
-jest.mock('@components/Form/InputWrapper', () => {
-    function MockInputWrapper({InputComponent, defaultValue, label, wrapperStyle}: MockInputWrapperProps) {
-        mockDefaultValue = defaultValue;
-        if (typeof defaultValue === 'string' && label !== undefined) {
-            return (
-                <InputComponent
-                    value={defaultValue}
-                    label={label}
-                    wrapperStyle={wrapperStyle}
-                />
-            );
-        }
-        return null;
-    }
-
-    return MockInputWrapper;
-});
+jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
+jest.mock('@hooks/useIsFocusedRef', () => () => ({current: true}));
+jest.mock('@hooks/usePressLoading', () => () => ({isLoading: false, startWithLoading: (callback: () => void) => callback()}));
+jest.mock('@src/utils/keyboard', () => ({dismiss: () => Promise.resolve(), dismissKeyboardAndExecute: (callback: () => void) => callback()}));
 
 function createFilledCompanyStep(incorporationType: string): CompanyStepProps {
     return {
@@ -107,51 +81,50 @@ function createFilledCompanyStep(incorporationType: string): CompanyStepProps {
     };
 }
 
-async function renderTypeBusiness(incorporationType?: string) {
+async function renderTypeBusiness(incorporationType?: string, draftIncorporationType?: string) {
+    const onNext = jest.fn();
     await act(async () => {
         await Onyx.set(ONYXKEYS.REIMBURSEMENT_ACCOUNT, createMock<ReimbursementAccount>({achData: {incorporationType}}));
+        if (draftIncorporationType !== undefined) {
+            await Onyx.set(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT, {incorporationType: draftIncorporationType});
+        }
     });
     render(
         <LocaleContextProvider>
             <TypeBusiness
-                onNext={jest.fn()}
+                onNext={onNext}
                 onMove={jest.fn()}
                 isEditing={false}
             />
         </LocaleContextProvider>,
     );
     await waitForBatchedUpdatesWithAct();
-
-    if (!mockValidate) {
-        throw new Error('TypeBusiness must pass a validate callback to FormProvider');
-    }
-    return mockValidate;
+    return onNext;
 }
 
-async function renderConfirmationBusiness(incorporationType?: string) {
+async function renderConfirmationBusiness(incorporationType: string) {
+    const onNext = jest.fn();
+    const onMove = jest.fn();
     await act(async () => {
         await Onyx.set(
             ONYXKEYS.REIMBURSEMENT_ACCOUNT,
             createMock<ReimbursementAccount>({
-                achData: createFilledCompanyStep(incorporationType ?? ''),
+                achData: createFilledCompanyStep(incorporationType),
             }),
         );
+        await Onyx.set(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT, {hasNoConnectionToCannabis: true});
     });
     render(
         <LocaleContextProvider>
             <ConfirmationBusiness
-                onNext={jest.fn()}
-                onMove={jest.fn()}
+                onNext={onNext}
+                onMove={onMove}
                 isEditing={false}
             />
         </LocaleContextProvider>,
     );
     await waitForBatchedUpdatesWithAct();
-
-    if (!mockValidate) {
-        throw new Error('ConfirmationBusiness must pass a validate callback to FormProvider');
-    }
-    return mockValidate;
+    return {onNext, onMove};
 }
 
 describe('isIncorporationType', () => {
@@ -203,42 +176,38 @@ describe('TypeBusiness, BusinessTypePicker, and ConfirmationBusiness', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        mockValidate = undefined;
-        mockDefaultValue = undefined;
-        mockShouldHideFixErrorsAlert = undefined;
         await Onyx.clear();
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('clears an unknown saved incorporation type so the picker display and form validation agree', async () => {
-        // Given a saved reimbursement account whose incorporationType is not in CONST.INCORPORATION_TYPES
-        const validate = await renderTypeBusiness('UNKNOWN_TYPE');
+    it.each([
+        ['unknown saved ACH value', 'UNKNOWN_TYPE', undefined],
+        ['unknown draft value', undefined, 'UNKNOWN_TYPE'],
+        ['inherited prototype draft key', undefined, 'toString'],
+    ] as const)('renders blank and blocks Next on TypeBusiness for an %s', async (_label, savedType, draftType) => {
+        // Given TypeBusiness with an invalid saved or draft incorporation type
+        const onNext = await renderTypeBusiness(savedType, draftType);
 
-        // When the step renders and validates empty, unknown, or inherited draft values
-        const emptyErrors = validate(createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>({incorporationType: ''}));
-        const unknownErrors = validate(createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>({incorporationType: 'UNKNOWN_TYPE'}));
-        const inheritedErrors = validate(createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>({incorporationType: 'toString'}));
+        // When pressing Next through the real FormProvider
+        fireEvent.press(screen.getByTestId('submit'));
 
-        // Then the default value is cleared, no raw translation key is shown, and validation rejects unknown values as required
-        expect(mockDefaultValue).toBe('');
+        // Then no raw translation key is displayed, required validation fails, and Next does not advance
         expect(screen.getByText(translateLocal('businessInfoStep.companyType'))).toBeTruthy();
-        expect(screen.queryByText(/UNKNOWN_TYPE/)).toBeNull();
-        expect(emptyErrors).toEqual({incorporationType: translateLocal('common.error.fieldRequired')});
-        expect(unknownErrors).toEqual({incorporationType: translateLocal('common.error.fieldRequired')});
-        expect(inheritedErrors).toEqual({incorporationType: translateLocal('common.error.fieldRequired')});
+        expect(screen.queryByText(/UNKNOWN_TYPE|toString/)).toBeNull();
+        await waitFor(() => expect(screen.getByTestId('form-errors')).toHaveTextContent(JSON.stringify({incorporationType: translateLocal('common.error.fieldRequired')})));
+        expect(onNext).not.toHaveBeenCalled();
     });
 
-    it('prefills and accepts a known saved incorporation type', async () => {
-        // Given a saved reimbursement account with a known incorporation type key
-        const validate = await renderTypeBusiness('LLC');
+    it('prefills and submits a known saved incorporation type on TypeBusiness', async () => {
+        // Given TypeBusiness with a known saved incorporation type key
+        const onNext = await renderTypeBusiness('LLC');
 
-        // When the step renders and validates the saved value
-        const errors = validate(createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>({incorporationType: 'LLC'}));
+        // When pressing Next through the real FormProvider
+        fireEvent.press(screen.getByTestId('submit'));
 
-        // Then the picker shows the localized label and form validation passes
-        expect(mockDefaultValue).toBe('LLC');
+        // Then the localized label is shown and Next advances without errors
         expect(screen.getByText(translateLocal('businessInfoStep.incorporationType.LLC'))).toBeTruthy();
-        expect(errors).toEqual({});
+        await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
     });
 
     it('renders an empty value when BusinessTypePicker receives an unknown draft value directly', async () => {
@@ -261,31 +230,38 @@ describe('TypeBusiness, BusinessTypePicker, and ConfirmationBusiness', () => {
     });
 
     it.each([
+        ['empty value', ''],
         ['unknown saved value', 'UNKNOWN_TYPE'],
         ['inherited prototype key', 'toString'],
-    ] as const)('blocks confirmation when saved incorporationType is an %s', async (_label, incorporationType) => {
-        // Given ConfirmationBusiness opened with an invalid saved incorporation type and the restricted-business checkbox checked
-        const validate = await renderConfirmationBusiness(incorporationType);
+    ] as const)('blocks confirmation and routes to Company Type when saved incorporationType is an %s', async (_label, incorporationType) => {
+        // Given ConfirmationBusiness opened with an invalid or empty incorporation type and the restricted-business checkbox checked
+        const {onNext, onMove} = await renderConfirmationBusiness(incorporationType);
 
-        // When confirming the business info step
-        const errors = validate(createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>({hasNoConnectionToCannabis: true}));
+        // When pressing Confirm through the real FormProvider
+        fireEvent.press(screen.getByTestId('submit'));
 
-        // Then confirmation leaves the company type blank, unhides the form error alert, and requires a valid incorporation type
-        expect(screen.queryByText(new RegExp(incorporationType))).toBeNull();
-        expect(mockShouldHideFixErrorsAlert).toBe(false);
-        expect(errors).toEqual({incorporationType: translateLocal('common.error.fieldRequired')});
+        // Then confirmation leaves the company type blank, blocks onNext, and routes back to Company Type for correction
+        expect(screen.queryByText(/UNKNOWN_TYPE|toString/)).toBeNull();
+        await waitFor(() => expect(onMove).toHaveBeenCalledWith(CONST.REIMBURSEMENT_ACCOUNT.SUBSTEP_INDEX.BUSINESS_INFO.COMPANY_TYPE));
+        expect(onNext).not.toHaveBeenCalled();
+
+        // When tapping the Company Type row directly
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('businessInfoStep.companyType')}), {nativeEvent: {}});
+
+        // Then the row remains pressable to open Company Type for correction
+        expect(onMove).toHaveBeenCalledTimes(2);
     });
 
     it('allows confirmation when saved incorporationType is a known key', async () => {
         // Given ConfirmationBusiness opened with a known incorporation type and the restricted-business checkbox checked
-        const validate = await renderConfirmationBusiness('LLC');
+        const {onNext, onMove} = await renderConfirmationBusiness('LLC');
 
-        // When confirming the business info step
-        const errors = validate(createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>({hasNoConnectionToCannabis: true}));
+        // When pressing Confirm through the real FormProvider
+        fireEvent.press(screen.getByTestId('submit'));
 
-        // Then the localized label is shown, the alert stays hidden, and validation passes
+        // Then the localized label is shown and confirmation submits through onNext without redirecting
         expect(screen.getByText(translateLocal('businessInfoStep.incorporationType.LLC'))).toBeTruthy();
-        expect(mockShouldHideFixErrorsAlert).toBe(true);
-        expect(errors).toEqual({});
+        await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+        expect(onMove).not.toHaveBeenCalled();
     });
 });
