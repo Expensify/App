@@ -151,7 +151,8 @@ function getCommaSeparatedOptions(options: OptionData[], config: GetUserToInvite
     const contactsByLogin = new Map<string, OptionData>();
     const contactsByName = new Map<string, OptionData>();
     for (const contact of options) {
-        if (!contact.login || config.loginsToExclude?.[contact.login]) {
+        // The contacts that a search never suggests can't be picked from a list of names either
+        if (!contact.login || config.loginsToExclude?.[contact.login] || isLoginHiddenFromSuggestions(contact.login)) {
             continue;
         }
         const login = contact.login.toLowerCase();
