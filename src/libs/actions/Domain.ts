@@ -1178,7 +1178,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: pendingActionsKey,
-            value: {accountMergeRequest: {[mergeRequestID]: null}},
+            value: {accountMergeRequest: {[mergeRequestID]: null}, accountMergeRequestDenySuccess: {[mergeRequestID]: true}},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1205,6 +1205,13 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
 function clearDomainAccountMergeRequestError(domainAccountID: number, mergeRequestID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`, {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}});
     Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequest: {[mergeRequestID]: null}});
+}
+
+/**
+ * Clears a denied account merge request's confirmation marker once its toast has been shown, so it never resurfaces on a later visit.
+ */
+function clearDomainAccountMergeRequestDenySuccess(domainAccountID: number, mergeRequestID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequestDenySuccess: {[mergeRequestID]: null}});
 }
 
 /**
@@ -2902,6 +2909,7 @@ export {
     declineDomainAdminshipRequest,
     denyDomainAccountMergeRequest,
     clearDomainAccountMergeRequestError,
+    clearDomainAccountMergeRequestDenySuccess,
     clearAdminshipRequesterError,
     clearStaleAdminshipRequesterErrors,
     resetDomain,

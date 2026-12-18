@@ -108,6 +108,12 @@ type DomainPendingAction = {
      */
     accountMergeRequest?: Record<string, GeneralDomainMemberPendingAction>;
 
+    /**
+     * Confirmation markers for denied account merge requests, keyed by the merge request ID. Set by the denial's successData so the page can
+     * show the confirmation toast only once the server actually applied the denial, and cleared once that toast has been shown.
+     */
+    accountMergeRequestDenySuccess?: Record<string, boolean>;
+
     technicalContactEmail?: OnyxCommon.PendingAction;
 
     /**

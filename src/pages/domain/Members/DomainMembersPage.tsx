@@ -29,6 +29,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
+    clearDomainAccountMergeRequestDenySuccess,
     clearDomainAccountMergeRequestError,
     clearDomainMemberError,
     closeUserAccount,
@@ -58,6 +59,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {
+    accountMergeRequestDenySuccessSelector,
     accountMergeRequestPendingActionSelector,
     domainIsLoadingMembersSelector,
     domainNameSelector,
@@ -116,6 +118,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
     // The denial pending action and errors live on the pending-actions/errors keys, not on the review entry, so the OpenDomainPage response cannot clear a denial still in flight or a failed denial's error.
     const [mergeRequestPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestPendingActionSelector});
+    // successData on a denial sets this marker, so a confirmed denial is observable here even after reconnect, unlike the write promise which resolves at enqueue.
+    const [mergeRequestDenySuccess] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDenySuccessSelector});
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
     const personalDetailsAccountIDs = [
@@ -139,25 +143,20 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    // Request IDs whose denial is in flight, awaiting the server's confirmation before we toast.
-    const pendingDenialToasts = useRef(new Set<string>());
+    // Request IDs whose confirmation toast has already shown, so clearing the marker can't make it fire twice.
+    const toastedDenials = useRef(new Set<string>());
 
+    // Toast once the denial's successData marks it confirmed; failures stay silent here and surface through the row's red brick road instead.
     useEffect(() => {
-        if (pendingDenialToasts.current.size === 0) {
-            return;
-        }
-        for (const requestID of pendingDenialToasts.current) {
-            if (getLatestError(domainErrors?.accountMergeRequestErrors?.[requestID]?.errors)) {
-                pendingDenialToasts.current.delete(requestID);
+        for (const [requestID, isConfirmed] of Object.entries(mergeRequestDenySuccess ?? {})) {
+            if (!isConfirmed || toastedDenials.current.has(requestID)) {
                 continue;
             }
-            if (mergeRequestsToReview?.[requestID]) {
-                continue;
-            }
-            pendingDenialToasts.current.delete(requestID);
+            toastedDenials.current.add(requestID);
+            clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
             Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
         }
-    }, [mergeRequestsToReview, domainErrors, translate, icons]);
+    }, [mergeRequestDenySuccess, domainAccountID, translate, icons]);
 
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
@@ -176,8 +175,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
-        // The confirmation toast fires once successData lands, not here, so it reflects the real server outcome.
-        pendingDenialToasts.current.add(requestID);
+        // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome.
         denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 

@@ -270,6 +270,8 @@ const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<Domain
 
 const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequest ?? {};
 
+const accountMergeRequestDenySuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenySuccess ?? {};
+
 /**
  * Narrows the pending-actions collection to each domain's account-merge-request pending actions, so the "For you" row only re-renders when a
  * denial's pending action changes rather than on any pending change (a member move, a 2FA toggle, a settings edit) on any domain.
@@ -436,6 +438,7 @@ export {
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
     accountMergeRequestPendingActionSelector,
+    accountMergeRequestDenySuccessSelector,
     accountMergeRequestPendingActionsByDomainSelector,
     getPendingDomainAdminRequests,
     getPendingAccountMergeApprovals,
