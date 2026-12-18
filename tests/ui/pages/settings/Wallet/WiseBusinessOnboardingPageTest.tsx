@@ -1217,4 +1217,20 @@ describe('WiseBusinessOnboardingPage', () => {
         expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
         expect(mockFlowProps.mock.lastCall?.[0].isLoading).toBe(false);
     });
+
+    it('keeps the flow and its save error when a change of industry does not save, instead of showing the explanation for the industry saved before', async () => {
+        // Given the explanation showing for the industry saved before
+        const reimbursementAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, wise: {hasRestrictedIndustry: true}}};
+        await renderPage({reimbursementAccount, subPage: CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY});
+        expect(screen.queryByTestId(FLOW_TEST_ID)).not.toBeOnTheScreen();
+
+        // When the user saves another industry on the business page and that save fails
+        await act(() => Onyx.merge(ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES, {saveNotSucceeded: {[CONST.WISE.ONBOARDING_STEP.BUSINESS]: true}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flow shows with the save error, since the server never answered for the new industry
+        expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
+        expect(mockFlowProps.mock.lastCall?.[0].submitError).toBe('common.genericErrorMessage');
+        expect(mockFlowProps.mock.lastCall?.[0].unsavedPageKeys).toEqual([CONST.WISE.ONBOARDING_STEP.BUSINESS]);
+    });
 });

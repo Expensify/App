@@ -280,8 +280,11 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
     const isWaitingForRequirements =
         isAfterBusinessPage && ((isSaving && unsavedPageKeys.includes(CONST.WISE.ONBOARDING_STEP.BUSINESS)) || !!unansweredRequirementPageKey || isConfirmationPageReadingRequirements);
 
-    // The business page's save says whether its industry can be onboarded, so the pages after it give way to the explanation once that save has returned
-    const shouldShowUnsupportedIndustry = isAfterBusinessPage && !isWaitingForRequirements && isBusinessAccountForThisBank && !!businessAccount?.data?.wise?.hasRestrictedIndustry;
+    // The business page's save says whether its industry can be onboarded, so the pages after it give way to the explanation once that save has returned.
+    // A business page that did not save keeps the flow, since the answer on the device is for the industry saved before and the flow shows the save error.
+    const isBusinessPageSaved = !unsavedPageKeys.includes(CONST.WISE.ONBOARDING_STEP.BUSINESS);
+    const shouldShowUnsupportedIndustry =
+        isAfterBusinessPage && !isWaitingForRequirements && isBusinessPageSaved && isBusinessAccountForThisBank && !!businessAccount?.data?.wise?.hasRestrictedIndustry;
 
     // A step whose pages left the form, such as a requirement a new industry drops, is never saved again, so only the steps the form still asks for count.
     // Until this bank account's requirements are on the device the form lacks their pages, so every unsaved step counts.
