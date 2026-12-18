@@ -67,6 +67,23 @@ jobs:
         with:
           WORKSPACES: ${{ inputs.build-preview-worker && '["web/cloudflare-worker"]' || '[]' }}
 
+      # A step of its own, so that the step with the token runs a shell script and none of the app's packages
+      - name: Write the route segments for the shared routes
+        if: ${{ inputs.environment == 'production' || inputs.environment == 'staging' }}
+        run: npx bun scripts/writeRouteFirstSegments.ts "$RUNNER_TEMP/routeFirstSegments.json"
+
+      # Without a list from this step the build uses its development copy, so a failure here doesn't stop the deploy
+      - name: Get the shared routes
+        if: ${{ inputs.environment == 'production' || inputs.environment == 'staging' }}
+        continue-on-error: true
+        run: |
+          ./.github/scripts/getSharedRoutes.sh "$RUNNER_TEMP/sharedRoutes.json" "$RUNNER_TEMP/routeFirstSegments.json"
+          echo "SHARED_ROUTES_PATH=$RUNNER_TEMP/sharedRoutes.json" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
+          CLASSIC_REF: ${{ inputs.environment }}
+          SERVED_URL: ${{ inputs.environment == 'production' && vars.WEB_PRODUCTION_HOST || vars.WEB_STAGING_HOST }}
+
       - name: Build web
         run: |
           if [ "${{ inputs.environment }}" == "production" ]; then

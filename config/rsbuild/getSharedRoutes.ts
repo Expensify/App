@@ -1,7 +1,7 @@
 /**
  * Reads the shared routes for the web build: the first path segments of New Expensify's routes that Expensify Classic also serves.
- * Expensify Classic generates the list. Every build starts from the copy in `devSharedRoutes.json`, and a deploy adds a fresh list by naming its file
- * in the SHARED_ROUTES_PATH environment variable.
+ * Expensify Classic generates the list, and a deploy names its file in the SHARED_ROUTES_PATH environment variable.
+ * Every other build uses the copy in `devSharedRoutes.json`.
  */
 import fs from 'fs';
 import path from 'path';
@@ -22,27 +22,25 @@ function readSharedRoutes(file: string): string[] {
 }
 
 /**
- * Returns the shared routes of a build with the given route segments: the ones in `devSharedRoutes.json` and in the file SHARED_ROUTES_PATH names.
- * The named file only adds routes, so a list that lacks a route can't hand a Classic page to New Expensify.
- * A file that can't be used doesn't stop the build: it warns, and the build only lacks the pages Classic added since `devSharedRoutes.json`.
+ * Returns the shared routes of a build with the given route segments, from the file SHARED_ROUTES_PATH names or else from `devSharedRoutes.json`.
+ * A named file that can't be used doesn't stop the build: it warns and uses `devSharedRoutes.json`.
  */
 function getSharedRoutes(routeFirstSegments: readonly string[]): string[] {
-    const sharedRoutes = new Set(readSharedRoutes(DEV_SHARED_ROUTES_FILE));
+    let sharedRoutes: string[] | undefined;
     const file: unknown = process.env.SHARED_ROUTES_PATH;
     if (typeof file === 'string' && file !== '') {
         try {
-            for (const segment of readSharedRoutes(file)) {
-                sharedRoutes.add(segment);
-            }
+            sharedRoutes = readSharedRoutes(file);
         } catch (error) {
             // GitHub Actions shows an output line with this prefix as a warning on the run
             const annotation = process.env.CI ? '::warning::' : '';
-            console.error(`${annotation}Using only ${DEV_SHARED_ROUTES_FILE}, because the shared routes in ${file} can't be used: ${error instanceof Error ? error.message : String(error)}`);
+            console.error(`${annotation}Using ${DEV_SHARED_ROUTES_FILE}, because the shared routes in ${file} can't be used: ${error instanceof Error ? error.message : String(error)}`);
         }
     }
+    sharedRoutes ??= readSharedRoutes(DEV_SHARED_ROUTES_FILE);
 
     // A shared route that is not one of this build's routes belongs only to Classic
-    return [...sharedRoutes].filter((segment) => routeFirstSegments.includes(segment));
+    return sharedRoutes.filter((segment) => routeFirstSegments.includes(segment));
 }
 
 export default getSharedRoutes;

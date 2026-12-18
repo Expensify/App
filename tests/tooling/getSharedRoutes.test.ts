@@ -1,4 +1,4 @@
-/** A deploy adds the shared routes it names to the development copy, and a list it can't use must not stop the deploy. */
+/** A deploy names the shared routes of its build, and a list it can't use must not stop the deploy. */
 import {afterEach, beforeEach, describe, expect, mock, spyOn, test} from 'bun:test';
 
 import fs from 'fs';
@@ -50,7 +50,7 @@ describe('getSharedRoutes', () => {
         expect(warn).not.toHaveBeenCalled();
     });
 
-    test('adds the routes of the named file to the development copy', () => {
+    test('uses only the routes of the named file', () => {
         // Given a deploy that names a shared routes file with a route the development copy lacks, and without most of its routes
         writeSharedRoutesFile(JSON.stringify(['inbox', 'search']));
         const warn = spyOnWarnings();
@@ -58,14 +58,14 @@ describe('getSharedRoutes', () => {
         // When the build reads the shared routes
         const sharedRoutes = getSharedRoutes(ROUTE_FIRST_SEGMENTS);
 
-        // Then the new route is shared and no route of the development copy is lost
-        expect(sharedRoutes).toEqual([...devSharedRoutes, 'search']);
+        // Then the named file decides which routes are shared
+        expect(sharedRoutes).toEqual(['inbox', 'search']);
         expect(warn).not.toHaveBeenCalled();
     });
 
     test('leaves out a shared route that is not a route of the build', () => {
         // Given a shared routes file with a name that only Expensify Classic serves
-        writeSharedRoutesFile(JSON.stringify(['signin']));
+        writeSharedRoutesFile(JSON.stringify(['inbox', 'signin']));
 
         // When a build with a few routes reads the shared routes
         const sharedRoutes = getSharedRoutes(['r', 'inbox']);

@@ -1,0 +1,130 @@
+/** A deploy gets the shared routes from Expensify Classic's repository, and falls back to the list its environment already serves. */
+import {afterEach, beforeEach, describe, expect, test} from 'bun:test';
+
+import {spawnSync} from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const SCRIPT_PATH = path.resolve(__dirname, '../../.github/scripts/getSharedRoutes.sh');
+const GENERATED_ROUTES = '["inbox","search"]';
+const SERVED_ROUTES = '["inbox"]';
+
+// cspell:ignore esac
+// Stands in for the GitHub CLI: records its arguments, starts a run, reports how it ended, and downloads its artifact, as the environment says
+const FAKE_GH = `#!/bin/bash
+printf '%s\\n' "$@" >> "$FAKE_CALLS"
+case "$1 $2" in
+  "api --method") [[ "$FAKE_DISPATCH" == "fails" ]] && exit 1; echo "$FAKE_RUN_ID" ;;
+  "run view") echo "$FAKE_CONCLUSION" ;;
+  "run download") printf '%s' "$FAKE_ARTIFACT" > "\${@: -1}/sharedRoutes.json" ;;
+esac
+`;
+
+// Stands in for curl: records its arguments, and writes the served list to the file after --output or fails like a missing file does
+const FAKE_CURL = `#!/bin/bash
+printf '%s\\n' "$@" >> "$FAKE_CALLS"
+[[ -z "$FAKE_SERVED" ]] && exit 22
+while [[ "$1" != "--output" ]]; do shift; done
+printf '%s' "$FAKE_SERVED" > "$2"
+`;
+
+describe('getSharedRoutes.sh', () => {
+    let directory: string;
+    let outputFile: string;
+    let callsFile: string;
+
+    function runScript(environment: Record<string, string>) {
+        const result = spawnSync('bash', [SCRIPT_PATH, outputFile, path.join(directory, 'routeFirstSegments.json')], {
+            encoding: 'utf8',
+            env: {
+                ...process.env,
+                PATH: `${directory}${path.delimiter}${process.env.PATH}`,
+                CLASSIC_REF: 'staging',
+                SERVED_URL: 'https://example.com',
+                SECONDS_BETWEEN_ATTEMPTS: '0',
+                MAX_ATTEMPTS: '2',
+                FAKE_DISPATCH: 'works',
+                FAKE_RUN_ID: '123',
+                FAKE_CALLS: callsFile,
+                FAKE_CONCLUSION: 'success',
+                FAKE_ARTIFACT: GENERATED_ROUTES,
+                FAKE_SERVED: SERVED_ROUTES,
+                ...environment,
+            },
+        });
+        return {
+            ...result,
+            sharedRoutes: fs.existsSync(outputFile) ? fs.readFileSync(outputFile, 'utf8') : undefined,
+            calls: fs.existsSync(callsFile) ? fs.readFileSync(callsFile, 'utf8').split('\n') : [],
+        };
+    }
+
+    beforeEach(() => {
+        directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-routes-script-'));
+        outputFile = path.join(directory, 'output.json');
+        callsFile = path.join(directory, 'calls');
+        fs.writeFileSync(path.join(directory, 'routeFirstSegments.json'), '["inbox","r","search"]');
+        fs.writeFileSync(path.join(directory, 'gh'), FAKE_GH, {mode: 0o755});
+        fs.writeFileSync(path.join(directory, 'curl'), FAKE_CURL, {mode: 0o755});
+    });
+
+    afterEach(() => {
+        fs.rmSync(directory, {recursive: true, force: true});
+    });
+
+    test('writes the list Classic generated', () => {
+        // Given a run in Classic's repository that succeeds
+        // When a deploy gets the shared routes
+        const result = runScript({});
+
+        // Then the build gets the generated list, without a warning
+        expect(result.status).toBe(0);
+        expect(result.sharedRoutes).toBe(GENERATED_ROUTES);
+        expect(result.stdout).not.toContain('::warning::');
+    });
+
+    test("asks Classic's repository on the environment's branch, with the build's route segments", () => {
+        // Given a deploy to staging
+        // When it gets the shared routes
+        const result = runScript({});
+
+        // Then it starts the workflow on Classic's staging branch and passes the route segments
+        expect(result.calls).toContain('repos/Expensify/Web-Expensify/actions/workflows/generateSharedRoutes.yml/dispatches');
+        expect(result.calls).toContain('ref=staging');
+        expect(result.calls).toContain('inputs[routeFirstSegments]=["inbox","r","search"]');
+    });
+
+    test.each([
+        ['the run can not be started', {FAKE_DISPATCH: 'fails'}],
+        ['the started run has no ID', {FAKE_RUN_ID: ''}],
+        ['the run fails', {FAKE_CONCLUSION: 'failure'}],
+        ['the run does not finish in time', {FAKE_CONCLUSION: ''}],
+        ['the generated list is empty', {FAKE_ARTIFACT: '[]'}],
+        ['the generated list has a value that is not a path segment', {FAKE_ARTIFACT: '["inbox",".*"]'}],
+    ])('writes the list the environment serves when %s', (_description, environment) => {
+        // Given a deploy that gets no usable list from Classic's repository
+        // When it gets the shared routes
+        const result = runScript(environment);
+
+        // Then the build gets the list of the previous deploy, and the run says so
+        expect(result.status).toBe(0);
+        expect(result.sharedRoutes).toBe(SERVED_ROUTES);
+        expect(result.calls).toContain('https://example.com/sharedRoutes.json');
+        expect(result.stdout).toContain('::warning::');
+    });
+
+    test.each([
+        ['serves no list', ''],
+        ['serves a page instead of a list', '<!DOCTYPE html>'],
+    ])('writes no file when Classic generates no list and the environment %s', (_description, served) => {
+        // Given a deploy with no usable list from either source
+        // When it gets the shared routes
+        const result = runScript({FAKE_DISPATCH: 'fails', FAKE_SERVED: served});
+
+        // Then it fails without a file, so the build uses its development copy
+        expect(result.status).toBe(1);
+        expect(result.sharedRoutes).toBeUndefined();
+        expect(result.stdout).toContain('::warning::');
+    });
+});
