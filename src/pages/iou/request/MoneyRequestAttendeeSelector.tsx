@@ -227,7 +227,12 @@ function MoneyRequestAttendeeSelector({
             });
         }
 
-        if (availableOptions.userToInvite) {
+        if (availableOptions.commaSeparatedOptions.length > 0) {
+            newSections.push({
+                data: availableOptions.commaSeparatedOptions,
+                sectionIndex: 3,
+            });
+        } else if (availableOptions.userToInvite) {
             newSections.push({
                 title: undefined,
                 data: [availableOptions.userToInvite],
