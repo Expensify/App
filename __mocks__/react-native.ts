@@ -20,78 +20,60 @@ jest.doMock('react-native', () => {
         fontScale: 1,
     };
 
-    type ReactNativeMock = typeof ReactNative & {
-        NativeModules: typeof ReactNative.NativeModules & {
+    const reactNativeMock = {
+        NativeModules: {
+            ...ReactNative.NativeModules,
             BootSplash: {
-                hide: typeof ReactNative.NativeModules.BootSplash.hide;
-                logoSizeRatio: number;
-                navigationBarHeight: number;
-            };
-        };
-        Linking: typeof ReactNative.Linking & {
-            setInitialURL: (newUrl: string) => void;
-        };
-        AppState: typeof ReactNative.AppState & {
-            emitCurrentTestState: (state: ReactNative.AppStateStatus) => void;
-        };
-    };
-
-    const reactNativeMock = Object.setPrototypeOf(
-        {
-            NativeModules: {
-                ...ReactNative.NativeModules,
-                BootSplash: {
-                    hide: jest.fn().mockResolvedValue(undefined),
-                    logoSizeRatio: 1,
-                    navigationBarHeight: 0,
-                },
-            },
-            Linking: {
-                ...ReactNative.Linking,
-                getInitialURL,
-                setInitialURL(newUrl: string) {
-                    url = newUrl;
-                },
-            },
-            AppState: {
-                ...ReactNative.AppState,
-                get currentState() {
-                    return appState;
-                },
-                emitCurrentTestState(state: ReactNative.AppStateStatus) {
-                    appState = state;
-                    for (const [, listener] of Object.entries(changeListeners)) {
-                        listener(appState);
-                    }
-                },
-                addEventListener(type: ReactNative.AppStateEvent, listener: Parameters<typeof ReactNative.AppState.addEventListener>[1]) {
-                    if (type === 'change') {
-                        const originalCount = count;
-                        changeListeners[originalCount] = listener;
-                        ++count;
-                        return {
-                            remove: () => {
-                                delete changeListeners[originalCount];
-                            },
-                        };
-                    }
-
-                    return ReactNative.AppState.addEventListener(type, listener);
-                },
-            },
-            Dimensions: {
-                ...ReactNative.Dimensions,
-                addEventListener: jest.fn(() => ({remove: jest.fn()})),
-                get: () => dimensions,
-                set: (newDimensions: Record<string, number>) => {
-                    dimensions = newDimensions;
-                },
+                hide: jest.fn().mockResolvedValue(undefined),
+                logoSizeRatio: 1,
+                navigationBarHeight: 0,
             },
         },
-        // The actual module, not the `import * as` namespace: Babel's wildcard interop copies only enumerable exports, and
-        // React Native 0.88 re-exports `Touchable` (still read by react-native-svg) as a non-enumerable property.
-        jest.requireActual<typeof ReactNative>('react-native'),
-    ) as ReactNativeMock;
+        Linking: {
+            ...ReactNative.Linking,
+            getInitialURL,
+            setInitialURL(newUrl: string) {
+                url = newUrl;
+            },
+        },
+        AppState: {
+            ...ReactNative.AppState,
+            get currentState() {
+                return appState;
+            },
+            emitCurrentTestState(state: ReactNative.AppStateStatus) {
+                appState = state;
+                for (const [, listener] of Object.entries(changeListeners)) {
+                    listener(appState);
+                }
+            },
+            addEventListener(type: ReactNative.AppStateEvent, listener: Parameters<typeof ReactNative.AppState.addEventListener>[1]) {
+                if (type === 'change') {
+                    const originalCount = count;
+                    changeListeners[originalCount] = listener;
+                    ++count;
+                    return {
+                        remove: () => {
+                            delete changeListeners[originalCount];
+                        },
+                    };
+                }
+
+                return ReactNative.AppState.addEventListener(type, listener);
+            },
+        },
+        Dimensions: {
+            ...ReactNative.Dimensions,
+            addEventListener: jest.fn(() => ({remove: jest.fn()})),
+            get: () => dimensions,
+            set: (newDimensions: Record<string, number>) => {
+                dimensions = newDimensions;
+            },
+        },
+    };
+    // The actual module, not the `import * as` namespace: Babel's wildcard interop copies only enumerable exports, and
+    // React Native 0.88 re-exports `Touchable` (still read by react-native-svg) as a non-enumerable property.
+    Object.setPrototypeOf(reactNativeMock, jest.requireActual<typeof ReactNative>('react-native'));
 
     return reactNativeMock;
 });
