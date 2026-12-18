@@ -1,5 +1,6 @@
 /**
  * Shows where the business's Wise onboarding stands for one bank account: more info needed, direct debit to authorize, in review, approved, or rejected.
+ * While Wise still needs more info, a form that ended in an error on Wise's side shows that error instead, with a way to retry.
  * It opens over the intro and shows the status the bank account holds. Wise also sends the user here when its KYC form or direct-debit page ends.
  */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
@@ -30,11 +31,12 @@ import type SCREENS from '@src/SCREENS';
 
 import type {ReactNode} from 'react';
 
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 import ApprovedContent from './WiseOnboardingStatus/ApprovedContent';
 import DirectDebitRequiredContent from './WiseOnboardingStatus/DirectDebitRequiredContent';
 import InReviewContent from './WiseOnboardingStatus/InReviewContent';
+import KYCReviewErrorContent from './WiseOnboardingStatus/KYCReviewErrorContent';
 import MoreInfoNeededContent from './WiseOnboardingStatus/MoreInfoNeededContent';
 import RejectedContent from './WiseOnboardingStatus/RejectedContent';
 
@@ -49,6 +51,17 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
     const [displayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
+
+    // The page drops the hosted page's outcome from the URL once applied, so it keeps the last one to show an error until Wise sends a new outcome
+    const [lastEmbeddedFlowStatus, setLastEmbeddedFlowStatus] = useState(embeddedFlowStatus);
+    if (embeddedFlowStatus && embeddedFlowStatus !== lastEmbeddedFlowStatus) {
+        setLastEmbeddedFlowStatus(embeddedFlowStatus);
+    }
+
+    // The page stays mounted, so an outcome left over once the onboarding stops asking for the form would hide a later request for more info behind its error
+    if (!embeddedFlowStatus && lastEmbeddedFlowStatus && displayedStatus !== CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
+        setLastEmbeddedFlowStatus(undefined);
+    }
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -115,16 +128,29 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
     }
 
+    // Wallet and Home open this page without the intro on the stack, so the path is built over the entry screen instead of read from the stack
+    const statusPath = getWiseOnboardingStatusRoute(bankAccountID, entryPath);
+
     let title: TranslationPaths;
     let content: ReactNode;
     switch (displayedStatus) {
         case CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED:
+            // Only an onboarding still waiting for the form shows the error, so an old redirect does not hide a status the server sent since
+            if (lastEmbeddedFlowStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR) {
+                title = 'walletPage.wiseOnboarding.kycReviewError.title';
+                content = (
+                    <KYCReviewErrorContent
+                        bankAccountID={bankAccountID}
+                        statusPath={statusPath}
+                    />
+                );
+                break;
+            }
             title = 'walletPage.wiseOnboarding.moreInfoNeeded.headerTitle';
             content = (
                 <MoreInfoNeededContent
                     bankAccountID={bankAccountID}
-                    // Wallet and Home open this page without the intro on the stack, so the path is built over the entry screen instead of read from the stack
-                    statusPath={getWiseOnboardingStatusRoute(bankAccountID, entryPath)}
+                    statusPath={statusPath}
                 />
             );
             break;
@@ -133,7 +159,7 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
             content = (
                 <DirectDebitRequiredContent
                     bankAccountID={bankAccountID}
-                    statusPath={getWiseOnboardingStatusRoute(bankAccountID, entryPath)}
+                    statusPath={statusPath}
                 />
             );
             break;

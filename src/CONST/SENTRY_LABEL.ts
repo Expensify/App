@@ -201,6 +201,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_KYC_REVIEW_ERROR: {
+        TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
+    },
     WISE_DIRECT_DEBIT_REQUIRED: {
         CONTINUE: 'WiseDirectDebitRequired-Continue',
     },
@@ -1414,7 +1417,6 @@ const SENTRY_LABEL = {
         TAX_RATE_FIELD: 'RequestConfirmationList-TaxRateField',
         TAX_AMOUNT_FIELD: 'RequestConfirmationList-TaxAmountField',
         ATTENDEES_FIELD: 'RequestConfirmationList-AttendeesField',
-        VENDOR_FIELD: 'RequestConfirmationList-VendorField',
         REPORT_FIELD: 'RequestConfirmationList-ReportField',
         DESTINATION_FIELD: 'RequestConfirmationList-DestinationField',
         TIME_FIELD: 'RequestConfirmationList-TimeField',
@@ -3100,8 +3102,6 @@ const SENTRY_LABEL = {
             ADD_WORK_EMAIL: 'WorkspaceExpensifyCard-AddWorkEmail',
             BANK_ACCOUNT_ROW: 'WorkspaceExpensifyCard-BankAccountRow',
             DETAILS_CARD_NAME: 'WorkspaceExpensifyCard-DetailsCardName',
-            DEACTIVATED_ISSUE_NEW_CARD: 'WorkspaceExpensifyCard-DeactivatedIssueNewCard',
-            DEACTIVATED_NOT_NOW: 'WorkspaceExpensifyCard-DeactivatedNotNow',
             DETAILS_DEACTIVATE: 'WorkspaceExpensifyCard-DetailsDeactivate',
             DETAILS_EDIT_SPEND_RULES: 'WorkspaceExpensifyCard-DetailsEditSpendRules',
             DETAILS_FREEZE: 'WorkspaceExpensifyCard-DetailsFreeze',
