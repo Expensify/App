@@ -78,7 +78,7 @@ function getBankAccountSearchLabel(bankAccount: OnyxEntry<OnyxTypes.BankAccount>
     const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase();
     const bankNames = CONST.BANK_NAMES_USER_FRIENDLY;
     const accountNumber = bankAccount?.accountData?.accountNumber ?? '';
-    const formattedBankName = (bankName && hasOwnKey(bankNames, bankName) ? bankNames[bankName] : undefined) ?? bankNames[CONST.BANK_NAMES.GENERIC_BANK];
+    const formattedBankName = bankName && hasOwnKey(bankNames, bankName) ? bankNames[bankName] : bankNames[CONST.BANK_NAMES.GENERIC_BANK];
     const maskedNumber = accountNumber ? `xx${getLastFourDigits(accountNumber)}` : '';
     return maskedNumber ? `${formattedBankName} ${maskedNumber}` : formattedBankName;
 }
