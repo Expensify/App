@@ -73,7 +73,7 @@ jobs:
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
         if: ${{ matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
-        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
+        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=4 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
 
       - name: Jest tests that read files instead of importing them
         if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 16 }}
