@@ -1537,6 +1537,7 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        topSubmitters: 'Top submitters',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',

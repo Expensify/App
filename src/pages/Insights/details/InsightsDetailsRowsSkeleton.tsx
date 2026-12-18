@@ -1,4 +1,4 @@
-/** Loading skeleton of the Biggest changes section's rows */
+/** Loading skeleton of the rows of Biggest changes or Breakdown */
 import Skeleton from '@components/Skeleton';
 import SkeletonTextLine from '@components/Skeletons/SkeletonTextLine';
 
@@ -9,8 +9,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {lineHeightScale} from '@styles/typography';
 import variables from '@styles/variables';
 
-import CONST from '@src/CONST';
-
 import React from 'react';
 import {View} from 'react-native';
 
@@ -19,19 +17,26 @@ const AMOUNT_WIDTH = 80;
 const CHANGE_WIDTH = 72;
 const PERCENTAGE_WIDTH = 40;
 
-function InsightsBiggestChangesSkeleton() {
+type InsightsDetailsRowsSkeletonProps = {
+    rowCount: number;
+
+    /** Whether the rows end with a change and its percentage, rather than a share alone */
+    hasChange?: boolean;
+};
+
+function InsightsDetailsRowsSkeleton({rowCount, hasChange = true}: InsightsDetailsRowsSkeletonProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
 
-    return Array.from({length: CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT}, (_, index) => (
+    return Array.from({length: rowCount}, (_, index) => (
         <View
             key={index}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT - 1 && styles.borderBottom]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < rowCount - 1 && styles.borderBottom]}
         >
             <View
                 style={[
-                    StyleUtils.getWidthAndHeightStyle(variables.insightsBiggestChangeIconFrameWidth, variables.insightsBiggestChangeIconFrameHeight),
+                    StyleUtils.getWidthAndHeightStyle(variables.insightsDetailsRowIconFrameWidth, variables.insightsDetailsRowIconFrameHeight),
                     styles.alignItemsCenter,
                     styles.justifyContentCenter,
                 ]}
@@ -57,21 +62,23 @@ function InsightsBiggestChangesSkeleton() {
                 />
             </View>
             <View style={[styles.alignItemsEnd, styles.gap1]}>
-                <View style={StyleUtils.getWidthStyle(CHANGE_WIDTH)}>
+                <View style={StyleUtils.getWidthStyle(hasChange ? CHANGE_WIDTH : PERCENTAGE_WIDTH)}>
                     <SkeletonTextLine
                         lineHeight={lineHeightScale.text}
-                        barWidth={CHANGE_WIDTH}
+                        barWidth={hasChange ? CHANGE_WIDTH : PERCENTAGE_WIDTH}
                     />
                 </View>
-                <View style={StyleUtils.getWidthStyle(PERCENTAGE_WIDTH)}>
-                    <SkeletonTextLine
-                        lineHeight={lineHeightScale.label}
-                        barWidth={PERCENTAGE_WIDTH}
-                    />
-                </View>
+                {hasChange && (
+                    <View style={StyleUtils.getWidthStyle(PERCENTAGE_WIDTH)}>
+                        <SkeletonTextLine
+                            lineHeight={lineHeightScale.label}
+                            barWidth={PERCENTAGE_WIDTH}
+                        />
+                    </View>
+                )}
             </View>
         </View>
     ));
 }
 
-export default InsightsBiggestChangesSkeleton;
+export default InsightsDetailsRowsSkeleton;

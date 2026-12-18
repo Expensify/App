@@ -1,10 +1,8 @@
 /** Row of Biggest changes: the item's icon, name and spend in the period, with how much that changed from its own average. */
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Icon from '@components/Icon';
-import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 import Text from '@components/Text';
-import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -29,6 +27,7 @@ import {View} from 'react-native';
 
 import formatBiggestChangePercentage from './formatBiggestChangePercentage';
 import {getBiggestChangeItemKey, resolveInsightsDetailsItem} from './insightsDetailsItem';
+import InsightsDetailsRankedRow from './InsightsDetailsRankedRow';
 
 /** A pressed row opens the item's panel from the chart that ranks it, e.g. Top categories for a category */
 const ITEM_GRAPH_KEYS = {
@@ -86,22 +85,9 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
     };
 
     return (
-        <PressableWithFeedback
-            onPress={openItem}
-            accessibilityRole={CONST.ROLE.BUTTON}
-            accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
-            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3]}
-            hoverStyle={styles.hoveredComponentBG}
-        >
-            <View
-                style={[
-                    StyleUtils.getWidthAndHeightStyle(variables.insightsBiggestChangeIconFrameWidth, variables.insightsBiggestChangeIconFrameHeight),
-                    styles.alignItemsCenter,
-                    styles.justifyContentCenter,
-                ]}
-            >
-                {accountID === undefined ? (
+        <InsightsDetailsRankedRow
+            icon={
+                accountID === undefined ? (
                     <Icon
                         src={groupBy === CONST.SEARCH.GROUP_BY.MERCHANT ? icons.Basket : icons.Folder}
                         fill={theme.icon}
@@ -114,21 +100,14 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
                         source={member?.avatar}
                         accountID={accountID}
                     />
-                )}
-            </View>
-            <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
-                <TextWithTooltip
-                    text={title ?? ''}
-                    numberOfLines={1}
-                    shouldShowTooltip
-                />
-                <Text
-                    variant="label"
-                    style={styles.textSupporting}
-                >
-                    {amount}
-                </Text>
-            </View>
+                )
+            }
+            title={title ?? ''}
+            subtitle={amount}
+            accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
+            onPress={openItem}
+            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
+        >
             <View style={[styles.alignItemsEnd, styles.gap1]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
                     {difference !== 0 && (
@@ -150,7 +129,7 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
                     </Text>
                 )}
             </View>
-        </PressableWithFeedback>
+        </InsightsDetailsRankedRow>
     );
 }
 

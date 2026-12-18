@@ -20,8 +20,8 @@ import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getInsightsAverageComparison';
 import InsightsBiggestChangeRow from './InsightsBiggestChangeRow';
 import InsightsBiggestChangesControl from './InsightsBiggestChangesControl';
-import InsightsBiggestChangesSkeleton from './InsightsBiggestChangesSkeleton';
 import {getBiggestChangeItemKey} from './insightsDetailsItem';
+import InsightsDetailsRowsSkeleton from './InsightsDetailsRowsSkeleton';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 
@@ -78,7 +78,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                         />
                     </View>
                 )}
-                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsBiggestChangesSkeleton />}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsDetailsRowsSkeleton rowCount={CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT} />}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && (
                     <Text
                         variant="label"
