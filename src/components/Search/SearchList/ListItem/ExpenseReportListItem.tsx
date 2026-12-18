@@ -40,7 +40,7 @@ import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
-import {getAttendees, isViolationDismissed, shouldShowViolation, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {getAttendees, isViolationDismissed, shouldShowViolation, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -233,7 +233,7 @@ function ExpenseReportListItemInner({
     const beginSearchActionPress = useSearchActionPress();
     const snapshotTransactions = currentSearchTransactionsByReportID.get(reportItem.reportID) ?? reportItem.transactions ?? [];
     const {
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violations: approvalViolations,
         liveTransactions: liveReportTransactions,
         liveViolations: liveViolationsForSnapshotTransactions,
@@ -263,7 +263,7 @@ function ExpenseReportListItemInner({
     const confirmApproveReportViolations = useConfirmApproveReportViolations({
         report: reportForViolations,
         policy: policyForViolations,
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
@@ -302,8 +302,8 @@ function ExpenseReportListItemInner({
             confirmApproveReportViolations,
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
-            onPendingCardTransactionsBlock: () => showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            onAllHeldExpensesBlock: () => showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,

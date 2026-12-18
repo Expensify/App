@@ -107,6 +107,7 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     dismissToPreviousRHP: jest.fn(),
     dismissToSuperWideRHP: jest.fn(),
     navigateBackToLastSuperWideRHPScreen: jest.fn(),
+    getTopmostSuperWideRHPReportID: jest.fn(),
     goBack: jest.fn(),
     getTopmostReportId: jest.fn(() => '23423423'),
     setNavigationActionToMicrotaskQueue: jest.fn(),
@@ -13108,6 +13109,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
     ): CreateDistanceRequestInformation {
         return {
             existingTransactionDraft: undefined,
+            policyDraft: undefined,
             personalDetailsByLogins: distanceMockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
