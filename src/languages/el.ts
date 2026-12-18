@@ -1501,6 +1501,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Επιλέξτε υποβάλλοντες προς εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Επιλέξτε εγκρίνοντες προς εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Επιλέξτε πληρωτές για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Επιλέξτε τύπους παραβάσεων για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 δαπανών', other: `Εξαιρούνται ${count} δαπανώντες`}),
@@ -1510,6 +1511,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 αποστολέας', other: `Εξαιρούνται ${count} αποστολείς`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 εγκρίνων', other: `Εξαιρούνται ${count} εγκρίνοντες`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 πληρωτής', other: `Εξαιρούνται ${count} πληρωτές`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 τύπος παράβασης', other: `Εξαιρούνται ${count} τύποι παραβάσεων`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Όλοι οι δαπανώντες εξαιρούνται',
@@ -1519,6 +1521,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Όλοι οι αποστολείς έχουν αποκλειστεί',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Όλοι οι εγκρίνοντες έχουν εξαιρεθεί',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Όλοι οι πληρωτές είναι εξαιρούμενοι',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Όλοι οι τύποι παραβάσεων εξαιρούνται',
             },
             removeAnExclusion: 'Αφαιρέστε έναν αποκλεισμό για να τους δείτε εδώ.',
             editExclusions: 'Επεξεργασία εξαιρέσεων',
@@ -12297,6 +12300,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: 'Απαιτείται με φίλτρο παραβάσεων',
             notAvailableWithViolationFilter: 'Δεν είναι διαθέσιμο με φίλτρο παραβάσεων',
+            excludedViolations: 'Εξαίρεση παραβάσεων',
             date: {
                 before: (date?: string) => `Πριν από ${date ?? ''}`,
                 after: (date?: string) => `Μετά από ${date ?? ''}`,
