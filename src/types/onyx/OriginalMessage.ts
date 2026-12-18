@@ -1683,8 +1683,11 @@ type OriginalMessageExportFailed = {
     /** How many of the workspace's reports are currently failing to export */
     failedReportCount: number;
 
-    /** The reports to re-export, capped server-side, so the batch does not depend on what the client has loaded */
+    /** The failed reports to view or re-export, capped server-side */
     failedReportIDs?: number[];
+
+    /** Whether retries must be started from the individual reports */
+    isManualRetryOnly?: boolean;
 };
 
 /**
@@ -2126,5 +2129,4 @@ export type {
     OriginalMessageMergedReports,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
-    ViolationsSnapshot,
 };
