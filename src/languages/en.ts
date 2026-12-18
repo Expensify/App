@@ -8739,7 +8739,13 @@ const translations = {
                     },
                     disableModal: {
                         title: 'Turn off Consolidated Travel Billing?',
-                        body: 'Upcoming hotel and car rental reservations may need to be re-booked with a different payment method to avoid cancellation.',
+                        body: "Travelers' Expensify Travel Cards from this workspace will be deactivated.",
+                        bodyWithReservations:
+                            "Travelers' Expensify Travel Cards from this workspace will be deactivated. Upcoming hotel reservations booked with them may need to be rebooked with a different card to avoid cancellation.",
+                        upcomingHotelStays: ({count}: {count: number}) => ({
+                            one: "1 upcoming hotel stay was booked with an Expensify Travel Card from this workspace. Turning off Consolidated Travel Billing deactivates that card, and hotels may cancel reservations when the card on file is declined. That traveler will need to rebook with a different card. We'll message the traveler letting them know that they need to rebook if you still decide to turn off Consolidated Travel Billing.",
+                            other: `${count} upcoming hotel stays were booked with Expensify Travel Cards from this workspace. Turning off Consolidated Travel Billing deactivates those cards, and hotels may cancel reservations when the card on file is declined. Those travelers will need to rebook with a different card. We'll message each traveler letting them know that they need to rebook if you still decide to turn off Consolidated Travel Billing.`,
+                        }),
                         confirm: 'Turn off',
                     },
                     outstandingBalanceModal: {

@@ -1270,6 +1270,9 @@ const ONYXKEYS = {
         /** The collection of card feeds */
         SHARED_NVP_PRIVATE_DOMAIN_MEMBER: 'sharedNVP_private_domain_member_',
 
+        /** Upcoming hotel stays that turning off Consolidated Travel Billing would affect, keyed by policyID */
+        TRAVEL_BILLING_UPCOMING_HOTEL_STAYS: 'travelBilling_upcomingHotelStays_',
+
         /** Collection of domain security groups, keyed as <securityGroupID>_<domainAccountID> (the domain account owns the shared NVP) */
         SHARED_NVP_SECURITY_GROUP: 'sharedNVP_domain_securityGroup_',
 
@@ -1906,6 +1909,7 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT]: OnyxTypes.Agent;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END]: OnyxTypes.BillingGraceEndPeriod;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER]: OnyxTypes.CardFeeds;
+    [ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS]: OnyxTypes.UpcomingHotelStays;
     [ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS]: OnyxTypes.ExpensifyCardSettings;
     [ONYXKEYS.COLLECTION.EXPENSIFY_CARD_BANK_ACCOUNT_METADATA]: OnyxTypes.ExpensifyCardBankAccountMetadata;
     [ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING]: boolean;
