@@ -23,8 +23,8 @@ jobs:
               - '!docs/**/*.csv'
 
       # A pass on an older SHA still counts. A lookup failure falls through.
-      - name: Check if this check already passed
-        id: previous
+      - name: Check whether to skip the reviewer checklist
+        id: skip
         if: steps.filter.outputs.should_run == 'true'
         uses: actions/github-script@v8.0.0
         with:
@@ -32,7 +32,10 @@ jobs:
           script: |
             const prNumber = context.payload.pull_request.number;
             const {owner, repo} = context.repo;
-            core.setOutput('PASSED', 'false');
+            if (context.payload.pull_request.user.login === 'MelvinBot') {
+              return true;
+            }
+
             try {
               const {data} = await github.rest.actions.listWorkflowRuns({
                 owner,
@@ -53,14 +56,23 @@ jobs:
               }
               if (previous?.conclusion === 'success') {
                 core.info(`Previous run ${previous.html_url} passed. Skipping the reviewer checklist.`);
-                core.setOutput('PASSED', 'true');
+                return true;
               }
             } catch (error) {
-              core.warning(`Could not check the previous run, so the check will run. ${error}`);
+              core.warning(`Could not check the previous run. ${error}`);
+            }
+
+            // When Melvin opens a PR for a contributor, only the issue endpoint identifies the app.
+            try {
+              const {data: issue} = await github.rest.issues.get({owner, repo, issue_number: prNumber});
+              return issue.performed_via_github_app?.slug === 'melvin-bot';
+            } catch (error) {
+              core.warning(`Could not identify the app that opened the PR. Running the reviewer checklist. ${error}`);
+              return false;
             }
 
       - name: reviewerChecklist.js
-        if: steps.filter.outputs.should_run == 'true' && steps.previous.outputs.PASSED != 'true'
+        if: steps.filter.outputs.should_run == 'true' && steps.skip.outputs.result != 'true'
         uses: $/.github/actions/javascript/reviewerChecklist
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

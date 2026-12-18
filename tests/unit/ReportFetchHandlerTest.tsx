@@ -108,6 +108,32 @@ describe('ReportFetchHandler', () => {
         await waitForBatchedUpdates();
     });
 
+    it('opens the report without a comment of one of its expense threads as the page cursor', async () => {
+        // Given the route links a comment of one of the report's expense threads, which the route names
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'thread-comment', transactionThreadReportID: 'expense-thread'});
+
+        // When the report screen fetches the report
+        renderHandler();
+        await waitForBatchedUpdates();
+
+        // Then the report is opened from its newest actions, because the comment isn't one of them
+        expect(mockOpenReport).toHaveBeenCalled();
+        expect(mockOpenReport.mock.calls.at(-1)?.at(0)).toEqual(expect.objectContaining({reportID: REPORT_ID}));
+        expect(mockOpenReport.mock.calls.at(-1)?.at(0)?.reportActionID).toBeUndefined();
+    });
+
+    it('opens the report around a linked comment of its own', async () => {
+        // Given the route links one of the report's own comments
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'report-comment'});
+
+        // When the report screen fetches the report
+        renderHandler();
+        await waitForBatchedUpdates();
+
+        // Then the comment is the page cursor, so the report opens around it
+        expect(mockOpenReport.mock.calls.at(-1)?.at(0)?.reportActionID).toBe('report-comment');
+    });
+
     it('does NOT call openReport when isPendingCreation is set and the report does not exist locally yet', async () => {
         // Given an optimistic destination that has not been created locally yet
         setRouteParams({reportID: REPORT_ID, isPendingCreation: 'true'});
