@@ -4,7 +4,7 @@ import {getCSP, NONCE_PLACEHOLDER} from './csp';
 import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
-import getCacheControl, {isErrorStatus} from './getCacheControl';
+import getCacheControl, {isErrorStatus, isHashedAssetPath} from './getCacheControl';
 import handleSharedHostRequest, {isSharedHost} from './sharedHost';
 
 /** Paths that can only be files. A miss on one of these is a 404 rather than the SPA shell. */
@@ -182,7 +182,7 @@ async function getPreviousBuildFile(env: Env, url: URL, method: string, mayHaveT
     }
 }
 
-async function serveApp(request: Request, env: Env | DevelopmentEnv): Promise<Response> {
+async function serveApp(request: Request, env: Env | DevelopmentEnv, currentBuildOnly = false): Promise<Response> {
     const url = new URL(request.url);
     const isDevelopment = env.ENVIRONMENT === 'development';
     const nonce = generateNonce();
@@ -221,8 +221,10 @@ async function serveApp(request: Request, env: Env | DevelopmentEnv): Promise<Re
 
     // The SPA fallback answers every miss with index.html. A browser asking for a missing chunk needs the file from
     // an earlier build, or a real 404.
-    if (isHTMLResponse(served.response) && (isAASAPath || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
-        const previousBuildFile = isAASAPath || isDevelopment ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
+    // On a shared host, a hashed file must also reach the previous build lookup when opened directly.
+    const isSharedBuildFile = isSharedHost(env) && isHashedAssetPath(url.pathname);
+    if (isHTMLResponse(served.response) && (isAASAPath || isSharedBuildFile || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
+        const previousBuildFile = isAASAPath || isDevelopment || currentBuildOnly ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);
         if (!previousBuildFile) {
             await served.response.body?.cancel();
             return createNotFoundResponse(env.ENVIRONMENT, nonce, developmentOrigins);
@@ -283,8 +285,8 @@ export default {
     async fetch(request, env, ctx): Promise<Response> {
         const isHotReload = env.ENVIRONMENT === 'development' && new URL(request.url).pathname === HMR_PATH && request.headers.get('Upgrade') === 'websocket';
         if (isSharedHost(env) && !isHotReload) {
-            // A path other than the requested one is read with a plain request, so the browser's headers can't change the answer
-            return handleSharedHostRequest(request, env, ctx, (path) => serveApp(path === undefined ? request : new Request(new URL(path, request.url)), env));
+            // Route lists must belong to this build and be read without browser headers.
+            return handleSharedHostRequest(request, env, ctx, (path) => (path === undefined ? serveApp(request, env) : serveApp(new Request(new URL(path, request.url)), env, true)));
         }
         return serveApp(request, env);
     },

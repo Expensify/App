@@ -46,6 +46,16 @@ function isSharedHost(env: object): boolean {
     return getVariable(env, 'SHARED_HOST_ROLE') === 'shared';
 }
 
+// Static Assets decodes file names, so encoded spellings must keep the same owner.
+function isClassicFile(pathname: string): boolean {
+    try {
+        return CLASSIC_FILES.test(decodeURIComponent(pathname));
+    } catch {
+        // A malformed escape can still occur under a Classic directory.
+        return CLASSIC_FILES.test(pathname);
+    }
+}
+
 function isReadMethod(request: Request): boolean {
     return request.method === 'GET' || request.method === 'HEAD';
 }
@@ -173,27 +183,28 @@ async function route(request: Request, url: URL, env: object, serveApp: ServeApp
 
     // The browser fetches this script again after each page the worker controls, so a Classic user's worker gets a script that removes it
     if (pathname === SERVICE_WORKER_PATH && experience === 'classic') {
-        return {rule: 'classic-cookie', response: buildServiceWorkerResponse(SERVICE_WORKER_REMOVAL_SCRIPT)};
+        return {rule: 'classic-cookie', response: setAppHeaders(buildServiceWorkerResponse(SERVICE_WORKER_REMOVAL_SCRIPT))};
     }
-    if (CLASSIC_FILES.test(pathname)) {
+    if (isClassicFile(pathname)) {
         return {rule: 'classic-file', response: await fetchClassic(request)};
     }
     const file = await serveAppFile(request, url, serveApp);
     if (file) {
-        return {rule: 'app-file', response: setAppHeaders(file, false)};
+        return {rule: 'app-file', response: setAppHeaders(file, pathname === SERVICE_WORKER_PATH)};
     }
 
     const {appOnly, shared} = await getNavigationPaths(serveApp);
     if (matchesAny(appOnly, pathname)) {
         // Browsers outside the beta keep using New Expensify on its own host. Remove this rule to serve them here.
         if (experience === null && !APP_ENTRY_PATHS.test(pathname)) {
-            return {rule: 'outside-beta', response: redirectToNewExpensify(env, url)};
+            return {rule: 'outside-beta', response: setAppHeaders(redirectToNewExpensify(env, url))};
         }
         return {rule: 'app-path', response: setAppHeaders(await serveApp())};
     }
     if (!matchesAny(shared, pathname)) {
-        const classicRequest = experience === 'new' && SIGN_IN_PATH.test(pathname) ? new Request(`${url.origin}/${url.search}`, request) : request;
-        return {rule: 'not-app-route', response: await fetchClassic(classicRequest)};
+        const isSignIn = SIGN_IN_PATH.test(pathname);
+        const classicRequest = experience === 'new' && isSignIn ? new Request(`${url.origin}/${url.search}`, request) : request;
+        return {rule: 'not-app-route', response: await fetchClassic(classicRequest, isSignIn)};
     }
 
     // A short-lived token signs the browser into Classic
@@ -213,7 +224,7 @@ async function routeInEmergency(request: Request, url: URL, env: object, serveAp
     if (isReadMethod(request) && pathname === SERVICE_WORKER_PATH) {
         return buildServiceWorkerResponse(SERVICE_WORKER_KILL_SCRIPT);
     }
-    if (!isReadMethod(request) || CLASSIC_FILES.test(pathname)) {
+    if (!isReadMethod(request) || isClassicFile(pathname)) {
         return fetchClassic(request);
     }
     const file = await serveAppFile(request, url, serveApp);

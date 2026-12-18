@@ -8,7 +8,13 @@ The build and the Worker are uploaded together as one Worker version. A deploy i
 
 The `shared-staging` and `shared-production` environments run the same build on the host that New Expensify shares with Expensify Classic. They set `SHARED_HOST_ROLE=shared`, which makes the Worker pick a product for each request ([`src/sharedHost.ts`](src/sharedHost.ts)). Without that role the Worker serves New Expensify as described below.
 
-Routing is on only while the Worker's `SHARED_HOST_ROUTING` is `enabled`. The Worker then serves app files and app-only pages, uses the `experience` cookie for pages both products have, and passes every other request to the server behind the host.
+Routing is on only while the Worker's `SHARED_HOST_ROUTING` is `enabled`. The Worker then serves app files and app-only pages, uses the `experience` cookie for pages both products have, and passes every other request to the server behind the host. These cases differ:
+
+- A browser without the cookie that opens an app-only page is redirected to `LEGACY_NEW_ORIGIN`. The pages a sign-in returns to (`/transition`, `/connection-complete`, `/bank-connection-complete`, `/sign-in-with-saml`) are served here instead.
+- A request that is not a `GET` or `HEAD` goes to the server behind the host.
+- `robots.txt`, `apple-app-site-association`, `.well-known/*` and `docs/*` come from the server behind the host, even though the build has files with those names.
+- A page both products have goes to the server behind the host when its query has `authToken`, because that token signs the browser in there.
+- With the cookie set to `classic`, `/service-worker.js` is a script that removes the service worker. With the cookie set to `new`, `/signin` is answered with the server's page for `/`.
 
 With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
 

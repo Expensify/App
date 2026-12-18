@@ -254,6 +254,18 @@ describe('shared host in production', () => {
         }
     });
 
+    test('keeps a missing bundle out of the app shell during navigation', async () => {
+        // Given a bundle that no build has
+        const path = '/main-fedcba9876543210.bundle.js';
+
+        // When a browser opens the bundle directly
+        const response = await worker.fetch(path, {headers: {'MF-Sec-Fetch-Mode': 'navigate'}});
+
+        // Then the missing file stays a 404 even when the browser accepts HTML
+        assert.equal(response.status, 404);
+        assert.equal(response.headers.get('X-Classic'), null);
+    });
+
     test('serves files without varying on the cookie', async () => {
         // Given a bundle with a content hash
         // When the Worker serves the bundle
@@ -306,6 +318,7 @@ describe('shared host in production', () => {
             const response = await worker.fetch('/r/123?x=1', {method});
 
             // Then it redirects to New Expensify without allowing the redirect to be stored
+            assert.ok(variesOnCookie(response), method);
             assert.equal(response.status, 302, method);
             assert.equal(response.headers.get('Location'), 'https://new.expensify.com/r/123?x=1', method);
             assert.equal(response.headers.get('Cache-Control'), 'no-store', method);
@@ -397,6 +410,8 @@ describe('shared host in production', () => {
             assert.equal(echo.url, '/?exitTo=x', pathAndQuery);
         }
         const head = await worker.fetch('/signin?exitTo=x', {method: 'HEAD'});
+        assert.ok(variesOnCookie(head));
+        assert.equal(head.headers.get('Cache-Control'), 'no-cache');
         assert.equal(head.headers.get('X-Classic'), '1');
     });
 
@@ -436,6 +451,7 @@ describe('shared host in production', () => {
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Content-Type'), 'text/javascript');
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.ok(variesOnCookie(response));
         assert.deepEqual(await activateServiceWorker(await response.text()), ['skipWaiting', 'open user-media-blocked', 'delete user-media', 'unregister']);
     });
 
@@ -461,6 +477,7 @@ describe('shared host in production', () => {
 
             // Then New Expensify's worker is served for each browser state
             assertFromApp(response, cookie);
+            assert.ok(variesOnCookie(response), cookie);
             assert.equal(await response.text(), 'self.fixtureServiceWorker = true;', cookie);
         }
     });
@@ -480,7 +497,15 @@ describe('shared host in production', () => {
 
     test('fetches the files Classic also serves from the server behind the host, even though the build has them', async () => {
         // Given files that both the build and Classic can provide
-        for (const pathAndQuery of ['/robots.txt', '/.well-known/apple-app-site-association', '/.well-known/assetlinks.json', '/apple-app-site-association', '/docs/index.html']) {
+        for (const pathAndQuery of [
+            '/robots.txt',
+            '/robots.txt'.replace('r', '%72'),
+            '/.well-known/assetlinks.json'.replace('.', '%2E'),
+            '/.well-known/apple-app-site-association',
+            '/.well-known/assetlinks.json',
+            '/apple-app-site-association',
+            '/docs/index.html',
+        ]) {
             for (const cookie of ['', 'experience=new']) {
                 // When the Worker receives requests for those files
                 const echo = await readClassicEcho(await worker.fetch(pathAndQuery, {headers: cookie ? {Cookie: cookie} : {}}));
@@ -580,6 +605,7 @@ describe('shared host in emergency mode', () => {
                     ['GET', '/inbox'],
                     ['GET', '/signin?exitTo=x'],
                     ['GET', '/robots.txt'],
+                    ['GET', '/robots.txt'.replace('r', '%72')],
                     ['GET', '/.well-known/apple-app-site-association'],
                     ['POST', '/r/123'],
                 ]) {
@@ -646,6 +672,25 @@ describe('shared host without usable lists of route segments', () => {
 
                 // And the build's files are still served, so open New Expensify tabs keep working
                 assertFromApp(await worker.fetch(HASHED_BUNDLE_PATH));
+            });
+        });
+    }
+
+    for (const file of [ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE]) {
+        describe(`with ${file} only in a previous build`, () => {
+            const worker = useWorker('shared-production', {omittedFiles: [file], vars: ROUTING_ENABLED});
+
+            test('uses only the current build to route pages', async () => {
+                // Given a missing list that a previous build can serve
+                const contents = JSON.stringify(['r', 'search']);
+                await worker.addPreviousBuildFiles([{path: file, contents, contentType: 'application/json'}]);
+
+                // When a browser without a cookie opens a page
+                const response = await worker.fetch('/r/123', {headers: NAVIGATION_HEADERS});
+
+                // Then the server behind the host handles it, even though the file itself is available
+                assert.equal((await readClassicEcho(response)).url, '/r/123');
+                assert.equal(await (await worker.fetch(`/${file}`)).text(), contents);
             });
         });
     }
