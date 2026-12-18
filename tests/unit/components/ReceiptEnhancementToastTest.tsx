@@ -46,7 +46,8 @@ describe('ReceiptEnhancementToast', () => {
     });
 
     it('renders nothing while hidden', () => {
-        // Given a toast that auto-capture is hiding
+        // Given auto-capture is about to fire, so the toast has to give way to the hold-still message
+        // When the toast renders hidden
         const {toJSON} = render(
             <ReceiptEnhancementToast
                 isHidden
