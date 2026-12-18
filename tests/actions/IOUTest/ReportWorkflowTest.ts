@@ -5185,6 +5185,25 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful});
         });
 
+        it('settles approval feedback when the queue gives up and applies only failure data', async () => {
+            // Given a pending approval outcome
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Capture the request's outcome updates without sending a request.
+            const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            const expenseReport = createSubmittedExpenseReport(teamPolicyID);
+            approveMoneyRequest(createApproveMoneyRequestParams(expenseReport, teamPolicy));
+            const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const attemptID = String(parameters.approvedReportActionID);
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            await Onyx.update(requestData?.optimisticData ?? []);
+
+            // When the sequential queue abandons the request, which skips finallyData
+            await Onyx.update(requestData?.failureData ?? []);
+
+            // Then the header stops waiting for validation and treats the attempt as failed
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful: false});
+        });
+
         it('anchors feedback to server time even when the device clock is ahead', async () => {
             // Given a device clock one minute ahead of the server
             const clientClockLeadMS = 60_000;

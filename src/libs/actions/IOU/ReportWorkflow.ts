@@ -145,6 +145,10 @@ function buildActionFeedback(
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
         {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: true}}}},
     ];
+    // A request abandoned after its retries applies only failureData, so it must settle the outcome too.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: false}}}},
+    ];
     // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
     const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
     const buildAttempt = (): ReportActionAttempt => ({
@@ -156,7 +160,7 @@ function buildActionFeedback(
             .filter((action) => action.actionName === failureActionName)
             .map((action) => action.reportActionID),
     });
-    return {optimisticData, successData, finallyData, buildAttempt};
+    return {optimisticData, successData, failureData, finallyData, buildAttempt};
 }
 
 /**
@@ -557,6 +561,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy, CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED);
     optimisticData.push(...feedbackData.optimisticData);
     successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
     onApproved?.(feedbackData.buildAttempt());
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
@@ -1435,6 +1440,7 @@ function submitReport({
     const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy, CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED);
     optimisticData.push(...feedbackData.optimisticData);
     successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
     onSubmitted?.({
         ...feedbackData.buildAttempt(),
         shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
