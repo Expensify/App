@@ -521,6 +521,7 @@ const translations: TranslationDeepObject<typeof en> = {
         reimbursableTotal: '精算対象合計',
         nonReimbursableTotal: '未払い対象外の合計',
         opensInNewTab: '新しいタブで開きます',
+        openPDFInNewTab: 'PDFを新しいタブで開く',
         locked: 'ロックされています',
         month: '月',
         week: '週',

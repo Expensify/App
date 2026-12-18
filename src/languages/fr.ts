@@ -522,6 +522,7 @@ const translations: TranslationDeepObject<typeof en> = {
         reimbursableTotal: 'Total remboursable',
         nonReimbursableTotal: 'Total non remboursable',
         opensInNewTab: 'S’ouvre dans un nouvel onglet',
+        openPDFInNewTab: 'Ouvrir le PDF dans un nouvel onglet',
         locked: 'Verrouillé',
         month: 'Mois',
         week: 'Semaine',

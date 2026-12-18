@@ -518,6 +518,7 @@ const translations: TranslationDeepObject<typeof en> = {
         duplicate: 'Dupliceren',
         duplicated: 'Gedupliceerd',
         opensInNewTab: 'Opent in een nieuw tabblad',
+        openPDFInNewTab: 'PDF openen in een nieuw tabblad',
         locked: 'Vergrendeld',
         duplicateExpense: 'Dubbele uitgave',
         exchangeRate: 'Wisselkoers',

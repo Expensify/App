@@ -654,6 +654,7 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
+        openPDFInNewTab: 'Open PDF in new tab',
         dateSegments: {
             year: 'Year',
             month: 'Month',

@@ -501,6 +501,7 @@ const SENTRY_LABEL = {
     },
     RECEIPT_MODAL: {
         DOWNLOAD_RECEIPT: 'ReceiptModal-DownloadReceipt',
+        OPEN_PDF_IN_NEW_TAB: 'ReceiptModal-OpenPDFInNewTab',
         DELETE_RECEIPT: 'ReceiptModal-DeleteReceipt',
         DELETE_PAGE: 'ReceiptModal-DeletePage',
         TRANSLATE_RECEIPT: 'ReceiptModal-TranslateReceipt',
@@ -1486,6 +1487,8 @@ const SENTRY_LABEL = {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
     },
     PDF_VIEW: {
+        CONTEXT_MENU: 'PDFView-ContextMenu',
+        OPEN_IN_NEW_TAB: 'PDFView-OpenInNewTab',
         PASSWORD_CONFIRM: 'PDFView-PasswordConfirm',
         DOCUMENT: 'PDFView-Document',
         ENTER_PASSWORD_LINK: 'PDFView-EnterPasswordLink',

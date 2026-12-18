@@ -32,6 +32,7 @@ import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@li
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
 import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
+import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
@@ -41,6 +42,7 @@ import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {AttachmentModalScreensParamList} from '@libs/Navigation/types';
+import openPDFInNewTab from '@libs/openPDFInNewTab';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {addUpgradeFragment, removeUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
 import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
@@ -55,6 +57,7 @@ import {
     hasOdometerImageSource,
     hasReceipt,
     hasReceiptSource,
+    isMapBasedDistanceRequest,
     isOdometerDistanceRequest,
     isReceiptBeingScanned,
     isReceiptScanBlockingEdit,
@@ -129,7 +132,19 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {isOffline} = useNetwork();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Camera', 'Download', 'Crop', 'Trashcan', 'Rotate', 'Close', 'Checkmark', 'AttachmentNotFound', 'Translate', 'ArrowsLeftRight']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons([
+        'Camera',
+        'Download',
+        'Crop',
+        'Trashcan',
+        'Rotate',
+        'Close',
+        'Checkmark',
+        'AttachmentNotFound',
+        'Translate',
+        'ArrowsLeftRight',
+        'NewWindow',
+    ]);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [hasReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: Boolean});
@@ -638,6 +653,29 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     const threeDotsMenuItems: ThreeDotsMenuItemFactory = ({file, source: innerSource, isLocalSource}) => {
         const menuItems = [];
+        const originalSource = removeShownUpgradeFragment(innerSource);
+        // Generated distance receipts are cards, not the PDF stored for Expensify Classic.
+        if (
+            !isNative &&
+            !isEReceipt &&
+            !isMapBasedDistanceRequest(transaction) &&
+            typeof originalSource === 'string' &&
+            !!originalSource &&
+            (Str.isPDF(originalSource) || Str.isPDF(file?.name ?? ''))
+        ) {
+            menuItems.push({
+                icon: expensifyIcons.NewWindow,
+                text: translate('common.openPDFInNewTab'),
+                disabled: isAuthTokenRequired && !session?.encryptedAuthToken,
+                onSelected: () => {
+                    const url = isAuthTokenRequired ? addEncryptedAuthTokenToURL(originalSource, session?.encryptedAuthToken ?? '') : originalSource;
+                    openPDFInNewTab(url);
+                },
+                // Keep user activation so opening the tab does not wait for the menu animation.
+                shouldCallAfterModalHide: false,
+                sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.OPEN_PDF_IN_NEW_TAB,
+            });
+        }
         if ((!isOffline && allowDownload && !isLocalSource) || !!draftTransactionID) {
             menuItems.push({
                 icon: expensifyIcons.Download,

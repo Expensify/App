@@ -36,6 +36,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {PDFViewProps} from './types';
 
 import focusPDFScrollerWhenReady from './focusPDFScrollerWhenReady';
+import PDFContextMenu from './PDFContextMenu';
 import PDFPasswordForm from './PDFPasswordForm';
 
 const LOADING_THUMBNAIL_HEIGHT = 250;
@@ -306,6 +307,19 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         return renderPDFView();
     }
 
+    const pdfView = renderPDFView();
+    if (isUsedInAttachmentModal && !isUsedAsChatAttachment) {
+        return (
+            <PDFContextMenu
+                sourceURL={sourceURL}
+                onPress={onPress ? () => onPress() : undefined}
+                accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName || translate('attachmentView.unknownFilename')}
+            >
+                {pdfView}
+            </PDFContextMenu>
+        );
+    }
+
     return onPress ? (
         <PressableWithoutFeedback
             onPress={() => onPress()}
@@ -314,10 +328,10 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
             accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName || translate('attachmentView.unknownFilename')}
             sentryLabel={CONST.SENTRY_LABEL.PDF_VIEW.DOCUMENT}
         >
-            {renderPDFView()}
+            {pdfView}
         </PressableWithoutFeedback>
     ) : (
-        renderPDFView()
+        pdfView
     );
 }
 
