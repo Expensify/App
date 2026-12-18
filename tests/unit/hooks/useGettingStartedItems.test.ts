@@ -5,10 +5,12 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import useGettingStartedItems from '@pages/home/GettingStartedSection/hooks/useGettingStartedItems';
 
+import type {OnboardingCompanySize} from '@userActions/Welcome/OnboardingFlow';
+
 import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
 
@@ -38,8 +40,18 @@ jest.mock('@userActions/Policy/Category', () => ({enablePolicyCategories: jest.f
 jest.mock('@userActions/Policy/Policy', () => ({enableCompanyCards: jest.fn(), enableExpensifyCard: jest.fn(), enablePolicyConnections: jest.fn(), enablePolicyRules: jest.fn()}));
 jest.mock('@libs/actions/IOU/MoneyRequest', () => ({startMoneyRequest: jest.fn()}));
 jest.mock('@libs/actions/Policy/Rules', () => ({getPolicyRules: jest.fn()}));
+jest.mock('@userActions/Policy/Member', () => ({clearInviteDraft: jest.fn()}));
+jest.mock('@components/LockedAccountModalProvider', () => {
+    const showLockedAccountModal = jest.fn();
+    return {
+        useLockedAccountState: jest.fn(() => ({isAccountLocked: false})),
+        useLockedAccountActions: jest.fn(() => ({showLockedAccountModal})),
+    };
+});
 
 const {startMoneyRequest} = jest.requireMock<{startMoneyRequest: jest.Mock}>('@libs/actions/IOU/MoneyRequest');
+const {clearInviteDraft} = jest.requireMock<{clearInviteDraft: jest.Mock}>('@userActions/Policy/Member');
+const {useLockedAccountState, useLockedAccountActions} = jest.requireMock<{useLockedAccountState: jest.Mock; useLockedAccountActions: jest.Mock}>('@components/LockedAccountModalProvider');
 
 const POLICY_ID = '1';
 
@@ -182,11 +194,13 @@ async function setupSubmitScenario(
     await waitForBatchedUpdates();
 }
 
-async function setupManageTeamScenario(overrides: {policy?: Partial<Policy>; accounting?: OnboardingAccounting; firstDayTrial?: string; lastDayTrial?: string} = {}) {
+async function setupManageTeamScenario(
+    overrides: {policy?: Partial<Policy>; accounting?: OnboardingAccounting; companySize?: OnboardingCompanySize; firstDayTrial?: string; lastDayTrial?: string} = {},
+) {
     // New workspaces enable Categories by default, so keep the categories step visible unless a test opts out.
     const policy = buildPolicy({areCategoriesEnabled: true, ...overrides.policy});
     await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
-    await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM});
+    await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM, companySize: overrides.companySize});
     await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
 
     if (overrides.accounting !== undefined) {
@@ -1180,147 +1194,205 @@ describe('useGettingStartedItems', () => {
         });
     });
 
-    describe('row - Configure approval workflow', () => {
-        it('should be shown when the workflows feature is enabled', async () => {
-            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areWorkflowsEnabled: true}});
+    describe('row - Invite your team / Test approvals', () => {
+        it.each([
+            CONST.ONBOARDING_COMPANY_SIZE.MICRO_SMALL,
+            CONST.ONBOARDING_COMPANY_SIZE.MICRO_MEDIUM,
+            CONST.ONBOARDING_COMPANY_SIZE.LEGACY_MICRO,
+            CONST.ONBOARDING_COMPANY_SIZE.LEGACY_MICRO_MEDIUM,
+        ])('should show "Invite your team" for a company of %s employees', async (companySize) => {
+            // Given a Manage my team admin of a company under 10 employees
+            await setupManageTeamScenario({companySize, policy: {areWorkflowsEnabled: true}});
 
+            // When the getting started items are built
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem).toBeDefined();
+            // Then the invite step uses the team invite copy
+            const inviteItem = result.current.items.find((item) => item.key === 'inviteTeam');
+            expect(inviteItem?.label).toBe('homePage.gettingStartedSection.inviteTeam');
+            expect(inviteItem?.subText).toBe('homePage.gettingStartedSection.inviteTeamSubText');
+            expect(result.current.items.find((item) => item.key === 'testApprovals')).toBeUndefined();
         });
 
-        it('should not be shown when the workflows feature is not enabled', async () => {
-            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areWorkflowsEnabled: false}});
+        it.each([
+            CONST.ONBOARDING_COMPANY_SIZE.SMALL,
+            CONST.ONBOARDING_COMPANY_SIZE.MEDIUM_SMALL,
+            CONST.ONBOARDING_COMPANY_SIZE.MEDIUM,
+            CONST.ONBOARDING_COMPANY_SIZE.LARGE,
+            CONST.ONBOARDING_COMPANY_SIZE.LEGACY_SMALL,
+        ])('should show "Test approvals" for a company of %s employees', async (companySize) => {
+            // Given a Manage my team admin of a company of 10 or more employees
+            await setupManageTeamScenario({companySize, policy: {areWorkflowsEnabled: true}});
 
+            // When the getting started items are built
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem).toBeUndefined();
+            // Then the invite step uses the test approvals copy
+            const inviteItem = result.current.items.find((item) => item.key === 'testApprovals');
+            expect(inviteItem?.label).toBe('homePage.gettingStartedSection.testApprovals');
+            expect(inviteItem?.subText).toBe('homePage.gettingStartedSection.testApprovalsSubText');
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')).toBeUndefined();
         });
 
-        it('should navigate to the workspace workflows route', async () => {
-            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areWorkflowsEnabled: true}});
+        it('should show "Invite your team" when no company size is known', async () => {
+            // Given a Manage my team admin without a saved company size
+            await setupManageTeamScenario({policy: {areWorkflowsEnabled: true}});
 
+            // When the getting started items are built
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.route).toBe(ROUTES.WORKSPACE_WORKFLOWS.getRoute(POLICY_ID, CONST.TAB.WORKFLOWS.APPROVALS));
+            // Then the generic team invite copy is shown
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')).toBeDefined();
         });
 
-        it('should be not completed for the default workflow (approver is the owner, no forwarding, no custom submitters)', async () => {
+        it('should fall back to the local company size before the server has one', async () => {
+            // Given a company size picked in onboarding that only exists locally so far
+            await setupManageTeamScenario({policy: {areWorkflowsEnabled: true}});
+            await Onyx.merge(ONYXKEYS.ONBOARDING_COMPANY_SIZE, CONST.ONBOARDING_COMPANY_SIZE.MEDIUM);
+            await waitForBatchedUpdates();
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the local size picks the variant
+            expect(result.current.items.find((item) => item.key === 'testApprovals')).toBeDefined();
+        });
+
+        it('should prefer the server company size over the local one', async () => {
+            // Given a server company size that disagrees with a stale local one
+            await setupManageTeamScenario({companySize: CONST.ONBOARDING_COMPANY_SIZE.MICRO_SMALL, policy: {areWorkflowsEnabled: true}});
+            await Onyx.merge(ONYXKEYS.ONBOARDING_COMPANY_SIZE, CONST.ONBOARDING_COMPANY_SIZE.LARGE);
+            await waitForBatchedUpdates();
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the server size wins
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')).toBeDefined();
+        });
+
+        it('should hide the step when workflows are disabled, like the approvals step it replaces', async () => {
+            // Given a company of 10 or more employees whose workspace has workflows disabled
+            await setupManageTeamScenario({companySize: CONST.ONBOARDING_COMPANY_SIZE.MEDIUM, policy: {areWorkflowsEnabled: false}});
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then neither variant is shown
+            expect(result.current.items.find((item) => item.key === 'testApprovals')).toBeUndefined();
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')).toBeUndefined();
+        });
+
+        it('should not be complete while the admin is the only member', async () => {
+            // Given a workspace whose only member is the current user
             await setupManageTeamScenario({
-                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                policy: {areWorkflowsEnabled: true, owner: 'owner@test.com', employeeList: {'owner@test.com': {email: 'owner@test.com', role: CONST.POLICY.ROLE.ADMIN}}},
+            });
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'owner@test.com'});
+            await waitForBatchedUpdates();
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the invite step is still to do
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')?.isComplete).toBe(false);
+        });
+
+        it('should be complete once one member is invited, even before the server confirms', async () => {
+            // Given a workspace with one member invited while offline
+            await setupManageTeamScenario({
                 policy: {
                     areWorkflowsEnabled: true,
                     owner: 'owner@test.com',
-                    approver: undefined,
-                    employeeList: {'member@test.com': {email: 'member@test.com', submitsTo: 'owner@test.com'}},
-                },
-            });
-
-            const {result} = renderHook(() => useGettingStartedItems());
-            await waitForBatchedUpdates();
-
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.isComplete).toBe(false);
-        });
-
-        it('should be completed when the first approver differs from the owner', async () => {
-            await setupManageTeamScenario({
-                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                policy: {areWorkflowsEnabled: true, owner: 'owner@test.com', approver: 'manager@test.com'},
-            });
-
-            const {result} = renderHook(() => useGettingStartedItems());
-            await waitForBatchedUpdates();
-
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.isComplete).toBe(true);
-        });
-
-        it('should be completed when the default approver forwards approvals to someone', async () => {
-            await setupManageTeamScenario({
-                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                policy: {
-                    areWorkflowsEnabled: true,
-                    owner: 'owner@test.com',
-                    approver: undefined,
-                    employeeList: {'owner@test.com': {email: 'owner@test.com', forwardsTo: 'boss@test.com'}},
-                },
-            });
-
-            const {result} = renderHook(() => useGettingStartedItems());
-            await waitForBatchedUpdates();
-
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.isComplete).toBe(true);
-        });
-
-        it('should be completed when the default approver only forwards approvals above a limit', async () => {
-            await setupManageTeamScenario({
-                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                policy: {
-                    areWorkflowsEnabled: true,
-                    owner: 'owner@test.com',
-                    approver: undefined,
-                    employeeList: {'owner@test.com': {email: 'owner@test.com', approvalLimit: 100, overLimitForwardsTo: 'boss@test.com'}},
-                },
-            });
-
-            const {result} = renderHook(() => useGettingStartedItems());
-            await waitForBatchedUpdates();
-
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.isComplete).toBe(true);
-        });
-
-        it('should be completed when a member submits to a non-default approver', async () => {
-            await setupManageTeamScenario({
-                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                policy: {
-                    areWorkflowsEnabled: true,
-                    owner: 'owner@test.com',
-                    approver: undefined,
-                    employeeList: {'member@test.com': {email: 'member@test.com', submitsTo: 'lead@test.com'}},
-                },
-            });
-
-            const {result} = renderHook(() => useGettingStartedItems());
-            await waitForBatchedUpdates();
-
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.isComplete).toBe(true);
-        });
-
-        it('should ignore submitters pending deletion when detecting a custom workflow', async () => {
-            await setupManageTeamScenario({
-                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                policy: {
-                    areWorkflowsEnabled: true,
-                    owner: 'owner@test.com',
-                    approver: undefined,
                     employeeList: {
-                        'member@test.com': {
-                            email: 'member@test.com',
-                            submitsTo: 'lead@test.com',
-                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                        },
+                        'owner@test.com': {email: 'owner@test.com', role: CONST.POLICY.ROLE.ADMIN},
+                        'member@test.com': {email: 'member@test.com', role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
                     },
                 },
             });
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'owner@test.com'});
+            await waitForBatchedUpdates();
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the invite step is checked off
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')?.isComplete).toBe(true);
+        });
+
+        it('should not count a member pending removal', async () => {
+            // Given the only invited member is being removed
+            await setupManageTeamScenario({
+                policy: {
+                    areWorkflowsEnabled: true,
+                    owner: 'owner@test.com',
+                    employeeList: {
+                        'owner@test.com': {email: 'owner@test.com', role: CONST.POLICY.ROLE.ADMIN},
+                        'member@test.com': {email: 'member@test.com', role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    },
+                },
+            });
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'owner@test.com'});
+            await waitForBatchedUpdates();
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the invite step is still to do
+            expect(result.current.items.find((item) => item.key === 'inviteTeam')?.isComplete).toBe(false);
+        });
+
+        it('should open the invite page over the Members page with a fresh draft', async () => {
+            // Given a Manage my team admin
+            await setupManageTeamScenario({companySize: CONST.ONBOARDING_COMPANY_SIZE.MEDIUM, policy: {areWorkflowsEnabled: true}});
 
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
-            const approvalsItem = result.current.items.find((item) => item.key === 'configureApprovals');
-            expect(approvalsItem?.isComplete).toBe(false);
+            // When the invite step is pressed
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+            result.current.items.find((item) => item.key === 'testApprovals')?.onPress?.();
+
+            // Then the previous invite draft is cleared and the invite page opens over Members, so Back lands on the member list
+            const membersRoute = ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID);
+            expect(clearInviteDraft).toHaveBeenCalledWith(POLICY_ID);
+            expect(navigateSpy).toHaveBeenNthCalledWith(1, membersRoute);
+            expect(navigateSpy).toHaveBeenNthCalledWith(2, `${membersRoute}/${DYNAMIC_ROUTES.WORKSPACE_INVITE.path}`);
+            navigateSpy.mockRestore();
+            microtaskQueueSpy.mockRestore();
+        });
+
+        it('should show the locked account modal instead of navigating when the account is locked', async () => {
+            // Given a Manage my team admin whose account is locked
+            const showLockedAccountModal = jest.fn();
+            useLockedAccountState.mockReturnValue({isAccountLocked: true});
+            useLockedAccountActions.mockReturnValue({showLockedAccountModal});
+            await setupManageTeamScenario({policy: {areWorkflowsEnabled: true}});
+
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // When the invite step is pressed
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            result.current.items.find((item) => item.key === 'inviteTeam')?.onPress?.();
+
+            // Then the locked account modal shows, like on the Members page, and nothing navigates
+            expect(showLockedAccountModal).toHaveBeenCalled();
+            expect(navigateSpy).not.toHaveBeenCalled();
+            navigateSpy.mockRestore();
+            useLockedAccountState.mockReturnValue({isAccountLocked: false});
         });
     });
-
     describe('item ordering', () => {
         it('should return items in the correct order: createWorkspace, accounting/categories, companyCards, rules', async () => {
             await setupManageTeamScenario({
@@ -1376,9 +1448,10 @@ describe('useGettingStartedItems', () => {
             expect(keys).toEqual(['createWorkspace', 'connectAccounting', 'linkCompanyCards', 'issueExpensifyCards', 'setupRules']);
         });
 
-        it('should place configureApprovals below the card rows and above setupRules', async () => {
+        it('should place the invite step below the card rows and above setupRules', async () => {
             await setupManageTeamScenario({
                 accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                companySize: CONST.ONBOARDING_COMPANY_SIZE.MEDIUM,
                 policy: {
                     areConnectionsEnabled: true,
                     areCompanyCardsEnabled: true,
@@ -1392,7 +1465,7 @@ describe('useGettingStartedItems', () => {
             await waitForBatchedUpdates();
 
             const keys = result.current.items.map((item) => item.key);
-            expect(keys).toEqual(['createWorkspace', 'connectAccounting', 'linkCompanyCards', 'configureApprovals', 'setupRules']);
+            expect(keys).toEqual(['createWorkspace', 'connectAccounting', 'linkCompanyCards', 'testApprovals', 'setupRules']);
         });
     });
 
@@ -2450,7 +2523,7 @@ describe('useGettingStartedItems', () => {
             // A commercial (custom) feed always counts as a linked company card feed, so the linkCompanyCards to-do is complete.
             const commercialFeed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
 
-            // createWorkspace is always complete; complete categories (custom category) and company cards (a feed) so nothing is left.
+            // createWorkspace is always complete; complete categories (custom category), company cards (a feed) and the invite (a member) so nothing is left.
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, customCategory);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${policyAccountID}`, {
                 settings: {
@@ -2466,6 +2539,7 @@ describe('useGettingStartedItems', () => {
                     areCategoriesEnabled: true,
                     areCompanyCardsEnabled: true,
                     areRulesEnabled: false,
+                    employeeList: {'member@test.com': {email: 'member@test.com', role: CONST.POLICY.ROLE.USER}},
                 },
             });
 
