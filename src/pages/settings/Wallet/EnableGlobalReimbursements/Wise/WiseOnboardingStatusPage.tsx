@@ -14,7 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
-import {getDisplayedWiseOnboardingStatus} from '@libs/BankAccountUtils';
+import {getDisplayedWiseOnboardingStatus, isWiseOnboardingStatusWaitingOnAdmin} from '@libs/BankAccountUtils';
 import Log from '@libs/Log';
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -28,6 +28,7 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ReactNode} from 'react';
 
@@ -50,7 +51,28 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     const [hasBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => !!bankAccountList?.[bankAccountID]});
     const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
-    const [displayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
+    const [accountDisplayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
+
+    const [failedPaymentInstrumentID] = useOnyx(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {
+        selector: (unsavedPaymentInstruments) =>
+            isEmptyObject(unsavedPaymentInstruments?.[bankAccountID]?.errors) ? undefined : unsavedPaymentInstruments?.[bankAccountID]?.paymentInstrumentID,
+    });
+
+    // The effect below records the instrument only after this render, and its pending save can reach Onyx after the params leave the URL. Until the account stops
+    // waiting on the admin, show the review instead of asking for the authorization the admin just gave, unless that save fails
+    const redirectedPaymentInstrumentID = embeddedFlowStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS ? paymentInstrumentID : undefined;
+    const [awaitedPaymentInstrumentID, setAwaitedPaymentInstrumentID] = useState(redirectedPaymentInstrumentID);
+    const isAwaitedPaymentInstrumentFailed = !!awaitedPaymentInstrumentID && awaitedPaymentInstrumentID === failedPaymentInstrumentID;
+    if (redirectedPaymentInstrumentID && redirectedPaymentInstrumentID !== awaitedPaymentInstrumentID) {
+        setAwaitedPaymentInstrumentID(redirectedPaymentInstrumentID);
+    }
+    if (!redirectedPaymentInstrumentID && awaitedPaymentInstrumentID && (isAwaitedPaymentInstrumentFailed || !isWiseOnboardingStatusWaitingOnAdmin(accountDisplayedStatus))) {
+        setAwaitedPaymentInstrumentID(undefined);
+    }
+    const displayedStatus =
+        !!awaitedPaymentInstrumentID && !isAwaitedPaymentInstrumentFailed && isWiseOnboardingStatusWaitingOnAdmin(accountDisplayedStatus)
+            ? CONST.WISE.ONBOARDING_STATUS.IN_REVIEW
+            : accountDisplayedStatus;
 
     // The page drops the hosted page's outcome from the URL once applied, so it keeps the last one to show an error until Wise sends a new outcome
     const [lastEmbeddedFlowStatus, setLastEmbeddedFlowStatus] = useState(embeddedFlowStatus);
