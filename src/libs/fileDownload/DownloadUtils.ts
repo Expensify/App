@@ -7,7 +7,7 @@ import CONST from '@src/CONST';
 import type {FileDownload} from './types';
 
 import createDownloadLink from './createDownloadLink';
-import {appendTimeToFileName, FileDownloadError, getDownloadErrorMetadata, getFileDownloadErrorMetadata, getFileName, isErrorResponseForFileDownload} from './FileUtils';
+import {appendTimeToFileName, getDownloadErrorMetadata, getFileName, throwIfErrorResponseForFileDownload} from './FileUtils';
 
 /**
  * The function downloads an attachment on web platforms.
@@ -51,11 +51,7 @@ const fetchFileDownload: FileDownload = async (
 
     try {
         const response = await fetch(url, fetchOptions);
-        const contentType = response.headers.get('content-type');
-        if (isErrorResponseForFileDownload(contentType, fileName)) {
-            const body: unknown = await response.json().catch(() => undefined);
-            throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
-        }
+        await throwIfErrorResponseForFileDownload(response, fileName);
         const blob = await response.blob();
 
         // Create blob link to download

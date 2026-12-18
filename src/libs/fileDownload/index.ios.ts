@@ -13,16 +13,14 @@ import type {FileDownload, OnDownloadFailed} from './types';
 
 import {
     appendTimeToFileName,
-    FileDownloadError,
     getDownloadErrorMetadata,
-    getFileDownloadErrorMetadata,
     getFileName,
     getFileType,
-    isErrorResponseForFileDownload,
     readBlobAsBase64,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
     showSuccessAlert,
+    throwIfErrorResponseForFileDownload,
 } from './FileUtils';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
@@ -66,11 +64,7 @@ const postDownloadFile = async (translate: LocalizedTranslate, url: string, file
         if (!response.ok) {
             throw new Error('Failed to download file');
         }
-        const contentType = response.headers.get('content-type');
-        if (isErrorResponseForFileDownload(contentType, fileName)) {
-            const body: unknown = await response.json().catch(() => undefined);
-            throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
-        }
+        await throwIfErrorResponseForFileDownload(response, fileName);
         const fileData = await readBlobAsBase64(await response.blob());
 
         const resolvedFileName = fileName ?? 'Expensify';

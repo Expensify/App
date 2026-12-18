@@ -208,6 +208,19 @@ function getDownloadErrorMetadata(error: unknown): DownloadError | undefined {
 }
 
 /**
+ * Throws a FileDownloadError when the response carries an API error instead of the requested file, so every
+ * platform reports the same code to its failure handler. A body that is not valid JSON falls back to the status.
+ */
+async function throwIfErrorResponseForFileDownload(response: Response, fileName?: string): Promise<void> {
+    const contentType = response.headers.get('content-type');
+    if (!isErrorResponseForFileDownload(contentType, fileName)) {
+        return;
+    }
+    const body: unknown = await response.json().catch(() => undefined);
+    throw new FileDownloadError(getFileDownloadErrorMetadata(response, body));
+}
+
+/**
  * Reads a downloaded file as base64, so native code can write it to disk byte for byte. Reading it as text would
  * corrupt binary files such as PDFs.
  */
@@ -992,9 +1005,8 @@ function cleanFileObjectName(fileObject: FileObject | null): FileObject | null {
 export {
     showGeneralErrorAlert,
     isErrorResponseForFileDownload,
-    getFileDownloadErrorMetadata,
+    throwIfErrorResponseForFileDownload,
     getDownloadErrorMetadata,
-    FileDownloadError,
     readBlobAsBase64,
     showSuccessAlert,
     showPermissionErrorAlert,
