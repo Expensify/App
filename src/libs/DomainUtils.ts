@@ -43,8 +43,9 @@ function hasDomainGroupsErrors(domainErrors?: DomainErrors): boolean {
  * Checks if domain has any errors. Used to determine whether to show a red brick road indicator on domain row.
  *
  * Pass the domain to skip adminship request errors that no longer have a row, see `hasDomainAdminsErrors`.
+ * Pass the reviewable merge request IDs to skip denial errors whose request another admin already resolved, see `hasDomainAccountMergeRequestErrors`.
  */
-function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>): boolean {
+function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>, reviewableMergeRequestIDs?: string[]): boolean {
     if (!domainErrors) {
         return false;
     }
@@ -54,15 +55,19 @@ function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>
         hasDomainAdminsErrors(domainErrors, domain) ||
         hasDomainMembersErrors(domainErrors) ||
         hasDomainGroupsErrors(domainErrors) ||
-        hasDomainAccountMergeRequestErrors(domainErrors)
+        hasDomainAccountMergeRequestErrors(domainErrors, reviewableMergeRequestIDs)
     );
 }
 
 /**
- * Checks if the domain has any failed account merge request denials, so the row shows the red indicator while the denial stays retryable.
+ * Checks if the domain has any failed account merge request denials, so the row shows the red indicator while the denial stays retryable. A denial
+ * error only counts while its request is still reviewable: if another admin resolved the request first our queued denial 404s, and that error has no
+ * row to dismiss it, so it must not keep the domain's red indicator lit.
  */
-function hasDomainAccountMergeRequestErrors(domainErrors?: DomainErrors): boolean {
-    return Object.values(domainErrors?.accountMergeRequestErrors ?? {}).some((mergeRequest) => !isEmptyObject(mergeRequest?.errors));
+function hasDomainAccountMergeRequestErrors(domainErrors?: DomainErrors, reviewableMergeRequestIDs?: string[]): boolean {
+    return Object.entries(domainErrors?.accountMergeRequestErrors ?? {}).some(
+        ([requestID, mergeRequest]) => !!reviewableMergeRequestIDs?.includes(requestID) && !isEmptyObject(mergeRequest?.errors),
+    );
 }
 
 /**
@@ -123,10 +128,19 @@ function getDomainBrickRoadIndicator(hasErrors: boolean, hasPendingAdminRequests
 }
 
 /** Returns the domain error entries for domains that currently have errors. */
-function getDomainsWithErrors(allDomainErrors: OnyxCollection<DomainErrors>, allDomains: OnyxCollection<Domain>): Array<[string, OnyxEntry<DomainErrors>]> {
-    return Object.entries(allDomainErrors ?? {}).filter(([key, domainErrors]) =>
-        hasDomainErrors(domainErrors, allDomains?.[key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, ONYXKEYS.COLLECTION.DOMAIN)]),
-    );
+function getDomainsWithErrors(
+    allDomainErrors: OnyxCollection<DomainErrors>,
+    allDomains: OnyxCollection<Domain>,
+    reviewableMergeRequestIDsByDomain?: Record<string, string[]>,
+): Array<[string, OnyxEntry<DomainErrors>]> {
+    return Object.entries(allDomainErrors ?? {}).filter(([key, domainErrors]) => {
+        const domainAccountID = key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '');
+        return hasDomainErrors(
+            domainErrors,
+            allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`],
+            reviewableMergeRequestIDsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`],
+        );
+    });
 }
 
 /**

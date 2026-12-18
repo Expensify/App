@@ -4,6 +4,8 @@ import {getDomainsWithErrors} from '@libs/DomainUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {reviewableMergeRequestIDsByDomainSelector} from '@selectors/Domain';
+
 import useReviewDomainAdminRequests from './useReviewDomainAdminRequests';
 
 type DomainsTabBadge = {
@@ -19,7 +21,10 @@ function useDomainsTabBadge(): DomainsTabBadge {
     const {domainAccountIDs: pendingDomainAdminRequestAccountIDs} = useReviewDomainAdminRequests();
     const [allDomainErrors] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ERRORS);
     const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
-    const errorDomainAccountIDs = getDomainsWithErrors(allDomainErrors, allDomains).map(([key]) => Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '')));
+    const [reviewableMergeRequestIDsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, {selector: reviewableMergeRequestIDsByDomainSelector});
+    const errorDomainAccountIDs = getDomainsWithErrors(allDomainErrors, allDomains, reviewableMergeRequestIDsByDomain).map(([key]) =>
+        Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '')),
+    );
 
     const markedDomainAccountIDs = new Set([...pendingDomainAdminRequestAccountIDs, ...errorDomainAccountIDs]);
     const count = markedDomainAccountIDs.size;

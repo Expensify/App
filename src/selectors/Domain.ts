@@ -273,6 +273,22 @@ const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<Domai
 const accountMergeRequestDenySuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenySuccess ?? {};
 
 /**
+ * Narrows the merge-requests-to-review collection to each domain's reviewable request IDs, so an error check only re-renders when a request
+ * appears or is resolved rather than when any field on a reviewed request changes.
+ */
+const reviewableMergeRequestIDsByDomainSelector = (mergeRequestsToReviewByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>): Record<string, string[]> => {
+    const result: Record<string, string[]> = {};
+    for (const [key, mergeRequestsToReview] of Object.entries(mergeRequestsToReviewByDomain ?? {})) {
+        const requestIDs = Object.keys(mergeRequestsToReview ?? {});
+        if (requestIDs.length === 0) {
+            continue;
+        }
+        result[key] = requestIDs;
+    }
+    return result;
+};
+
+/**
  * Narrows the pending-actions collection to each domain's account-merge-request pending actions, so the "For you" row only re-renders when a
  * denial's pending action changes rather than on any pending change (a member move, a 2FA toggle, a settings edit) on any domain.
  */
@@ -439,6 +455,7 @@ export {
     adminshipRequesterPendingActionSelector,
     accountMergeRequestPendingActionSelector,
     accountMergeRequestDenySuccessSelector,
+    reviewableMergeRequestIDsByDomainSelector,
     accountMergeRequestPendingActionsByDomainSelector,
     getPendingDomainAdminRequests,
     getPendingAccountMergeApprovals,
