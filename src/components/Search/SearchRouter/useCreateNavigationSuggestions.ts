@@ -6,6 +6,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
+import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -35,7 +36,7 @@ import {clearLastSearchParams} from '@userActions/ReportNavigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import {isTravelOptedOutSelector, primaryLoginSelector} from '@src/selectors/Account';
+import {primaryLoginSelector} from '@src/selectors/Account';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import {emailSelector} from '@src/selectors/Session';
@@ -138,7 +139,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const matchTerms = useCreateNavigationMatchTerms();
-    const [isBlockedFromSpotnanaTravel] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
+    const isBlockedFromSpotnanaTravel = useIsTravelOptedOut();
 
     const createReport = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {

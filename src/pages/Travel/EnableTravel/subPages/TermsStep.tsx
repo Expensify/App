@@ -8,6 +8,7 @@ import Text from '@components/Text';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -29,7 +30,6 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import {isTravelOptedOutSelector} from '@src/selectors/Account';
 
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
@@ -52,7 +52,7 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     const {showConfirmModal, closeModal} = useConfirmModal();
     const StyleUtils = useStyleUtils();
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
-    const [isBlockedFromSpotnanaTravel] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
+    const isBlockedFromSpotnanaTravel = useIsTravelOptedOut();
     const [hasAcceptedTravelTerms, setHasAcceptedTravelTerms] = useState(false);
     const [travelProvisioning] = useOnyx(ONYXKEYS.TRAVEL_PROVISIONING);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);

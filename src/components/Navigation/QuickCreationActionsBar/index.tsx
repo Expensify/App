@@ -4,6 +4,7 @@ import useCreateReport from '@hooks/useCreateReport';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
+import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -24,7 +25,7 @@ import {generateReportID} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {isTravelOptedOutSelector, primaryLoginSelector} from '@src/selectors/Account';
+import {primaryLoginSelector} from '@src/selectors/Account';
 import {createHasTravelEnabledPolicySelector} from '@src/selectors/Policy';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -67,7 +68,7 @@ function QuickCreationActionsBar() {
 
     const shouldShowBookTravel = !!hasTravelEnabledPolicy;
 
-    const [isBlockedFromSpotnanaTravel] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
+    const isBlockedFromSpotnanaTravel = useIsTravelOptedOut();
     const primaryContactMethod = primaryLogin ?? session?.email ?? '';
     const isTravelReady =
         !(!!isBlockedFromSpotnanaTravel || !primaryContactMethod || Str.isSMSLogin(primaryContactMethod) || !isPaidGroupPolicy(activePolicy)) &&

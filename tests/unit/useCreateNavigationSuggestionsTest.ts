@@ -38,7 +38,8 @@ const mockCreateReport = jest.fn();
 const mockBlockIfTravelUnavailable = jest.fn(() => false);
 const mockUseCreateReport = jest.fn<typeof mockCreateReport, [MockUseCreateReportParams]>(() => mockCreateReport);
 const mockUseOnyx = jest.fn<unknown[], [key: string, options?: MockOnyxOptions]>();
-const isBetaEnabledByDefault = () => true;
+// Enabling preventSpotnanaTravel blocks travel, so keep it off by default and let the cases that need it opt in
+const isBetaEnabledByDefault = (beta: string) => beta !== CONST.BETAS.PREVENT_SPOTNANA_TRAVEL;
 const mockIsBetaEnabled = jest.fn(isBetaEnabledByDefault);
 const mockCanSendInvoice = jest.fn<boolean, unknown[]>(() => false);
 const mockShouldShowPolicy = jest.fn<boolean, unknown[]>(() => true);
@@ -418,15 +419,17 @@ describe('useCreateNavigationSuggestions', () => {
     });
 
     it.each([
-        ['Travel is blocked', true, session.email, session.email, true, true],
-        ['the primary login is an SMS login', false, '+15555550123', session.email, true, true],
-        ['the active workspace is not paid', false, session.email, session.email, false, true],
-        ['Travel terms are not accepted', false, session.email, session.email, true, false],
-        ['there is no primary contact method', false, '', '', true, true],
-    ])('opens the Travel page when %s', (_condition, isBlocked, primaryLogin, sessionEmail, isPaid, hasAcceptedTerms) => {
+        ['the company opted out of Travel', true, false, session.email, session.email, true, true],
+        ['the company is in the preventSpotnanaTravel beta', false, true, session.email, session.email, true, true],
+        ['the primary login is an SMS login', false, false, '+15555550123', session.email, true, true],
+        ['the active workspace is not paid', false, false, session.email, session.email, false, true],
+        ['Travel terms are not accepted', false, false, session.email, session.email, true, false],
+        ['there is no primary contact method', false, false, '', '', true, true],
+    ])('opens the Travel page when %s', (_condition, isTravelOptedOut, isInPreventSpotnanaTravelBeta, primaryLogin, sessionEmail, isPaid, hasAcceptedTerms) => {
         setTravelPolicy();
-        mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin, isTravelOptedOut: isBlocked});
+        mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin, isTravelOptedOut});
         mockOnyxValues.set(ONYXKEYS.SESSION, {...session, email: sessionEmail});
+        mockIsBetaEnabled.mockImplementation((beta: string) => (beta === CONST.BETAS.PREVENT_SPOTNANA_TRAVEL ? isInPreventSpotnanaTravelBeta : true));
         mockIsPaidGroupPolicy.mockReturnValue(isPaid);
         mockHasAcceptedTravelTerms.mockReturnValue(hasAcceptedTerms);
         const {result} = renderHook(() => useCreateNavigationSuggestions());

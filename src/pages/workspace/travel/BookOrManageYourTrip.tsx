@@ -4,9 +4,9 @@ import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
+import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -21,8 +21,6 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import colors from '@styles/theme/colors';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import {isTravelOptedOutSelector} from '@src/selectors/Account';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -43,7 +41,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
     const {showConfirmModal} = useConfirmModal();
     const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
-    const [isPreventSpotnanaTravelEnabled] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
+    const isPreventSpotnanaTravelEnabled = useIsTravelOptedOut();
 
     const autoAddTripName = policy?.travelSettings?.autoAddTripName !== false;
 
