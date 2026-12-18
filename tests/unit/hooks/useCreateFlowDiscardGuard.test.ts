@@ -111,6 +111,18 @@ describe('useCreateFlowDiscardGuard', () => {
         expect(getGuardOptions()?.getHasUnsavedChanges()).toBe(false);
     });
 
+    it('hands Cancel on the prompt to the page', () => {
+        // Given the first screen of a flow, which puts the cursor back in the field the user was typing in on Cancel
+        const refocusActiveField = jest.fn();
+        renderHook(() => useCreateFlowDiscardGuard({...untouchedManualFlow, onCancel: refocusActiveField}));
+
+        // When the user closes the flow and picks Cancel on the prompt
+        getGuardOptions()?.onCancel?.();
+
+        // Then the page gets to put the cursor back, since the prompt left the field read-only and unfocused
+        expect(refocusActiveField).toHaveBeenCalledTimes(1);
+    });
+
     it('stays clean when disabled', async () => {
         // Given a dirty flow whose first screen isn't guarded by this hook, like Send invoice
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {

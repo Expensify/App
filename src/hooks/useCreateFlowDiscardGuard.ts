@@ -21,6 +21,9 @@ type UseCreateFlowDiscardGuardParams = {
 
     /** Runs after the user picks Discard, before the flow closes */
     onBeforeClose?: () => void | Promise<void>;
+
+    /** Runs after the user picks Cancel and stays in the flow */
+    onCancel?: () => void;
 };
 
 type CreateFlowDiscardGuard = {
@@ -34,7 +37,7 @@ type CreateFlowDiscardGuard = {
     setHasUnsavedInput: (hasUnsavedInput: boolean) => void;
 };
 
-function useCreateFlowDiscardGuard({isEnabled, requestType, onBeforeClose}: UseCreateFlowDiscardGuardParams): CreateFlowDiscardGuard {
+function useCreateFlowDiscardGuard({isEnabled, requestType, onBeforeClose, onCancel}: UseCreateFlowDiscardGuardParams): CreateFlowDiscardGuard {
     // Starting a flow clears all drafts, so every draft here belongs to this flow. Multi-scan has one draft per receipt.
     const [doDraftsHaveUserEdits] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: haveDraftsUserEdits});
 
@@ -54,6 +57,7 @@ function useCreateFlowDiscardGuard({isEnabled, requestType, onBeforeClose}: UseC
         shouldPromptWhenUnfocused: isEnabled,
         onVisibilityChange: setIsDiscardModalVisible,
         onConfirm: onBeforeClose,
+        onCancel,
     });
 
     return {isFlowDirty, isDiscardModalVisible, setHasUnsavedInput};
