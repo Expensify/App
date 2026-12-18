@@ -620,6 +620,7 @@ describe('ClassicSignIn', () => {
             '/bank-connection-complete',
             '/sign-in-with-saml',
             `${REPORT_PATH}?secureKey=abc`,
+            `${REPORT_PATH}?secureKe%79=abc`,
         ])('does not remember %s', (path) => {
             // Given a signed-out page loaded with Home, a public screen or a secure link
             // When it opens the Classic sign-in page
@@ -679,9 +680,24 @@ describe('ClassicSignIn', () => {
             const {takeClassicSignInDestination} = loadTransitionPage();
 
             // Then the link comes from the cookie, which is deleted so Classic doesn't send a later sign-in back for it
-            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
             expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
             expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+
+        it('returns the page from the cookie after another tab loaded a page that does not sign in', () => {
+            // Given a tab waiting on a Classic sign-in page on this host, which cleared session storage
+            openSignInPageFrom(REPORT_PATH);
+            window.sessionStorage.clear();
+
+            // When another tab loads a public page, and the sign-in then brings the first tab back
+            setDocumentURL('https://expensify.com.dev/bank-connection-complete');
+            loadClassicSignIn();
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the first tab still opens its link, since only the page a sign-in returns to takes the cookie
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
         it('returns the page this tab remembered when the cookie holds the page of another tab', () => {
@@ -700,6 +716,7 @@ describe('ClassicSignIn', () => {
         it.each([
             ['a sign-in page', encodeURIComponent('/signin')],
             ['a link with a secure key', encodeURIComponent(`${REPORT_PATH}?secureKey=abc`)],
+            ['a link with a secure key whose name is encoded', encodeURIComponent(`${REPORT_PATH}?secureKe%79=abc`)],
             ['another site', encodeURIComponent('https://example.com/r/123')],
             ['a value that cannot be decoded', '%E0%A4%A'],
         ])('does not return %s from the cookie', (_, cookieValue) => {
@@ -714,16 +731,16 @@ describe('ClassicSignIn', () => {
             expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
-        it('forgets the remembered page on the next page load', () => {
+        it('forgets the remembered page when a later sign-in starts from a page that is not remembered', () => {
             // Given a sign-in that was abandoned after storing a report link
             openSignInPageFrom(REPORT_PATH);
 
-            // When the tab loads New Expensify again and then returns from a sign-in
-            setDocumentURL('https://expensify.com.dev/');
-            loadClassicSignIn();
+            // When the tab loads Home, which opens the sign-in page again, and then returns from that sign-in
+            openSignInPageFrom('/');
             const {takeClassicSignInDestination} = loadTransitionPage();
 
-            // Then the old link isn't opened
+            // Then the old link isn't opened, and the cookie is gone so Classic doesn't send the sign-in back for it
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
             expect(takeClassicSignInDestination()).toBeUndefined();
         });
 

@@ -91,7 +91,10 @@ function deleteSignInDestinationCookie() {
     writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, '', 0);
 }
 
-/** Reads the destination from the cookie and deletes the cookie, so Classic sends only one sign-in back here for it */
+/**
+ * Reads the destination from the cookie and deletes the cookie, so Classic sends only one sign-in back here for it.
+ * Only the page a sign-in returns to does this. Any other page can load in another tab while the sign-in is still waiting on Classic.
+ */
 function takeSignInDestinationCookie(): string | undefined {
     const encodedPath = readCookie(SIGN_IN_DESTINATION_COOKIE_NAME);
     if (encodedPath === undefined) {
@@ -112,16 +115,13 @@ function readStoredSignInDestination(): string | undefined {
     if (!isSharedProductHost()) {
         return undefined;
     }
-    const cookieDestination = takeSignInDestinationCookie();
     try {
         const storedDestination = window.sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION);
         window.sessionStorage.removeItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION);
-
-        // Session storage belongs to this tab, while the cookie holds the destination of the tab that left for the sign-in page last
-        return storedDestination ? getValidSignInDestination(storedDestination) : cookieDestination;
+        return storedDestination ? getValidSignInDestination(storedDestination) : undefined;
     } catch (error) {
         Log.hmmm('[ClassicSignIn] Unable to read the page to open after signing in', {error});
-        return cookieDestination;
+        return undefined;
     }
 }
 
@@ -129,6 +129,8 @@ let signInDestination = readStoredSignInDestination();
 
 function storeSignInDestination() {
     if (hasHadSignedInSession || !isSignInDestination(loadedPath)) {
+        // The cookie holds the destination of the sign-in that started last, and this one has none
+        deleteSignInDestinationCookie();
         return;
     }
     const destination: StoredSignInDestination = {path: loadedPath, storedAt: Date.now()};
@@ -334,7 +336,13 @@ const noteSignedInSession: NoteSignedInSession = () => {
 };
 
 const takeClassicSignInDestination: TakeClassicSignInDestination = () => {
-    const destination = signInDestination;
+    if (!isSharedProductHost()) {
+        return undefined;
+    }
+    const cookieDestination = takeSignInDestinationCookie();
+
+    // Session storage belongs to this tab, while the cookie holds the destination of the tab that left for the sign-in page last
+    const destination = signInDestination ?? cookieDestination;
     signInDestination = undefined;
     return destination;
 };
