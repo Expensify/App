@@ -6,7 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 import Animated, {Keyframe} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
@@ -29,25 +29,19 @@ function Container({
 }: Partial<ReanimatedModalProps> & ContainerProps) {
     const styles = useThemeStyles();
 
-    const Entering = useMemo(() => {
-        const AnimationIn = new Keyframe(getModalInAnimation(animationIn));
+    const AnimationIn = new Keyframe(getModalInAnimation(animationIn));
+    const Entering = AnimationIn.duration(animationInTiming).withCallback(() => {
+        'worklet';
 
-        return AnimationIn.duration(animationInTiming).withCallback(() => {
-            'worklet';
+        scheduleOnRN(onOpenCallBack);
+    });
 
-            scheduleOnRN(onOpenCallBack);
-        });
-    }, [animationIn, animationInTiming, onOpenCallBack]);
+    const AnimationOut = new Keyframe(getModalOutAnimation(animationOut));
+    const Exiting = AnimationOut.duration(animationOutTiming).withCallback(() => {
+        'worklet';
 
-    const Exiting = useMemo(() => {
-        const AnimationOut = new Keyframe(getModalOutAnimation(animationOut));
-
-        return AnimationOut.duration(animationOutTiming).withCallback(() => {
-            'worklet';
-
-            scheduleOnRN(onCloseCallBack);
-        });
-    }, [animationOutTiming, onCloseCallBack, animationOut]);
+        scheduleOnRN(onCloseCallBack);
+    });
 
     return (
         <View
@@ -60,6 +54,10 @@ function Container({
                 onSwipeComplete={onSwipeComplete}
             >
                 <Animated.View
+                    // A bottom docked modal shown as a card in a wide window is narrower than this wrapper. A tap beside the
+                    // card passes through to the backdrop under it, so it closes the modal like a tap above it. Other types keep
+                    // the wrapper catching taps, so a tap beside them doesn't close them.
+                    pointerEvents={type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED ? 'box-none' : 'auto'}
                     style={[styles.modalAnimatedContainer, type !== CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && styles.flex1]}
                     entering={Entering}
                     exiting={Exiting}

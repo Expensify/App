@@ -1,4 +1,5 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TagPicker from '@components/TagPicker';
 
@@ -10,22 +11,28 @@ import {updateBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTagList, hasDependentTags as hasDependentTagsPolicyUtils} from '@libs/PolicyUtils';
 import type {OptionData} from '@libs/ReportUtils';
-import {getUpdatedTransactionTag} from '@libs/TagsOptionsListUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
 
-import {getCommonDependentTag} from './SearchEditMultipleUtils';
+import {getBulkEditTagChange, getCommonDependentTag} from './SearchEditMultipleUtils';
 
-function SearchEditMultipleTagPage() {
+type SearchEditMultipleTagPageProps = {
+    /** Where to return when the page opens from a flow other than Search, whose screen underneath isn't on the stack after a refresh */
+    backPath?: Route;
+};
+
+function SearchEditMultipleTagPage({backPath}: SearchEditMultipleTagPageProps) {
     const {translate} = useLocalize();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [allDraftTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
     const route = useRoute();
 
     const selectedTransactionIDs = draftTransaction?.selectedTransactionIDs ?? [];
@@ -35,8 +42,11 @@ function SearchEditMultipleTagPage() {
     const policy = policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : undefined;
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
 
-    const tagListIndex = Number((route.params as {tagListIndex?: string})?.tagListIndex ?? 0);
-    const selectedTransactions = selectedTransactionIDs.map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]);
+    const tagListIndex = Number(getStringParam(route.params, 'tagListIndex') ?? 0);
+    // Expenses still being created on the confirmation page only exist as drafts
+    const selectedTransactions = selectedTransactionIDs.map(
+        (transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? allDraftTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`],
+    );
     const commonDependentTag = getCommonDependentTag(selectedTransactions);
     const draftTag = draftTransaction?.tag;
     const hasDependentTags = hasDependentTagsPolicyUtils(policy, policyTags);
@@ -51,44 +61,19 @@ function SearchEditMultipleTagPage() {
     const headerTitle = tagListName || translate('common.tag');
 
     const saveTag = (item: Partial<OptionData>) => {
-        const selectedTagName = item.searchText ?? '';
-
-        // Tapping the value that's already set on this level clears it.
-        const isDeselecting = selectedTagName === currentTag;
-        const recordedTagChanges = draftTransaction?.bulkEditTagChanges ?? {};
-
-        const updatedTag = getUpdatedTransactionTag({
-            transactionTag,
-            selectedTagName,
-            currentTag,
-            tagListIndex,
-            policyTags,
-            hasDependentTags,
-            hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
-        });
-
-        // If the user picks and then removes a tag before saving, do not save a change.
-        // Otherwise, remove the tag.
-        const isUndoingOwnPick = isDeselecting && recordedTagChanges[tagListIndex] === currentTag;
-        const deselectValue = isUndoingOwnPick ? null : '';
-        const bulkEditTagChanges: Record<string, string | null> = {[tagListIndex]: isDeselecting ? deselectValue : selectedTagName};
-
-        // For dependent tags, changing a level makes the deeper ones stale, so clear any child intents still in the draft before they get replayed.
-        if (hasDependentTags) {
-            for (const recordedIndex of Object.keys(recordedTagChanges)) {
-                if (Number(recordedIndex) <= tagListIndex) {
-                    continue;
-                }
-                bulkEditTagChanges[recordedIndex] = null;
-            }
-        }
-
-        updateBulkEditDraftTransaction({
-            // tag is only for display here, bulkEditTagChanges is what drives the save.
-            tag: updatedTag,
-            bulkEditTagChanges,
-        });
-        Navigation.goBack();
+        updateBulkEditDraftTransaction(
+            getBulkEditTagChange({
+                selectedTagName: item.searchText ?? '',
+                currentTag,
+                tagListIndex,
+                transactionTag,
+                recordedTagChanges: draftTransaction?.bulkEditTagChanges ?? {},
+                policyTags,
+                hasDependentTags,
+                hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
+            }),
+        );
+        Navigation.goBack(backPath);
     };
 
     return (
@@ -97,9 +82,9 @@ function SearchEditMultipleTagPage() {
             shouldEnableMaxHeight
             testID="SearchEditMultipleTagPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={headerTitle}
-                onBackButtonPress={Navigation.goBack}
+                onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <TagPicker
                 policyID={policyID}

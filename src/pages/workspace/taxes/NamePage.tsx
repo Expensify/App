@@ -1,12 +1,13 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {renamePolicyTax, validateTaxName} from '@libs/actions/TaxRate';
@@ -26,7 +27,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/WorkspaceTaxNameForm';
 
-import React, {useCallback, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type NamePageProps = WithPolicyAndFullscreenLoadingProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.TAX_NAME>;
@@ -41,32 +42,30 @@ function NamePage({
     const {translate} = useLocalize();
     const currentTaxRate = getTaxByID(policy, taxID);
     const {inputCallbackRef} = useAutoFocusInput();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const [name, setName] = useState(currentTaxRate?.name ?? '');
 
-    const goBack = useCallback(() => Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID)), [policyID, taxID]);
+    const goBack = () => Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
 
     const submit = () => {
         const taxName = name.trim();
         // Do not call the API if the edited tax name is the same as the current tag name
         if (currentTaxRate?.name !== taxName && policy?.taxRates?.taxes[taxID]) {
-            renamePolicyTax(policyID, taxID, taxName, policy?.taxRates?.taxes[taxID]);
+            renamePolicyTax(policyID, taxID, taxName, policy?.taxRates?.taxes[taxID], getReviewWorkspaceSettingsTaskCompletion());
         }
         goBack();
     };
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_NAME_FORM>) => {
-            if (!policy) {
-                return {};
-            }
-            if (values[INPUT_IDS.NAME] === currentTaxRate?.name) {
-                return {};
-            }
-            return validateTaxName(policy, values, translate);
-        },
-        [currentTaxRate?.name, policy, translate],
-    );
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_NAME_FORM>) => {
+        if (!policy) {
+            return {};
+        }
+        if (values[INPUT_IDS.NAME] === currentTaxRate?.name) {
+            return {};
+        }
+        return validateTaxName(policy, values, translate);
+    };
 
     if (!currentTaxRate) {
         return <NotFoundPage />;
@@ -83,7 +82,7 @@ function NamePage({
                 shouldEnableMaxHeight
                 testID="NamePage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.name')}
                     onBackButtonPress={goBack}
                 />

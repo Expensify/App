@@ -22,7 +22,7 @@ type ConfirmModalProps = {
     title?: string;
 
     /** A callback to call when the form has been submitted */
-    onConfirm: () => void;
+    onConfirm: () => void | Promise<void>;
 
     /** A callback to call when the form has been closed */
     onCancel?: () => void;
@@ -47,6 +47,8 @@ type ConfirmModalProps = {
     buttonVariant?: ButtonVariant;
     shouldDisableConfirmButtonWhenOffline?: boolean;
     shouldShowCancelButton?: boolean;
+    /** Allow Enter to confirm even when the confirm button is not focused. */
+    shouldEnableConfirmShortcut?: boolean;
 
     /** Callback method fired when the modal is hidden */
     onModalHide?: () => void;
@@ -66,6 +68,10 @@ type ConfirmModalProps = {
     shouldShowDismissIcon?: boolean;
     titleContainerStyles?: StyleProp<ViewStyle>;
     titleStyles?: StyleProp<TextStyle>;
+
+    /** Maximum number of lines before the title truncates. 0 shows the full title */
+    numberOfTitleLines?: number;
+
     promptStyles?: StyleProp<TextStyle>;
     subtitleStyles?: StyleProp<TextStyle>;
     iconAdditionalStyles?: StyleProp<ViewStyle>;
@@ -92,6 +98,12 @@ type ConfirmModalProps = {
 
     /** Whether the confirm button is loading */
     isConfirmLoading?: boolean;
+
+    /** Whether the confirm button is disabled */
+    isConfirmDisabled?: boolean;
+
+    /** Element shown on the right of the title and the subtitle, centered against both */
+    titleRightElement?: ReactNode;
 
     /** Whether to show a loading indicator next to the title */
     isTitleLoading?: boolean;
@@ -125,11 +137,13 @@ function ConfirmModal({
     onBackdropPress,
     shouldDisableConfirmButtonWhenOffline = false,
     shouldShowCancelButton = true,
+    shouldEnableConfirmShortcut,
     shouldSetModalVisibility = true,
     title = '',
     iconSource,
     onModalHide = () => {},
     titleStyles,
+    numberOfTitleLines,
     iconAdditionalStyles,
     promptStyles,
     shouldCenterContent = false,
@@ -151,7 +165,9 @@ function ConfirmModal({
     shouldEnableNewFocusManagement,
     restoreFocusType,
     isConfirmLoading,
+    isConfirmDisabled,
     isTitleLoading,
+    titleRightElement,
     shouldHandleNavigationBack,
     shouldIgnoreBackHandlerDuringTransition,
     innerContainerStyle,
@@ -191,7 +207,7 @@ function ConfirmModal({
                 title={title}
                 /* Disable onConfirm function if the modal is being dismissed, otherwise the confirmation
             function can be triggered multiple times if the user clicks on the button multiple times. */
-                onConfirm={() => (isVisible ? onConfirm() : null)}
+                onConfirm={() => (isVisible ? onConfirm() : undefined)}
                 onCancel={onCancel}
                 confirmText={confirmText}
                 cancelText={cancelText}
@@ -202,6 +218,7 @@ function ConfirmModal({
                 isVisible={isVisible}
                 shouldDisableConfirmButtonWhenOffline={shouldDisableConfirmButtonWhenOffline}
                 shouldShowCancelButton={shouldShowCancelButton}
+                shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
                 shouldCenterContent={shouldCenterContent}
                 iconSource={iconSource}
                 contentStyles={isSmallScreenWidth && shouldShowDismissIcon ? styles.mt2 : undefined}
@@ -213,6 +230,7 @@ function ConfirmModal({
                 titleContainerStyles={titleContainerStyles}
                 iconAdditionalStyles={iconAdditionalStyles}
                 titleStyles={titleStyles}
+                numberOfTitleLines={numberOfTitleLines}
                 promptStyles={promptStyles}
                 shouldStackButtons={shouldStackButtons}
                 shouldReverseStackedButtons={shouldReverseStackedButtons}
@@ -222,7 +240,9 @@ function ConfirmModal({
                 imageHeight={imageHeight}
                 shouldFitImageToContainer={shouldFitImageToContainer}
                 isConfirmLoading={isConfirmLoading}
+                isConfirmDisabled={isConfirmDisabled}
                 isTitleLoading={isTitleLoading}
+                titleRightElement={titleRightElement}
                 shouldEnablePromptScroll={shouldEnablePromptScroll}
                 shouldUseSuccessStyleForConfirm={shouldUseSuccessStyleForConfirm}
             />

@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, userEvent, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import DelegateNoAccessModalProvider from '@components/DelegateNoAccessModalProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -17,9 +18,14 @@ import {setHasRadio} from '@libs/NetworkState';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import AssigneeStep from '@pages/workspace/companyCards/assignCard/AssigneeStep';
+import CardNameStep from '@pages/workspace/companyCards/assignCard/CardNameStep';
+import CardSelectionStep from '@pages/workspace/companyCards/assignCard/CardSelectionStep';
 import ConfirmationStep from '@pages/workspace/companyCards/assignCard/ConfirmationStep';
+import InviteNewMemberStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
+import TransactionStartDateStep from '@pages/workspace/companyCards/assignCard/TransactionStartDateStep';
+import BrokenCardFeedConnectionPage from '@pages/workspace/companyCards/BrokenCardFeedConnectionPage';
 
-import {setAssignCardStepAndData} from '@userActions/CompanyCards';
+import {assignWorkspaceCompanyCard, setAssignCardStepAndData} from '@userActions/CompanyCards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -27,11 +33,14 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {CompanyCardFeed, CompanyCardFeedWithDomainID} from '@src/types/onyx/CardFeeds';
 
+import type {ComponentProps} from 'react';
+
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {createRandomCompanyCard} from '../utils/collections/card';
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
@@ -46,6 +55,8 @@ const COMMERCIAL_FEED: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_
 const DIRECT_FEED = `plaid.ins_123#${WORKSPACE_ACCOUNT_ID}`;
 
 const CARD_ID = '1234';
+
+const SIGNED_IN_ACCOUNT_ID = 7;
 
 // Set up a global fetch mock for API requests in tests.
 TestHelper.setupGlobalFetchMock();
@@ -223,6 +234,52 @@ describe('AssignCardFeed', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    describe('Limited Copilot direct links', () => {
+        it.each([
+            ['assignee', () => <AssigneeStep {...createMock<ComponentProps<typeof AssigneeStep>>({})} />],
+            ['card selection', () => <CardSelectionStep {...createMock<ComponentProps<typeof CardSelectionStep>>({})} />],
+            ['transaction start date', () => <TransactionStartDateStep {...createMock<ComponentProps<typeof TransactionStartDateStep>>({})} />],
+            ['card name', () => <CardNameStep {...createMock<ComponentProps<typeof CardNameStep>>({})} />],
+            ['confirmation', () => <ConfirmationStep {...createMock<ComponentProps<typeof ConfirmationStep>>({})} />],
+            ['invite member', () => <InviteNewMemberStep {...createMock<ComponentProps<typeof InviteNewMemberStep>>({})} />],
+            ['broken feed recovery', () => <BrokenCardFeedConnectionPage {...createMock<ComponentProps<typeof BrokenCardFeedConnectionPage>>({})} />],
+        ])('blocks the %s screen before mounting its contents', async (_name, page) => {
+            // Given a Limited Copilot and a previously populated assignment flow
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                    delegatedAccess: {
+                        delegate: 'copilot@example.com',
+                        delegates: [{email: 'copilot@example.com', role: CONST.DELEGATE_ROLE.SUBMITTER}],
+                    },
+                });
+                await Onyx.set(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
+            });
+
+            // When opening any assignment route, its inner step must not mount or read route params
+            const {unmount} = render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
+                    <PortalProvider>
+                        <NavigationContainer>
+                            <Stack.Navigator>
+                                <Stack.Screen name={SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE}>{() => page()}</Stack.Screen>
+                            </Stack.Navigator>
+                        </NavigationContainer>
+                    </PortalProvider>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the no-access page replaces the step without assignment, state changes, or navigation
+            expect(screen.getByText('Not so fast...')).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            unmount();
+        });
     });
 
     describe('AssigneeStep', () => {
@@ -930,6 +987,57 @@ describe('AssignCardFeed', () => {
 
             unmount();
             await waitForBatchedUpdatesWithAct();
+        });
+    });
+
+    describe('ConfirmationStep - submit', () => {
+        const pressAssignCard = async (options: {isCardAlreadyAssigned: boolean}) => {
+            await TestHelper.signInWithTestUser(SIGNED_IN_ACCOUNT_ID);
+            const policy = {
+                ...LHNTestUtils.getFakePolicy(),
+                areCompanyCardsEnabled: true,
+                role: CONST.POLICY.ROLE.ADMIN,
+                policyAccountID: WORKSPACE_ACCOUNT_ID,
+            };
+            const assignCardData = createMockAssignCardData({feedType: 'commercial'});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                setHasRadio(true);
+                await Onyx.merge(ONYXKEYS.ASSIGN_CARD, assignCardData);
+                if (options.isCardAlreadyAssigned) {
+                    const assignedCard = {...createRandomCompanyCard(1), encryptedCardNumber: assignCardData.cardToAssign.encryptedCardNumber};
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${WORKSPACE_ACCOUNT_ID}_${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}`, {[assignedCard.cardID]: assignedCard});
+                }
+            });
+            renderConfirmationStep({policyID: policy.id, feed: COMMERCIAL_FEED, cardID: CARD_ID});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('assigns the card with the workspace account ID of the policy and the signed-in account ID', async () => {
+            // Given a card that is not assigned yet
+            // When the admin taps Assign card
+            await pressAssignCard({isCardAlreadyAssigned: false});
+
+            // Then the card is assigned for the policy's workspace account by the signed-in admin
+            expect(assignWorkspaceCompanyCard).toHaveBeenCalledWith(
+                expect.objectContaining({policyAccountID: WORKSPACE_ACCOUNT_ID}),
+                WORKSPACE_ACCOUNT_ID,
+                expect.anything(),
+                undefined,
+                SIGNED_IN_ACCOUNT_ID,
+            );
+        });
+
+        it('shows the already assigned error instead of assigning a card the workspace already has', async () => {
+            // Given a card that is already assigned in the same feed
+            // When the admin taps Assign card
+            await pressAssignCard({isCardAlreadyAssigned: true});
+
+            // Then the error is shown and the card is not assigned
+            expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.cardAlreadyAssignedError'))).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
         });
     });
 

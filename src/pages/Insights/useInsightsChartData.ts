@@ -1,21 +1,27 @@
 import VictoryTheme from '@components/Charts/VictoryTheme';
 import type {ChartComparison} from '@components/Search/buildChartSeries';
+import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
+import {getAverageDuration} from '@components/Search/chartMetricValue';
 import useGroupedItems from '@components/Search/hooks/useGroupedItems';
 import type {GroupedItem} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
-import usePermissions from '@hooks/usePermissions';
 import useTheme from '@hooks/useTheme';
 
 import {INSIGHTS_CHART_STATE, resolveInsightsChartData} from '@libs/resolveInsightsChartData';
 
 import CONST from '@src/CONST';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
 
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsDashboardChart} from './resolveDashboardState';
+
+import {isStackedChart, keepEnabledStageGroups} from './dashboardSpecs';
+import resolveComparisonPeriods from './insightsCompare';
+import {getTrackedFrom, isBucketTracked} from './insightsTrackedFrom';
 
 type InsightsChartState = ValueOf<typeof INSIGHTS_CHART_STATE>;
 
@@ -26,46 +32,113 @@ type InsightsChartData = {
     /** What the chart shows: its data, or a loading, empty, error or offline state */
     state: InsightsChartState;
 
-    /** Rows the chart is compared against, set once both they and the chart's own rows are ready */
-    comparison: ChartComparison | undefined;
+    /** What the chart is compared against, set once both it and the chart's own rows are ready */
+    comparison?: ChartComparison;
+
+    /** Whether the chart has data for its filters but the user excluded every item of it, which it shows in place of its empty state */
+    isEveryItemExcluded?: boolean;
 };
 
 const BLOCKING_STATES = new Set<InsightsChartState>([INSIGHTS_CHART_STATE.LOADING, INSIGHTS_CHART_STATE.ERROR, INSIGHTS_CHART_STATE.OFFLINE]);
 
-/** Resolves a chart's rows, and the rows it is compared against when the page compares. */
-function useInsightsChartData(
-    {chart, queryJSON, snapshot, averageQueryJSON, averageSnapshot}: Pick<InsightsDashboardChart, 'chart' | 'queryJSON' | 'snapshot' | 'averageQueryJSON' | 'averageSnapshot'>,
-    filters: InsightsFilters,
-): InsightsChartData {
+/** Returns the mean of the groups' average durations, leaving out groups with no duration */
+function getMeanDuration(data: GroupedItem[]): number | undefined {
+    const durations = data.flatMap((item) => {
+        const duration = getAverageDuration(item);
+        return duration === undefined ? [] : [duration];
+    });
+    return durations.length > 0 ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length : undefined;
+}
+
+/** Resolves a chart's rows, and what it is compared against when the page compares. */
+function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: InsightsFilters): InsightsChartData {
+    const {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isAverageLoaded, stages, isAwaitingData} = dashboardChart;
     const theme = useTheme();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const {isBetaEnabled} = usePermissions();
 
-    const sortedData = useGroupedItems(snapshot, queryJSON);
-    const current = resolveInsightsChartData({snapshot, queryJSON, sortedData, isOffline});
+    const groupedData = useGroupedItems(snapshot, queryJSON);
+    const compare = filters.compare;
+    const isPreviousPeriod = compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
+    const isTagAverage = compare === CONST.SEARCH.COMPARE.AVERAGE && dashboardChart.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS;
+    let comparedSnapshot = isPreviousPeriod ? previousPeriodSnapshot : undefined;
+    if (isTagAverage) {
+        comparedSnapshot = averageSnapshot;
+    }
+    // Keeps every compared group, so each plotted group finds its own and not only the top ones.
+    const comparedGroupedData = useGroupedItems(comparedSnapshot, queryJSON && {...queryJSON, limit: undefined});
+    const isStacked = isStackedChart(chart);
+    // A stacked chart's buckets hold a duration per stage rather than one of their own, and a bucket whose stages are all unavailable is still drawn
+    const rowMetric = isStacked ? undefined : chart.metric;
+    const sortedData = keepEnabledStageGroups(groupedData, stages);
+    const comparedSortedData = keepEnabledStageGroups(comparedGroupedData, stages);
 
-    const isComparing = isBetaEnabled(CONST.BETAS.INSIGHTS_COMPARE) && filters.compare === CONST.SEARCH.COMPARE.AVERAGE && chart.view === CONST.SEARCH.VIEW.LINE;
-    const averageSortedData = useGroupedItems(isComparing ? averageSnapshot : undefined, queryJSON);
+    const trackedFrom = getTrackedFrom(snapshot);
+    const getDateRange = queryJSON?.groupBy ? CHART_GROUP_BY_CONFIG[queryJSON.groupBy].getDateRange : undefined;
+    const keepTrackedBuckets = (items: GroupedItem[]) => (trackedFrom ? items.filter((item) => isBucketTracked(getDateRange?.(item), trackedFrom)) : items);
 
-    if (!isComparing || current.state !== INSIGHTS_CHART_STATE.READY) {
-        return {...current, comparison: undefined};
+    const resolvedCurrent = resolveInsightsChartData({snapshot, queryJSON, sortedData, metric: rowMetric, isOffline});
+    const trackedData = keepTrackedBuckets(resolvedCurrent.data);
+    const current: InsightsChartData =
+        resolvedCurrent.state === INSIGHTS_CHART_STATE.READY && trackedData.length === 0 ? {data: [], state: INSIGHTS_CHART_STATE.EMPTY} : {...resolvedCurrent, data: trackedData};
+
+    if (current.state === INSIGHTS_CHART_STATE.EMPTY && isAwaitingData) {
+        return {data: [], state: INSIGHTS_CHART_STATE.LOADING};
+    }
+    // GetInsights moves the excluded items with data out of the chart's rows
+    if (current.state === INSIGHTS_CHART_STATE.EMPTY && !isEmptyObject(snapshot?.excludedGroups)) {
+        return {...current, isEveryItemExcluded: true};
+    }
+    if (current.state !== INSIGHTS_CHART_STATE.READY) {
+        return current;
     }
 
-    const average = resolveInsightsChartData({snapshot: averageSnapshot, queryJSON: averageQueryJSON, sortedData: averageSortedData, isOffline});
-    // A compared chart waits for both sets of rows.
-    if (BLOCKING_STATES.has(average.state)) {
-        return {data: current.data, state: average.state, comparison: undefined};
-    }
+    switch (compare) {
+        case CONST.SEARCH.COMPARE.AVERAGE: {
+            if (isTagAverage) {
+                const compared = resolveInsightsChartData({snapshot: averageSnapshot, queryJSON: averageQueryJSON, sortedData: comparedSortedData, isOffline});
+                if (BLOCKING_STATES.has(compared.state)) {
+                    return {data: current.data, state: compared.state};
+                }
+                const color = VictoryTheme.colors.getComparisonColor(VictoryTheme.colors.default, theme.colorScheme);
+                return {...current, comparison: {data: compared.data, color, label: translate('insightsPage.compare.tagAverage')}};
+            }
+            if (!isAverageLoaded) {
+                return {data: current.data, state: isOffline ? INSIGHTS_CHART_STATE.OFFLINE : INSIGHTS_CHART_STATE.LOADING};
+            }
+            // The stage chart averages the stages it shows, so the line follows the stages the workspaces in scope have enabled
+            const chartAverage = chart.groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? {[CONST.SEARCH.CHART_METRIC.DURATION]: getMeanDuration(current.data)} : average;
+            // Older cached stacked charts can work out an average from their buckets.
+            if (!isStacked && chartAverage?.[chart.metric ?? CONST.SEARCH.CHART_METRIC.AMOUNT] === undefined) {
+                return current;
+            }
+            return {...current, comparison: chartAverage};
+        }
+        case CONST.SEARCH.COMPARE.PREVIOUS_PERIOD: {
+            const periods = resolveComparisonPeriods(filters.date);
+            // A compared period that ends before the chart's data starts has nothing to compare against
+            if (!periods || (!!trackedFrom && periods.comparison.end < trackedFrom)) {
+                return current;
+            }
 
-    return {
-        ...current,
-        comparison: {
-            data: average.data,
-            label: translate('insightsPage.compare.average'),
-            color: VictoryTheme.colors.getComparisonColor(VictoryTheme.colors.default, theme.colorScheme),
-        },
-    };
+            const compared = resolveInsightsChartData({
+                snapshot: previousPeriodSnapshot,
+                queryJSON: previousPeriodQueryJSON,
+                sortedData: comparedSortedData,
+                metric: rowMetric,
+                isOffline,
+            });
+            // A compared chart waits for both sets of rows.
+            if (BLOCKING_STATES.has(compared.state)) {
+                return {data: current.data, state: compared.state};
+            }
+
+            const color = VictoryTheme.colors.getComparisonColor(VictoryTheme.colors.default, theme.colorScheme);
+            return {...current, comparison: {data: keepTrackedBuckets(compared.data), color, periods}};
+        }
+        default:
+            return current;
+    }
 }
 
 export default useInsightsChartData;

@@ -1,6 +1,10 @@
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 
 import {isMobile} from '@libs/Browser';
+import RHP_FLOATING_CARD_INSET from '@libs/Navigation/helpers/rhpFloatingCardInset';
+import {getSingleRHPWidthStyleValue} from '@libs/Navigation/helpers/singleRHPWidth';
+import shouldShowBottomDockedModalAsCardUtil from '@libs/shouldShowBottomDockedModalAsCard';
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import type {ThemeStyles} from '@styles/index';
 import variables from '@styles/variables';
@@ -9,6 +13,7 @@ import CONST from '@src/CONST';
 import type ModalType from '@src/types/utils/ModalType';
 
 import type {ViewStyle} from 'react-native';
+import type {Writable} from 'type-fest';
 
 import type StyleUtilGenerator from './types';
 
@@ -26,6 +31,9 @@ type WindowDimensions = {
     windowHeight: number;
     isSmallScreenWidth: boolean;
     shouldUseNarrowLayout?: boolean;
+
+    /** Whether a phone is held sideways, from useResponsiveLayout. A phone keeps its full width sheets then, even in a window wider than the mobile breakpoint. */
+    isInLandscapeMode?: boolean;
 };
 
 type GetModalStyles = {
@@ -39,6 +47,9 @@ type GetModalStyles = {
     shouldAddBottomSafeAreaMargin: boolean;
     shouldAddBottomSafeAreaPadding: boolean;
     shouldAddTopSafeAreaPadding: boolean;
+
+    /** Whether the modal reaches the sides of the window and needs padding for their safe area. A card in the middle of the window doesn't. */
+    shouldAddSideSafeAreaPadding: boolean;
 };
 
 type GetModalStylesOptions = {
@@ -55,6 +66,9 @@ type GetModalStylesOptions = {
     enableEdgeToEdgeBottomSafeAreaPadding?: boolean;
     shouldDisplayBelowModals?: boolean;
     isStackedOnRHP?: boolean;
+
+    /** Saved width of the resizable single RHP this right docked modal is stacked on. Its card covers the RHP's card, so it follows a drag live. */
+    stackedResizableRHPWidth?: number;
 };
 
 type GetModalStylesStyleUtil = {
@@ -73,8 +87,11 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         enableEdgeToEdgeBottomSafeAreaPadding = false,
         shouldDisplayBelowModals = false,
         isStackedOnRHP = false,
+        stackedResizableRHPWidth,
     }): GetModalStyles => {
-        const {windowWidth, isSmallScreenWidth} = windowDimensions;
+        const {windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode = false} = windowDimensions;
+
+        const shouldShowBottomDockedModalAsCard = shouldShowBottomDockedModalAsCardUtil({windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode});
 
         let modalStyle: GetModalStyles['modalStyle'] = {
             margin: 0,
@@ -82,7 +99,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             zIndex: variables.modalBaseZIndex,
         };
 
-        let modalContainerStyle: GetModalStyles['modalContainerStyle'];
+        let modalContainerStyle: Writable<GetModalStyles['modalContainerStyle']>;
         let swipeDirection: GetModalStyles['swipeDirection'];
         let animationIn: GetModalStyles['animationIn'];
         let animationOut: GetModalStyles['animationOut'];
@@ -91,6 +108,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         let shouldAddTopSafeAreaMargin = false;
         let shouldAddBottomSafeAreaPadding = false;
         let shouldAddTopSafeAreaPadding = false;
+        let shouldAddSideSafeAreaPadding = true;
 
         switch (type) {
             case CONST.MODAL.MODAL_TYPE.FULLSCREEN:
@@ -247,7 +265,9 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     // Workaround for Safari not supporting interactive-widget=resizes-content, sets max height of a container modal.
                     // This allows better scrolling experience after keyboard shows for modals with input, that are larger than remaining screen height.
                     // More info https://github.com/Expensify/App/pull/62799#issuecomment-2943136220.
-                    ...(isMobile() ? {maxHeight: `${windowDimensions.windowHeight}px`, height: 'fit-content'} : {}),
+                    ...(isMobile() ? toViewStyle({maxHeight: `${windowDimensions.windowHeight}px`, height: 'fit-content'}) : {}),
+                    // The modal's animated wrapper stretches its child across the window, so the card centers itself.
+                    ...(shouldShowBottomDockedModalAsCard ? {maxWidth: variables.wideMobileBottomDockedModalMaxWidth, alignSelf: 'center'} : {}),
                 };
 
                 if (shouldUseModalPaddingStyle) {
@@ -260,6 +280,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
 
                 shouldAddBottomSafeAreaPadding = !enableEdgeToEdgeBottomSafeAreaPadding && !safeAreaOptions?.shouldDisableBottomSafeAreaPadding;
                 shouldAddTopSafeAreaMargin = !!safeAreaOptions?.modalOverlapsWithTopSafeArea;
+                shouldAddSideSafeAreaPadding = !shouldShowBottomDockedModalAsCard;
                 swipeDirection = undefined;
                 animationIn = 'slideInUp';
                 animationOut = 'slideOutDown';
@@ -289,11 +310,21 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                 break;
             case CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED: {
                 // Border-box card inset on every side. Both terms must match RightModalNavigator's frame or the two cards sit 2px apart and their borders read as one doubled line.
-                const rightDockedBoxWidth = variables.rhpWidth + 2 * variables.rhpFloatingCardBorderWidth + 2 * variables.rhpFloatingCardMargin;
+                // The box spans the card plus its margin on both sides.
+                const rightDockedBoxExtraWidth = RHP_FLOATING_CARD_INSET + variables.rhpFloatingCardMargin;
+                let rightDockedBoxStyle: ViewStyle;
+                if (isSmallScreenWidth) {
+                    rightDockedBoxStyle = {marginLeft: 0, width: '100%'};
+                } else if (stackedResizableRHPWidth === undefined) {
+                    const rightDockedBoxWidth = variables.rhpWidth + rightDockedBoxExtraWidth;
+                    rightDockedBoxStyle = {marginLeft: windowWidth - rightDockedBoxWidth, width: rightDockedBoxWidth};
+                } else {
+                    // A fixed marginLeft would go stale while the width changes mid-drag, so the auto margin keeps the box flush right.
+                    rightDockedBoxStyle = {marginLeft: 'auto', width: getSingleRHPWidthStyleValue(stackedResizableRHPWidth, rightDockedBoxExtraWidth)};
+                }
                 modalStyle = {
                     ...modalStyle,
-                    marginLeft: isSmallScreenWidth ? 0 : windowWidth - rightDockedBoxWidth,
-                    width: isSmallScreenWidth ? '100%' : rightDockedBoxWidth,
+                    ...rightDockedBoxStyle,
                     flexDirection: 'row',
                     justifyContent: 'flex-end',
                     height: '100%',
@@ -349,6 +380,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             shouldAddBottomSafeAreaMargin,
             shouldAddBottomSafeAreaPadding,
             shouldAddTopSafeAreaPadding,
+            shouldAddSideSafeAreaPadding,
         };
     },
 });

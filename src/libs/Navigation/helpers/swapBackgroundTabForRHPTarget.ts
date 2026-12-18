@@ -38,13 +38,13 @@ function getCrossTabContext(currentState: NavigationState | undefined, route: Ro
         }
 
         const matchingTabNavigatorRoute = getMatchingFullScreenRoute(targetFocusedRoute);
-        const matchingTabState = matchingTabNavigatorRoute ? getTabState(matchingTabNavigatorRoute as NavigationPartialRoute) : undefined;
-        const matchingFullScreenRoute = matchingTabState?.routes?.at(matchingTabState.index ?? 0) as NavigationPartialRoute | undefined;
+        const matchingTabState = matchingTabNavigatorRoute ? getTabState(matchingTabNavigatorRoute) : undefined;
+        const matchingFullScreenRoute = matchingTabState?.routes?.at(matchingTabState.index ?? 0);
 
         const tabRoute = currentState.routes.findLast((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
-        const tabState = tabRoute ? getTabState(tabRoute as NavigationPartialRoute) : undefined;
+        const tabState = tabRoute ? getTabState(tabRoute) : undefined;
         const tabNavigatorStateKey = tabRoute?.state?.key;
-        const currentFullScreenRoute = tabState?.routes?.at(tabState.index ?? 0) as NavigationPartialRoute | undefined;
+        const currentFullScreenRoute = tabState?.routes?.at(tabState.index ?? 0);
 
         if (!matchingFullScreenRoute || !currentFullScreenRoute) {
             return undefined;
@@ -56,7 +56,7 @@ function getCrossTabContext(currentState: NavigationState | undefined, route: Ro
 
         return {matchingFullScreenRoute, tabState, tabNavigatorStateKey};
     } catch (error) {
-        Log.warn('swapBackgroundTabForRHPTarget: failed to compute cross-tab context', {message: (error as Error)?.message});
+        Log.warn('swapBackgroundTabForRHPTarget: failed to compute cross-tab context', {message: error instanceof Error ? error.message : undefined});
         return undefined;
     }
 }

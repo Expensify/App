@@ -25,7 +25,8 @@ type PaymentMethod = ValueOf<typeof CONST.PAYMENT_METHODS>;
 type ContinueActionParams = {
     event?: GestureResponderEvent | KeyboardEvent;
     iouPaymentType?: PaymentMethodType;
-    paymentMethod?: PaymentMethod;
+    /** The picked pay menu option: a payment method, an IOU payment type or a workspace policy ID */
+    paymentMethod?: string;
     policy?: Policy;
     goBackRoute?: Route;
     personalBankAccountOnSuccessFallbackRoute?: Route;
@@ -60,7 +61,9 @@ type KYCWallProps = {
     anchorAlignment?: AnchorAlignment;
 
     shouldIncludeDebitCard?: boolean;
-    onSelectPaymentMethod?: (paymentMethod: PaymentMethod) => void;
+
+    /** Receives the picked pay menu option: a payment method, an IOU payment type or a workspace policy ID */
+    onSelectPaymentMethod?: (paymentMethod: string) => void;
 
     /** Returns the route to continue into after adding a personal bank account */
     getPersonalBankAccountOnSuccessFallbackRoute?: (paymentMethod: PaymentMethod) => Route | undefined;
@@ -68,7 +71,7 @@ type KYCWallProps = {
     shouldShowPersonalBankAccountOption?: boolean;
 
     /** Callback for the end of the onContinue trigger on option selection */
-    onSuccessfulKYC: (iouPaymentType?: PaymentMethodType, currentSource?: Source) => void;
+    onSuccessfulKYC: (iouPaymentType?: PaymentMethodType, currentSource?: Source) => void | Promise<void>;
 
     /** Children to build the KYC */
     children: (continueAction: (params?: ContinueActionParams) => void, anchorRef: RefObject<ComponentRef<typeof View> | null>) => void;

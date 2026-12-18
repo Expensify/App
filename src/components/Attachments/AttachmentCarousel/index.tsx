@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import type {Attachment} from '@components/Attachments/types';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -12,7 +13,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {deepEqual} from 'fast-equals';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import type {AttachmentCarouselProps} from './types';
@@ -38,6 +39,7 @@ function AttachmentCarousel({
     const canUseTouchScreen = canUseTouchScreenUtil();
     const styles = useThemeStyles();
     const isReportArchived = useReportIsArchived(report.reportID);
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [page, setPage] = useState<number>();
     const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -50,21 +52,30 @@ function AttachmentCarousel({
         setShouldShowArrows(true);
     }, [canUseTouchScreen, page, setShouldShowArrows]);
 
-    const compareImage = useCallback(
-        (attachment: Attachment) =>
-            (attachmentID ? attachment.attachmentID === attachmentID : attachment.source === source) && (!attachmentLink || attachment.attachmentLink === attachmentLink),
-        [attachmentLink, attachmentID, source],
-    );
+    const compareImage = (attachment: Attachment) =>
+        (attachmentID ? attachment.attachmentID === attachmentID : attachment.source === source) && (!attachmentLink || attachment.attachmentLink === attachmentLink);
 
     useEffect(() => {
         const parentReportAction = report.parentReportActionID && parentReportActions ? parentReportActions[report.parentReportActionID] : undefined;
         let newAttachments: Attachment[] = [];
         if (type === CONST.ATTACHMENT_TYPE.NOTE && accountID) {
-            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.NOTE, {privateNotes: report.privateNotes, accountID, report, isReportArchived});
+            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.NOTE, {privateNotes: report.privateNotes, accountID, report, isReportArchived, currentUserAccountID});
         } else if (type === CONST.ATTACHMENT_TYPE.ONBOARDING) {
-            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.ONBOARDING, {parentReportAction, reportActions: reportActions ?? undefined, report, isReportArchived});
+            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.ONBOARDING, {
+                parentReportAction,
+                reportActions: reportActions ?? undefined,
+                report,
+                isReportArchived,
+                currentUserAccountID,
+            });
         } else {
-            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.REPORT, {parentReportAction, reportActions: reportActions ?? undefined, report, isReportArchived});
+            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.REPORT, {
+                parentReportAction,
+                reportActions: reportActions ?? undefined,
+                report,
+                isReportArchived,
+                currentUserAccountID,
+            });
         }
 
         if (deepEqual(attachments, newAttachments)) {
@@ -103,7 +114,7 @@ function AttachmentCarousel({
                 onNavigate(attachment);
             }
         }
-    }, [reportActions, parentReportActions, compareImage, attachments, setDownloadButtonVisibility, onNavigate, accountID, type, report, isReportArchived]);
+    }, [reportActions, parentReportActions, compareImage, attachments, setDownloadButtonVisibility, onNavigate, accountID, type, report, isReportArchived, currentUserAccountID]);
 
     if (page == null) {
         return (

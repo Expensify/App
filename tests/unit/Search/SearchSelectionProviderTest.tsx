@@ -41,7 +41,6 @@ function buildSelected(...keys: string[]): SelectedTransactions {
                 canHold: false,
                 canSplit: false,
                 hasBeenSplit: false,
-                canChangeReport: false,
                 isHeld: false,
                 canUnhold: false,
                 isFromOneTransactionReport: false,
@@ -88,9 +87,31 @@ function removeTransaction(selectedTransactions: SelectedTransactions, transacti
     return nextSelection;
 }
 
+function buildGroupRows(groupKey: string, ...keys: string[]): SelectedTransactions {
+    return Object.fromEntries(Object.entries(buildSelected(...keys)).map(([key, entry]) => [key, {...entry, groupKey, isSelectedViaGroup: true}]));
+}
+
 describe('SearchSelectionProvider all-matching exclusions', () => {
     beforeEach(() => {
         mockCurrentSearchQueryJSON = expenseQueryJSON;
+    });
+
+    it('keeps a group selected when the same commit names its exclusion and selects it again', () => {
+        // Given every matching item selected
+        const {result} = renderSelection();
+        seedAllMatchingSelection(result);
+
+        // When one commit both names the group as excluded and writes its rows back through the group
+        act(() => {
+            result.current.actions.applySelection((selectedTransactions) => ({...selectedTransactions, ...buildGroupRows('group_1', 'tx_3')}), {
+                shouldPreserveAllMatchingSelection: true,
+                deselectedWithoutEntry: buildSelected('group_1'),
+            });
+        });
+
+        // Then the selection wins, since what the commit writes is what the checkbox will show
+        expect(result.current.state.excludedTransactions.group_1).toBeUndefined();
+        expect(result.current.state.selectedTransactions.tx_3?.isSelected).toBe(true);
     });
 
     it('keeps all-matching active and records a row exclusion', () => {
@@ -406,5 +427,29 @@ describe('SearchSelectionProvider clear generation', () => {
         // Then the counter moves once
         expect(result.current.state.selectedTransactions).toEqual({});
         expect(result.current.clearGeneration).toBe(1);
+    });
+});
+
+describe('SearchSelectionProvider ID list', () => {
+    it('does not re-render consumers when an empty ID list is written over an empty one', () => {
+        // Given an ID list that was selected and then emptied, as the report list does when its last row is unchecked
+        let renderCount = 0;
+        const {result} = renderHook(
+            () => {
+                renderCount++;
+                return {state: useSearchSelectionContext(), actions: useSearchSelectionActions()};
+            },
+            {wrapper},
+        );
+        act(() => result.current.actions.setSelectedTransactions(['tx_1']));
+        act(() => result.current.actions.setSelectedTransactions([]));
+        expect(result.current.state.selectedTransactionIDs).toEqual([]);
+        const renderCountWhenEmpty = renderCount;
+
+        // When an empty list is written again
+        act(() => result.current.actions.setSelectedTransactions([]));
+
+        // Then nothing re-renders, since the selection didn't change
+        expect(renderCount).toBe(renderCountWhenEmpty);
     });
 });

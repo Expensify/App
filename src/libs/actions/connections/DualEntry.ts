@@ -2,6 +2,7 @@ import {write} from '@libs/API';
 import type {
     ConnectPolicyToDualEntryParams,
     UpdateDualEntryAccountingMethodParams,
+    UpdateDualEntryAutoCreateVendorParams,
     UpdateDualEntryAutoSyncParams,
     UpdateDualEntryBillPaymentAccountParams,
     UpdateDualEntryCardProgramAccountParams,
@@ -14,20 +15,33 @@ import type {
     UpdateDualEntryFieldMappingParams,
     UpdateDualEntryFxExpenseAccountParams,
     UpdateDualEntrySettlementsAccountParams,
+    UpdateDualEntrySettlementStreamBankAccountParams,
+    UpdateDualEntrySettlementStreamCardAccountParams,
+    UpdateDualEntrySettlementStreamEnabledParams,
     UpdateDualEntrySubsidiaryParams,
     UpdateDualEntrySyncExpensifyCardSettlementsParams,
     UpdateDualEntrySyncReimbursedReportsParams,
     UpdateDualEntrySyncTaxRatesParams,
-    UpdateDualEntrySyncTravelInvoicingSettlementsParams,
-    UpdateDualEntryTravelInvoicingPayableAccountParams,
-    UpdateDualEntryTravelInvoicingSettlementsAccountParams,
+    UpdateDualEntrySyncTravelBillingSettlementsParams,
+    UpdateDualEntryTravelBillingPayableAccountParams,
+    UpdateDualEntryTravelBillingSettlementsAccountParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getDualEntrySettlementStreamFeedbackKey} from '@libs/DualEntryUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {DualEntryAccount, DualEntryAutoSync, DualEntryCoding, DualEntryConnectionsConfig, DualEntryExport, DualEntrySync} from '@src/types/onyx/Policy';
+import type {
+    DualEntryAccount,
+    DualEntryAutoSync,
+    DualEntryCoding,
+    DualEntryConnectionsConfig,
+    DualEntryExport,
+    DualEntrySettlementStream,
+    DualEntrySettlementStreamKey,
+    DualEntrySync,
+} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -512,6 +526,92 @@ function prepareDualEntrySyncOnyxData<TSettingName extends keyof DualEntrySync>(
     return {optimisticData, successData, failureData};
 }
 
+function prepareDualEntrySettlementStreamOnyxData<TSettingName extends keyof DualEntrySettlementStream>(
+    policyID: string,
+    streamKey: DualEntrySettlementStreamKey,
+    settingName: TSettingName,
+    settingValue: DualEntrySettlementStream[TSettingName],
+    oldSettingValue: DualEntrySettlementStream[TSettingName] | null,
+) {
+    const offlineFeedbackKey = getDualEntrySettlementStreamFeedbackKey(streamKey, settingName);
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    dualEntry: {
+                        config: {
+                            sync: {
+                                settlementStreams: {
+                                    [streamKey]: {
+                                        [settingName]: settingValue ?? null,
+                                    },
+                                },
+                            },
+                            pendingFields: {
+                                [offlineFeedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            },
+                            errorFields: {
+                                [offlineFeedbackKey]: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    dualEntry: {
+                        config: {
+                            pendingFields: {
+                                [offlineFeedbackKey]: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    dualEntry: {
+                        config: {
+                            sync: {
+                                settlementStreams: {
+                                    [streamKey]: {
+                                        [settingName]: oldSettingValue ?? null,
+                                    },
+                                },
+                            },
+                            pendingFields: {
+                                [offlineFeedbackKey]: null,
+                            },
+                            errorFields: {
+                                [offlineFeedbackKey]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    return {optimisticData, successData, failureData};
+}
+
 function prepareDualEntryCardProgramAccountOnyxData(
     policyID: string,
     feedKey: keyof DualEntryExport['cardProgramAccounts'],
@@ -690,6 +790,15 @@ function updateDualEntryAccountingMethod(policyID: string, accountingMethod: Dua
     write(WRITE_COMMANDS.UPDATE_DUALENTRY_ACCOUNTING_METHOD, parameters, onyxData);
 }
 
+function updateDualEntryAutoCreateVendor(policyID: string, enabled: DualEntryExport['autoCreateVendor'], oldEnabled?: DualEntryExport['autoCreateVendor']) {
+    const onyxData = prepareDualEntryExportOnyxData(policyID, CONST.DUALENTRY_CONFIG.AUTO_CREATE_VENDOR, enabled, oldEnabled ?? null);
+    const parameters: UpdateDualEntryAutoCreateVendorParams = {
+        policyID,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_AUTO_CREATE_VENDOR, parameters, onyxData);
+}
+
 function updateDualEntrySyncReimbursedReports(policyID: string, enabled: DualEntrySync['syncReimbursedReports'], oldEnabled?: DualEntrySync['syncReimbursedReports']) {
     const onyxData = prepareDualEntrySyncOnyxData(policyID, CONST.DUALENTRY_CONFIG.SYNC_REIMBURSED_REPORTS, enabled, oldEnabled ?? null);
     const parameters: UpdateDualEntrySyncReimbursedReportsParams = {
@@ -739,53 +848,93 @@ function updateDualEntrySettlementsAccount(
     write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
-function updateDualEntrySyncTravelInvoicingSettlements(
+function updateDualEntrySettlementStreamEnabled(policyID: string, streamKey: DualEntrySettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareDualEntrySettlementStreamOnyxData(policyID, streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.ENABLED, enabled, oldEnabled ?? null);
+    const parameters: UpdateDualEntrySettlementStreamEnabledParams = {
+        policyID,
+        settlementStream: streamKey,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_ENABLED, parameters, onyxData);
+}
+
+function updateDualEntrySettlementStreamBankAccount(
+    policyID: string,
+    streamKey: DualEntrySettlementStreamKey,
+    bankAccountID: DualEntryAccount['id'],
+    oldBankAccountID?: DualEntryAccount['id'],
+) {
+    const onyxData = prepareDualEntrySettlementStreamOnyxData(policyID, streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, bankAccountID, oldBankAccountID ?? null);
+    const parameters: UpdateDualEntrySettlementStreamBankAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsBankAccountID: bankAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_BANK_ACCOUNT, parameters, onyxData);
+}
+
+function updateDualEntrySettlementStreamCardAccount(
+    policyID: string,
+    streamKey: DualEntrySettlementStreamKey,
+    cardAccountID: DualEntryAccount['id'],
+    oldCardAccountID?: DualEntryAccount['id'],
+) {
+    const onyxData = prepareDualEntrySettlementStreamOnyxData(policyID, streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, cardAccountID, oldCardAccountID ?? null);
+    const parameters: UpdateDualEntrySettlementStreamCardAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsCardAccountID: cardAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_CARD_ACCOUNT, parameters, onyxData);
+}
+
+function updateDualEntrySyncTravelBillingSettlements(
     policyID: string,
     enabled: DualEntrySync['syncTravelInvoicingSettlements'],
     oldEnabled?: DualEntrySync['syncTravelInvoicingSettlements'],
 ) {
     const onyxData = prepareDualEntrySyncOnyxData(policyID, CONST.DUALENTRY_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS, enabled, oldEnabled ?? null);
-    const parameters: UpdateDualEntrySyncTravelInvoicingSettlementsParams = {
+    const parameters: UpdateDualEntrySyncTravelBillingSettlementsParams = {
         policyID,
         enabled,
     };
-    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SYNC_TRAVEL_INVOICING_SETTLEMENTS, parameters, onyxData);
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SYNC_TRAVEL_BILLING_SETTLEMENTS, parameters, onyxData);
 }
 
-function updateDualEntryTravelInvoicingSettlementsAccount(
+function updateDualEntryTravelBillingSettlementsAccount(
     policyID: string,
-    travelInvoicingSettlementsBankAccountID: DualEntrySync['travelInvoicingSettlementsBankAccountID'],
-    oldTravelInvoicingSettlementsBankAccountID?: DualEntrySync['travelInvoicingSettlementsBankAccountID'],
+    travelBillingSettlementsBankAccountID: DualEntrySync['travelInvoicingSettlementsBankAccountID'],
+    oldTravelBillingSettlementsBankAccountID?: DualEntrySync['travelInvoicingSettlementsBankAccountID'],
 ) {
     const onyxData = prepareDualEntrySyncOnyxData(
         policyID,
         CONST.DUALENTRY_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
-        travelInvoicingSettlementsBankAccountID,
-        oldTravelInvoicingSettlementsBankAccountID ?? null,
+        travelBillingSettlementsBankAccountID,
+        oldTravelBillingSettlementsBankAccountID ?? null,
     );
-    const parameters: UpdateDualEntryTravelInvoicingSettlementsAccountParams = {
+    const parameters: UpdateDualEntryTravelBillingSettlementsAccountParams = {
         policyID,
-        travelInvoicingSettlementsBankAccountID,
+        travelBillingSettlementsBankAccountID,
     };
-    write(WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_INVOICING_SETTLEMENTS_ACCOUNT, parameters, onyxData);
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
-function updateDualEntryTravelInvoicingPayableAccount(
+function updateDualEntryTravelBillingPayableAccount(
     policyID: string,
-    travelInvoicingPayableAccountID: DualEntryExport['travelInvoicingPayableAccountID'],
-    oldTravelInvoicingPayableAccountID?: DualEntryExport['travelInvoicingPayableAccountID'],
+    travelBillingPayableAccountID: DualEntryExport['travelInvoicingPayableAccountID'],
+    oldTravelBillingPayableAccountID?: DualEntryExport['travelInvoicingPayableAccountID'],
 ) {
     const onyxData = prepareDualEntryExportOnyxData(
         policyID,
         CONST.DUALENTRY_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
-        travelInvoicingPayableAccountID,
-        oldTravelInvoicingPayableAccountID ?? null,
+        travelBillingPayableAccountID,
+        oldTravelBillingPayableAccountID ?? null,
     );
-    const parameters: UpdateDualEntryTravelInvoicingPayableAccountParams = {
+    const parameters: UpdateDualEntryTravelBillingPayableAccountParams = {
         policyID,
-        travelInvoicingPayableAccountID,
+        travelBillingPayableAccountID,
     };
-    write(WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_INVOICING_PAYABLE_ACCOUNT, parameters, onyxData);
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT, parameters, onyxData);
 }
 
 function updateDualEntryExportToMultipleAccounts(policyID: string, enabled: DualEntryExport['exportToMultipleAccounts'], oldEnabled?: DualEntryExport['exportToMultipleAccounts']) {
@@ -825,14 +974,18 @@ export {
     updateDualEntryCreditCardAccount,
     updateDualEntryAutoSync,
     updateDualEntryAccountingMethod,
+    updateDualEntryAutoCreateVendor,
     updateDualEntrySyncReimbursedReports,
     updateDualEntryBillPaymentAccount,
     updateDualEntryFxExpenseAccount,
     updateDualEntrySyncExpensifyCardSettlements,
     updateDualEntrySettlementsAccount,
-    updateDualEntrySyncTravelInvoicingSettlements,
-    updateDualEntryTravelInvoicingSettlementsAccount,
-    updateDualEntryTravelInvoicingPayableAccount,
+    updateDualEntrySettlementStreamEnabled,
+    updateDualEntrySettlementStreamBankAccount,
+    updateDualEntrySettlementStreamCardAccount,
+    updateDualEntrySyncTravelBillingSettlements,
+    updateDualEntryTravelBillingSettlementsAccount,
+    updateDualEntryTravelBillingPayableAccount,
     updateDualEntryExportToMultipleAccounts,
     updateDualEntryCardProgramAccount,
 };

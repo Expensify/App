@@ -23,7 +23,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {RoomMembersNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isRoomMemberProtectedByPolicyRole} from '@libs/PolicyUtils';
-import {isPolicyExpenseChat, isThreadMemberProtectedByParentReport} from '@libs/ReportUtils';
+import {isPolicyExpenseChat, isThreadMemberProtectedByParentReport, isTripRoom, isTripRoomTraveler} from '@libs/ReportUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -66,10 +66,13 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
     const isSelectedMemberProtectedByPolicyRole = isRoomMemberProtectedByPolicyRole(policy, details.login, accountID);
     // Select only the derived boolean so this page doesn't re-render on every unrelated change to the parent report.
     const [isSelectedMemberProtectedByParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`, {
-        selector: (parentReport) => isThreadMemberProtectedByParentReport(parentReport, accountID),
+        selector: (parentReport) => isThreadMemberProtectedByParentReport(parentReport, accountID) || isTripRoomTraveler(report, parentReport, accountID),
     });
     const shouldDisableRemoveUser =
-        (isPolicyExpenseChat(report) && isSelectedMemberProtectedByPolicyRole) || isSelectedMemberCurrentUser || isSelectedMemberOwner || !!isSelectedMemberProtectedByParentReport;
+        ((isPolicyExpenseChat(report) || isTripRoom(report)) && isSelectedMemberProtectedByPolicyRole) ||
+        isSelectedMemberCurrentUser ||
+        isSelectedMemberOwner ||
+        !!isSelectedMemberProtectedByParentReport;
     const askForConfirmationToRemove = () => {
         showConfirmModal({
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
@@ -119,6 +122,7 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
                         </Text>
                     )}
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.ROOM_MEMBER_DETAILS_REMOVE_BUTTON}
                         onPress={askForConfirmationToRemove}
                         isDisabled={shouldDisableRemoveUser}
                         style={styles.mv5}
@@ -132,6 +136,7 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
                 </View>
                 <View style={styles.w100}>
                     <MenuItemNavigation
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.ROOM_MEMBER_DETAILS_PROFILE}
                         title={translate('common.profile')}
                         icon={icons.Info}
                         onPress={navigateToProfile}

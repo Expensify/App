@@ -1,5 +1,5 @@
-import ConfirmationPage from '@components/ConfirmationPage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -12,6 +12,7 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import {requestUnlockAccount} from '@userActions/User';
 
+import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
@@ -27,23 +28,22 @@ function UnlockAccountPage() {
             testID="UnlockAccountPage"
             includeSafeAreaPaddingBottom
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 onBackButtonPress={() => Navigation.dismissModal()}
                 title={translate('unlockAccountPage.accountLocked')}
             />
             <ScrollView contentContainerStyle={styles.flexGrow1}>
-                <ConfirmationPage
+                <ConfirmationPageDefault
                     illustration={icons.EmptyStateSpyPigeon}
                     heading={translate('unlockAccountPage.yourAccountIsLocked')}
                     description={translate('unlockAccountPage.chatToConciergeToUnlock')}
-                    shouldShowButton
                     descriptionStyle={styles.colorMuted}
                     buttonText={translate('unlockAccountPage.chatWithConcierge')}
+                    buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.UNLOCK_ACCOUNT_CHAT_WITH_CONCIERGE}
                     onButtonPress={() => {
                         requestUnlockAccount(currentUserPersonalDetails.accountID);
                         Navigation.navigate(ROUTES.CONCIERGE);
                     }}
-                    containerStyle={styles.h100}
                 />
             </ScrollView>
         </ScreenWrapper>

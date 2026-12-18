@@ -2,10 +2,13 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useHtmlPaste from '@hooks/useHtmlPaste';
 
+import Parser from '@libs/Parser';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
+import type {TextInput} from 'react-native';
 
 import Onyx from 'react-native-onyx';
 
@@ -16,12 +19,99 @@ type UseHtmlPasteReturn = {
     handlePastePlainText?: (event: ClipboardEvent) => void;
 };
 
+// Emoji tags from desktop captures and URL variants reported during review, without private message content.
+const emojiImageCases = [
+    {
+        source: 'Gmail',
+        html: '<img data-emoji="😅" class="an1" alt="😅" src="https://fonts.gstatic.com/s/e/notoemoji/17.0/1f605/32.png">',
+        replacement: '😅',
+    },
+    {
+        source: 'Discord message selection',
+        html: '<img class="emoji" data-type="emoji" data-name=":smile:" alt="😄" src="https://discord.com/assets/58a76b2430663605.svg">',
+        replacement: '😄',
+    },
+    {
+        source: 'Facebook and Messenger',
+        html: '<img alt="🤓" src="https://static.xx.fbcdn.net/images/emoji.php/v9/t52/2/16/1f913.png">',
+        replacement: '🤓',
+    },
+    {
+        source: 'Facebook at a fractional display scale',
+        html: '<img alt="😅" src="https://static.xx.fbcdn.net/images/emoji.php/v9/tac/1.5/16/1f605.png">',
+        replacement: '😅',
+    },
+    {
+        source: 'Instagram direct messages',
+        html: '<img alt="😄" src="https://static.cdninstagram.com/images/emoji.php/v9/t71/2/16/1f604.png">',
+        replacement: '😄',
+    },
+    {
+        source: 'Instagram at a fractional display scale',
+        html: '<img alt="😄" src="https://static.cdninstagram.com/images/emoji.php/v9/t71/1.25/16/1f604.png">',
+        replacement: '😄',
+    },
+    {
+        source: 'Teams',
+        html: '<img itemtype="http://schema.skype.com/Emoji" itemid="1f440_eyes" alt="👀" src="https://tflteams.public.onecdn.static.microsoft/evergreen-assets/personal-expressions/v2/assets/emoticons/1f440_eyes/default/30_f.png?v=v10">',
+        replacement: '👀',
+    },
+    {
+        source: 'Teams work and school accounts',
+        html: '<img alt="👀" src="https://statics.teams.cdn.office.net/evergreen-assets/personal-expressions/v2/assets/emoticons/1f440_eyes/default/30_f.png?v=v10">',
+        replacement: '👀',
+    },
+    {
+        source: 'YouTube comments',
+        html: '<img class="ytAttributedStringImageElement" alt="💪" src="https://www.youtube.com/s/gaming/emoji/7ff574f2/emoji_u1f4aa.png">',
+        replacement: '💪',
+    },
+];
+
 jest.mock('@src/hooks/useHtmlPaste', (): typeof useHtmlPaste => {
     return jest.requireActual('@hooks/useHtmlPaste/index.ts');
 });
 
+const originalRangeGeometryDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
+let didInstallRangeGeometry = false;
+
+beforeAll(() => {
+    if (typeof Range.prototype.getBoundingClientRect === 'function') {
+        return;
+    }
+
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+        configurable: true,
+        writable: true,
+        value: (): DOMRect => ({
+            top: 0,
+            left: 0,
+            width: 0,
+            height: 0,
+            right: 0,
+            bottom: 0,
+            x: 0,
+            y: 0,
+            toJSON: () => {},
+        }),
+    });
+    didInstallRangeGeometry = true;
+});
+
+afterAll(() => {
+    if (!didInstallRangeGeometry) {
+        return;
+    }
+
+    if (originalRangeGeometryDescriptor) {
+        Object.defineProperty(Range.prototype, 'getBoundingClientRect', originalRangeGeometryDescriptor);
+    } else {
+        Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+    }
+});
+
 describe('useHtmlPaste - handlePastePlainText', () => {
-    let textInputRef: RefObject<HTMLDivElement | null>;
+    let textInputRef: RefObject<(HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'isFocused'>) | null>;
     let textInputElement: HTMLDivElement;
 
     /**
@@ -64,24 +154,8 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         textInputElement = document.createElement('div');
         textInputElement.setAttribute('contenteditable', 'true');
         textInputElement.textContent = '';
-        Object.defineProperty(textInputElement, 'isFocused', {value: () => true});
         document.body.appendChild(textInputElement);
-        textInputRef = {current: textInputElement};
-
-        if (!Range.prototype.getBoundingClientRect) {
-            Range.prototype.getBoundingClientRect = () =>
-                ({
-                    top: 0,
-                    left: 0,
-                    width: 0,
-                    height: 0,
-                    right: 0,
-                    bottom: 0,
-                    x: 0,
-                    y: 0,
-                    toJSON: () => {},
-                }) as DOMRect;
-        }
+        textInputRef = {current: Object.assign(textInputElement, {isFocused: () => true})};
     });
 
     afterEach(() => {
@@ -96,7 +170,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         mockWindowSelection(selectedText);
         const event = createMockClipboardEvent(url);
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         const {result} = renderHook<UseHtmlPasteReturn | void, void>(() => useHtmlPaste(textInputRef));
         await waitForBatchedUpdatesWithAct();
 
@@ -116,7 +189,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         mockWindowSelection('');
         const event = createMockClipboardEvent(url);
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         const {result} = renderHook<UseHtmlPasteReturn | void, void>(() => useHtmlPaste(textInputRef));
         await waitForBatchedUpdatesWithAct();
 
@@ -136,7 +208,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         mockWindowSelection('what up');
         const event = createMockClipboardEvent(plainText);
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         const {result} = renderHook<UseHtmlPasteReturn | void, void>(() => useHtmlPaste(textInputRef));
         await waitForBatchedUpdatesWithAct();
 
@@ -156,7 +227,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         mockWindowSelection('');
         const event = createMockClipboardEvent(textWithTrailingWhitespace);
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         const {result} = renderHook<UseHtmlPasteReturn | void, void>(() => useHtmlPaste(textInputRef));
         await waitForBatchedUpdatesWithAct();
 
@@ -178,7 +248,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent('Normal Text. :tada: Bold', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -196,7 +265,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent(':tada: :thankyou_pink::smile: Bold Italic Link :smile:\n:tada:', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -207,6 +275,135 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         expect(textInputRef.current?.textContent).toBe(':tada: :thankyou_pink::smile: *Bold* _Italic_ [Link](https://example.com) `:smile:`\n```\n:tada:\n```');
     });
 
+    it.each(emojiImageCases)('uses the emoji text supplied by $source without losing surrounding formatting', async ({html, replacement}) => {
+        // Given source emoji HTML includes formatting that must not be traded for a plain-text paste.
+        const event = createMockClipboardEvent(
+            'Hello Bold Italic Link :smile:',
+            `<p>Hello ${html} <b>Bold</b> <i>Italic</i> <a href="https://example.com">Link</a> <code>:smile:</code></p><pre>:tada:</pre>`,
+        );
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the HTML is pasted, its emoji must survive even though text/plain omits it, as in the Teams capture.
+        act(() => document.dispatchEvent(event));
+
+        // Then the source text replaces the image while the existing parser retains formatting and code content.
+        expect(textInputElement.textContent).toBe(`Hello ${replacement} *Bold* _Italic_ [Link](https://example.com) \`:smile:\`\n\`\`\`\n:tada:\n\`\`\``);
+    });
+
+    it.each([
+        ['Gmail value instead of conflicting alt', '<img data-emoji="😅" alt="😄" src="https://example.com/asset.png">', '😅'],
+        ['Discord alt instead of conflicting shortcode', '<img data-type="emoji" data-name=":tada:" alt="😄">', '😄'],
+        ['Discord alt with an unsupported shortcode', '<img data-type="emoji" data-name=":source_specific_name:" alt="😄">', '😄'],
+        ['Discord dark waving hand', '<img data-type="emoji" data-name=":wave_tone5:" alt="👋🏿">', '👋🏿'],
+        ['Discord dark right-facing fist', '<img data-type="emoji" data-name=":right_facing_fist_tone5:" alt="🤜🏿">', '🤜🏿'],
+        ['Discord empty alt fallback', '<img data-type="emoji" data-name=":smile:" alt="">', ':smile:'],
+        ['Gmail empty metadata fallback', '<img data-emoji="" alt="😅">', '😅'],
+        ['Discord missing name fallback', '<img data-type="emoji" alt="😄">', '😄'],
+    ])('uses the expected emoji text for %s', async (_name, html, replacement) => {
+        // Given explicit emoji fields identify the image independently of its URL or the App's supported names.
+        const event = createMockClipboardEvent('', html);
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When that image is pasted through the same path used for Slack metadata.
+        act(() => document.dispatchEvent(event));
+
+        // Then Discord uses its complete alt, while other metadata and missing-alt fallbacks retain their values.
+        expect(textInputElement.textContent).toBe(replacement);
+    });
+
+    it.each(['❤', '❤️', '👩🏽‍💻', '🇮🇳', '1️⃣'])('keeps the supplied Unicode sequence %s unchanged', async (emoji) => {
+        // Given data-emoji already contains the text, selectors, joiners, and existing tones need no conversion.
+        const event = createMockClipboardEvent('', `<img data-emoji="${emoji}" alt="${emoji}">`);
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the image is replaced using its metadata rather than decoding a filename.
+        act(() => document.dispatchEvent(event));
+
+        // Then the complete original sequence is retained instead of reconstructed or normalized.
+        expect(textInputElement.textContent).toBe(emoji);
+    });
+
+    it.each([
+        ['ordinary photo with emoji alt', '<img src="https://example.com/photo.png" alt="😄">'],
+        ['unrelated dataset field', '<img data-name=":smile:" src="https://example.com/photo.png" alt="😄">'],
+        ['Discord asset without emoji metadata', '<img src="https://discord.com/assets/58a76b2430663605.svg" alt="😄">'],
+        ['Gmail asset without emoji metadata', '<img src="https://fonts.gstatic.com/s/e/notoemoji/17.0/1f605/32.png" alt="😅">'],
+        ['YouTube custom image', '<img src="https://yt3.ggpht.com/custom-emoji" alt="🎉">'],
+        ['misleading hostname', '<img src="https://static.xx.fbcdn.net.example.com/images/emoji.php/v9/t52/2/16/1f913.png" alt="🤓">'],
+        ['ordinary Meta image', '<img src="https://static.xx.fbcdn.net/photo.png" alt="🤓">'],
+        ['malformed Meta display scale', '<img src="https://static.xx.fbcdn.net/images/emoji.php/v9/tac/1.5.2/16/1f605.png" alt="😅">'],
+        ['Teams type on an unrelated image', '<img itemtype="http://schema.skype.com/Emoji" itemid="eyes" src="https://example.com/photo.png" alt="👀">'],
+        [
+            'misleading Teams work hostname',
+            '<img src="https://statics.teams.cdn.office.net.example.com/evergreen-assets/personal-expressions/v2/assets/emoticons/1f440_eyes/default/30_f.png" alt="👀">',
+        ],
+        ['ordinary Teams work image', '<img src="https://statics.teams.cdn.office.net/photo.png" alt="👀">'],
+    ])('leaves existing image handling unchanged for %s', async (_name, html) => {
+        // Given an image has neither recognized emoji metadata nor a matching emoji asset URL.
+        const expected = Parser.htmlToMarkdown(html);
+        const event = createMockClipboardEvent('unrelated plain text', html);
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When it passes through the emoji recognition used for the captured applications.
+        act(() => document.dispatchEvent(event));
+
+        // Then alt text alone cannot change the existing treatment of an ordinary or unrecognized image.
+        expect(textInputElement.textContent).toBe(expected);
+    });
+
+    it('preserves adjacent emojis, spaces, and line breaks across repeated pastes', async () => {
+        // Given adjacent YouTube emoji images have no spaces between them, but surrounding text does.
+        const image = '<img alt="🎉" src="https://www.youtube.com/s/gaming/emoji/7ff574f2/emoji_u1f389.png">';
+        const html = `<p>Start ${image}${image} ${image}<br>End</p>`;
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the same content is pasted twice at the advancing caret.
+        act(() => document.dispatchEvent(createMockClipboardEvent('', html)));
+        act(() => document.dispatchEvent(createMockClipboardEvent('', html)));
+
+        // Then image replacement adds no padding and uses no stale positions from the previous paste.
+        expect(textInputElement.textContent).toBe('Start 🎉🎉 🎉\nEndStart 🎉🎉 🎉\nEnd');
+    });
+
+    it('preserves ordinary images and original formatting around mixed emoji formats', async () => {
+        // Given ordinary images surround Slack and Gmail emojis beside existing non-breaking-space formatting.
+        const html =
+            '<img src="https://example.com/before.png" alt="Before"> <img data-stringify-emoji=":tada:" src="https://a.slack-edge.com/tada.png"> <img data-emoji="😄" alt="😄"> <b>Bold<span class="Apple-converted-space">\u00A0</span></b><i>Italic</i> <img src="https://example.com/after.png" alt="After">';
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When both emoji images are replaced using the existing source positions.
+        act(() => document.dispatchEvent(createMockClipboardEvent('', html)));
+
+        // Then ordinary images and formatting boundaries retain their existing parser output.
+        expect(textInputElement.textContent).toBe('![Before](https://example.com/before.png) :tada: 😄 *Bold*_Italic_ ![After](https://example.com/after.png)');
+    });
+
+    it('keeps Discord Copy Text on the existing plain-text path', async () => {
+        // Given a source's Copy button supplies plain text with no image tags to recover.
+        const text = '**Bold** 😄🎉\n:smile:';
+        mockWindowSelection('');
+        renderHook(() => useHtmlPaste(textInputRef, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the copy-button value is pasted without HTML.
+        act(() => document.dispatchEvent(createMockClipboardEvent(text)));
+
+        // Then the hook adds neither name translation nor shortcode-to-Unicode conversion.
+        expect(textInputElement.textContent).toBe(text);
+    });
+
     it('preserves the original Safari formatting HTML when there are no emoji images', async () => {
         // Given Safari HTML has nested formatting and non-breaking spaces but no emoji images, so the emoji handling must leave it alone.
         const html =
@@ -214,7 +411,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent('Bold text,\u00A0Bold and Italic text,\u00A0Normal Italic text.', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -232,7 +428,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent(':tada: Bold text,\u00A0Italic text.', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -249,7 +444,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent('Photo :tada:', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -266,7 +460,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent('Normal Text. :tada: Bold', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -283,7 +476,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent('Normal Text. :tada: Bold', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -300,7 +492,6 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         const event = createMockClipboardEvent('Copy image below:', html);
         mockWindowSelection('');
 
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
 
@@ -317,7 +508,7 @@ describe('useHtmlPaste - handlePastedHTML', () => {
     const ROOM_NAME = '#general';
     const PASTED_HTML = `Hey <mention-report reportID="${MENTIONED_REPORT_ID}"/> team`;
 
-    let textInputRef: RefObject<HTMLDivElement | null>;
+    let textInputRef: RefObject<(HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'isFocused'>) | null>;
     let textInputElement: HTMLDivElement;
 
     /** The HTML flavour of the clipboard, which is what Clipboard.setHtml writes when copying a message. */
@@ -335,7 +526,6 @@ describe('useHtmlPaste - handlePastedHTML', () => {
     };
 
     const pasteHtmlIntoActiveInput = async (html: string) => {
-        // @ts-expect-error -- this web test intentionally passes a contenteditable DOM ref to the shared hybrid hook.
         renderHook(() => useHtmlPaste(textInputRef, undefined, true));
         await waitForBatchedUpdatesWithAct();
         await act(async () => {
@@ -357,8 +547,7 @@ describe('useHtmlPaste - handlePastedHTML', () => {
         textInputElement.textContent = '';
         document.body.appendChild(textInputElement);
         // The hook ignores a paste when the input is not focused, and a bare DOM node has no isFocused().
-        Object.defineProperty(textInputElement, 'isFocused', {value: () => true, configurable: true});
-        textInputRef = {current: textInputElement};
+        textInputRef = {current: Object.assign(textInputElement, {isFocused: () => true})};
 
         const range = document.createRange();
         range.selectNodeContents(textInputElement);
@@ -373,7 +562,7 @@ describe('useHtmlPaste - handlePastedHTML', () => {
 
     it('resolves a pasted report mention to the room name', async () => {
         // Given the mentioned report is in Onyx, as it is when copying from a chat you can see
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MENTIONED_REPORT_ID}`, {reportID: MENTIONED_REPORT_ID, reportName: ROOM_NAME} as Report);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MENTIONED_REPORT_ID}`, {reportID: MENTIONED_REPORT_ID, reportName: ROOM_NAME} satisfies Report);
 
         // When the HTML flavour of the clipboard is pasted into the input
         await pasteHtmlIntoActiveInput(PASTED_HTML);
@@ -391,5 +580,128 @@ describe('useHtmlPaste - handlePastedHTML', () => {
 
         // Then ExpensiMark's own fallback shows, rather than leaking a raw reportID
         expect(textInputElement.textContent).toBe('Hey #Hidden team');
+    });
+});
+
+describe('useHtmlPaste DOM insertion boundaries', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+        document.body.replaceChildren();
+    });
+
+    it('uses the same source text in non-Composer fields without converting shortcodes', async () => {
+        // Given another input shares this hook but must not gain a separate emoji conversion pipeline.
+        const input = Object.assign(document.createElement('textarea'), {isFocused: () => true});
+        window.getSelection()?.removeAllRanges();
+        jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+        renderHook(() => useHtmlPaste({current: input}, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+        const html =
+            '<p><img data-emoji="😄" alt="😄"> <img data-type="emoji" data-name=":wave_tone5:" alt="👋🏿"> <img data-stringify-emoji=":kissing_face:" alt=":kissing_face:"> :tada:</p>';
+        const event = Object.assign(new Event('paste', {bubbles: true, cancelable: true}), {
+            clipboardData: createMock<DataTransfer>({types: ['text/html'], getData: () => html}),
+        });
+
+        // When images with Unicode and shortcode metadata are pasted alongside a literal shortcode.
+        act(() => document.dispatchEvent(event));
+
+        // Then image tones are retained without adding conversion of any literal shortcode in this input.
+        expect(input.value).toBe('😄 👋🏿 :kissing_face: :tada:');
+    });
+
+    it.each(['input', 'textarea'] as const)('uses %s setRangeText with the existing length arithmetic and focusin dispatch', (tagName) => {
+        // Given the actual RN Web host category, augmented with its isFocused command.
+        const input = Object.assign(document.createElement(tagName), {isFocused: () => true});
+        input.value = 'abcd';
+        input.setSelectionRange(1, 3);
+        const focusIn = jest.fn();
+        input.addEventListener('focusin', focusIn);
+        const setRangeText = jest.spyOn(input, 'setRangeText');
+        const frames = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+        window.getSelection()?.removeAllRanges();
+        const {result} = renderHook(() => useHtmlPaste({current: input}, undefined, false, 6));
+        const paste = result.current?.handlePastePlainText;
+        if (!paste) {
+            throw new Error('Expected plaintext paste interface');
+        }
+        const event = createMock<ClipboardEvent>({clipboardData: {getData: () => 'WORD'}});
+
+        // When a long paste replaces the selected span.
+        act(() => paste(event));
+
+        // Then truncation uses the pre-existing whole-value length and retains focus/scroll scheduling.
+        expect(setRangeText).toHaveBeenCalledWith('WO');
+        expect(input.value).toBe('aWOd');
+        expect(focusIn).toHaveBeenCalledTimes(1);
+        expect(frames).toHaveBeenCalledTimes(1);
+    });
+
+    it('inserts a contenteditable Range, retains the caret, dispatches input and scrolls on the scheduled frame', () => {
+        // Given the markdown div producer with a real selection and overflow geometry.
+        const input = Object.assign(document.createElement('div'), {isFocused: () => true});
+        input.setAttribute('contenteditable', 'true');
+        input.textContent = 'ab';
+        document.body.appendChild(input);
+        const range = document.createRange();
+        range.selectNodeContents(input);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        Object.defineProperties(input, {clientWidth: {value: 20}, clientHeight: {value: 20}});
+        jest.spyOn(input, 'getBoundingClientRect').mockReturnValue(createMock<DOMRect>({left: 0, top: 0}));
+        jest.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(createMock<DOMRect>({left: 100, top: 200}));
+        const frames = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+        const inputEvent = jest.fn();
+        const focusIn = jest.fn();
+        input.addEventListener('input', inputEvent);
+        input.addEventListener('focusin', focusIn);
+        const {result} = renderHook(() => useHtmlPaste({current: input}, undefined, false, 5));
+        const paste = result.current?.handlePastePlainText;
+        if (!paste) {
+            throw new Error('Expected plaintext paste interface');
+        }
+
+        // When only three characters fit in the div's current length budget.
+        act(() => paste(createMock<ClipboardEvent>({clipboardData: {getData: () => 'WORD'}})));
+        const frame = frames.mock.calls.at(0);
+        if (!frame) {
+            throw new Error('Expected scheduled caret scroll');
+        }
+        act(() => frame[0](0));
+
+        // Then Range insertion and collapsed caret precede the browser scrolling/focus notifications.
+        expect(input.textContent).toBe('abWOR');
+        expect(selection?.anchorOffset).toBe(3);
+        expect(selection?.isCollapsed).toBe(true);
+        expect(inputEvent).toHaveBeenCalledTimes(1);
+        expect(focusIn).toHaveBeenCalledTimes(1);
+        expect(input.scrollLeft).toBe(90);
+        expect(input.scrollTop).toBe(190);
+    });
+
+    it('does not attempt DOM insertion for absent, native or non-editable div refs', () => {
+        // Given a native partial provides focus but does not have DOM identity.
+        const nativeInput = createMock<ComponentRef<typeof TextInput>>({isFocused: () => true});
+        const input = Object.assign(document.createElement('div'), {isFocused: () => true});
+        const frames = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+        const ref: Parameters<typeof useHtmlPaste>[0] = {current: null};
+        const {result} = renderHook(() => useHtmlPaste(ref));
+        const paste = result.current?.handlePastePlainText;
+        if (!paste) {
+            throw new Error('Expected plaintext paste interface');
+        }
+        const event = createMock<ClipboardEvent>({clipboardData: {getData: () => 'hello'}});
+
+        // When each category reaches the existing insertion boundary.
+        act(() => paste(event));
+        ref.current = nativeInput;
+        act(() => paste(event));
+        ref.current = input;
+        act(() => paste(event));
+
+        // Then no browser mutation or scheduled scroll is attempted.
+        expect(input.textContent).toBe('');
+        expect(frames).not.toHaveBeenCalled();
     });
 });

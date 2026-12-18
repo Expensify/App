@@ -12,14 +12,16 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {openTravelDotLink} from '@libs/openTravelDotLink';
+import shouldEnableAttachmentModalKeyboardAvoidance from '@libs/shouldEnableAttachmentModalKeyboardAvoidance';
 import {getRelativeUrl, isTravelLink} from '@libs/TravelUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {StyleProp, ViewStyle} from 'react-native';
+import type {PdfProps} from 'react-native-pdf';
 
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Keyboard, Linking, View} from 'react-native';
 import PDF from 'react-native-pdf';
 
@@ -46,7 +48,18 @@ import PDFPasswordForm from './PDFPasswordForm';
 const LOADING_THUMBNAIL_HEIGHT = 250;
 const LOADING_THUMBNAIL_WIDTH = 250;
 
-function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused, onScaleChanged, sourceURL, onLoadError, isUsedAsChatAttachment}: PDFViewNativeProps) {
+function PDFView({
+    onToggleKeyboard,
+    onLoadComplete,
+    fileName,
+    onPress,
+    isFocused,
+    onScaleChanged,
+    sourceURL,
+    onLoadError,
+    isUsedAsChatAttachment,
+    isUsedInAttachmentModal,
+}: PDFViewNativeProps) {
     const [shouldRequestPassword, setShouldRequestPassword] = useState(false);
     const [shouldAttemptPDFLoad, setShouldAttemptPDFLoad] = useState(true);
     const [shouldShowLoadingIndicator, setShouldShowLoadingIndicator] = useState(true);
@@ -61,6 +74,7 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
     const {isKeyboardShown} = useKeyboardState();
     const StyleUtils = useStyleUtils();
     const {insets} = useSafeAreaPaddings();
+    const shouldAvoidKeyboardForPasswordForm = !!isUsedInAttachmentModal && !shouldEnableAttachmentModalKeyboardAvoidance();
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
@@ -77,7 +91,7 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
      * invalid.
      */
 
-    const initiatePasswordChallenge = useCallback(() => {
+    const initiatePasswordChallenge = () => {
         setShouldShowLoadingIndicator(false);
 
         // Render password form, and don't render PDF and loading indicator.
@@ -90,10 +104,11 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
         if (password) {
             setIsPasswordInvalid(true);
         }
-    }, [password]);
+    };
 
-    const handleFailureToLoadPDF = ((error: Error) => {
-        if (error.message.match(/password/i)) {
+    const handleFailureToLoadPDF: NonNullable<PdfProps['onError']> = (error) => {
+        const message: unknown = Reflect.get(error, 'message');
+        if (typeof message === 'string' && message.match(/password/i)) {
             initiatePasswordChallenge();
             return;
         }
@@ -102,8 +117,7 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
         setShouldRequestPassword(false);
         setShouldAttemptPDFLoad(false);
         onLoadError?.();
-        // eslint-disable-next-line @typescript-eslint/no-restricted-types
-    }) as (error: object) => void;
+    };
 
     /**
      * When the password is submitted via PDFPasswordForm, save the password
@@ -138,28 +152,25 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
     /**
      * Handle press link event on native apps.
      */
-    const handlePressLink = useCallback(
-        (url: string) => {
-            if (!isAllowedPDFLink(url)) {
-                return;
-            }
+    const handlePressLink = (url: string) => {
+        if (!isAllowedPDFLink(url)) {
+            return;
+        }
 
-            if (isTravelLink(url) && activePolicyID) {
-                const postLoginPath = getRelativeUrl(url);
-                openTravelDotLink(activePolicyID, postLoginPath);
-                return;
-            }
-            Linking.openURL(url);
-        },
-        [activePolicyID],
-    );
+        if (isTravelLink(url) && activePolicyID) {
+            const postLoginPath = getRelativeUrl(url);
+            openTravelDotLink(activePolicyID, postLoginPath);
+            return;
+        }
+        Linking.openURL(url);
+    };
 
     function renderPDFView() {
         // Insets are used to adjust the maxWidth of the PDF view in landscape mode
         const pdfWidth = isUsedAsChatAttachment ? LOADING_THUMBNAIL_WIDTH : windowWidth - insets.left - insets.right;
         const pdfHeight = isUsedAsChatAttachment ? LOADING_THUMBNAIL_HEIGHT : windowHeight;
 
-        const pdfStyles: StyleProp<ViewStyle> = [
+        const pdfStyles: Array<StyleProp<ViewStyle>> = [
             themeStyles.imageModalPDF,
             isUsedAsChatAttachment ? StyleUtils.getWidthAndHeightStyle(pdfWidth, pdfHeight) : StyleUtils.getPDFViewStyle(pdfWidth, pdfHeight),
         ];
@@ -182,6 +193,7 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
                 {shouldAttemptPDFLoad && (
                     <PDF
                         fitPolicy={0}
+                        enableDoubleTapZoom
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator style={loadingIndicatorStyles} />}
                         source={{uri: sourceURL, cache: true, expiration: 864000}}
@@ -195,7 +207,11 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
                     />
                 )}
                 {shouldRequestPassword && (
-                    <KeyboardAvoidingView style={themeStyles.flex1}>
+                    <KeyboardAvoidingView
+                        style={themeStyles.flex1}
+                        behavior={shouldAvoidKeyboardForPasswordForm ? 'padding' : undefined}
+                        automaticOffset={shouldAvoidKeyboardForPasswordForm}
+                    >
                         <PDFPasswordForm
                             isFocused={!!isFocused}
                             onSubmit={attemptPDFLoadWithPassword}
@@ -215,7 +231,6 @@ function PDFView({onToggleKeyboard, onLoadComplete, fileName, onPress, isFocused
             fullDisabled={successToLoadPDF}
             style={[themeStyles.flex1, themeStyles.alignSelfStretch, !failedToLoadPDF && themeStyles.flexRow]}
             accessibilityRole={CONST.ROLE.BUTTON}
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             accessibilityLabel={fileName || translate('attachmentView.unknownFilename')}
             sentryLabel={CONST.SENTRY_LABEL.PDF_VIEW.DOCUMENT}
         >

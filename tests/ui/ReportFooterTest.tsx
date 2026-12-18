@@ -4,9 +4,13 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useConciergeAskState from '@hooks/useConciergeAskState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import EnableNotificationsBanner from '@pages/inbox/report/EnableNotificationsBanner';
+import ReportActionCompose from '@pages/inbox/report/ReportActionCompose/ReportActionCompose';
 import ReportFooter from '@pages/inbox/report/ReportFooter';
+import useShouldShowEnableNotificationsBanner from '@pages/inbox/report/useShouldShowEnableNotificationsBanner';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -23,14 +27,41 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 
+jest.mock('@pages/inbox/report/useShouldShowEnableNotificationsBanner', () => jest.fn(() => false));
+jest.mock('@components/MerchantRuleSuggestionBanner', () => jest.fn(() => null));
+
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof ReactNavigation>('@react-navigation/native');
     return {
         ...actualNav,
         useRoute: jest.fn(),
+        useIsFocused: () => true,
     };
 });
 const mockedUseRoute = jest.mocked(useRoute);
+
+jest.mock('@hooks/useConciergeAskState', () => ({
+    __esModule: true,
+    default: jest.fn(jest.requireActual<{default: typeof useConciergeAskState}>('@hooks/useConciergeAskState').default),
+}));
+
+const mockComposerMount = jest.fn();
+const mockComposerUnmount = jest.fn();
+
+jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionCompose', () => {
+    const {useEffect} = jest.requireActual<typeof React>('react');
+    const MockReportActionCompose = Object.assign(
+        () => {
+            useEffect(() => {
+                mockComposerMount();
+                return mockComposerUnmount;
+            }, []);
+            return null;
+        },
+        {EditOnly: () => null},
+    );
+    return {__esModule: true, default: MockReportActionCompose};
+});
 
 const REPORT_ID = '1';
 const OFFLINE_MESSAGE = 'You appear to be offline.';
@@ -81,6 +112,7 @@ describe('ReportFooter', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
     beforeEach(async () => {
+        jest.mocked(useShouldShowEnableNotificationsBanner).mockReturnValue(false);
         mockedUseRoute.mockReturnValue({key: 'report', name: 'Report', params: {reportID: REPORT_ID}});
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
@@ -92,6 +124,86 @@ describe('ReportFooter', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+        jest.mocked(useConciergeAskState).mockImplementation(jest.requireActual<{default: typeof useConciergeAskState}>('@hooks/useConciergeAskState').default);
+    });
+
+    it('keeps the composer mounted when the notification banner appears and disappears', async () => {
+        // Given a mounted composer before the notification banner is eligible.
+        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
+        });
+        const {rerender} = renderReportFooter();
+        await waitForBatchedUpdatesWithAct();
+        expect(mockComposerMount).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_queryByType(EnableNotificationsBanner)).toBeNull();
+
+        // When acknowledgment reveals the banner and dismissal hides it again.
+        for (const shouldShowBanner of [true, false]) {
+            jest.mocked(useShouldShowEnableNotificationsBanner).mockReturnValue(shouldShowBanner);
+            rerender(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                    <ReportFooter />
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then attachment preview callbacks still belong to the mounted composer.
+            expect(screen.UNSAFE_queryByType(EnableNotificationsBanner) !== null).toBe(shouldShowBanner);
+            expect(mockComposerMount).toHaveBeenCalledTimes(1);
+            expect(mockComposerUnmount).not.toHaveBeenCalled();
+        }
+    });
+
+    it('labels the composer `Ask a new question` once the Concierge chat history is expanded', async () => {
+        // Given the main Concierge chat with its history expanded
+        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
+        jest.mocked(useConciergeAskState).mockReturnValue({
+            isHistoryExpanded: true,
+            shouldShowWelcome: false,
+            shouldCenterWelcomeWithComposer: false,
+            hasUnreadMessageFromOthers: false,
+        });
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
+        });
+
+        // When the footer renders
+        renderReportFooter();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the composer is labeled, so the user knows a new message starts a new question
+        expect(screen.getByText('Ask a new question')).toBeOnTheScreen();
+    });
+
+    it('hides the composer after a support ticket is resolved and restores it after reopening', async () => {
+        // Given an open ticket viewed by someone other than the customer
+        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+                ownerAccountID: 1,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+        });
+        renderReportFooter();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.UNSAFE_queryByType(ReportActionCompose)).not.toBeNull();
+
+        // When the rep resolves the ticket, replies are no longer allowed
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+        });
+
+        // Then the composer disappears until the customer reopens the ticket
+        expect(screen.UNSAFE_queryByType(ReportActionCompose)).toBeNull();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+        });
+        expect(screen.UNSAFE_queryByType(ReportActionCompose)).not.toBeNull();
     });
 
     describe.each([

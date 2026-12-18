@@ -1,3 +1,5 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
 import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
@@ -8,10 +10,10 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {ArrayValues} from 'type-fest';
 
-import {format, subSeconds} from 'date-fns';
-import {fromZonedTime, toZonedTime} from 'date-fns-tz';
-import {SafeString} from 'expensify-common';
+import {differenceInCalendarDays} from 'date-fns';
+import {SafeString, Str} from 'expensify-common';
 
+import DateUtils from './DateUtils';
 import {getMoneyRequestSpendBreakdown} from './ReportUtils';
 
 type TripReservationIcons = Record<'Plane' | 'PlaneCircleSlash' | 'Bed' | 'BedCircleSlash' | 'CarWithKey' | 'CarCircleSlash' | 'Train' | 'TrainCircleSlash' | 'Luggage', IconAsset>;
@@ -148,7 +150,7 @@ function findTravelerInfo(travelers: PnrTraveler[], userId: string | undefined) 
     return travelers.find((travelerData) => travelerData.userId.id === userId)?.personalInfo;
 }
 
-function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem[] {
+function getAirReservations(pnr: Pnr, travelers: PnrTraveler[], shouldBuildFromLegs = false): ReservationItem[] {
     const reservationList: ReservationItem[] = [];
 
     if (!pnr.data.airPnr) {
@@ -159,12 +161,15 @@ function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem
     const airlineInfo = pnr.data.additionalMetadata?.airlineInfo ?? [];
     const airports = pnr.data.additionalMetadata?.airportInfo ?? [];
 
+    // A flight waiting for approval isn't ticketed yet, so its card comes from the booked legs instead
+    const bookedFlights = shouldBuildFromLegs ? (pnrData.legs ?? []).flatMap((leg, legIdx) => leg.flights.map((_, flightIdx) => ({legIdx, flightIdx}))) : [];
+
     for (const travelerInfo of pnrData.travelerInfos) {
         const tickets = travelerInfo.tickets ?? [];
         const ticketSource = tickets.some((t) => (t.flightCoupons?.length ?? 0) > 0) ? tickets : (travelerInfo.lastConfirmedTickets ?? tickets);
-        for (const ticket of ticketSource) {
-            const flightCoupons = ticket.flightCoupons ?? [];
-            for (const [index, flightDetails] of flightCoupons.sort((a, b) => a.legIdx - b.legIdx).entries()) {
+        const ticketFlights = ticketSource.map((ticket) => ticket.flightCoupons ?? []).filter((flightCoupons) => flightCoupons.length > 0);
+        for (const flightCoupons of ticketFlights.length > 0 || bookedFlights.length === 0 ? ticketFlights : [bookedFlights]) {
+            for (const [index, flightDetails] of [...flightCoupons].sort((a, b) => a.legIdx - b.legIdx).entries()) {
                 const legIdx = flightDetails.legIdx;
                 const flightIdx = flightDetails.flightIdx;
                 const leg = pnrData.legs?.at(legIdx);
@@ -241,35 +246,21 @@ function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem
 }
 
 function getCancellationDeadline(pnrData: HotelPnr): string | undefined {
-    const deadlineUtc = pnrData.room.cancellationPolicy?.deadlineUtc?.iso8601;
-    const duration = pnrData.room.cancellationPolicy?.durationBeforeArrivalDeadline?.iso8601;
-    const checkIn = pnrData.checkInDateTime?.iso8601;
-    if (deadlineUtc && duration && checkIn) {
-        // 1. Extract the target UTC offset from deadlineUtc (e.g. "-04:00")
-        const match = deadlineUtc.match(/(Z|[+-]\d{2}:\d{2})$/);
-        if (!match) {
-            return pnrData.room.cancellationPolicy?.deadlineUtc?.iso8601;
-        }
-        const utcOffset = match[1] === 'Z' ? '+00:00' : match[1];
-
-        // 2. Convert the check-in wall-clock time to an absolute UTC instant,
-        //    treating it as being expressed in the target offset timezone.
-        const checkInUtc = fromZonedTime(checkIn, utcOffset);
-
-        // 3. Subtract the duration in UTC-space (preserves wall-clock intent for
-        //    day/hour units; DST transitions are irrelevant for fixed offsets).
-        const deadlineUtcInstant = subSeconds(checkInUtc, parseDurationToSeconds(duration));
-
-        // 4. Convert back to the target offset's wall-clock representation.
-        const deadlineZoned = toZonedTime(deadlineUtcInstant, utcOffset);
-
-        // 5. Format as ISO-8601 with the explicit offset suffix.
-        //    `format` with "yyyy-MM-dd'T'HH:mm:ss" gives the bare local datetime;
-        //    we then append the offset so the result is a proper fixed-offset string.
-        const localPart = format(deadlineZoned, "yyyy-MM-dd'T'HH:mm:ss");
-        return `${localPart}${utcOffset}`;
+    // A deadline would show "Free cancellation until …", which is wrong for a non-refundable room.
+    if (pnrData.room.cancellationPolicy?.policy === CONST.CANCELLATION_POLICY.NON_REFUNDABLE) {
+        return undefined;
     }
-    return pnrData.room.cancellationPolicy?.deadlineUtc?.iso8601;
+    const deadlineUtc = pnrData.room.cancellationPolicy?.deadlineUtc?.iso8601;
+    // `deadlineUtc` with an offset is the exact deadline Spotnana shows, in the hotel's timezone.
+    if (deadlineUtc && CONST.REGEX.ISO_8601_UTC_OFFSET_SUFFIX.test(deadlineUtc)) {
+        return deadlineUtc;
+    }
+    // `deadline` is usually the hotel's wall-clock time with no offset.
+    const deadline = pnrData.room.cancellationPolicy?.deadline?.iso8601;
+    if (deadline) {
+        return deadline;
+    }
+    return deadlineUtc;
 }
 
 function getHotelReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem[] {
@@ -473,7 +464,7 @@ function isPnrCancelled(pnr: Pnr): boolean {
     return false;
 }
 
-function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData): ReservationData[] {
+function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData, approvalPnrIDs: string[] = []): ReservationData[] {
     if (!tripData?.pnrs) {
         return [];
     }
@@ -484,7 +475,7 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
             const pnrCancelled = isPnrCancelled(pnr);
 
             const reservationList: ReservationItem[] = [
-                ...getAirReservations(pnr, travelers),
+                ...getAirReservations(pnr, travelers, approvalPnrIDs.includes(pnr.pnrId)),
                 ...getHotelReservations(pnr, travelers),
                 ...getCarReservations(pnr, travelers),
                 ...getRailReservations(pnr, travelers),
@@ -496,7 +487,7 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
                 transactionID: '0',
                 sequenceIndex: 0,
                 reservationIndex: reservationData.reservationIndex,
-                // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- using || intentionally: pnrCancelled is boolean, ?? would not fall through on false
+                // using || intentionally: pnrCancelled is boolean, ?? would not fall through on false
                 isCancelled: pnrCancelled || reservationData.isCancelled || undefined,
             }));
         })
@@ -505,9 +496,14 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
     return reservations.sort((a, b) => new Date(a.reservation.start.date).getTime() - new Date(b.reservation.start.date).getTime());
 }
 
-function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[]): ReservationData[] {
+/**
+ * With travel approval on, flights that went through approval are listed even before they're ticketed, built from their legs,
+ * so a card stays while it waits for a decision and after one. Other flights without tickets, like a declined payment, stay hidden.
+ */
+function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[], isTravelApprovalEnabled = false): ReservationData[] {
     if (tripReport && reportNameValuePairs?.tripData?.payload) {
-        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload);
+        const approvalPnrIDs = isTravelApprovalEnabled ? Object.keys(reportNameValuePairs.tripData.bookingApprovalState ?? {}) : [];
+        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload, approvalPnrIDs);
     }
     if (transactions) {
         return getReservationsFromTripTransactions(transactions);
@@ -524,8 +520,13 @@ function formatTransitLocationLabel(reservationTimeDetails: ReservationTimeDetai
     return longName ? `${longName} (${shortName})` : `(${shortName})`;
 }
 
-function getPNRReservationDataFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[]): ReservationPNRData[] {
-    const reservations = getReservationsFromTripReport(tripReport, reportNameValuePairs, transactions);
+function getPNRReservationDataFromTripReport(
+    tripReport?: Report,
+    reportNameValuePairs?: ReportNameValuePairs,
+    transactions?: Transaction[],
+    isTravelApprovalEnabled = false,
+): ReservationPNRData[] {
+    const reservations = getReservationsFromTripReport(tripReport, reportNameValuePairs, transactions, isTravelApprovalEnabled);
     if (reservations.length === 0) {
         return [];
     }
@@ -576,17 +577,35 @@ function getTripTotal(
     return getMoneyRequestSpendBreakdown(tripReport);
 }
 
+/**
+ * Whether `previousReservation` is a flight in the same leg of the same PNR as `reservation`, i.e. part of the same connecting journey.
+ * Separate legs (e.g. the outbound and return of a round trip) and non-flight reservations (e.g. a hotel stay) are not connections.
+ */
+function isConnectingFlight(reservation: Reservation | undefined, previousReservation: Reservation | undefined): boolean {
+    return (
+        reservation?.type === CONST.RESERVATION_TYPE.FLIGHT &&
+        previousReservation?.type === CONST.RESERVATION_TYPE.FLIGHT &&
+        previousReservation.reservationID === reservation.reservationID &&
+        previousReservation.legId === reservation.legId
+    );
+}
+
 function getReservationDetailsFromSequence(icons: TripReservationIcons, tripReservations: ReservationData[], sequenceIndex: number) {
     const reservationDataIndex = tripReservations?.findIndex((reservation) => reservation.sequenceIndex === sequenceIndex);
     const reservationData = tripReservations.at(reservationDataIndex);
-    const prevReservationData = Number(reservationData?.reservationIndex) > 0 ? tripReservations?.at(reservationDataIndex - 1) : undefined;
     const reservation = reservationData?.reservation;
-    const prevReservation = prevReservationData?.reservation;
+
+    // Other reservations (e.g. an overnight hotel during a connection) can sit between two flights of the same leg in the start-date order,
+    // so search back for the closest earlier flight of that leg.
+    const previousConnectingFlight =
+        Number(reservationData?.reservationIndex) > 0
+            ? tripReservations.slice(0, reservationDataIndex).findLast((previousReservationData) => isConnectingFlight(reservation, previousReservationData.reservation))?.reservation
+            : undefined;
     const reservationType = reservation?.type;
     const reservationIcon = getTripReservationIcon(icons, reservation?.type, reservationData?.isCancelled);
     return {
         reservation,
-        prevReservation,
+        previousConnectingFlight,
         reservationType,
         reservationIcon,
         isCancelled: reservationData?.isCancelled,
@@ -600,17 +619,92 @@ function formatCancelledDescription(cancelledLabel: string, description: string,
     return `${cancelledLabel} ${CONST.DOT_SEPARATOR} ${description}`;
 }
 
+/** The title of a booking, as its section in the trip room shows it: "Flight to Oslo", "2 nights in Hanoi" */
+function getBookingTitle(translate: LocalizedTranslate, reservations: ReservationData[]): string {
+    if (reservations.length === 0) {
+        return '';
+    }
+
+    const firstReservation = reservations.at(0)?.reservation;
+    const lastReservation = reservations.at(reservations.length - 1)?.reservation;
+
+    if (!lastReservation || !firstReservation) {
+        return '';
+    }
+
+    switch (firstReservation?.type) {
+        case CONST.RESERVATION_TYPE.FLIGHT: {
+            const destinationReservation = reservations.findLast((reservation) => reservation.reservation.legId === firstReservation.legId);
+            if (!destinationReservation) {
+                return '';
+            }
+            return `${translate('travel.flightTo')} ${formatTransitLocationLabel(destinationReservation.reservation.end, true)}`;
+        }
+        case CONST.RESERVATION_TYPE.TRAIN:
+            if (reservations.length === 2 && firstReservation.start.shortName === lastReservation.end.shortName) {
+                return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.start.longName ?? '')}`;
+            }
+            return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.end.longName ?? '')}`;
+        case CONST.RESERVATION_TYPE.HOTEL: {
+            const nights = differenceInCalendarDays(new Date(lastReservation?.end.date), new Date(firstReservation.start.date));
+            return `${nights} ${nights > 1 ? translate('travel.nightsIn') : translate('travel.nightIn')} ${Str.recapitalize(firstReservation.start.longName ?? '')}`;
+        }
+        case CONST.RESERVATION_TYPE.CAR: {
+            const days = differenceInCalendarDays(new Date(lastReservation.end.date), new Date(firstReservation.start.date));
+
+            if (days > 0) {
+                return `${days} ${days > 1 ? translate('common.days') : translate('common.day')}${translate('travel.carRental')}`;
+            }
+
+            return `${DateUtils.getFormattedDurationBetweenDates(translate, new Date(firstReservation.start.date), new Date(lastReservation.end.date))}${translate('travel.carRental')}`;
+        }
+        default:
+            return '';
+    }
+}
+
+/** What kind of booking it is, for the booking card's subtitle. A booking counts once, so a round-trip flight is "Round trip" rather than two trips */
+function getBookingDescription(translate: LocalizedTranslate, reservations: ReservationData[]): string {
+    const firstReservation = reservations.at(0)?.reservation;
+    const lastReservation = reservations.at(-1)?.reservation;
+    if (!firstReservation || !lastReservation) {
+        return '';
+    }
+
+    switch (firstReservation.type) {
+        case CONST.RESERVATION_TYPE.FLIGHT: {
+            const legCount = new Set(reservations.map(({reservation}) => reservation.legId)).size;
+            if (legCount === 1) {
+                return translate('travel.flightBooking.oneWay');
+            }
+            const returnsToOrigin = legCount === 2 && lastReservation.end.shortName === firstReservation.start.shortName;
+            return returnsToOrigin ? translate('travel.flightBooking.roundTrip') : translate('travel.flightBooking.multiCity');
+        }
+        case CONST.RESERVATION_TYPE.HOTEL:
+            return translate('travel.hotel');
+        case CONST.RESERVATION_TYPE.CAR:
+            return translate('travel.car');
+        case CONST.RESERVATION_TYPE.TRAIN:
+            return translate('travel.train');
+        default:
+            return '';
+    }
+}
+
 export {
+    getBookingDescription,
     getTripReservationIcon,
     getTripEReceiptIcon,
     getTripReservationCode,
     getReservationsFromTripReport,
+    getReservationsFromSpotnanaPayload,
     getTripTotal,
     getReservationDetailsFromSequence,
     formatTransitLocationLabel,
+    getBookingTitle,
     getPNRReservationDataFromTripReport,
     getAirReservations,
     isPnrCancelled,
     formatCancelledDescription,
 };
-export type {ReservationData};
+export type {ReservationData, ReservationPNRData};

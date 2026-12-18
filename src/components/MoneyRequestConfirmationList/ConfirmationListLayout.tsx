@@ -1,6 +1,5 @@
 import type {ProviderProps} from '@components/MoneyRequestConfirmationFields/Provider';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
-import BareUserListItem from '@components/SelectionList/ListItem/BareUserListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
@@ -17,12 +16,13 @@ import type {ConfirmationFooterContentProps} from './ConfirmationFooterContent';
 import type {MoneyRequestConfirmationListItem} from './types';
 
 import ConfirmationFooterContent from './ConfirmationFooterContent';
+import ConfirmationParticipantListItem from './ConfirmationParticipantListItem';
 import ConfirmationTelemetry from './ConfirmationTelemetry';
 
-/** The expense-type flags a variant sets on `ConfirmationFieldsProvider`. Everything else on it is shared and comes from the hook. */
+/** The expense-type flags a variant sets on `ConfirmationFieldsProvider`. Everything else is shared and comes from the hook. */
 type ConfirmationFieldFlags = Pick<
     ProviderProps,
-    'isScanRequest' | 'isDistanceRequest' | 'isPerDiemRequest' | 'isTimeRequest' | 'isTypeInvoice' | 'isManualDistanceRequest' | 'isOdometerDistanceRequest' | 'isGPSDistanceRequest'
+    'isDistanceRequest' | 'isPerDiemRequest' | 'isTimeRequest' | 'isTypeInvoice' | 'isManualDistanceRequest' | 'isOdometerDistanceRequest' | 'isGPSDistanceRequest'
 >;
 
 type ConfirmationListLayoutProps = {
@@ -111,7 +111,9 @@ function ConfirmationListLayout({
             <SelectionListWithSections<MoneyRequestConfirmationListItem>
                 ref={listRef}
                 sections={sections}
-                ListItem={BareUserListItem}
+                ListItem={ConfirmationParticipantListItem}
+                // The recipient row is a field that opens the participant picker, and the expense fields render inside the list
+                shouldUseOptionRole={false}
                 onSelectRow={onSelectRow}
                 onDismissError={onDismissError}
                 shouldSingleExecuteRowSelect

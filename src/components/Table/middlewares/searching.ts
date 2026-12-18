@@ -8,9 +8,10 @@ import type {Middleware, MiddlewareHookResult} from './types';
  * @template T - The type of items in the data array.
  * @param item - The item to check.
  * @param searchString - The search string to check against.
+ * @param data - The rows remaining after earlier middleware, such as filtering.
  * @returns True if the item matches the search string, false otherwise.
  */
-type IsItemInSearchCallback<T> = (item: T, searchString: string) => boolean;
+type IsItemInSearchCallback<T> = (item: T, searchString: string, data: T[]) => boolean;
 
 /**
  * Props for the searching middleware.
@@ -80,6 +81,16 @@ type SearchingMiddlewareParams<T> = {
     isItemInSearch?: IsItemInSearchCallback<T>;
 };
 
+type SearchedDataCacheEntry = {
+    searchString: string;
+    isItemInSearch: unknown;
+    searchedData: unknown[];
+};
+
+// A search builds a new array on every render, which would defeat the sort and selection caches that are keyed by the array.
+// The last result is kept per data array so those caches still hit when only the selection changed.
+const searchedDataCache = new WeakMap<WeakKey, SearchedDataCacheEntry>();
+
 /**
  * Searches table data based on a search string.
  *
@@ -102,7 +113,16 @@ function search<T>({data, activeSearchString, isItemInSearch}: SearchingMiddlewa
         return data;
     }
 
-    return data.filter((item) => isItemInSearch(item, trimmedSearchString));
+    const cachedEntry = searchedDataCache.get(data);
+    if (cachedEntry && cachedEntry.searchString === trimmedSearchString && cachedEntry.isItemInSearch === isItemInSearch) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its items have the same type
+        return cachedEntry.searchedData as T[];
+    }
+
+    const searchedData = data.filter((item) => isItemInSearch(item, trimmedSearchString, data));
+    searchedDataCache.set(data, {searchString: trimmedSearchString, isItemInSearch, searchedData});
+
+    return searchedData;
 }
 
 export default useSearching;

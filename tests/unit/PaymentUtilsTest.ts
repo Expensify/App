@@ -2,21 +2,29 @@ import type {BankAccountMenuItem} from '@components/Search/types';
 
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import Navigation from '@libs/Navigation/Navigation';
-import {getActivePaymentType, getBusinessBankAccountOptions, selectPaymentType} from '@libs/PaymentUtils';
+import {
+    getActivePaymentType,
+    getBusinessBankAccountOptions,
+    getSkippedABAReportsMessages,
+    getWalletTransferBankAccounts,
+    isSecondaryActionAPaymentOption,
+    selectPaymentType,
+} from '@libs/PaymentUtils';
 import type {SelectPaymentTypeParams} from '@libs/PaymentUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import {calculateWalletTransferBalanceFee} from '@src/libs/PaymentUtils';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Report} from '@src/types/onyx';
+import type {BankAccount, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 
 import createMockPaymentMethod from '../utils/collections/paymentMethods';
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
-import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
+import {getCurrencyDecimalsLocal, translateLocal} from '../utils/TestHelper';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -35,6 +43,30 @@ describe('PaymentUtils', () => {
     it('Test rounding wallet transfer instant fee', () => {
         expect(calculateWalletTransferBalanceFee(2100, CONST.WALLET.TRANSFER_METHOD_TYPE.INSTANT)).toBe(32);
     });
+    describe('isSecondaryActionAPaymentOption', () => {
+        it.each([CONST.IOU.PAYMENT_TYPE.ELSEWHERE, CONST.IOU.PAYMENT_TYPE.VBBA])('treats a %s option as a payment option', (value) => {
+            // Given a More menu option for one of the payment types
+            const option = {text: 'Pay', value, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL};
+
+            // When checking whether the More menu pays with it
+            const isPaymentOption = isSecondaryActionAPaymentOption(option);
+
+            // Then it does
+            expect(isPaymentOption).toBe(true);
+        });
+
+        it('does not treat the ABA option as a payment option', () => {
+            // Given the More menu's "Pay via ABA" option, which pays when it's selected
+            const option = {text: 'Pay via ABA', value: CONST.PAYMENT_METHODS.ABA, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL};
+
+            // When checking whether the More menu pays with it
+            const isPaymentOption = isSecondaryActionAPaymentOption(option);
+
+            // Then it doesn't, so the report isn't also marked as paid by the More menu's own handler
+            expect(isPaymentOption).toBe(false);
+        });
+    });
+
     describe('getActivePaymentType', () => {
         const randomPolicyA = createRandomPolicy(1);
         const randomPolicyB = createRandomPolicy(2);
@@ -95,6 +127,18 @@ describe('PaymentUtils', () => {
             expect(result.shouldSelectPaymentMethod).toBe(false);
         });
 
+        it('should set shouldSelectPaymentMethod to false when paymentMethod is ABA', () => {
+            // Given the user has a bank account they could pay with
+            const businessBankAccountOptions = [bankItem];
+
+            // When they choose to pay via ABA
+            const result = getActivePaymentType(CONST.PAYMENT_METHODS.ABA, [], businessBankAccountOptions);
+
+            // Then it's paid as Elsewhere without asking for a payment method, since the ABA file pays from outside of Expensify
+            expect(result.paymentType).toBe(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+            expect(result.shouldSelectPaymentMethod).toBe(false);
+        });
+
         it('should find policyFromContext by policyID', () => {
             const result = getActivePaymentType(undefined, [randomPolicyA, randomPolicyB], undefined, randomPolicyA.id);
 
@@ -148,6 +192,7 @@ describe('PaymentUtils', () => {
             hasViolations: false,
             isASAPSubmitBetaEnabled: false,
             iouReport: {reportID: '1'} as Report,
+            iouReportTransactions: [],
             rules: undefined,
             userBillingGracePeriodEnds: undefined,
             amountOwed: 0,
@@ -156,6 +201,9 @@ describe('PaymentUtils', () => {
             delegateAccountID: undefined,
             isTrackIntentUser: false,
             ownerLogin: undefined,
+            allTransactionViolations: undefined,
+            personalDetailsByLogins: {},
+            isChatReportArchived: false,
         };
 
         beforeEach(() => {
@@ -245,7 +293,9 @@ describe('PaymentUtils', () => {
 
             expect(approveMoneyRequest).toHaveBeenCalledWith({
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
+                personalDetailsByLogins: {},
                 expenseReport: params.iouReport,
+                expenseReportTransactions: params.iouReportTransactions,
                 expenseReportPolicy: params.expenseReportPolicy,
                 currentUserAccountIDParam: params.currentAccountID,
                 currentUserEmailParam: params.currentEmail,
@@ -259,6 +309,7 @@ describe('PaymentUtils', () => {
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
         });
 
@@ -274,7 +325,9 @@ describe('PaymentUtils', () => {
 
             expect(approveMoneyRequest).toHaveBeenCalledWith({
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
+                personalDetailsByLogins: {},
                 expenseReport: params.iouReport,
+                expenseReportTransactions: params.iouReportTransactions,
                 expenseReportPolicy: params.expenseReportPolicy,
                 currentUserAccountIDParam: params.currentAccountID,
                 currentUserEmailParam: params.currentEmail,
@@ -288,7 +341,26 @@ describe('PaymentUtils', () => {
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
+        });
+
+        it('should forward the transaction violations to approveMoneyRequest when payment type is APPROVE and no confirmApproval', () => {
+            // Given the caller has a transaction violations collection loaded
+            const allTransactionViolations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]: [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}],
+            };
+            const params = {
+                ...baseParams,
+                iouPaymentType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE as PaymentMethodType,
+                allTransactionViolations,
+            };
+
+            // When the approve option is selected without a confirmation step
+            selectPaymentType(params);
+
+            // Then approveMoneyRequest receives the same collection instead of reading violations from Onyx itself
+            expect(approveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({allTransactionViolations}));
         });
 
         it('should call onPress with payment type for other payment types', () => {
@@ -343,6 +415,19 @@ describe('PaymentUtils', () => {
                 }),
                 createMockPaymentMethod({
                     accountData: {type: CONST.BANK_ACCOUNT.TYPE.BUSINESS},
+                }),
+            ];
+            expect(getBusinessBankAccountOptions(methods)).toHaveLength(0);
+        });
+
+        it('drops accounts that are only used for ABA files', () => {
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({
+                    accountData: {
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                        additionalData: {isForABA: true},
+                    },
                 }),
             ];
             expect(getBusinessBankAccountOptions(methods)).toHaveLength(0);
@@ -415,6 +500,48 @@ describe('PaymentUtils', () => {
                 }),
             ];
             expect(getBusinessBankAccountOptions(methods)).toHaveLength(2);
+        });
+
+        it('keeps an open non-US Corpay account in another currency when the beta is on', () => {
+            // Given an open EUR Corpay account outside the US and a NOK workspace currency
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({
+                    bankCurrency: 'EUR',
+                    bankCountry: 'DE',
+                    accountData: {
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                        additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                    },
+                }),
+            ];
+
+            // When the beta is on and the company pays FX fees
+            const result = getBusinessBankAccountOptions(methods, 'NOK', undefined, true, true);
+
+            // Then the account is in the list
+            expect(result).toHaveLength(1);
+        });
+
+        it('does not offer a mismatched currency account when the employee pays FX fees', () => {
+            // Given an open non-US Corpay EUR account and a NOK workspace
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({
+                    bankCurrency: 'EUR',
+                    bankCountry: 'DE',
+                    accountData: {
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                        additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                    },
+                }),
+            ];
+
+            // When the beta is on but the company does not pay FX fees
+            const result = getBusinessBankAccountOptions(methods, 'NOK', undefined, true, false);
+
+            // Then the account is not offered, because Auth rejects the payment
+            expect(result).toHaveLength(0);
         });
 
         it('drops methods with null or undefined methodID', () => {
@@ -527,6 +654,141 @@ describe('PaymentUtils', () => {
 
             expect(result).toHaveLength(2);
             expect(result.at(0)?.text).toBe('Valid Business');
+        });
+
+        it('moves the eligible workspace default bank account to the top and keeps the order of the other accounts', () => {
+            // Given three eligible business bank accounts where the workspace default is the second one
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({title: 'Account A', methodID: 1}),
+                createMockPaymentMethod({title: 'Account B', methodID: 2}),
+                createMockPaymentMethod({title: 'Account C', methodID: 3}),
+            ];
+
+            // When the options are built with the workspace default bank account ID
+            const result = getBusinessBankAccountOptions(methods, CONST.CURRENCY.USD, 2);
+
+            // Then the default account is listed first so admins don't pay from the wrong entity, and the rest keep their relative order
+            expect(result.map((option) => option.methodID)).toEqual([2, 1, 3]);
+        });
+
+        it('keeps the current order when the workspace default bank account is not eligible', () => {
+            // Given a workspace default bank account in a currency that doesn't match the report
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({title: 'Account A', methodID: 1}),
+                createMockPaymentMethod({title: 'EUR Account', methodID: 2, bankCurrency: 'EUR'}),
+                createMockPaymentMethod({title: 'Account C', methodID: 3}),
+            ];
+
+            // When the options are built for a USD report
+            const result = getBusinessBankAccountOptions(methods, CONST.CURRENCY.USD, 2);
+
+            // Then the ineligible default account stays filtered out and the eligible accounts keep their order
+            expect(result.map((option) => option.methodID)).toEqual([1, 3]);
+        });
+
+        it('keeps the current order when the workspace has no default bank account or it is not in the list', () => {
+            // Given multiple eligible business bank accounts
+            const methods: PaymentMethod[] = [createMockPaymentMethod({title: 'Account A', methodID: 1}), createMockPaymentMethod({title: 'Account B', methodID: 2})];
+
+            // When no default bank account ID is given, or the ID doesn't match any eligible account
+            const resultWithoutDefault = getBusinessBankAccountOptions(methods, CONST.CURRENCY.USD);
+            const resultWithUnknownDefault = getBusinessBankAccountOptions(methods, CONST.CURRENCY.USD, 999);
+
+            // Then the existing order is preserved
+            expect(resultWithoutDefault.map((option) => option.methodID)).toEqual([1, 2]);
+            expect(resultWithUnknownDefault.map((option) => option.methodID)).toEqual([1, 2]);
+        });
+    });
+
+    describe('getWalletTransferBankAccounts', () => {
+        type BankAccountOptions = {
+            type: string;
+            state?: string;
+            country?: string;
+            pendingAction?: BankAccount['pendingAction'];
+        };
+
+        const createBankAccount = (bankAccountID: number, {type, state = CONST.BANK_ACCOUNT.STATE.OPEN, country = CONST.COUNTRY.US, pendingAction}: BankAccountOptions): BankAccount => ({
+            accountType: CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT,
+            bankCurrency: CONST.CURRENCY.USD,
+            bankCountry: CONST.COUNTRY.US,
+            methodID: bankAccountID,
+            pendingAction,
+            accountData: {bankAccountID, type, state, additionalData: {country}},
+        });
+
+        const toBankAccountList = (bankAccounts: BankAccount[]): Record<string, BankAccount> =>
+            Object.fromEntries(bankAccounts.map((bankAccount) => [String(bankAccount.methodID), bankAccount]));
+
+        it('keeps only open personal US accounts', () => {
+            // Given a personal account next to a business account, the wallet pseudo-account, a pending personal account and a non-US personal account
+            const personal = createBankAccount(1, {type: CONST.BANK_ACCOUNT.TYPE.PERSONAL});
+            const bankAccountList = toBankAccountList([
+                personal,
+                createBankAccount(2, {type: CONST.BANK_ACCOUNT.TYPE.BUSINESS}),
+                createBankAccount(3, {type: CONST.BANK_ACCOUNT_TYPES.WALLET}),
+                createBankAccount(4, {type: CONST.BANK_ACCOUNT.TYPE.PERSONAL, state: CONST.BANK_ACCOUNT.STATE.PENDING}),
+                createBankAccount(5, {type: CONST.BANK_ACCOUNT.TYPE.PERSONAL, country: 'GB'}),
+            ]);
+
+            // When the wallet transfer destinations are picked, since Auth rejects accounts that are not open or not personal and hasExpensifyPaymentMethod only counts US ones
+            const result = getWalletTransferBankAccounts(bankAccountList);
+
+            // Then only the personal account remains, so the business one can't be offered or auto-selected
+            expect(result).toEqual(toBankAccountList([personal]));
+        });
+
+        it('drops a personal account pending deletion', () => {
+            // Given a personal account the user just deleted offline
+            const bankAccountList = toBankAccountList([createBankAccount(1, {type: CONST.BANK_ACCOUNT.TYPE.PERSONAL, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})]);
+
+            // When the wallet transfer destinations are picked
+            const result = getWalletTransferBankAccounts(bankAccountList);
+
+            // Then it is not offered, matching hasExpensifyPaymentMethod which hides the transfer view in that state
+            expect(result).toEqual({});
+        });
+    });
+
+    describe('getSkippedABAReportsMessages', () => {
+        it('returns no messages when no reports were skipped', () => {
+            // Given Pay via ABA paid every report
+            // When the skipped-report messages are built
+            // Then there is nothing extra to tell the user
+            expect(getSkippedABAReportsMessages(undefined, translateLocal)).toEqual([]);
+            expect(getSkippedABAReportsMessages({}, translateLocal)).toEqual([]);
+        });
+
+        it('returns one message per known reason, in a fixed order', () => {
+            // Given reports were skipped both for a missing deposit account and for having nothing to pay
+            const skippedReportIDs = {
+                [CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: [2],
+                [CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['1'],
+            };
+
+            // When the skipped-report messages are built
+            const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
+
+            // Then each reason gets its own message, with the deposit account one first
+            expect(messages).toEqual([translateLocal('iou.submittersMissingABADepositAccount'), translateLocal('iou.reportsWithNothingToPayViaABA')]);
+        });
+
+        it('ignores known reasons with no reports', () => {
+            // Given the backend sent a known reason with an empty list
+            // When the skipped-report messages are built
+            // Then no message is shown for it, since no report was left out for that reason
+            expect(getSkippedABAReportsMessages({[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: []}, translateLocal)).toEqual([]);
+        });
+
+        it('falls back to a generic message for reasons App does not know yet', () => {
+            // Given the backend skipped reports for a reason added after this App version
+            const skippedReportIDs = {someNewReason: ['3']};
+
+            // When the skipped-report messages are built
+            const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
+
+            // Then the user still learns that some reports were left out of the file
+            expect(messages).toEqual([translateLocal('iou.reportsLeftOutOfABAFile')]);
         });
     });
 });

@@ -2,7 +2,7 @@ import PaymentCardCurrencyHeader from '@components/AddPaymentCard/PaymentCardCur
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -27,7 +27,7 @@ import INPUT_IDS from '@src/types/form/ChangeBillingCurrencyForm';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useCallback, useEffect} from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 type Currency = ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>;
@@ -69,20 +69,17 @@ function ChangeBillingCurrency() {
         return errors;
     };
 
-    const onSubmit = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CHANGE_BILLING_CURRENCY_FORM>) => {
-            if (!values?.securityCode) {
-                Navigation.goBack();
-                return;
-            }
-            PaymentMethods.updateBillingCurrency(currency, values.securityCode);
-        },
-        [currency],
-    );
+    const onSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CHANGE_BILLING_CURRENCY_FORM>) => {
+        if (!values?.securityCode) {
+            Navigation.goBack();
+            return;
+        }
+        PaymentMethods.updateBillingCurrency(currency, values.securityCode);
+    };
 
     return (
         <ScreenWrapper testID="ChangeBillingCurrency">
-            <HeaderWithBackButton title={translate('billingCurrency.changeBillingCurrency')} />
+            <HeaderWithBackButtonAndTitle title={translate('billingCurrency.changeBillingCurrency')} />
             <View style={styles.containerWithSpaceBetween}>
                 <FormProvider
                     formID={ONYXKEYS.FORMS.CHANGE_BILLING_CURRENCY_FORM}
@@ -96,6 +93,7 @@ function ChangeBillingCurrency() {
                     <PaymentCardCurrencyHeader />
                     <View style={[styles.mt5, styles.mhn5]}>
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SUBSCRIPTION.BILLING_CURRENCY}
                             name={translate('common.currency')}
                             value={currency}
                             onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PAYMENT_CARD_CURRENCY_SELECTOR.path))}

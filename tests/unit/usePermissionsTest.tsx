@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import OnyxListItemProvider, {BetasContext, BetaConfigurationContext, BetaOverridesContext} from '@components/OnyxListItemProvider';
 
 import Permissions from '@libs/Permissions';
 
@@ -58,7 +58,7 @@ describe('usePermissions', () => {
     });
 
     it('should react to updates in Betas context via Onyx and give correct value for isBetaEnabled', async () => {
-        const initialBetas = [CONST.BETAS.DEFAULT_ROOMS, CONST.BETAS.PER_DIEM, CONST.BETAS.PREVENT_SPOTNANA_TRAVEL];
+        const initialBetas = [CONST.BETAS.DEFAULT_ROOMS, CONST.BETAS.PREVENT_SPOTNANA_TRAVEL];
         const updatedBetas = [CONST.BETAS.ALL];
 
         Onyx.set(ONYXKEYS.BETAS, initialBetas);
@@ -147,18 +147,18 @@ describe('usePermissions', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(true);
-        expect(result.current.isBetaEnabled(CONST.BETAS.PER_DIEM)).toBe(false);
+        expect(result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
 
         // When: Overrides force-disable the enabled beta and force-enable the disabled one
-        Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.DEFAULT_ROOMS]: false, [CONST.BETAS.PER_DIEM]: true});
+        Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.DEFAULT_ROOMS]: false, [CONST.BETAS.VENDOR_MATCHING]: true});
         await waitForBatchedUpdatesWithAct();
 
         // Then: The overrides win over the server state, and untouched betas keep their server state
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(false);
-        expect(result.current.isBetaEnabled(CONST.BETAS.PER_DIEM)).toBe(true);
+        expect(result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(true);
         expect(result.current.isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL)).toBe(false);
 
-        expect(Permissions.isBetaEnabled(CONST.BETAS.PER_DIEM, [], undefined, undefined, CONST.ENVIRONMENT.DEV)).toBe(false);
+        expect(Permissions.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING, [], undefined, undefined, CONST.ENVIRONMENT.DEV)).toBe(false);
         expect(Permissions.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS, [CONST.BETAS.DEFAULT_ROOMS], undefined, undefined, CONST.ENVIRONMENT.DEV)).toBe(true);
 
         // When: The overrides are cleared
@@ -167,7 +167,7 @@ describe('usePermissions', () => {
 
         // Then: Everything falls back to the server state
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(true);
-        expect(result.current.isBetaEnabled(CONST.BETAS.PER_DIEM)).toBe(false);
+        expect(result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
     });
 
     it('should force-disable a beta granted by the "all" beta when overridden off', async () => {
@@ -187,6 +187,26 @@ describe('usePermissions', () => {
         // Then: That beta is disabled while the others granted by 'all' stay enabled
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(false);
         expect(result.current.isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL)).toBe(true);
+    });
+
+    it('treats absent-provider null as off while preserving undefined as unknown', () => {
+        // Given the raw contexts have no providers
+        const outside = renderHook(() => usePermissions());
+        // When a beta is checked without loaded account state
+        // Then null means outside-provider off rather than the inside-provider loading state
+        expect(outside.result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
+        expect(outside.result.current.isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
+        const inside = renderHook(() => usePermissions(), {
+            wrapper: ({children}: ChildrenProps) => (
+                <BetasContext.Provider value={undefined}>
+                    <BetaConfigurationContext.Provider value={undefined}>
+                        <BetaOverridesContext.Provider value={undefined}>{children}</BetaOverridesContext.Provider>
+                    </BetaConfigurationContext.Provider>
+                </BetasContext.Provider>
+            ),
+        });
+        expect(inside.result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
+        expect(inside.result.current.isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING)).toBeUndefined();
     });
 
     describe('isBetaEnabledOrUnknown', () => {

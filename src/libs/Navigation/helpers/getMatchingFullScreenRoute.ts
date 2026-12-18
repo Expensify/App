@@ -4,9 +4,11 @@
  * Do not import ReportUtils or anything that imports Navigation here, or Navigation rejoins the import/no-cycle graph.
  */
 import getInitialSplitNavigatorState from '@libs/Navigation/AppNavigator/createSplitNavigator/getInitialSplitNavigatorState';
+import {normalizedConfigs} from '@libs/Navigation/linkingConfig/config';
 import {
     RHP_TO_DOMAIN,
     RHP_TO_HOME,
+    RHP_TO_INSIGHTS,
     RHP_TO_SEARCH,
     RHP_TO_SEARCH_DEEPLINK,
     RHP_TO_SETTINGS,
@@ -15,13 +17,12 @@ import {
     RHP_TO_WORKSPACES_LIST,
 } from '@libs/Navigation/linkingConfig/RELATIONS';
 import type {NavigationPartialRoute, NavigationRoute} from '@libs/Navigation/types';
+import {hasKey} from '@libs/ObjectUtils';
 import {getSearchParamFromPath} from '@libs/Url';
 
 import NAVIGATORS from '@src/NAVIGATORS';
-import type {Route as RoutePath} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Screen} from '@src/SCREENS';
 
 import type {NavigationState, PartialState, Route} from '@react-navigation/native';
 
@@ -65,16 +66,14 @@ function isRouteWithBackToParam(route: NavigationRoute): route is Route<string, 
  *   without changing the page currently underneath.
  */
 function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- route names in navigation state are typed as string
-    const isDynamicScreen = isDynamicRouteScreen(route.name as Screen);
+    const isDynamicScreen = hasKey(normalizedConfigs, route.name) && isDynamicRouteScreen(route.name);
 
     // Check for backTo param. One screen with different backTo value may need different screens visible under the overlay.
     // Dynamic screens are skipped here because they never carry their own backTo - they only
     // inherit it from the screen underneath. Letting backTo dictate the full-screen route for
     // a dynamic screen would resolve the wrong page.
     if (isRouteWithBackToParam(route) && !isDynamicScreen) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- backTo is a path string read from route params
-        const stateForBackTo = getStateFromPath(route.params.backTo as RoutePath);
+        const stateForBackTo = getStateFromPath(route.params.backTo);
 
         // This may happen if the backTo url is invalid.
         const lastRoute = stateForBackTo?.routes.at(-1);
@@ -137,6 +136,15 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
         };
     }
 
+    const matchingInsightsScreen = RHP_TO_INSIGHTS[route.name];
+    if (matchingInsightsScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingInsightsScreen);
+        return getTabNavigatorState({
+            name: SCREENS.INSIGHTS,
+            params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
+        });
+    }
+
     if (RHP_TO_WORKSPACES_LIST[route.name]) {
         return getTabNavigatorState({
             name: NAVIGATORS.WORKSPACE_NAVIGATOR,
@@ -151,8 +159,9 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
         });
     }
 
-    if (RHP_TO_WORKSPACE[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_WORKSPACE[route.name]);
+    const matchingWorkspaceScreen = RHP_TO_WORKSPACE[route.name];
+    if (matchingWorkspaceScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingWorkspaceScreen);
 
         const workspaceSplitRoute = getInitialSplitNavigatorState(
             {
@@ -160,7 +169,7 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
             {
-                name: RHP_TO_WORKSPACE[route.name],
+                name: matchingWorkspaceScreen,
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
         );
@@ -171,21 +180,23 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
         });
     }
 
-    if (RHP_TO_SETTINGS[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_SETTINGS[route.name]);
+    const matchingSettingsScreen = RHP_TO_SETTINGS[route.name];
+    if (matchingSettingsScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingSettingsScreen);
 
         const settingsState = getInitialSplitNavigatorState(
             {name: SCREENS.SETTINGS.ROOT},
             {
-                name: RHP_TO_SETTINGS[route.name],
+                name: matchingSettingsScreen,
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
         );
         return getTabNavigatorState(settingsState);
     }
 
-    if (RHP_TO_DOMAIN[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_DOMAIN[route.name]);
+    const matchingDomainScreen = RHP_TO_DOMAIN[route.name];
+    if (matchingDomainScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingDomainScreen);
 
         const domainSplitRoute = getInitialSplitNavigatorState(
             {
@@ -193,7 +204,7 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
             {
-                name: RHP_TO_DOMAIN[route.name],
+                name: matchingDomainScreen,
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
         );
@@ -206,9 +217,10 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
 
     // Fallback: if no specific central screen RELATION matched, check if the RHP screen
     // maps to a sidebar. This shows the split navigator with just the sidebar (no central screen).
-    if (RHP_TO_SIDEBAR[route.name]) {
+    const matchingSidebarScreen = RHP_TO_SIDEBAR[route.name];
+    if (matchingSidebarScreen) {
         const splitState = getInitialSplitNavigatorState({
-            name: RHP_TO_SIDEBAR[route.name],
+            name: matchingSidebarScreen,
         });
         return getTabNavigatorState(splitState);
     }
@@ -216,7 +228,8 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
     // Handle dynamic routes: find the appropriate full screen route.
     // Iterate all candidates so that a false-positive first match (e.g. a tag named "gl-code"
     // colliding with the registered static suffix) does not produce a NOT_FOUND state.
-    if (route.path) {
+    // Static screens are skipped because their path can end like a dynamic suffix by coincidence (`settings/card/:cardID` ends like `card/:cardID`).
+    if (route.path && isDynamicScreen) {
         const allSuffixMatches = findAllMatchingDynamicSuffixes(route.path);
         for (const suffixMatch of allSuffixMatches) {
             const pathWithoutDynamicSuffix = getPathWithoutDynamicSuffix(suffixMatch.pathUsedForMatching, suffixMatch.actualSuffix, suffixMatch.pattern);

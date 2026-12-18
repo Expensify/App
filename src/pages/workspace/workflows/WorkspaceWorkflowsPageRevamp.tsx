@@ -7,6 +7,8 @@ import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
+import useHasApprovalWorkflowWithNonMemberApprover from '@hooks/useHasApprovalWorkflowWithNonMemberApprover';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -14,6 +16,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
@@ -22,7 +25,7 @@ import {openPolicyWorkflowsPage} from '@libs/actions/Policy/Policy';
 import Tab from '@libs/actions/Tab';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canMemberRead, isGroupPolicy as isGroupPolicyUtil, isSubmitPolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
+import {canMemberRead, getApprovalWorkflow, isGroupPolicy as isGroupPolicyUtil, isSubmitPolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
@@ -42,7 +45,7 @@ import type SCREENS from '@src/SCREENS';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import WorkflowsApprovalsTab from './tabs/WorkflowsApprovalsTab';
@@ -64,6 +67,7 @@ type WorkspaceWorkflowsPageRevampProps = WithPolicyProps & PlatformStackScreenPr
 
 function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRevampProps) {
     const {policyID} = route.params;
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.workflows');
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -72,13 +76,15 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {showConfirmModal} = useConfirmModal();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const hasBrokenApprovalWorkflow = useHasApprovalWorkflowWithNonMemberApprover(policyID);
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
 
-    const fetchData = useCallback(() => {
+    const fetchData = () => {
         openPolicyWorkflowsPage(policyID, true);
         getPaymentMethods();
-    }, [policyID]);
+    };
 
     const {isOffline} = useNetwork({onReconnect: fetchData});
     const canReadWorkflows = canMemberRead(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS);
@@ -99,14 +105,14 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
 
     // The read-only modal says the role can view but not edit, which isn't true here — a disabled tab can't be opened at
     // all — so these tabs get their own "no access" explanation.
-    const showNoAccessModal = useCallback(() => {
+    const showNoAccessModal = () => {
         showConfirmModal({
             title: translate('workspace.common.readOnlyActionTitle'),
             prompt: translate('workspace.common.noAccessActionPrompt'),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
         });
-    }, [showConfirmModal, translate]);
+    };
 
     const [lastSelectedTab] = useOnyx(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.WORKFLOWS_TAB_TYPE}`);
     // A `?tab=` deep link wins over the persisted tab until it has been handed over to Onyx by the effect below.
@@ -146,6 +152,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     const tabs: Array<TabSelectorBaseItem<WorkflowsTab>> = [
         {
             key: WORKFLOWS_TAB.SUBMISSIONS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.SUBMISSIONS,
             title: translate('workflowsPage.submissionFrequency'),
             icon: expensifyIcons.Send,
             isDisabled: !canAccessSubmissions,
@@ -153,11 +160,14 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         },
         {
             key: WORKFLOWS_TAB.APPROVALS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.APPROVALS,
             title: translate('workflowsPage.addApprovalsTitle'),
             icon: expensifyIcons.ThumbsUp,
+            shouldShowRedDotIndicator: hasBrokenApprovalWorkflow,
         },
         {
             key: WORKFLOWS_TAB.PAYMENTS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.PAYMENTS,
             title: translate('workflowsPage.makeOrTrackPaymentsTitle'),
             icon: expensifyIcons.MoneyBag,
             isDisabled: !canReadPayments,
@@ -165,6 +175,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         },
         {
             key: WORKFLOWS_TAB.ADVANCED,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.ADVANCED,
             title: translate('workspace.rules.expenseReportRules.title'),
             icon: expensifyIcons.Wrench,
         },
@@ -189,13 +200,13 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         }
     };
 
-    const navigateToSubmitWorkspaceApprovalsUpgrade = useCallback(() => {
+    const navigateToSubmitWorkspaceApprovalsUpgrade = () => {
         Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvalSubmit.alias, ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID)));
-    }, [policyID]);
+    };
 
     // Reuses the Members spreadsheet importer (it already maps the `submitsTo` / `approvesTo` columns) so approval
     // workflows can be bulk-imported directly from the Workflows page.
-    const importWorkflowsAction = useCallback(() => {
+    const importWorkflowsAction = () => {
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
@@ -216,10 +227,10 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
             return;
         }
         Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_IMPORT.getRoute(policyID));
-    }, [isAccountLocked, showLockedAccountModal, isOffline, showConfirmModal, translate, policyID, isSubmitPolicyWorkspace, navigateToSubmitWorkspaceApprovalsUpgrade]);
+    };
 
     // The Workflows CSV export reuses the Members export command so the downloaded file is identical to Members > Download CSV.
-    const downloadWorkflowsAction = useCallback(() => {
+    const downloadWorkflowsAction = () => {
         if (isOffline) {
             showConfirmModal({
                 title: translate('common.youAppearToBeOffline'),
@@ -232,6 +243,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         }
         downloadMembersCSV(
             policyID,
+            shouldUseApprovalWorkflowRules,
             () => {
                 showConfirmModal({
                     title: translate('common.downloadFailedTitle'),
@@ -242,21 +254,25 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
             },
             translate,
         );
-    }, [isOffline, showConfirmModal, translate, policyID]);
+    };
 
     // A Dynamic External Workflow with "Hide People Table Columns" keeps the approval workflows out of the customer's
     // hands entirely, so the importer that would edit them is blocked too.
     const shouldHideApprovalWorkflows = shouldHideDynamicExternalWorkflowPeople(policy);
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy) || shouldHideApprovalWorkflows;
+    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) || shouldHideApprovalWorkflows;
+
+    // With rules, the spreadsheet sets up approval workflow rules, which don't route anything while approvals are off
+    const shouldHideImportWithoutApprovals = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
     const approvalSecondaryActions: Array<DropdownOption<ValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>>> = [];
     // Importing modifies the workflows, so only offer it when editing is allowed.
-    if (!shouldBlockApprovalWorkflowEditing) {
+    if (!shouldBlockApprovalWorkflowEditing && !shouldHideImportWithoutApprovals) {
         approvalSecondaryActions.push({
             icon: expensifyIcons.Table,
             text: translate('spreadsheet.importWorkflows'),
             onSelected: importWorkflowsAction,
             value: CONST.POLICY.SECONDARY_ACTIONS.IMPORT_SPREADSHEET,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MORE_MENU_IMPORT_SPREADSHEET,
         });
     }
     // Downloading is read-only, so the read-only HR modes keep it. Hiding the workflow drops it too, because the
@@ -267,6 +283,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
             text: translate('spreadsheet.downloadWorkflows'),
             onSelected: downloadWorkflowsAction,
             value: CONST.POLICY.SECONDARY_ACTIONS.DOWNLOAD_CSV,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MORE_MENU_DOWNLOAD_CSV,
         });
     }
 
@@ -330,6 +347,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
                             canWritePayments={canWritePayments}
                             withApprovalsReadOnlyFallback={withApprovalsReadOnlyFallback}
                             withPaymentsReadOnlyFallback={withPaymentsReadOnlyFallback}
+                            onPaymentsLinkPress={() => handleTabPress(WORKFLOWS_TAB.PAYMENTS)}
                         />
                     )}
                 </View>

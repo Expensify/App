@@ -8,6 +8,9 @@ type ValidateCodeActionContentProps = {
     descriptionPrimary: string;
     descriptionSecondary?: string | null;
 
+    /** Whether the descriptions are masked in FullStory, for one that shows a phone number or another personal detail */
+    shouldMaskDescription?: boolean;
+
     /** Function to call when the user closes the modal */
     onClose?: () => void;
 
@@ -27,6 +30,9 @@ type ValidateCodeActionContentProps = {
 
     /** Function to clear error of the form */
     clearError: () => void;
+
+    /** Whether closing clears the flow's error. A flow whose previous page shows the error can keep it. */
+    shouldClearErrorOnClose?: boolean;
 
     /** Function is called when validate code modal is mounted and on validateCode resend */
     sendValidateCode: () => void;

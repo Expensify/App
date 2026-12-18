@@ -18,10 +18,12 @@ import {
     declineDomainAdminshipRequest,
     deleteDomainSecurityGroup,
     deleteDomainVacationDelegate,
+    getScimToken,
     requestDomainAdminship,
     resetCreateDomainForm,
     resetDomain,
     resetDomainMemberTwoFactorAuth,
+    revokeDomainMemberSessions,
     setCreateDomainAlreadyHaveAccessError,
     setDefaultSecurityGroup,
     setDomainMembersSelectedForMove,
@@ -29,7 +31,13 @@ import {
     setTwoFactorAuthExemptEmailForDomain,
     updateDomainSecurityGroup,
 } from '@libs/actions/Domain';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {ScimTokenState} from '@libs/actions/ScimToken/ScimTokenUtils';
+import * as SignInRedirect from '@libs/actions/SignInRedirect';
+import * as API from '@libs/API';
+import type {makeRequestWithSideEffects, write} from '@libs/API';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import Growl from '@libs/Growl';
+import * as NetworkState from '@libs/NetworkState';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -40,10 +48,13 @@ import type {Domain, DomainSecurityGroup, UserSecurityGroupData} from '@src/type
 import type {SecurityGroupKey} from '@src/types/onyx/Domain';
 import type {BaseVacationDelegate} from '@src/types/onyx/VacationDelegate';
 
+import type {OnyxSetInput} from 'react-native-onyx';
+
 import {Num} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -218,6 +229,31 @@ describe('actions/Domain', () => {
                 expect(pendingActions?.pendingAction).toBeFalsy();
             },
         });
+    });
+
+    it('applies and clears added domain membership on success through real Onyx', async () => {
+        // Given an existing security group with an unrelated member, as stored in the domain collection.
+        const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}123` as const;
+        const groupKey: SecurityGroupKey = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}10`;
+        const domain: NonNullable<OnyxSetInput<typeof ONYXKEYS.COLLECTION.DOMAIN>> = {};
+        domain[groupKey] = {shared: {[String(99)]: 'read'}};
+        await Onyx.set(domainKey, domain);
+        const request = jest.spyOn(jest.requireActual<{write: typeof write}>('@libs/API'), 'write').mockResolvedValue(undefined);
+        // When the actual action creates membership for its generated account ID.
+        addMemberToDomain(123, 'new@example.com', '10');
+        const data = request.mock.calls.at(0)?.[2];
+        expect(data).toBeDefined();
+        await Onyx.update(data?.optimisticData ?? []);
+        const accountID = generateAccountID('new@example.com');
+        // Then real nested merges retain the unrelated member and success removes only the optimistic membership.
+        const optimisticDomain = await getOnyxValue(domainKey);
+        expect(optimisticDomain?.[groupKey]?.shared?.[String(accountID)]).toBe('read');
+        expect(optimisticDomain?.[groupKey]?.shared?.['99']).toBe('read');
+        await Onyx.update(data?.successData ?? []);
+        const settledDomain = await getOnyxValue(domainKey);
+        expect(settledDomain?.[groupKey]?.shared).not.toHaveProperty(String(accountID));
+        expect(settledDomain?.[groupKey]?.shared?.['99']).toBe('read');
+        request.mockRestore();
     });
 
     it('addMemberToDomain', () => {
@@ -1056,6 +1092,26 @@ describe('actions/Domain', () => {
         });
     });
 
+    it('clearDomainMemberError - preserves in-flight security actions', async () => {
+        // Given an unrelated failed update while an unlock request is in flight
+        const accountID = 456;
+        const key = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}123` as const;
+        await Onyx.set(key, {member: {[accountID]: {vacationDelegate: 'update', lockAccount: 'update', unlockAccount: 'update'}}});
+
+        // When the member error is dismissed from the list
+        clearDomainMemberError(123, 456, 'member@example.com');
+
+        // Then security actions retain their duplicate-request guards
+        await TestHelper.getOnyxData({
+            key,
+            callback: (pending) => {
+                expect(pending?.member?.[456]?.vacationDelegate).toBeFalsy();
+                expect(pending?.member?.[456]?.lockAccount).toBe('update');
+                expect(pending?.member?.[456]?.unlockAccount).toBe('update');
+            },
+        });
+    });
+
     it('clearDomainMemberError - clears the placeholder personal details for an optimistic account', async () => {
         const domainAccountID = 123;
         const email = 'user@test.com';
@@ -1296,6 +1352,69 @@ describe('actions/Domain', () => {
         });
     });
 
+    describe('getScimToken', () => {
+        test.each(['token-value', ''])('keeps successful string token %p', async (token) => {
+            // Given a successful network response, including the valid empty string.
+            const response = {jsonCode: CONST.JSON_CODE.SUCCESS, SCIMToken: token};
+            const request = jest
+                .spyOn(jest.requireActual<{makeRequestWithSideEffects: typeof makeRequestWithSideEffects}>('@libs/API'), 'makeRequestWithSideEffects')
+                .mockResolvedValue(response);
+            // When the production action consumes the response.
+            const result = await getScimToken('example.com');
+            // Then token display retains the exact string and the original request.
+            expect(result).toEqual({state: ScimTokenState.VALUE, value: token});
+            expect(request).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_SCIM_TOKEN, {domain: 'example.com'});
+            request.mockRestore();
+        });
+
+        test.each([
+            {description: 'missing', response: {jsonCode: CONST.JSON_CODE.SUCCESS}},
+            {description: 'undefined', response: {jsonCode: CONST.JSON_CODE.SUCCESS, SCIMToken: undefined}},
+            {description: 'null', response: {jsonCode: CONST.JSON_CODE.SUCCESS, SCIMToken: null}},
+            {description: 'number', response: {jsonCode: CONST.JSON_CODE.SUCCESS, SCIMToken: 123}},
+            {description: 'object', response: {jsonCode: CONST.JSON_CODE.SUCCESS, SCIMToken: {token: 'value'}}},
+        ])('returns the existing error for a successful $description token', async ({response}) => {
+            // Given malformed token data at the network boundary, without changing the typed action call.
+            const request = jest
+                .spyOn(jest.requireActual<{makeRequestWithSideEffects: typeof makeRequestWithSideEffects}>('@libs/API'), 'makeRequestWithSideEffects')
+                .mockResolvedValue(response);
+            // When the production action handles an otherwise successful response.
+            const result = await getScimToken('example.com');
+            // Then the approved correction selects the existing error/retry state.
+            expect(result).toEqual({state: ScimTokenState.ERROR, error: "Couldn't fetch SCIM token"});
+            request.mockRestore();
+        });
+
+        test.each([
+            {response: {jsonCode: 400, message: 'Server error', SCIMToken: 123}, error: 'Server error'},
+            {response: {jsonCode: 400, message: ''}, error: "Couldn't fetch SCIM token"},
+            {response: {jsonCode: 400}, error: "Couldn't fetch SCIM token"},
+            {response: undefined, error: "Couldn't fetch SCIM token"},
+        ])('preserves non-success response $response', async ({response, error}) => {
+            // Given an unsuccessful or absent response, whose message must take precedence over token validation.
+            const request = jest
+                .spyOn(jest.requireActual<{makeRequestWithSideEffects: typeof makeRequestWithSideEffects}>('@libs/API'), 'makeRequestWithSideEffects')
+                .mockResolvedValue(response);
+            // When the action follows its existing non-success branch.
+            const result = await getScimToken('example.com');
+            // Then message selection and the generic fallback stay unchanged.
+            expect(result).toEqual({state: ScimTokenState.ERROR, error});
+            request.mockRestore();
+        });
+
+        it('preserves the generic error when the request rejects', async () => {
+            // Given a rejected network request rather than a response object.
+            const request = jest
+                .spyOn(jest.requireActual<{makeRequestWithSideEffects: typeof makeRequestWithSideEffects}>('@libs/API'), 'makeRequestWithSideEffects')
+                .mockRejectedValue(new Error('Network failure'));
+            // When the production catch branch runs.
+            const result = await getScimToken('example.com');
+            // Then the existing retry state remains available.
+            expect(result).toEqual({state: ScimTokenState.ERROR, error: "Couldn't fetch SCIM token"});
+            request.mockRestore();
+        });
+    });
+
     describe('changeDomainSecurityGroup', () => {
         const DOMAIN_ACCOUNT_ID = 1001;
         const DOMAIN_NAME = 'example.com';
@@ -1393,6 +1512,58 @@ describe('actions/Domain', () => {
 
             expect(failureErrorsUpdate.value).toHaveProperty(['memberErrors', EMPLOYEE_EMAIL, 'changeDomainSecurityGroupErrors']);
             apiWriteSpy.mockRestore();
+        });
+
+        const membershipCases: Array<{description: string; shared: DomainSecurityGroup['shared']; collision: boolean}> = [
+            {description: 'read membership', shared: {[String(ACCOUNT_ID)]: 'read'}, collision: false},
+            {description: 'omitted membership', shared: {}, collision: false},
+            // @ts-expect-error This stored undefined membership is malformed at this one field. Omitted valid membership is a separate case.
+            {description: 'undefined membership', shared: {[String(ACCOUNT_ID)]: undefined}, collision: false},
+            {description: 'colliding keys', shared: {[String(ACCOUNT_ID)]: 'read'}, collision: true},
+        ];
+        test.each(membershipCases)('applies and rolls back real Onyx merges for $description', async ({shared, collision}) => {
+            // Given a domain snapshot with an unrelated member that must survive nested deletion.
+            const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}` as const;
+            const targetKey = collision ? CURRENT_SECURITY_GROUP_KEY : TARGET_SECURITY_GROUP_KEY;
+            const currentGroup: Partial<DomainSecurityGroup> = {shared};
+            const seededDomain: NonNullable<OnyxSetInput<typeof ONYXKEYS.COLLECTION.DOMAIN>> = {};
+            seededDomain[CURRENT_SECURITY_GROUP_KEY] = {shared: {...shared, [String(99)]: 'read'}};
+            if (!collision) {
+                seededDomain[TARGET_SECURITY_GROUP_KEY] = {shared: {[String(98)]: 'read'}};
+            }
+            await Onyx.set(domainKey, seededDomain);
+            const request = jest.spyOn(jest.requireActual<{write: typeof write}>('@libs/API'), 'write').mockResolvedValue(undefined);
+            // When the actual action produces its ordered optimistic and failure updates.
+            changeDomainSecurityGroup(DOMAIN_ACCOUNT_ID, DOMAIN_NAME, EMPLOYEE_EMAIL, ACCOUNT_ID, CURRENT_SECURITY_GROUP_KEY, currentGroup, targetKey);
+            const data = request.mock.calls.at(0)?.[2];
+            expect(data).toBeDefined();
+            const [, , inspectedData] = TestHelper.getRequiredWriteCall(request.mock.calls, 0);
+            const rollback = TestHelper.getRequiredOnyxUpdate(inspectedData, 'failureData', domainKey, Onyx.METHOD.MERGE);
+            expect(rollback.value).toEqual(
+                collision
+                    ? {[targetKey]: {shared: {[ACCOUNT_ID]: null}}}
+                    : {
+                          [CURRENT_SECURITY_GROUP_KEY]: {shared: {[ACCOUNT_ID]: shared[String(ACCOUNT_ID)]}},
+                          [targetKey]: {shared: {[ACCOUNT_ID]: null}},
+                      },
+            );
+            await Onyx.update(data?.optimisticData ?? []);
+            const optimisticDomain = await getOnyxValue(domainKey);
+            expect(optimisticDomain?.[targetKey]?.shared?.[String(ACCOUNT_ID)]).toBe('read');
+            expect(optimisticDomain?.[CURRENT_SECURITY_GROUP_KEY]?.shared?.['99']).toBe('read');
+            if (!collision) {
+                expect(optimisticDomain?.[CURRENT_SECURITY_GROUP_KEY]?.shared).not.toHaveProperty(String(ACCOUNT_ID));
+            }
+            await Onyx.update(data?.failureData ?? []);
+            // Then explicit undefined remains in the payload, null deletes the target, and the last assignment wins collisions.
+            const rollbackDomain = await getOnyxValue(domainKey);
+            expect(rollbackDomain?.[targetKey]?.shared).not.toHaveProperty(String(ACCOUNT_ID));
+            expect(rollbackDomain?.[CURRENT_SECURITY_GROUP_KEY]?.shared?.['99']).toBe('read');
+            if (!collision) {
+                expect(rollbackDomain?.[CURRENT_SECURITY_GROUP_KEY]?.shared?.[String(ACCOUNT_ID)]).toBe(shared[String(ACCOUNT_ID)]);
+                expect(rollbackDomain?.[targetKey]?.shared?.['98']).toBe('read');
+            }
+            request.mockRestore();
         });
 
         it('extracts newID correctly from targetSecurityGroupKey', () => {
@@ -1899,5 +2070,109 @@ describe('actions/Domain', () => {
                 },
             });
         });
+    });
+});
+
+describe('actions/Domain revokeDomainMemberSessions', () => {
+    const DOMAIN_ACCOUNT_ID = 100;
+    const MEMBER_ACCOUNT_ID = 200;
+    // The outcome fields aren't on the shared Response type, so these are declared up front rather than passed as object literals.
+    const memberSignedOutResponse = {jsonCode: CONST.JSON_CODE.SUCCESS, status: CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED, wasCallerSignedOut: false};
+    const callerSignedOutResponse = {...memberSignedOutResponse, wasCallerSignedOut: true};
+
+    let makeRequestWithSideEffectsSpy: jest.SpiedFunction<typeof makeRequestWithSideEffects>;
+    let writeSpy: jest.SpiedFunction<typeof write>;
+
+    beforeAll(() => {
+        // The tests assert the English toast text, and translateLocal uses the current locale.
+        IntlStore.load(CONST.LOCALES.EN);
+    });
+
+    beforeEach(() => {
+        jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
+        makeRequestWithSideEffectsSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on write to prove the sign-out is never queued; no API call is made here.
+        writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+        jest.spyOn(SignInRedirect, 'default').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('sends the one member in accountIDList and keeps the admin signed in', async () => {
+        // Given the server signs out another member without touching the admin's sessions
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce(memberSignedOutResponse);
+
+        // When the admin signs out that member from their details
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then the request waits for the server instead of entering the write queue, and the admin only sees the member toast
+        expect(result).toBe(true);
+        expect(makeRequestWithSideEffectsSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS, {
+            domainAccountID: DOMAIN_ACCOUNT_ID,
+            accountIDList: String(MEMBER_ACCOUNT_ID),
+        });
+        expect(writeSpy).not.toHaveBeenCalled();
+        expect(SignInRedirect.default).not.toHaveBeenCalled();
+        expect(Growl.success).toHaveBeenCalledWith({bodyText: 'This member has been signed out on all devices.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+    });
+
+    it('finishes signing out this device before the self-service toast when the caller was signed out', async () => {
+        // Given the admin targeted their own account, so the server also revoked this session
+        const redirect = Promise.withResolvers<void>();
+        jest.mocked(SignInRedirect.default).mockReturnValueOnce(redirect.promise);
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce(callerSignedOutResponse);
+
+        // When the request completes
+        const result = revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+        await waitForBatchedUpdates();
+
+        // Then the toast waits for the credential cleanup and redirect, so it appears on the sign-in screen
+        expect(SignInRedirect.default).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.USER_SIGN_OUT);
+        expect(Growl.success).not.toHaveBeenCalled();
+        redirect.resolve();
+        await expect(result).resolves.toBe(true);
+        expect(Growl.success).toHaveBeenCalledTimes(1);
+        expect(Growl.success).toHaveBeenCalledWith({bodyText: 'You’ve been signed out on all devices.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+    });
+
+    it.each([undefined, {jsonCode: 500}, {jsonCode: CONST.JSON_CODE.SUCCESS}])('reports failure for a response that does not confirm completion: %p', async (response) => {
+        // Given a response that is an error, or a success without a completed status
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce(response);
+
+        // When the action finishes
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then the confirmation can show the error and offer a retry, without claiming success or signing out
+        expect(result).toBe(false);
+        expect(SignInRedirect.default).not.toHaveBeenCalled();
+        expect(Growl.success).not.toHaveBeenCalled();
+    });
+
+    it('reports failure when the request fails before a response arrives', async () => {
+        // Given the connection drops during the request
+        makeRequestWithSideEffectsSpy.mockRejectedValueOnce(new Error('Connection lost'));
+
+        // When the action handles the failure
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then the failure goes back to the confirmation without a toast
+        expect(result).toBe(false);
+        expect(Growl.success).not.toHaveBeenCalled();
+    });
+
+    it('does not send or queue the request while offline', async () => {
+        // Given connectivity was lost before the action could send its request
+        jest.mocked(NetworkState.getIsOffline).mockReturnValue(true);
+
+        // When the confirmation tries to submit
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then reconnecting cannot later sign the member out
+        expect(result).toBe(false);
+        expect(makeRequestWithSideEffectsSpy).not.toHaveBeenCalled();
+        expect(writeSpy).not.toHaveBeenCalled();
     });
 });

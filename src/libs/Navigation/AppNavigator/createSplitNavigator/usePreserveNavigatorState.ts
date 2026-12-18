@@ -1,10 +1,11 @@
-import NAVIGATORS from '@src/NAVIGATORS';
+import type {State} from '@libs/Navigation/types';
 
 import type {NavigationState, ParamListBase, RouteProp, StackNavigationState} from '@react-navigation/native';
 
 import {useEffect} from 'react';
 
-const preservedNavigatorStates: Record<string, NavigationState> = {};
+// A tab route's nested state is copied in as it is, so it can still be partial when its navigator has not mounted yet.
+const preservedNavigatorStates: Record<string, State> = {};
 
 // Collects every route key at every level of the navigation tree so that
 // cleanPreservedNavigatorStates doesn't accidentally remove states for navigators
@@ -29,16 +30,8 @@ const cleanPreservedNavigatorStates = (state: NavigationState) => {
     }
 };
 
-const clearPreservedSearchNavigatorStates = () => {
-    for (const key of Object.keys(preservedNavigatorStates)) {
-        if (key.startsWith(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR)) {
-            delete preservedNavigatorStates[key];
-        }
-    }
-};
-
-// Preserved states belong to the authenticated session. They must be dropped on logout so the next
-// session can't restore them — e.g. restoreTabNavigatorRoutes reattaching a previous user's tab
+// Preserved states belong to the authenticated session. They must be dropped on logout and on copilot
+// account switches so the next session can't restore them — e.g. restoreTabNavigatorRoutes reattaching a previous user's tab
 // subtree to the public sign-in route (which shares the TAB_NAVIGATOR name).
 const clearPreservedNavigatorStates = () => {
     for (const key of Object.keys(preservedNavigatorStates)) {
@@ -48,7 +41,7 @@ const clearPreservedNavigatorStates = () => {
 
 const getPreservedNavigatorState = <T extends NavigationState = StackNavigationState<ParamListBase>>(key: string): T | undefined => preservedNavigatorStates[key] as T | undefined;
 
-const setPreservedNavigatorState = (key: string, state: NavigationState) => {
+const setPreservedNavigatorState = (key: string, state: State) => {
     preservedNavigatorStates[key] = state;
 };
 
@@ -63,4 +56,4 @@ function usePreserveNavigatorState(state: StackNavigationState<ParamListBase>, r
 
 export default usePreserveNavigatorState;
 
-export {getPreservedNavigatorState, setPreservedNavigatorState, cleanPreservedNavigatorStates, clearPreservedSearchNavigatorStates, clearPreservedNavigatorStates};
+export {getPreservedNavigatorState, setPreservedNavigatorState, cleanPreservedNavigatorStates, clearPreservedNavigatorStates};

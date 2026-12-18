@@ -10,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearFinancialForceErrorField, updateFinancialForceExporter} from '@libs/actions/connections/FinancialForce';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -34,9 +34,8 @@ function CertiniaPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const {config} = policy?.connections?.financialforce ?? {};
     const exportConfig = config?.export;
     // We use the logical OR (||) here instead of ?? because `exporter` could be an empty string on a fresh connection
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
     const selectedExporter = exportConfig?.exporter || policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.POLICY_ACCOUNTING_CERTINIA_PREFERRED_EXPORTER.path);
 

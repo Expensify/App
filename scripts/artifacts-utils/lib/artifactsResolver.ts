@@ -9,12 +9,13 @@ import {execFileSync} from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
+import iosArchiveClassifiers from '../ios/archiveClassifiers.json';
 import {getCredentials as getCredentialsFromCLI} from './githubCLI';
 
 /**
  * Shared resolver for Expensify's patched React Native prebuilt artifacts.
- * Resolves which artifact version to use by matching the local patches hash
- * against the `patchesHash` recorded in each candidate's Maven POM. Consumed via
+ * Resolves which artifact version to use by matching the local patches hash and Hermes version
+ * against the `patchesHash` and `hermesVersion` recorded in each candidate's Maven POM. Consumed via
  * `resolve-artifacts.ts` by Gradle (Android) and `patched_ios_artifacts.rb` (iOS).
  */
 
@@ -31,6 +32,9 @@ type ResolveOptions = {
     newDotRoot: string;
     isHybrid: boolean;
 };
+
+/** What a published artifact was built from, as recorded in its POM's `<properties>`. A property the POM does not carry is null. */
+type PomProperties = {patchesHash: string | null; hermesVersion: string | null};
 
 /** No prebuilt match (or no credentials): the caller builds react-native from source. Carries no secrets. */
 type SourceBuild = {
@@ -117,12 +121,15 @@ function getArtifactUrlPrefix(packageName: string, artifactId: string, version: 
  * `fetch` follows the redirect and drops the Authorization header on the
  * cross-origin hop, so the token reaches only the initial host, never the object store.
  */
-async function fetchWithToken(url: string, githubToken: string): Promise<string> {
-    const response = await fetch(url, {headers: {Authorization: `Bearer ${githubToken}`}});
+async function fetchFromMaven(url: string, githubToken: string, method: 'GET' | 'HEAD', shouldAllowMissing: boolean): Promise<Response | null> {
+    const response = await fetch(url, {method, headers: {Authorization: `Bearer ${githubToken}`}});
+    if (shouldAllowMissing && response.status === 404) {
+        return null;
+    }
     if (!response.ok) {
         throw new Error(`Request to ${url} failed with status ${response.status}`);
     }
-    return response.text();
+    return response;
 }
 
 function getReactNativeVersion(newDotRoot: string): string {
@@ -146,6 +153,20 @@ function computePatchesHash(newDotRoot: string, isHybrid: boolean): string {
     return execFileSync('bash', args, {encoding: 'utf8'}).trim();
 }
 
+/**
+ * The Hermes version this build links, read by the same script the publish workflows record it with, so the two can
+ * never disagree. The artifacts are not bundled with a Hermes engine, but their React code is compiled against the
+ * headers of one, so an artifact is only usable when its recorded Hermes version is the one this build links.
+ */
+function getLocalHermesVersion(newDotRoot: string): string {
+    const script = path.join(newDotRoot, 'scripts/artifacts-utils/get-hermes-version.sh');
+    const version = execFileSync('bash', [script, newDotRoot], {encoding: 'utf8'}).trim();
+    if (!version) {
+        throw new Error(`Could not read the Hermes version with ${script}`);
+    }
+    return version;
+}
+
 /** Published versions of the package that were built from the given react-native version. Requires `initGithubClient`. */
 async function getArtifactsCandidates(packageName: string, artifactId: string, rnVersion: string): Promise<string[]> {
     /* eslint-disable @typescript-eslint/naming-convention -- GitHub REST API params are snake_case */
@@ -158,22 +179,59 @@ async function getArtifactsCandidates(packageName: string, artifactId: string, r
     return versions.map((version) => version.name).filter((name) => name.startsWith(rnVersion));
 }
 
-async function getRemotePatchesHash(packageName: string, artifactId: string, version: string, githubToken: string): Promise<string | null> {
-    const pom = await fetchWithToken(`${getArtifactUrlPrefix(packageName, artifactId, version)}.pom`, githubToken);
-    return pom.match(/<patchesHash>([^<]+)<\/patchesHash>/)?.[1]?.trim() ?? null;
+function readPomProperty(pom: string, name: string): string | null {
+    return pom.match(new RegExp(`<${name}>([^<]+)</${name}>`))?.[1]?.trim() ?? null;
 }
 
-/** Returns null when no published artifact was built from the local patches — a legitimate result, not a failure. */
+async function getRemotePomProperties(urlPrefix: string, githubToken: string, shouldAllowMissing: boolean): Promise<PomProperties | null> {
+    const response = await fetchFromMaven(`${urlPrefix}.pom`, githubToken, 'GET', shouldAllowMissing);
+    if (response === null) {
+        return null;
+    }
+    const pom = await response.text();
+    return {patchesHash: readPomProperty(pom, 'patchesHash'), hermesVersion: readPomProperty(pom, 'hermesVersion')};
+}
+
+async function hasRequiredIOSArchives(urlPrefix: string, githubToken: string): Promise<boolean> {
+    const classifiers = Object.values(iosArchiveClassifiers.frameworks);
+    if (process.env.RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS === '1') {
+        classifiers.push(...Object.values(iosArchiveClassifiers.symbols));
+    }
+    const responses = await Promise.all(classifiers.map((classifier) => fetchFromMaven(`${urlPrefix}-${classifier}.tar.gz`, githubToken, 'HEAD', true)));
+    const missingClassifiers = classifiers.filter((_, index) => responses.at(index) === null);
+    if (missingClassifiers.length > 0) {
+        logWarn(`${LOG_PREFIX} Skipping ${urlPrefix}: Maven is missing the following iOS archives: ${missingClassifiers.join(', ')}.`);
+        return false;
+    }
+    return true;
+}
+
+/** Returns null when there is no usable artifact for the local patches and Hermes. */
 async function findMatchingArtifactsVersion(options: ResolveOptions, artifactId: string, githubToken: string): Promise<string | null> {
-    const {packageName, newDotRoot, isHybrid} = options;
+    const {packageName, newDotRoot, isHybrid, platform} = options;
     const localPatchesHash = computePatchesHash(newDotRoot, isHybrid);
+    const localHermesVersion = getLocalHermesVersion(newDotRoot);
     const rnVersion = getReactNativeVersion(newDotRoot);
     const candidates = await getArtifactsCandidates(packageName, artifactId, rnVersion);
     for (const candidate of candidates) {
-        const remoteHash = await getRemotePatchesHash(packageName, artifactId, candidate, githubToken);
-        if (remoteHash === localPatchesHash) {
-            return candidate;
+        const urlPrefix = getArtifactUrlPrefix(packageName, artifactId, candidate);
+        const remote = await getRemotePomProperties(urlPrefix, githubToken, platform === 'ios');
+        if (remote === null) {
+            logWarn(`${LOG_PREFIX} Skipping ${packageName}:${candidate}: Maven POM is missing.`);
+            continue;
         }
+        if (remote.patchesHash !== localPatchesHash) {
+            continue;
+        }
+        if (remote.hermesVersion !== localHermesVersion) {
+            logWarn(`${LOG_PREFIX} Skipping ${packageName}:${candidate}: built against Hermes ${remote.hermesVersion ?? 'unknown'}, but this build links Hermes ${localHermesVersion}.`);
+            continue;
+        }
+        // GitHub Packages can list a version before all of its archives have been uploaded.
+        if (platform === 'ios' && !(await hasRequiredIOSArchives(urlPrefix, githubToken))) {
+            continue;
+        }
+        return candidate;
     }
     return null;
 }

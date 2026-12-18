@@ -1,15 +1,15 @@
 import type {MeasureParentContainerAndCursorCallback} from '@components/AutoCompleteSuggestions/types';
-import type {TextSelection} from '@components/Composer/types';
+import type {CustomSelectionChangeEvent, TextSelection} from '@components/Composer/types';
 import {useDragAndDropState} from '@components/DragAndDrop/Provider';
 
 import usePrevious from '@hooks/usePrevious';
 
 import type {ForwardedRef} from 'react';
-import type {TextInputSelectionChangeEvent} from 'react-native';
 
 import React, {useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 
+import type {SuggestionHotkeyEvent} from './ComposerContext';
 import type {SuggestionsRef} from './ReportActionCompose';
 
 import SuggestionEmoji from './SuggestionEmoji';
@@ -96,13 +96,13 @@ function Suggestions({
     /**
      * Listens for keyboard shortcuts and applies the action
      */
-    const triggerHotkeyActions = (e: KeyboardEvent) => {
+    const triggerHotkeyActions = (e: SuggestionHotkeyEvent) => {
         const emojiHandler = suggestionEmojiRef.current?.triggerHotkeyActions(e);
         const mentionHandler = suggestionMentionRef.current?.triggerHotkeyActions(e);
         return emojiHandler ?? mentionHandler;
     };
 
-    const onSelectionChange = (e: TextInputSelectionChangeEvent) => {
+    const onSelectionChange = (e: CustomSelectionChangeEvent) => {
         const emojiHandler = suggestionEmojiRef.current?.onSelectionChange?.(e);
         suggestionMentionRef.current?.onSelectionChange?.(e);
         return emojiHandler;

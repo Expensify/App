@@ -17,10 +17,9 @@ import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 type ArchiveWorkspaceFlowProps = {
@@ -32,6 +31,9 @@ type ArchiveWorkspaceFlowProps = {
 
     /** Called when the workspace has been archived (optimistically while offline, or after a successful online archive) */
     onArchiveComplete?: () => void;
+
+    /** Called after the user confirms archiving */
+    onConfirm?: () => void;
 };
 
 /**
@@ -42,27 +44,25 @@ type ArchiveWorkspaceFlowProps = {
  * On mount (once the data is ready) it shows the archive confirmation modal. Unlike deleting, archiving doesn't
  * change the subscription or bill the user, so none of the delete flow's billing pre-checks apply here.
  */
-function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveWorkspaceFlowProps) {
+function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete, onConfirm}: ArchiveWorkspaceFlowProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     const {showConfirmModal, closeModal} = useConfirmModal();
 
-    const [policy, policyResult] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
 
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
-    const [cardFeeds, cardFeedsResult] = useCardFeeds(policyID);
-    const [cardsList, cardsListResult] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${workspaceAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {
+    const [cardFeeds] = useCardFeeds(policyID);
+    const [cardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${workspaceAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {
         selector: filterInactiveCards,
     });
-
-    const isLoadingData = isLoadingOnyxValue(policyResult, cardFeedsResult, cardsListResult);
 
     const hasCardFeedOrExpensifyCard =
         !isEmptyObject(cardFeeds) ||
         !isEmptyObject(cardsList) ||
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- both flags are `boolean | undefined`, so we need a logical OR here; `??` would stop at an explicit `false` and never check the second flag
+        // both flags are `boolean | undefined`, so we need a logical OR here; `??` would stop at an explicit `false` and never check the second flag
         ((policy?.areExpensifyCardsEnabled || policy?.areCompanyCardsEnabled) && policy?.policyAccountID);
     const hasExpensifyCardsEnabledOnWorkspace = !!policy?.areExpensifyCardsEnabled && !!policy?.policyAccountID;
 
@@ -70,48 +70,45 @@ function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveW
     const isPendingArchive = !!policy?.archivedDate && !!policy?.pendingAction;
     const prevIsPendingArchive = usePrevious(isPendingArchive);
 
-    const hideArchiveErrorModal = useCallback(() => {
+    const hideArchiveErrorModal = () => {
         dismissWorkspaceError(policyID, policy?.pendingAction);
-    }, [policyID, policy?.pendingAction]);
+    };
 
-    const dismissArchiveFlow = useCallback(() => {
+    const dismissArchiveFlow = () => {
         hideArchiveErrorModal();
         onDismiss();
-    }, [hideArchiveErrorModal, onDismiss]);
+    };
 
-    const showGenericArchiveErrorModal = useCallback(
-        (errorMessage: string) => {
-            if (!isFocused) {
-                dismissArchiveFlow();
-                return;
-            }
+    const showGenericArchiveErrorModal = (errorMessage: string) => {
+        if (!isFocused) {
+            dismissArchiveFlow();
+            return;
+        }
 
-            const prompt = CONST.HTML_TAG_REGEX.test(errorMessage) ? (
-                <View style={[styles.renderHTML, styles.flexRow]}>
-                    <RenderHTML
-                        html={errorMessage}
-                        onConciergeLinkPress={() => {
-                            closeModal();
-                            dismissArchiveFlow();
-                        }}
-                    />
-                </View>
-            ) : (
-                errorMessage
-            );
+        const prompt = CONST.HTML_TAG_REGEX.test(errorMessage) ? (
+            <View style={[styles.renderHTML, styles.flexRow]}>
+                <RenderHTML
+                    html={errorMessage}
+                    onConciergeLinkPress={() => {
+                        closeModal();
+                        dismissArchiveFlow();
+                    }}
+                />
+            </View>
+        ) : (
+            errorMessage
+        );
 
-            showConfirmModal({
-                title: translate('workspace.common.archive'),
-                prompt,
-                confirmText: translate('common.buttonConfirm'),
-                shouldShowCancelButton: false,
-                shouldHandleNavigationBack: false,
-            }).then(() => {
-                dismissArchiveFlow();
-            });
-        },
-        [closeModal, dismissArchiveFlow, isFocused, showConfirmModal, styles.flexRow, styles.renderHTML, translate],
-    );
+        showConfirmModal({
+            title: translate('workspace.common.archive'),
+            prompt,
+            confirmText: translate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+            shouldHandleNavigationBack: false,
+        }).then(() => {
+            dismissArchiveFlow();
+        });
+    };
 
     const getArchiveConfirmationPrompt = () => {
         if (hasExpensifyCardsEnabledOnWorkspace) {
@@ -143,6 +140,7 @@ function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveW
                 policyID,
                 policyName,
             });
+            onConfirm?.();
 
             if (isOffline) {
                 closeModal();
@@ -154,7 +152,7 @@ function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveW
 
     const hasStartedRef = useRef(false);
     useEffect(() => {
-        if (hasStartedRef.current || isLoadingData) {
+        if (hasStartedRef.current) {
             return;
         }
         hasStartedRef.current = true;

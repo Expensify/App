@@ -26,9 +26,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {RequireFieldsRuleForm, RequireFieldsRuleSettingFieldKey} from '@src/types/form/RequireFieldsRuleForm';
 import type {PolicyCategory} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import FieldRequirementsDirectionToggle from './FieldRequirementsDirectionToggle';
@@ -65,31 +64,23 @@ function FieldRequirementSettingRow({
     const theme = useTheme();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close', 'Lightbulb']);
-    const [dismissedProductTraining, dismissedProductTrainingMetadata] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING);
+    const [dismissedProductTraining] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING);
 
     const isCouplingDisabled = isRequireFieldsFieldCouplingDisabled(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields);
     const couplingTooltipKey = getRequireFieldsFieldCouplingTooltipKey(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields, couplingInteractionFields);
     const couplingTooltip = couplingTooltipKey ? translate(`workspace.rules.requireFieldsRule.${couplingTooltipKey}`) : undefined;
     const couplingTooltipName = couplingTooltipKey ? REQUIRE_FIELDS_COUPLING_TOOLTIP_NAMES[couplingTooltipKey] : undefined;
-    // Wait for the NVP so an already-dismissed tooltip doesn't flash before the dismissal arrives.
-    const shouldDisplayCouplingTooltip =
-        !!couplingTooltip &&
-        !!couplingTooltipName &&
-        !isLoadingOnyxValue(dismissedProductTrainingMetadata) &&
-        !isProductTrainingElementDismissed(couplingTooltipName, dismissedProductTraining);
+    const shouldDisplayCouplingTooltip = !!couplingTooltip && !!couplingTooltipName && !isProductTrainingElementDismissed(couplingTooltipName, dismissedProductTraining);
 
-    const hideCouplingTooltip = useCallback(
-        (isDismissedUsingCloseButton = false) => {
-            if (!couplingTooltipName) {
-                return;
-            }
+    const hideCouplingTooltip = (isDismissedUsingCloseButton = false) => {
+        if (!couplingTooltipName) {
+            return;
+        }
 
-            dismissProductTraining(couplingTooltipName, isDismissedUsingCloseButton);
-        },
-        [couplingTooltipName],
-    );
+        dismissProductTraining(couplingTooltipName, isDismissedUsingCloseButton);
+    };
 
-    const renderCouplingTooltipContent = useCallback(() => {
+    const renderCouplingTooltipContent = () => {
         return (
             <View fsClass={CONST.FULLSTORY.CLASS.UNMASK}>
                 <View style={[styles.alignItemsCenter, styles.flexRow, styles.justifyContentCenter, styles.textAlignCenter, styles.gap3, styles.pv2, styles.ph2]}>
@@ -119,24 +110,7 @@ function FieldRequirementSettingRow({
                 </View>
             </View>
         );
-    }, [
-        couplingTooltip,
-        expensifyIcons.Close,
-        expensifyIcons.Lightbulb,
-        hideCouplingTooltip,
-        styles.alignItemsCenter,
-        styles.flexRow,
-        styles.flexShrink1,
-        styles.gap3,
-        styles.justifyContentCenter,
-        styles.ph2,
-        styles.productTrainingTooltipText,
-        styles.pv2,
-        styles.textAlignCenter,
-        theme.icon,
-        theme.tooltipHighlightText,
-        translate,
-    ]);
+    };
 
     const handleSelectSetting = (newSetting: FieldRequirementsDirection | undefined) => {
         if (!canWriteRules || isCouplingDisabled) {
@@ -165,6 +139,7 @@ function FieldRequirementSettingRow({
                     isOn={setting === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE}
                     disabled={isDisabled}
                     accessibilityLabel={label}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_FIELD_TOGGLE}
                     onToggle={(isOn) => handleSelectSetting(isOn ? CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE)}
                 />
             )}

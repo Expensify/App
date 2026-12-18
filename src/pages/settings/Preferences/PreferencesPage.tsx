@@ -1,4 +1,5 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
+import LottieAnimations from '@components/LottieAnimations';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -12,14 +13,17 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSectionIllustrationWithMotion from '@hooks/useSectionIllustrationWithMotion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {togglePlatformMute, updateNewsletterSubscription} from '@libs/actions/User';
 import getPlatform from '@libs/getPlatform';
 import type Platform from '@libs/getPlatform/types';
 import Navigation from '@libs/Navigation/Navigation';
+import {getFormattedAddress} from '@libs/PersonalDetailsUtils';
 
 import colors from '@styles/theme/colors';
 import {getBaseTheme} from '@styles/theme/utils';
@@ -33,11 +37,8 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import React from 'react';
 import {View} from 'react-native';
 
-import usePreferencesSectionIllustration from './usePreferencesSectionIllustration';
-
 function PreferencesPage() {
     const {getCurrencySymbol} = useCurrencyListActions();
-    const preferencesIllustration = usePreferencesSectionIllustration();
     const [priorityMode] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
 
     const platform = getPlatform(true);
@@ -47,12 +48,16 @@ function PreferencesPage() {
     const [preferredTheme] = useOnyx(ONYXKEYS.PREFERRED_THEME);
     const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
+    const [formattedHomeAddress] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {selector: getFormattedAddress});
+    const {isBetaEnabled} = usePermissions();
 
     const personalPolicy = usePolicy(personalPolicyID);
 
     const paymentCurrency = personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD;
 
     const styles = useThemeStyles();
+
+    const preferencesIllustration = useSectionIllustrationWithMotion(LottieAnimations.PreferencesDJ, 'DjBoothReferenceHands', styles.preferencesStaticIllustration);
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     useDocumentTitle(translate('common.preferences'));
@@ -64,15 +69,14 @@ function PreferencesPage() {
             shouldShowOfflineIndicatorInWideScreen
             testID="PreferencesPage"
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 title={translate('common.preferences')}
-                shouldUseHeadlineHeader
-                shouldShowBackButton={shouldUseNarrowLayout}
                 shouldDisplaySearchRouter
-                shouldDisplayHelpButton
-                onBackButtonPress={Navigation.goBack}
             />
-            <ScrollView contentContainerStyle={styles.pt3}>
+            <ScrollView
+                contentContainerStyle={styles.pt3}
+                addBottomSafeAreaPadding
+            >
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
                     <Section
                         title={translate('preferencesPage.appSection.title')}
@@ -95,6 +99,7 @@ function PreferencesPage() {
                                 <View style={[styles.flex1, styles.alignItemsEnd]}>
                                     <Switch
                                         accessibilityLabel={translate('preferencesPage.receiveRelevantFeatureUpdatesAndExpensifyNews')}
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.FEATURE_UPDATES_SWITCH}
                                         isOn={account?.isSubscribedToNewsletter ?? true}
                                         onToggle={updateNewsletterSubscription}
                                     />
@@ -112,6 +117,7 @@ function PreferencesPage() {
                                 <View style={[styles.flex1, styles.alignItemsEnd]}>
                                     <Switch
                                         accessibilityLabel={translate('preferencesPage.muteAllSounds')}
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.MUTE_ALL_SOUNDS_SWITCH}
                                         isOn={isPlatformMuted ?? false}
                                         onToggle={() => togglePlatformMute(platform, mutedPlatforms)}
                                     />
@@ -119,6 +125,7 @@ function PreferencesPage() {
                             </View>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_PRIORITY_MODE)}
+                                linkRoute={ROUTES.SETTINGS_PRIORITY_MODE}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.PRIORITY_MODE}
                             >
                                 <MenuItemField.Row
@@ -130,6 +137,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_LANGUAGE)}
+                                linkRoute={ROUTES.SETTINGS_LANGUAGE}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.LANGUAGE}
                             >
                                 <MenuItemField.Row
@@ -142,6 +150,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_PAYMENT_CURRENCY)}
+                                linkRoute={ROUTES.SETTINGS_PAYMENT_CURRENCY}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.PAYMENT_CURRENCY}
                             >
                                 <MenuItemField.Row
@@ -153,6 +162,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_THEME)}
+                                linkRoute={ROUTES.SETTINGS_THEME}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.THEME}
                             >
                                 <MenuItemField.Row
@@ -164,6 +174,28 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                         </View>
                     </Section>
+                    {isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS) && (
+                        <Section
+                            title={translate('preferencesPage.distanceSection.title')}
+                            titleStyles={styles.accountSettingsSectionTitle}
+                            childrenStyles={styles.pt3}
+                            isCentralPane
+                        >
+                            <MenuItemSectionRoot
+                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_HOME_ADDRESS)}
+                                linkRoute={ROUTES.SETTINGS_HOME_ADDRESS}
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.HOME_ADDRESS}
+                            >
+                                <MenuItemField.Row
+                                    name={translate('privatePersonalDetails.address')}
+                                    value={formattedHomeAddress}
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Chevron />
+                                </MenuItemField.Row>
+                            </MenuItemSectionRoot>
+                        </Section>
+                    )}
                 </View>
             </ScrollView>
         </ScreenWrapper>

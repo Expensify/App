@@ -19,6 +19,7 @@ import {canAddTransaction, getBillableAndTaxTotal, getMoneyRequestSpendBreakdown
 import {hasNonReimbursableTransactions} from '@libs/TransactionUtils';
 
 import {resolveLayoutSpacing} from '@styles/layoutSpacing';
+import variables from '@styles/variables';
 
 import {getAddExpenseDropdownOptions} from '@userActions/IOU/StartExpenseFlows';
 
@@ -98,6 +99,11 @@ function MoneyRequestReportListFooter({report, policy, transactions, hasPendingA
     const addExpenseDropdownOptions = getAddExpenseDropdownOptions({
         translate,
         icons: expensifyIcons,
+        sentryLabels: {
+            createExpense: CONST.SENTRY_LABEL.REPORT.LIST_FOOTER.CREATE_EXPENSE,
+            trackDistance: CONST.SENTRY_LABEL.REPORT.LIST_FOOTER.TRACK_DISTANCE,
+            addExistingExpense: CONST.SENTRY_LABEL.REPORT.LIST_FOOTER.ADD_EXISTING_EXPENSE,
+        },
         iouReportID: report?.reportID,
         policy,
         userBillingGracePeriodEnds,
@@ -119,6 +125,8 @@ function MoneyRequestReportListFooter({report, policy, transactions, hasPendingA
                         isLoadMore
                         containerStyle={styles.mhn5}
                         shouldUseNarrowLayout={false}
+                        // Not rendered beside the Spend column, so keep the skeleton's original width.
+                        sidebarWidth={variables.sideBarWithLHBWidth}
                     />
                 </View>
             )}
@@ -148,6 +156,7 @@ function MoneyRequestReportListFooter({report, policy, transactions, hasPendingA
                                 horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
                                 vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
                             }}
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.LIST_FOOTER.ADD_EXPENSE}
                         />
                     </OfflineWithFeedback>
                 )}

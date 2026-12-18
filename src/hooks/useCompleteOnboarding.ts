@@ -2,8 +2,11 @@ import isSidePanelReportSupported from '@components/SidePanel/isSidePanelReportS
 
 import {createWorkspace, generateDefaultWorkspaceName, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {completeOnboarding, extractRHPVariantFromResponse} from '@libs/actions/Report';
+import {joinAccountingIntegrationWaitlist, joinIntegrationWaitlist} from '@libs/actions/User';
 import {setOnboardingAdminsChatReportID, setOnboardingPolicyID} from '@libs/actions/Welcome';
 import type {OnboardingFeatureMapItem} from '@libs/actions/Welcome/OnboardingFeatures';
+import type {OnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
+import {getIntegrationWaitlistField, isOnboardingAccountingWaitlist, isWaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import Log from '@libs/Log';
 import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -15,12 +18,14 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import useActivePolicy from './useActivePolicy';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useHasActiveAdminPolicies from './useHasActiveAdminPolicies';
 import useHasOwnedPaidPolicy from './useHasOwnedPaidPolicy';
+import useIsAnonymousUser from './useIsAnonymousUser';
 import useLastWorkspaceNumber from './useLastWorkspaceNumber';
 import useLocalize from './useLocalize';
 import useOnboardingMessages from './useOnboardingMessages';
@@ -32,6 +37,8 @@ type CompleteOnboardingParams = {
     featuresMap: OnboardingFeatureMapItem[];
     userReportedIntegration?: OnboardingAccounting;
     userReportedIntegrationName?: string;
+    /** Only explicitly selected catalog waitlist choices opt the user in; custom software text does not. */
+    waitlistConnectionName?: OnboardingAccountingWaitlist;
 };
 
 function useCompleteOnboarding() {
@@ -59,11 +66,12 @@ function useCompleteOnboarding() {
     const [adminsChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${onboardingAdminsChatReportID}`);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const isAnonymousUser = useIsAnonymousUser();
     const [isLoading, setIsLoading] = useState(false);
 
     const groupPolicy = Object.values(allPolicies ?? {}).find((policy) => isGroupPolicy(policy) && isPolicyAdmin(policy, currentUserPersonalDetails.email));
 
-    const completeOnboardingFlow = async ({featuresMap, userReportedIntegration, userReportedIntegrationName}: CompleteOnboardingParams) => {
+    const completeOnboardingFlow = async ({featuresMap, userReportedIntegration, userReportedIntegrationName, waitlistConnectionName}: CompleteOnboardingParams) => {
         if (!onboardingPurposeSelected || !onboardingCompanySize) {
             return;
         }
@@ -76,6 +84,20 @@ function useCompleteOnboarding() {
             const resolvedIntegration = isAccountingEnabled ? userReportedIntegration : undefined;
             const resolvedIntegrationName = resolvedIntegration === 'other' ? userReportedIntegrationName : undefined;
             const email = currentUserPersonalDetails.email ?? '';
+            // Read signup state before workspace creation writes, so repeated completion attempts don't duplicate confirmed or queued membership.
+            const waitlist =
+                isAccountingEnabled && resolvedIntegration === 'other' && waitlistConnectionName && isOnboardingAccountingWaitlist(waitlistConnectionName)
+                    ? waitlistConnectionName
+                    : undefined;
+            const waitlistState = waitlist
+                ? await Onyx.multiGet([
+                      ONYXKEYS.ACCOUNT,
+                      ONYXKEYS.NVP_ODOO_WAITLIST,
+                      ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST,
+                      ONYXKEYS.NVP_ACCOUNTING_INTEGRATION_WAITLIST,
+                      ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS,
+                  ])
+                : undefined;
 
             const {adminsChatReportID, policyID} = shouldCreateWorkspace
                 ? createWorkspace({
@@ -102,11 +124,29 @@ function useCompleteOnboarding() {
                       conciergeChat,
                       delegateAccountID,
                   })
-                : {adminsChatReportID: onboardingAdminsChatReportID, policyID: onboardingPolicyID};
+                : {adminsChatReportID: onboardingAdminsChatReportID ?? groupPolicy?.chatReportIDAdmins?.toString(), policyID: onboardingPolicyID ?? groupPolicy?.id};
 
             if (shouldCreateWorkspace) {
                 setOnboardingAdminsChatReportID(adminsChatReportID);
                 setOnboardingPolicyID(policyID);
+            }
+
+            // Queue signup as a persisted write before completing onboarding, so a reload during CompleteGuidedSetup can't drop it.
+            if (waitlist && waitlistState) {
+                const [account, odooWaitlist, exactOnlineWaitlist, accountingWaitlist, requests] = waitlistState;
+                if (isWaitlistIntegration(waitlist)) {
+                    const isJoined = waitlist === CONST.POLICY.CONNECTIONS.NAME.ODOO ? odooWaitlist : exactOnlineWaitlist;
+                    const isPending = account?.pendingFields?.[getIntegrationWaitlistField(waitlist)];
+                    if (!isJoined && !isPending) {
+                        joinIntegrationWaitlist(waitlist);
+                    }
+                } else if (policyID) {
+                    const isJoined = accountingWaitlist?.some((entry) => entry.policyID === policyID && entry.connectionName === waitlist);
+                    const isPending = requests?.[policyID]?.[waitlist]?.pendingAction;
+                    if (!isJoined && !isPending) {
+                        joinAccountingIntegrationWaitlist(policyID, waitlist);
+                    }
+                }
             }
 
             const response = await completeOnboarding({
@@ -143,6 +183,7 @@ function useCompleteOnboarding() {
                 isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
                 conciergeReportID,
                 reportNameValuePairs,
+                isAnonymousUser,
                 policyID,
                 adminsChatReportID,
                 (currentUserPersonalDetails.email ?? '').includes('+'),

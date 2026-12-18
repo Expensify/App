@@ -12,6 +12,7 @@ const lightTheme = {
     border: colors.productLight400,
     borderLighter: colors.productLight400,
     borderFocus: colors.green400,
+    borderSelected: colors.productLight500,
     icon: colors.productLight700,
     iconMenu: colors.green400,
     iconHovered: colors.productLight900,
@@ -67,6 +68,7 @@ const lightTheme = {
     textDark: colors.productLight900,
     textReversed: colors.productDark900,
     textBackground: colors.productLight200,
+    textSelectionBackground: colors.blue100,
     textMutedReversed: colors.productLight700,
     textError: colors.tangerine600,
     textSuccess: colors.green600,
@@ -99,6 +101,8 @@ const lightTheme = {
     badgeDangerBG: colors.tangerine200,
     badgeSuccessText: colors.green700,
     badgeDangerText: colors.tangerine700,
+    badgeInfoBG: colors.blue200,
+    badgeInfoText: colors.blue700,
     badgeAdHoc: colors.pink600,
     badgeAdHocHover: colors.pink700,
     badgeOfferBG: colors.pink200,
@@ -209,6 +213,10 @@ const lightTheme = {
         unreported: {
             backgroundColor: colors.productLight400,
             textColor: colors.productLight900,
+        },
+        canceled: {
+            backgroundColor: colors.yellow200,
+            textColor: colors.yellow700,
         },
     },
 

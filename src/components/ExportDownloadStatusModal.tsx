@@ -13,6 +13,7 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {isMobileSafari} from '@libs/Browser';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import fileDownload from '@libs/fileDownload';
+import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
 
 import {sendExportFileFromConcierge} from '@userActions/Export';
@@ -23,6 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Session} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -34,6 +36,20 @@ import RenderHTML from './RenderHTML';
 import Text from './Text';
 
 const selectEncryptedAuthToken = (session: OnyxEntry<Session>) => session?.encryptedAuthToken;
+
+/**
+ * Determines the secure download type from the file extension, as the backend also chooses the bucket based on the
+ * file's extension.
+ */
+function getSecureDownloadType(fileName: string): ValueOf<typeof CONST.SECURE_DOWNLOAD_TYPE> {
+    if (fileName.endsWith('.csv')) {
+        return CONST.SECURE_DOWNLOAD_TYPE.CSV_EXPORT;
+    }
+    if (fileName.endsWith('.aba')) {
+        return CONST.SECURE_DOWNLOAD_TYPE.ABA_FILE;
+    }
+    return CONST.SECURE_DOWNLOAD_TYPE.PDF_REPORT;
+}
 
 type ExportDownloadStatusModalProps = {
     /** The export ID to subscribe to */
@@ -95,9 +111,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
             return;
         }
         const baseURL = getOldDotURLFromEnvironment(environment);
-        const isCSV = fileName.endsWith('.csv');
-        const secureType = isCSV ? CONST.SECURE_DOWNLOAD_TYPE.CSV_EXPORT : CONST.SECURE_DOWNLOAD_TYPE.PDF_REPORT;
-        const url = buildSecureDownloadURL({baseURL, secureType, fileName, downloadName: fileName, email: currentUserLogin});
+        const url = buildSecureDownloadURL({baseURL, secureType: getSecureDownloadType(fileName), fileName, downloadName: fileName, email: currentUserLogin});
         fileDownload(translate, addEncryptedAuthTokenToURL(url, encryptedAuthToken ?? '', true), fileName, '', isMobileSafari(), undefined, undefined, undefined, undefined, false);
     };
 
@@ -143,6 +157,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                     </View>
                     <Text style={styles.mb5}>{translate('exportDownload.preparingBody')}</Text>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.SEND_FROM_CONCIERGE}
                         onPress={handleSendFromConcierge}
                         style={styles.w100}
                     >
@@ -158,6 +173,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                     <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.conciergeTitle')}</Text>
                     <Text style={styles.mb5}>{translate('exportDownload.conciergeBody')}</Text>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.GO_TO_CONCIERGE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         onPress={handleGoToConcierge}
                         style={styles.w100}
@@ -165,6 +181,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                         <Button.Text>{translate('exportDownload.goToConcierge')}</Button.Text>
                     </Button>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.CLOSE}
                         onPress={onClose}
                         style={[styles.w100, styles.mt3]}
                     >
@@ -180,6 +197,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                     <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.noReceiptsTitle')}</Text>
                     <Text style={styles.mb5}>{translate('exportDownload.noReceiptsBody')}</Text>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.CLOSE}
                         onPress={onClose}
                         style={styles.w100}
                     >
@@ -220,8 +238,17 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                 <>
                     <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.readyTitle')}</Text>
                     {isTruncated && <Text style={styles.mb2}>{translate('exportDownload.truncatedBody')}</Text>}
+                    {getSkippedABAReportsMessages(displayedExport?.skippedReportIDs, translate).map((message) => (
+                        <Text
+                            key={message}
+                            style={styles.mb2}
+                        >
+                            {message}
+                        </Text>
+                    ))}
                     {renderPartialBody()}
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.DOWNLOAD_FILE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         onPress={handleDownloadFile}
                         style={styles.w100}
@@ -234,6 +261,15 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
 
         if (isFailed) {
             const getDefaultFailedBody = () => {
+                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES) {
+                    return translate('iou.payViaABADifferentWorkspaces');
+                }
+                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT) {
+                    return translate('iou.submittersMissingABADepositAccount');
+                }
+                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.NOTHING_TO_PAY) {
+                    return translate('iou.nothingToPayViaABA');
+                }
                 if (exportType === CONST.EXPORT_DOWNLOAD.TYPE.CSV) {
                     return translate('exportDownload.csvFailedBody');
                 }
@@ -248,6 +284,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                     <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.failedTitle')}</Text>
                     {!!resolvedFailedBody && <Text style={styles.mb5}>{resolvedFailedBody}</Text>}
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.CLOSE}
                         onPress={onClose}
                         style={styles.w100}
                     >

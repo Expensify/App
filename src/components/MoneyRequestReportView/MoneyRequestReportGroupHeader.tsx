@@ -5,7 +5,7 @@ import Text from '@components/Text';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
-import useTheme from '@hooks/useTheme';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDecodedFullCategoryName} from '@libs/CategoryUtils';
@@ -67,7 +67,7 @@ function MoneyRequestReportGroupHeader({
 }: MoneyRequestReportGroupHeaderProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
-    const theme = useTheme();
+    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout: shouldUseNarrowLayoutHook} = useResponsiveLayoutOnWideRHP();
     const shouldUseNarrowLayout = shouldUseNarrowLayoutProp ?? shouldUseNarrowLayoutHook;
@@ -84,15 +84,7 @@ function MoneyRequestReportGroupHeader({
     };
 
     const groupHeaderStyle = !shouldUseNarrowLayout
-        ? [
-              {minHeight: variables.tableGroupRowHeight},
-              styles.justifyContentCenter,
-              styles.highlightBG,
-              styles.pv2,
-              styles.ph3,
-              styles.borderBottom,
-              isSelected && {borderColor: theme.buttonHoveredBG},
-          ]
+        ? [{minHeight: variables.tableGroupRowHeight}, styles.justifyContentCenter, styles.highlightBG, styles.pv2, styles.ph3, StyleUtils.getSelectedBorderBottomStyle(isSelected)]
         : [styles.ph4, styles.pv3, styles.borderBottom];
 
     return (
@@ -101,6 +93,7 @@ function MoneyRequestReportGroupHeader({
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
                     {shouldShowCheckbox && (
                         <Checkbox
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.GROUP_HEADER_CHECKBOX}
                             isChecked={isSelected}
                             isIndeterminate={isIndeterminate}
                             disabled={isDisabled}

@@ -1,3 +1,5 @@
+import FSClassView from '@components/FSClassView';
+import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import type {ListItem} from '@components/SelectionList/types';
@@ -17,7 +19,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {getStableReportSelector} from '@src/selectors/Report';
 
 import React from 'react';
-import {View} from 'react-native';
 
 import type {ChatListItemProps, ReportActionListItemType} from './types';
 
@@ -26,7 +27,6 @@ import type {ChatListItemProps, ReportActionListItemType} from './types';
  */
 function ChatListItem<TItem extends ListItem>({
     item,
-    isFocused,
     showTooltip,
     isDisabled,
     canSelectMultiple,
@@ -36,6 +36,7 @@ function ChatListItem<TItem extends ListItem>({
     onLongPressRow,
     shouldSyncFocus,
 }: ChatListItemProps<TItem>) {
+    const isFocused = useIsSearchRowFocused(item.keyForList);
     const reportActionItem = item as unknown as ReportActionListItemType;
     const [reportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportActionItem?.reportID}`, {selector: getStableReportSelector});
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportActionItem?.childReportID}`);
@@ -77,9 +78,9 @@ function ChatListItem<TItem extends ListItem>({
             pressableWrapperStyle={[pageGutterMargin, StyleUtils.getSearchRowBackgroundStyle(isSelected), styles.br2]}
             hoverStyle={isSelected && styles.activeComponentBG}
         >
-            <View
+            <FSClassView
                 style={[styles.flex1, styles.justifyContentBetween, styles.userSelectNone]}
-                fsClass={fsClass}
+                forwardedFSClass={fsClass}
             >
                 <ReportActionItem
                     action={reportActionItem}
@@ -95,7 +96,7 @@ function ChatListItem<TItem extends ListItem>({
                     shouldShowBorder
                     reportsParentHierarchy={reportsParentHierarchy}
                 />
-            </View>
+            </FSClassView>
         </ListItemComposed>
     );
 }

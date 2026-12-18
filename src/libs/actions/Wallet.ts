@@ -1,13 +1,16 @@
 import * as API from '@libs/API';
-import type {AcceptWalletTermsParams, AnswerQuestionsForWalletParams, UpdatePersonalDetailsForWalletParams, VerifyIdentityParams} from '@libs/API/parameters';
+import type {AcceptWalletTermsParams, AnswerQuestionsForWalletParams, CreateDigitalWalletParams, UpdatePersonalDetailsForWalletParams, VerifyIdentityParams} from '@libs/API/parameters';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import {isHttpSuccess, parseHttpResponse} from '@libs/MultifactorAuthentication/shared/helpers';
+import type {WalletAuthentication} from '@libs/Wallet/types';
+import WalletProvisioningError from '@libs/Wallet/WalletProvisioningError';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ProvisioningCardData, WalletAdditionalQuestionDetails} from '@src/types/onyx';
 
-import type {AndroidCardData, IOSEncryptPayload} from '@expensify/react-native-wallet';
+import type {AndroidCardData, AndroidPaymentCredentialsResponse, IOSEncryptPayload} from '@expensify/react-native-wallet';
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -303,29 +306,61 @@ function clearWalletAdditionalDetailsErrors(currentErrorCode?: string | null) {
     });
 }
 
-function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, certificates: string[], cardID: number): Promise<IOSEncryptPayload> {
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, {
+function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, certificates: string[], cardID: number, authentication?: WalletAuthentication): Promise<IOSEncryptPayload> {
+    const params: CreateDigitalWalletParams = {
         platform: 'ios',
         appVersion: pkg.version,
         certificates: JSON.stringify({certificates}),
         nonce,
         nonceSignature,
         cardID,
-    })
+    };
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    return API.makeRequestWithSideEffects(
+        SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET,
+        authentication ? {...params, signedChallenge: JSON.stringify(authentication.signedChallenge), authenticationMethod: authentication.authenticationMethod} : params,
+    )
         .then((response) => {
+            // The server response has no type for the pass data, and only the authenticated flow checks the fields below.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const data = response as unknown as IOSEncryptPayload;
+            if (authentication) {
+                const parsed = parseHttpResponse(response?.jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, response?.message);
+                if (!isHttpSuccess(parsed.httpStatusCode)) {
+                    throw new WalletProvisioningError(parsed);
+                }
+                if (![data?.encryptedPassData, data?.activationData, data?.ephemeralPublicKey].every((value) => typeof value === 'string' && value.length > 0)) {
+                    throw new WalletProvisioningError({httpStatusCode: undefined, reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNRECOGNIZED, message: undefined});
+                }
+            }
             return {
                 encryptedPassData: data.encryptedPassData,
                 activationData: data.activationData,
                 ephemeralPublicKey: data.ephemeralPublicKey,
-            } as IOSEncryptPayload;
+            };
         })
         .catch((error) => {
+            if (authentication) {
+                throw error instanceof WalletProvisioningError
+                    ? error
+                    : new WalletProvisioningError(parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, undefined));
+            }
             Log.warn(`issuerEncryptPayloadCallback error: ${error}`);
+            // On failure the native wallet has always received an empty object; a typed value would change what it gets.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             return {} as IOSEncryptPayload;
         });
 }
+
+// The backend returns the wallet provisioning token as 64 hex characters
+const WALLET_PROVISIONING_TOKEN_REGEX = /^[0-9a-f]{64}$/i;
+
+type GoogleWalletProvisioningResult = {
+    cardData: AndroidCardData;
+
+    /** Set only when a verified UK/EU call asked for it and the backend returned one */
+    walletProvisioningToken?: string;
+};
 
 /**
  * Add card to digital wallet
@@ -333,28 +368,66 @@ function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, cer
  * @param walletAccountID ID of the wallet on user's phone
  * @param deviceID ID of user's phone
  */
-function createDigitalGoogleWallet({
-    walletAccountID,
-    deviceID,
-    cardID,
-    cardHolderName,
-}: {
-    deviceID: string;
-    walletAccountID: string;
-    cardID: number;
-    cardHolderName: string;
-}): Promise<AndroidCardData> {
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, {
+
+function createDigitalGoogleWallet(
+    {
+        walletAccountID,
+        deviceID,
+        cardID,
+        cardHolderName,
+    }: {
+        deviceID: string;
+        walletAccountID: string;
+        cardID: number;
+        cardHolderName: string;
+    },
+    authentication?: WalletAuthentication,
+    shouldRequestWalletProvisioningToken = false,
+): Promise<GoogleWalletProvisioningResult> {
+    const params: CreateDigitalWalletParams = {
         platform: 'android',
         appVersion: pkg.version,
         walletAccountID,
         deviceID,
         cardID,
-    })
+        ...(authentication && shouldRequestWalletProvisioningToken ? {requestWalletProvisioningToken: true} : {}),
+    };
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    return API.makeRequestWithSideEffects(
+        SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET,
+        authentication ? {...params, signedChallenge: JSON.stringify(authentication.signedChallenge), authenticationMethod: authentication.authenticationMethod} : params,
+    )
         .then((response) => {
+            // The server response has no type for the card data, and only the authenticated flow checks the fields below.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const data = response as unknown as ProvisioningCardData;
-            return {
+            if (authentication) {
+                const parsed = parseHttpResponse(response?.jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, response?.message);
+                if (!isHttpSuccess(parsed.httpStatusCode)) {
+                    throw new WalletProvisioningError(parsed);
+                }
+                const address = data?.userAddress;
+                const requiredFields = [
+                    data?.network,
+                    data?.opaquePaymentCard,
+                    data?.lastDigits,
+                    address?.name,
+                    address?.address1,
+                    address?.city,
+                    address?.country,
+                    address?.postal_code,
+                    address?.phone,
+                ];
+                // UK addresses can have an empty province, but the native bridge still requires a string.
+                if (
+                    !requiredFields.every((value) => typeof value === 'string' && value.length > 0) ||
+                    typeof address?.state !== 'string' ||
+                    (address?.address2 !== undefined && typeof address.address2 !== 'string')
+                ) {
+                    throw new WalletProvisioningError({httpStatusCode: undefined, reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNRECOGNIZED, message: undefined});
+                }
+            }
+            const cardData: AndroidCardData = {
                 network: data.network,
                 opaquePaymentCard: data.opaquePaymentCard,
                 cardHolderName,
@@ -369,12 +442,73 @@ function createDigitalGoogleWallet({
                     postalCode: data.userAddress.postal_code,
                     phoneNumber: data.userAddress.phone,
                 },
-            } as AndroidCardData;
+            };
+            const walletProvisioningToken = data?.walletProvisioningToken;
+            if (shouldRequestWalletProvisioningToken && typeof walletProvisioningToken === 'string' && WALLET_PROVISIONING_TOKEN_REGEX.test(walletProvisioningToken)) {
+                return {cardData, walletProvisioningToken};
+            }
+            return {cardData};
         })
         .catch((error) => {
+            if (authentication) {
+                throw error instanceof WalletProvisioningError
+                    ? error
+                    : new WalletProvisioningError(parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, undefined));
+            }
             Log.warn(`createDigitalGoogleWallet error: ${error}`);
-            return {} as AndroidCardData;
+            // On failure the native wallet has always received an empty object; a typed value would change what it gets.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            return {cardData: {} as AndroidCardData};
         });
+}
+
+/** Second call of Unified Push Provisioning, rejects without a Google OPC so the TSP OPC never goes to Google alone */
+async function createGoogleOpaquePaymentCard({
+    walletAccountID,
+    deviceID,
+    cardID,
+    serverSessionID,
+    tokenRequestorID,
+    walletProvisioningToken,
+}: {
+    deviceID: string;
+    walletAccountID: string;
+    cardID: number;
+    serverSessionID: string;
+    tokenRequestorID?: string;
+    walletProvisioningToken?: string;
+}): Promise<AndroidPaymentCredentialsResponse> {
+    const params: CreateDigitalWalletParams = {
+        platform: 'android',
+        appVersion: pkg.version,
+        walletAccountID,
+        deviceID,
+        cardID,
+        serverSessionID,
+        ...(tokenRequestorID ? {tokenRequestorID} : {}),
+        ...(walletProvisioningToken ? {walletProvisioningToken} : {}),
+    };
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the OPCs in the response go straight to Google Wallet, they are not stored in Onyx
+    const request = () => API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, params);
+
+    // Side-effect requests resolve any thrown error as UNABLE_TO_RETRY, a 503 or a network error alike.
+    // The backend keeps the token on a 503, so one retry with it can still succeed.
+    let response = await request();
+    if (walletProvisioningToken && response?.jsonCode === CONST.JSON_CODE.UNABLE_TO_RETRY) {
+        response = await request();
+    }
+    const googleOpaquePaymentCard: unknown = response && 'googleOpaquePaymentCard' in response ? response.googleOpaquePaymentCard : undefined;
+    const opaquePaymentCard: unknown = response && 'opaquePaymentCard' in response ? response.opaquePaymentCard : undefined;
+    if (
+        response?.jsonCode !== CONST.JSON_CODE.SUCCESS ||
+        typeof googleOpaquePaymentCard !== 'string' ||
+        !googleOpaquePaymentCard ||
+        typeof opaquePaymentCard !== 'string' ||
+        !opaquePaymentCard
+    ) {
+        throw new Error(`createGoogleOpaquePaymentCard failed, jsonCode: ${response?.jsonCode}`);
+    }
+    return {opaquePaymentCard, googleOpaquePaymentCard};
 }
 
 export {
@@ -392,4 +526,5 @@ export {
     clearWalletAdditionalDetailsErrors,
     issuerEncryptPayloadCallback,
     createDigitalGoogleWallet,
+    createGoogleOpaquePaymentCard,
 };

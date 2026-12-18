@@ -2,6 +2,8 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+
 import CONST from '@src/CONST';
 
 import type {NativeSyntheticEvent} from 'react-native';
@@ -10,15 +12,21 @@ import React from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
+import type {SearchColumnType} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
+import {PinnedColumnsContext} from './PinnedColumnsContext';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
 import BaseSearchList from './SearchList/BaseSearchList';
 import TransactionListItem from './SearchList/ListItem/TransactionListItem';
 import SearchListViewLayout from './SearchListViewLayout';
 
-type ExpenseFlatSearchViewProps = CommonSearchViewProps & TransactionViewExtras;
+type ExpenseFlatSearchViewProps = CommonSearchViewProps &
+    TransactionViewExtras & {
+        /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
+        leftPinnedColumns?: SearchColumnType[];
+    };
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
 
@@ -47,6 +55,7 @@ function ExpenseFlatSearchView({
     nonPersonalAndWorkspaceCards,
     policyCategories,
     policyTags,
+    leftPinnedColumns = NO_PINNED_COLUMNS.left,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -81,7 +90,6 @@ function ExpenseFlatSearchView({
         ownerBillingGracePeriodEnd,
         handleUndelete,
         onLongPressRow,
-        modal,
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
@@ -95,7 +103,7 @@ function ExpenseFlatSearchView({
     const selectedItemsLength = data.reduce((acc, item) => acc + (item.keyForList && selectedTransactions[item.keyForList]?.isSelected ? 1 : 0), 0);
     const totalItems = data.filter((item) => !isRowDeleted(item)).length;
 
-    const renderItem = (item: SearchListItem, index: number, isItemFocused: boolean, onFocus?: (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => void) => {
+    const renderItem = (item: SearchListItem, index: number, onFocus?: (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => void) => {
         const isDisabled = isRowDeleted(item);
         // Only expense row exits animate; invoice and trip transaction lists do not (matches the legacy per-type gate).
         const shouldApplyAnimation = type === CONST.SEARCH.DATA_TYPES.EXPENSE && index < data.length - 1;
@@ -108,7 +116,6 @@ function ExpenseFlatSearchView({
             >
                 <TransactionListItem
                     showTooltip
-                    isFocused={isItemFocused}
                     onSelectRow={handleSelectRow}
                     onLongPressRow={onLongPressRow}
                     onSelectionButtonPress={toggle}
@@ -133,59 +140,63 @@ function ExpenseFlatSearchView({
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
     const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
 
+    const selectionTopBar = tableHeaderVisible ? (
+        <SelectionTopBar
+            isLargeScreenWidth={isLargeScreenWidth}
+            shouldSplitGroups={false}
+            canSelectMultiple={canSelectMultiple}
+            isSelectAllChecked={isSelectAllChecked}
+            selectedItemsLength={selectedItemsLength}
+            totalItems={totalItems}
+            hasLoadedAllTransactions={hasLoadedAllTransactions}
+            selectAllButtonVisible={selectAllButtonVisible}
+            onAllCheckboxPress={toggleAll}
+            SearchTableHeader={searchTableHeader}
+        />
+    ) : undefined;
+
     return (
-        <SearchListViewLayout
-            columns={columns}
-            type={type}
-            isActionColumnWide={isActionColumnWide}
-            columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!searchTableHeader}
-            dataKey={data}
-            data={data}
-            nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-            policyCategories={policyCategories}
-            policyTags={policyTags}
-            isKeyboardShown={isKeyboardShown}
-            safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
-            containerStyle={containerStyle}
-        >
-            {tableHeaderVisible && (
-                <SelectionTopBar
-                    isLargeScreenWidth={isLargeScreenWidth}
-                    shouldSplitGroups={false}
-                    canSelectMultiple={canSelectMultiple}
-                    isSelectAllChecked={isSelectAllChecked}
-                    selectedItemsLength={selectedItemsLength}
-                    totalItems={totalItems}
-                    hasLoadedAllTransactions={hasLoadedAllTransactions}
-                    selectAllButtonVisible={selectAllButtonVisible}
-                    onAllCheckboxPress={toggleAll}
-                    SearchTableHeader={searchTableHeader}
-                />
-            )}
-            <BaseSearchList
+        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
+            <SearchListViewLayout
+                shouldListScrollBothAxes
+                columns={[CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
+                type={type}
+                isActionColumnWide={isActionColumnWide}
+                columnSizeOptions={columnSizeOptions}
+                isHeaderVisible={!!searchTableHeader}
+                dataKey={data}
                 data={data}
-                renderItem={renderItem}
-                onSelectRow={handleSelectRow}
-                keyExtractor={keyExtractor}
-                onScroll={onScroll}
-                onViewableItemsChanged={onViewableItemsChanged}
-                showsVerticalScrollIndicator={false}
-                ref={listRef}
-                columns={columns}
-                scrollToIndex={scrollToListIndex}
-                flattenedItemsLength={data.length}
-                onEndReached={onEndReached}
-                onEndReachedThreshold={0.75}
-                ListFooterComponent={ListFooterComponent}
-                onLayout={onLayout}
-                contentContainerStyle={contentContainerStyle}
-                newTransactions={newTransactions}
-                isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-            />
-            {modal}
-        </SearchListViewLayout>
+                policyCategories={policyCategories}
+                policyTags={policyTags}
+                isKeyboardShown={isKeyboardShown}
+                safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
+                containerStyle={containerStyle}
+            >
+                <BaseSearchList
+                    selectionTopBar={selectionTopBar}
+                    data={data}
+                    renderItem={renderItem}
+                    onSelectRow={handleSelectRow}
+                    keyExtractor={keyExtractor}
+                    onScroll={onScroll}
+                    onViewableItemsChanged={onViewableItemsChanged}
+                    showsVerticalScrollIndicator={false}
+                    ref={listRef}
+                    columns={columns}
+                    scrollToIndex={scrollToListIndex}
+                    flattenedItemsLength={data.length}
+                    onEndReached={onEndReached}
+                    onEndReachedThreshold={0.75}
+                    ListFooterComponent={ListFooterComponent}
+                    onLayout={onLayout}
+                    contentContainerStyle={contentContainerStyle}
+                    newTransactions={newTransactions}
+                    isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
+                    nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+                />
+            </SearchListViewLayout>
+        </PinnedColumnsContext.Provider>
     );
 }
 

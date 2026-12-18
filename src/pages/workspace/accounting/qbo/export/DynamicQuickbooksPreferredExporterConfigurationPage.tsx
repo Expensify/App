@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateQuickbooksOnlinePreferredExporter} from '@libs/actions/connections/QuickbooksOnline';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -21,7 +21,7 @@ import {clearQBOErrorField} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import React, {useCallback, useMemo} from 'react';
+import React from 'react';
 
 type CardListItem = ListItem & {
     value: string;
@@ -31,55 +31,45 @@ function DynamicQuickbooksPreferredExporterConfigurationPage({policy}: WithPolic
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const qboConfig = policy?.connections?.quickbooksOnline?.config;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_PREFERRED_EXPORTER.path);
 
     const policyID = policy?.id;
-    const data: CardListItem[] = useMemo(
-        () =>
-            exporters?.reduce<CardListItem[]>((options, exporter) => {
-                if (!exporter.email) {
-                    return options;
-                }
+    const data: CardListItem[] = exporters?.reduce<CardListItem[]>((options, exporter) => {
+        if (!exporter.email) {
+            return options;
+        }
 
-                // Don't show guides if the current user is not a guide themselves or an Expensify employee
-                if (isExpensifyTeam(exporter.email) && !isExpensifyTeam(policy?.owner) && !isExpensifyTeam(currentUserLogin)) {
-                    return options;
-                }
-                options.push({
-                    value: exporter.email,
-                    text: exporter.email,
-                    keyForList: exporter.email,
-                    isSelected: (qboConfig?.export?.exporter ?? policy?.owner) === exporter.email,
-                });
-                return options;
-            }, []),
-        [exporters, policy?.owner, currentUserLogin, qboConfig?.export?.exporter],
-    );
+        // Don't show guides if the current user is not a guide themselves or an Expensify employee
+        if (isExpensifyTeam(exporter.email) && !isExpensifyTeam(policy?.owner) && !isExpensifyTeam(currentUserLogin)) {
+            return options;
+        }
+        options.push({
+            value: exporter.email,
+            text: exporter.email,
+            keyForList: exporter.email,
+            isSelected: (qboConfig?.export?.exporter ?? policy?.owner) === exporter.email,
+        });
+        return options;
+    }, []);
 
-    const goBack = useCallback(() => {
+    const goBack = () => {
         Navigation.goBack(backPath);
-    }, [backPath]);
+    };
 
-    const selectExporter = useCallback(
-        (row: CardListItem) => {
-            if (row.value !== qboConfig?.export?.exporter) {
-                updateQuickbooksOnlinePreferredExporter(policyID, {exporter: row.value}, {exporter: qboConfig?.export?.exporter ?? ''});
-            }
-            goBack();
-        },
-        [qboConfig?.export, policyID, goBack],
-    );
+    const selectExporter = (row: CardListItem) => {
+        if (row.value !== qboConfig?.export?.exporter) {
+            updateQuickbooksOnlinePreferredExporter(policyID, {exporter: row.value}, {exporter: qboConfig?.export?.exporter ?? ''});
+        }
+        goBack();
+    };
 
-    const headerContent = useMemo(
-        () => (
-            <>
-                <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.accounting.exportPreferredExporterNote')}</Text>
-                <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.accounting.exportPreferredExporterSubNote')}</Text>
-            </>
-        ),
-        [translate, styles.ph5, styles.pb5],
+    const headerContent = (
+        <>
+            <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.accounting.exportPreferredExporterNote')}</Text>
+            <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.accounting.exportPreferredExporterSubNote')}</Text>
+        </>
     );
 
     return (

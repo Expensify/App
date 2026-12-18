@@ -7,9 +7,10 @@ import {isPendingDeletePolicy, shouldShowPolicy as shouldShowPolicyUtil} from '@
 import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Domain, Policy} from '@src/types/onyx';
+import type {Domain, Policy, Session} from '@src/types/onyx';
 
 import type {NavigationState, PartialState} from '@react-navigation/native';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute, StackActions, TabActions} from '@react-navigation/native';
 
@@ -32,9 +33,10 @@ type Params = {
     domain?: Domain;
     lastWorkspacesTabNavigatorRoute?: RouteType;
     lastTabNavigatorRoute?: RouteType;
+    session: OnyxEntry<Session>;
 };
 
-const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, policy, domain, lastWorkspacesTabNavigatorRoute, lastTabNavigatorRoute}: Params) => {
+const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, policy, domain, lastWorkspacesTabNavigatorRoute, lastTabNavigatorRoute, session}: Params) => {
     const rootState = navigationRef.getRootState();
     const focusedRoute = rootState ? findFocusedRoute(rootState) : undefined;
     const isOnWorkspacesList = focusedRoute?.name === SCREENS.WORKSPACES_LIST;
@@ -47,7 +49,7 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
     // Check if user is already on a workspace or domain inside WORKSPACE_NAVIGATOR (within TabNavigator)
     const isWorkspaceOrDomainOnTop =
         lastWorkspacesTabNavigatorRoute?.name === NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR || lastWorkspacesTabNavigatorRoute?.name === NAVIGATORS.DOMAIN_SPLIT_NAVIGATOR;
-    const activeTabName = getActiveTabName(lastTabNavigatorRoute as Parameters<typeof getActiveTabName>[0]);
+    const activeTabName = getActiveTabName(lastTabNavigatorRoute);
     if (activeTabName === NAVIGATORS.WORKSPACE_NAVIGATOR && isWorkspaceOrDomainOnTop) {
         // Already inside a workspace or domain: go back to the list.
         Navigation.goBack(ROUTES.WORKSPACES_LIST.route);
@@ -59,7 +61,7 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
     // TAB_NAVIGATOR on top of the existing one, which is wasteful. On cold start the slot has no
     // nested state yet; jumping focuses it and WorkspaceRouter.getInitialState reads the last-visited
     // sub-page from sessionStorage so the user still lands on it.
-    const existingTabNavStateKey = (lastTabNavigatorRoute.state as NavigationState | undefined)?.key;
+    const existingTabNavStateKey = lastTabNavigatorRoute.state?.key;
 
     interceptAnonymousUser(() => {
         // Cold start: no nested state yet. Jump to the Workspaces tab and let WorkspaceRouter.getInitialState
@@ -121,7 +123,7 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
 
         // Fallback: any other state, go to the list.
         Navigation.navigate(ROUTES.WORKSPACES_LIST.route);
-    });
+    }, session);
 };
 
 export default navigateToWorkspacesPage;

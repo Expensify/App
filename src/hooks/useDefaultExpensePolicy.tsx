@@ -1,5 +1,4 @@
-import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
-import {isGroupPolicy, isPolicyAccessible} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
@@ -21,7 +20,7 @@ function getSingleGroupPolicyID(policies: OnyxCollection<Policy>, login: string)
 
     let singlePolicyID: string | undefined;
     for (const policy of Object.values(policies)) {
-        if (!policy || !isGroupPolicy(policy) || !isPolicyAccessible(policy, login) || isTeachersUnitePolicyID(policy.id)) {
+        if (!canCreateReportOnPolicy(policy, login)) {
             continue;
         }
         if (!singlePolicyID) {
@@ -49,12 +48,11 @@ export default function useDefaultExpensePolicy() {
     // Per-key lookup for the single group policy (only fires when that specific policy changes)
     const [singleGroupPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${singleGroupPolicyID}`);
 
-    // Teachers Unite only supports expenses via split expense , so it can never be the default destination for a new expense.
-    if (isRestrictedToPreferredPolicy && isGroupPolicy(preferredPolicy) && isPolicyAccessible(preferredPolicy, login) && !isTeachersUnitePolicyID(preferredPolicy?.id)) {
+    if (isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login)) {
         return preferredPolicy;
     }
 
-    if (isGroupPolicy(activePolicy) && isPolicyAccessible(activePolicy, login) && !isTeachersUnitePolicyID(activePolicy?.id)) {
+    if (canCreateReportOnPolicy(activePolicy, login)) {
         return activePolicy;
     }
 

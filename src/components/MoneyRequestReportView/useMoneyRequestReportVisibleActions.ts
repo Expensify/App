@@ -8,10 +8,11 @@
  * non-inverted unified list, newest-first for the shared unread/mark-as-read hooks - so callers never
  * re-derive or re-sort them.
  */
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 
 import {isActionVisibleOnMoneyRequestReport} from '@libs/MoneyRequestReportUtils';
-import {getFirstVisibleReportActionID, isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible} from '@libs/ReportActionsUtils';
+import {getFirstVisibleReportActionID, isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -32,11 +33,14 @@ type UseMoneyRequestReportVisibleActionsParams = {
     /** Whether the current user can perform write actions on the report */
     canPerformWriteAction: boolean;
 
-    /** Whether the harvest-created expense CREATED action should stay visible */
-    shouldShowHarvestCreatedAction: boolean;
+    /** Keeps creation history visible for harvested expense reports, bills, and invoices linked to bills. */
+    shouldShowCreatedAction: boolean;
 
     /** Whether the network is offline */
     isOffline: boolean;
+
+    /** Whether expense payments are hidden while the payee adds a bank account or wallet */
+    isWaitingOnBankAccount?: boolean;
 };
 
 type UseMoneyRequestReportVisibleActionsResult = {
@@ -63,13 +67,17 @@ function useMoneyRequestReportVisibleActions({
     reportActions,
     reportTransactionIDs,
     canPerformWriteAction,
-    shouldShowHarvestCreatedAction,
+    shouldShowCreatedAction,
     isOffline,
+    isWaitingOnBankAccount = false,
 }: UseMoneyRequestReportVisibleActionsParams): UseMoneyRequestReportVisibleActionsResult {
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {selector: reportVisibleActionsSelector(reportID)});
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
-    const visibleReportActionsNewestFirst = reportActions.filter((reportAction) => {
-        const isActionVisibleOnMoneyReport = isActionVisibleOnMoneyRequestReport(reportAction, shouldShowHarvestCreatedAction);
+    const reportTransactionIDsSet = new Set(reportTransactionIDs);
+    const reportActionsWithVisiblePayments = isWaitingOnBankAccount ? reportActions.filter((action) => !shouldHidePayAction(action, true)) : reportActions;
+    const visibleReportActionsNewestFirst = reportActionsWithVisiblePayments.filter((reportAction) => {
+        const isActionVisibleOnMoneyReport = isActionVisibleOnMoneyRequestReport(reportAction, shouldShowCreatedAction);
         if (!isActionVisibleOnMoneyReport) {
             return false;
         }
@@ -80,11 +88,11 @@ function useMoneyRequestReportVisibleActions({
         }
 
         const actionReportID = reportAction.reportID ?? reportID;
-        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData)) {
+        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
             return false;
         }
 
-        if (!isIOUActionMatchingTransactionList(reportAction, reportTransactionIDs)) {
+        if (!isIOUActionMatchingTransactionList(reportAction, reportTransactionIDsSet)) {
             return false;
         }
 
@@ -93,7 +101,7 @@ function useMoneyRequestReportVisibleActions({
 
     const visibleReportActions = visibleReportActionsNewestFirst.slice().reverse();
     const lastAction = visibleReportActionsNewestFirst.at(0);
-    const firstVisibleReportActionID = getFirstVisibleReportActionID(reportActions, isOffline);
+    const firstVisibleReportActionID = getFirstVisibleReportActionID(reportActionsWithVisiblePayments, isOffline);
 
     return {
         visibleReportActions,

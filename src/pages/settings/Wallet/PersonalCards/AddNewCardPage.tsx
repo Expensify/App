@@ -1,8 +1,8 @@
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
@@ -14,7 +14,6 @@ import {clearAddNewPersonalCardFlow} from '@userActions/PersonalCards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
@@ -28,7 +27,7 @@ import SuccessStep from './steps/SuccessStep';
 
 function AddPersonalNewCardPage() {
     const styles = useThemeStyles();
-    const [addNewPersonalCardFeed, addNewPersonalCardFeedMetadata] = useOnyx(ONYXKEYS.ADD_NEW_PERSONAL_CARD);
+    const [addNewPersonalCardFeed] = useOnyx(ONYXKEYS.ADD_NEW_PERSONAL_CARD);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
@@ -40,17 +39,13 @@ function AddPersonalNewCardPage() {
     const {showConfirmModal} = useConfirmModal();
     const {translate} = useLocalize();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const isAddCardFeedLoading = isLoadingOnyxValue(addNewPersonalCardFeedMetadata);
+    const delegateAccountID = useDelegateAccountID();
 
     useEffect(() => {
         return () => {
             clearAddNewPersonalCardFlow();
         };
     }, []);
-
-    if (isAddCardFeedLoading) {
-        return <FullScreenLoadingIndicator />;
-    }
 
     let CurrentStep: React.JSX.Element;
     switch (currentStep) {
@@ -79,7 +74,15 @@ function AddPersonalNewCardPage() {
                                 if (result.action !== ModalActions.CONFIRM) {
                                     return;
                                 }
-                                navigateToConciergeChat({conciergeReportID, introSelected, currentUserAccountID, isSelfTourViewed, hasCompletedGuidedSetupFlow, conciergePersonalDetails});
+                                navigateToConciergeChat({
+                                    conciergeReportID,
+                                    introSelected,
+                                    currentUserAccountID,
+                                    isSelfTourViewed,
+                                    hasCompletedGuidedSetupFlow,
+                                    conciergePersonalDetails,
+                                    delegateAccountID,
+                                });
                             })
                             .finally(() => {
                                 setIsModalVisible(false);

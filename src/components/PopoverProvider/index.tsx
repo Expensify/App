@@ -1,10 +1,10 @@
-import type {ComponentRef, RefObject} from 'react';
-// eslint-disable-next-line no-restricted-imports
-import type {Text, View} from 'react-native';
+import {isTopCloseModal} from '@userActions/Modal';
 
-import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import type {RefObject} from 'react';
 
-import type {AnchorRef, PopoverContextProps} from './types';
+import React, {createContext, useContext, useEffect, useRef, useState} from 'react';
+
+import type {AnchorRef, AnchorType, PopoverContextProps} from './types';
 
 type PopoverStateContextType = {
     isOpen: boolean;
@@ -14,8 +14,8 @@ type PopoverStateContextType = {
 
 type PopoverActionsContextType = {
     onOpen: (popoverParams: AnchorRef) => void;
-    close: (anchorRef?: RefObject<ComponentRef<typeof View> | HTMLElement | ComponentRef<typeof Text> | null>) => void;
-    setActivePopoverExtraAnchorRef: (ref?: RefObject<ComponentRef<typeof View> | HTMLDivElement | ComponentRef<typeof Text> | null>) => void;
+    close: (anchorRef?: RefObject<AnchorType | HTMLElement>) => void;
+    setActivePopoverExtraAnchorRef: (ref?: RefObject<AnchorType>) => void;
 };
 
 const defaultPopoverActionsContext: PopoverActionsContextType = {
@@ -32,7 +32,7 @@ const PopoverStateContext = createContext<PopoverStateContextType>({
 
 const PopoverActionsContext = createContext<PopoverActionsContextType>(defaultPopoverActionsContext);
 
-function elementContains(ref: RefObject<ComponentRef<typeof View> | HTMLElement | ComponentRef<typeof Text> | null> | undefined, target: EventTarget | null) {
+function elementContains(ref: RefObject<AnchorType | HTMLElement> | undefined, target: EventTarget | null) {
     if (ref?.current && 'contains' in ref.current && ref?.current?.contains(target as never)) {
         return true;
     }
@@ -46,7 +46,7 @@ function PopoverContextProvider(props: PopoverContextProps) {
     const [activePopoverAnchor, setActivePopoverAnchor] = useState<AnchorRef['anchorRef']['current'] | null>(null);
     const [activePopoverExtraAnchorRefs, setActivePopoverExtraAnchorRefs] = useState<AnchorRef['extraAnchorRefs']>([]);
 
-    const closePopover = useCallback((anchorRef?: RefObject<ComponentRef<typeof View> | HTMLElement | ComponentRef<typeof Text> | null>): boolean => {
+    const closePopover = (anchorRef?: RefObject<AnchorType | HTMLElement>): boolean => {
         if (!activePopoverRef.current || (anchorRef && anchorRef !== activePopoverRef.current.anchorRef)) {
             return false;
         }
@@ -57,7 +57,7 @@ function PopoverContextProvider(props: PopoverContextProps) {
         setIsOpen(false);
         setActivePopoverAnchor(null);
         return true;
-    }, []);
+    };
 
     useEffect(() => {
         const listener = (e: Event) => {
@@ -66,7 +66,7 @@ function PopoverContextProvider(props: PopoverContextProps) {
             }
             // In case there are any extra anchor refs where the popover should not close on click
             // for example, the case when the QAB tooltip is clicked it closes the popover this will prevent that
-            if (activePopoverExtraAnchorRefs?.some((ref: RefObject<ComponentRef<typeof View> | HTMLElement | ComponentRef<typeof Text> | null>) => elementContains(ref, e.target))) {
+            if (activePopoverExtraAnchorRefs?.some((ref) => elementContains(ref, e.target))) {
                 return;
             }
             const ref = activePopoverRef.current?.anchorRef;
@@ -96,6 +96,13 @@ function PopoverContextProvider(props: PopoverContextProps) {
             if (e.key !== 'Escape') {
                 return;
             }
+
+            // A modal opened above the popover answers Escape itself, and this listener runs before it does. The
+            // modal is rendered from the popover's own content, so closing the popover here would take both away.
+            if (activePopoverRef.current && !isTopCloseModal(activePopoverRef.current.close)) {
+                return;
+            }
+
             if (closePopover()) {
                 e.stopImmediatePropagation();
             }
@@ -111,6 +118,13 @@ function PopoverContextProvider(props: PopoverContextProps) {
             if (document.hasFocus()) {
                 return;
             }
+
+            // A popover belonging to a field still being edited outlasts a glance at another tab, so the entry is
+            // found as it was left rather than settled by the blur that closing it brings on.
+            if (activePopoverRef.current?.shouldCloseOnBrowserTabChange === false) {
+                return;
+            }
+
             closePopover();
         };
         document.addEventListener('visibilitychange', listener);
@@ -125,6 +139,11 @@ function PopoverContextProvider(props: PopoverContextProps) {
                 return;
             }
 
+            // A popover that keeps itself attached to its anchor has no reason to be dismissed by scrolling
+            if (activePopoverRef.current?.shouldCloseOnWheel === false) {
+                return;
+            }
+
             closePopover();
         };
         document.addEventListener('wheel', listener, true);
@@ -133,21 +152,18 @@ function PopoverContextProvider(props: PopoverContextProps) {
         };
     }, [closePopover]);
 
-    const onOpen = useCallback(
-        (popoverParams: AnchorRef) => {
-            if (activePopoverRef.current && activePopoverRef.current.ref !== popoverParams?.ref) {
-                closePopover(activePopoverRef.current.anchorRef);
-            }
-            activePopoverRef.current = popoverParams;
-            setActivePopover(popoverParams);
-            setActivePopoverAnchor(popoverParams.anchorRef.current);
-            setIsOpen(true);
-        },
-        [closePopover],
-    );
+    const onOpen = (popoverParams: AnchorRef) => {
+        if (activePopoverRef.current && activePopoverRef.current.ref !== popoverParams?.ref) {
+            closePopover(activePopoverRef.current.anchorRef);
+        }
+        activePopoverRef.current = popoverParams;
+        setActivePopover(popoverParams);
+        setActivePopoverAnchor(popoverParams.anchorRef.current);
+        setIsOpen(true);
+    };
 
     // To set the extra anchor refs for the popover when prop-drilling is not possible
-    const setActivePopoverExtraAnchorRef = useCallback((extraAnchorRef?: RefObject<ComponentRef<typeof View> | HTMLDivElement | ComponentRef<typeof Text> | null>) => {
+    const setActivePopoverExtraAnchorRef = (extraAnchorRef?: RefObject<AnchorType>) => {
         if (!extraAnchorRef) {
             return;
         }
@@ -161,25 +177,19 @@ function PopoverContextProvider(props: PopoverContextProps) {
             }
             return [...prev, extraAnchorRef];
         });
-    }, []);
+    };
 
-    const actionsContextValue = useMemo<PopoverActionsContextType>(
-        () => ({
-            onOpen,
-            close: closePopover,
-            setActivePopoverExtraAnchorRef,
-        }),
-        [onOpen, closePopover, setActivePopoverExtraAnchorRef],
-    );
+    const actionsContextValue: PopoverActionsContextType = {
+        onOpen,
+        close: closePopover,
+        setActivePopoverExtraAnchorRef,
+    };
 
-    const stateContextValue = useMemo<PopoverStateContextType>(
-        () => ({
-            isOpen,
-            popover: activePopover,
-            popoverAnchor: activePopoverAnchor,
-        }),
-        [isOpen, activePopover, activePopoverAnchor],
-    );
+    const stateContextValue: PopoverStateContextType = {
+        isOpen,
+        popover: activePopover,
+        popoverAnchor: activePopoverAnchor,
+    };
 
     return (
         <PopoverStateContext.Provider value={stateContextValue}>

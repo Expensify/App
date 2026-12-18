@@ -1,5 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -22,7 +22,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useCallback, useState} from 'react';
+import React, {useState} from 'react';
 
 type DynamicNotificationPreferencePageProps = WithReportOrNotFoundProps;
 
@@ -47,9 +47,9 @@ function DynamicNotificationPreferencePage({report}: DynamicNotificationPreferen
         }));
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.NOTIFICATION_PREFERENCES.path);
 
-    const goBack = useCallback(() => {
+    const goBack = () => {
         Navigation.goBack(backPath);
-    }, [backPath]);
+    };
 
     const saveNotificationPreference = () => {
         updateNotificationPreference(report.reportID, currentUserNotificationPreference, selectedNotificationPreference, currentUserAccountID, undefined, undefined);
@@ -69,7 +69,7 @@ function DynamicNotificationPreferencePage({report}: DynamicNotificationPreferen
             testID="NotificationPreferencePage"
         >
             <FullPageNotFoundView shouldShow={shouldDisableNotificationPreferences}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('notificationPreferencesPage.header')}
                     onBackButtonPress={goBack}
                 />

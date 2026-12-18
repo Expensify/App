@@ -1,15 +1,24 @@
 import * as API from '@libs/API';
 import type {GenerateSpotnanaTokenParams} from '@libs/API/parameters';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
+import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
+import {getCachedEnvironment} from '@libs/Environment/getEnvironment';
+import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
+import Growl from '@libs/Growl';
+import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
 import isPublicScreenRoute from '@libs/isPublicScreenRoute';
+import {translate} from '@libs/Localize';
 import Log from '@libs/Log';
+import {setDeepLinkToOpenAfterOnboarding} from '@libs/navigateAfterOnboarding';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {hasJoinWorkspaceTaskParam} from '@libs/Navigation/helpers/isJoinWorkspaceTaskPath';
+import isNativeShareLink from '@libs/Navigation/helpers/isNativeShareLink';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import normalizePath from '@libs/Navigation/helpers/normalizePath';
+import {setPendingNativeShare, shouldParkNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
 import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import swapBackgroundTabForRHPTarget from '@libs/Navigation/helpers/swapBackgroundTabForRHPTarget';
 import willRouteNavigateToRHP from '@libs/Navigation/helpers/willRouteNavigateToRHP';
@@ -20,6 +29,7 @@ import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {getIsOffline} from '@libs/NetworkState';
 import openExternalLink from '@libs/openExternalLink';
 import {findLastAccessedReport, getReportIDFromLink, getReportOrDraftReport, getRouteFromLink, isMoneyRequestReport} from '@libs/ReportUtils';
+import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 import shouldSkipDeepLinkNavigation from '@libs/shouldSkipDeepLinkNavigation';
 import {endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 import * as Url from '@libs/Url';
@@ -27,15 +37,16 @@ import addTrailingForwardSlash from '@libs/UrlUtils';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import {hasCompletedGuidedSetupFlowSelector} from '@src/selectors/Onboarding';
-import type {IntroSelected, PersonalDetailsList, Report, ReportNameValuePairs} from '@src/types/onyx';
+import {hasCompletedGuidedSetupFlowSelector, wasInvitedToNewDotSelector} from '@src/selectors/Onboarding';
+import type {IntroSelected, PersonalDetailsList, Report, ReportNameValuePairs, Session} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {Connection, OnyxCollection, OnyxEntry, OnyxValue} from 'react-native-onyx';
 
 import {findFocusedRoute} from '@react-navigation/native';
 import Onyx from 'react-native-onyx';
@@ -45,26 +56,84 @@ import {canAnonymousUserAccessRoute, isAnonymousUser, signOutAndRedirectToSignIn
 import {setOnboardingErrorMessage} from './Welcome';
 
 let currentUserAccountID: number = CONST.DEFAULT_NUMBER_ID;
-// Use connectWithoutView since this is to open an external link and doesn't affect any UI
+let currentSession: OnyxEntry<Session>;
+const pendingDeepLinkCleanups = new Set<() => void>();
+
+registerSessionCleanupCallback(() => {
+    for (const cleanup of pendingDeepLinkCleanups) {
+        cleanup();
+    }
+});
+
+// Use connectWithoutView since this is to open an external link and doesn't affect any UI.
+// It also keeps the session live for deep links, which sign out after sign-in finishes, so a value captured when the link was opened would be stale.
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
         currentUserAccountID = value?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+        currentSession = value;
     },
 });
 
-function openOldDotLink(url: string, shouldOpenInSameTab = false) {
+/**
+ * Whether the shared product host serves New Expensify on the URL's path and query, for the product this browser's `experience` cookie selects.
+ */
+function isAppURLOnSharedProductHost({pathname, search}: URL): boolean {
+    return isAppPathOnSharedProductHost(`${pathname}${search}`, readExperienceCookie());
+}
+
+/**
+ * Whether the shared product host this page is served from is also the Expensify Classic host. In environments where Classic has its own host, the shared product host only serves New Expensify.
+ */
+function isOldDotOnSharedProductHost(): boolean {
+    return isSharedProductHost() && Url.isURLOnOrigin(getOldDotURLFromEnvironment(getCachedEnvironment()), window.location.origin);
+}
+
+/**
+ * Whether an Expensify Classic link still opens Classic without a token. A host that serves both products opens New Expensify again when it serves New Expensify on the link's path.
+ */
+function canOpenOldDotLinkWithoutToken(url: string): boolean {
+    if (!isOldDotOnSharedProductHost()) {
+        return true;
+    }
+    return !isAppURLOnSharedProductHost(new URL(url, window.location.origin));
+}
+
+function showOpenOldDotLinkError() {
+    Growl.error({bodyText: translate(IntlStore.getCurrentLocale(), 'common.genericErrorMessage')});
+}
+
+async function openOldDotLink(url: string, shouldOpenInSameTab = false) {
+    const canOpenWithoutToken = canOpenOldDotLinkWithoutToken(url);
+
     if (getIsOffline()) {
-        buildOldDotURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
+        if (!canOpenWithoutToken) {
+            showOpenOldDotLinkError();
+            return;
+        }
+        const oldDotURL = await buildOldDotURL(url);
+        openExternalLink(oldDotURL, undefined, shouldOpenInSameTab);
         return;
     }
 
-    // If shortLivedAuthToken is not accessible, fallback to opening the link without the token.
+    // If shortLivedAuthToken is not accessible, fallback to opening the link without the token where that still opens Expensify Classic.
     asyncOpenURL(
         // eslint-disable-next-line rulesdir/no-api-side-effects-method
         API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {})
-            .then((response) => (response ? buildOldDotURL(url, response.shortLivedAuthToken) : buildOldDotURL(url)))
-            .catch(() => buildOldDotURL(url)),
+            .then((response) => {
+                if (!canOpenWithoutToken && !response?.shortLivedAuthToken) {
+                    throw new Error('No short-lived auth token to open Expensify Classic');
+                }
+                return response ? buildOldDotURL(url, response.shortLivedAuthToken) : buildOldDotURL(url);
+            })
+            .catch((error: unknown) => {
+                if (canOpenWithoutToken) {
+                    return buildOldDotURL(url);
+                }
+                Log.warn('[Link] Could not open Expensify Classic on the shared product host without a short-lived auth token', {error});
+                showOpenOldDotLinkError();
+                throw error;
+            }),
         (oldDotURL) => oldDotURL,
         undefined,
         shouldOpenInSameTab,
@@ -123,6 +192,14 @@ function openTravelDotLink(policyID: OnyxEntry<string>, postLoginPath?: string) 
 
 const NEW_EXPENSIFY_ORIGINS = [CONST.NEW_EXPENSIFY_URL, CONST.STAGING_NEW_EXPENSIFY_URL, CONST.QA_NEW_EXPENSIFY_URL];
 
+/**
+ * On the shared product host, a link to the page's own origin is a New Expensify link when the host serves New Expensify on its path.
+ * Other paths on that origin are Expensify Classic pages, so they open like any other Expensify Classic link.
+ */
+function isSharedProductHostAppLink(href: string): boolean {
+    return isSharedProductHost() && Url.isURLOnOrigin(href, window.location.origin) && isAppURLOnSharedProductHost(new URL(href));
+}
+
 function getInternalNewExpensifyPath(href: string) {
     if (!href) {
         return '';
@@ -130,10 +207,63 @@ function getInternalNewExpensifyPath(href: string) {
 
     const attrPath = Url.getPathFromURL(href);
     // The dev server's port varies, so dev is matched by prefix instead of by origin.
-    const hasNewExpensifyOrigin = NEW_EXPENSIFY_ORIGINS.some((origin) => Url.hasSameExpensifyOrigin(href, origin)) || href.startsWith(CONST.DEV_NEW_EXPENSIFY_URL);
+    const hasNewExpensifyOrigin =
+        NEW_EXPENSIFY_ORIGINS.some((origin) => Url.hasSameExpensifyOrigin(href, origin)) || href.startsWith(CONST.DEV_NEW_EXPENSIFY_URL) || isSharedProductHostAppLink(href);
     const isExternalPath = CONST.PATHS_TO_TREAT_AS_EXTERNAL.some((path) => attrPath.startsWith(path));
 
     return hasNewExpensifyOrigin && !isExternalPath ? attrPath : '';
+}
+
+/** Expensify Classic paths that run commands instead of showing a page */
+const OLD_DOT_COMMAND_PATHS = new Set(['api', 'api.php', '_support']);
+
+/** Commands App opens in Expensify Classic to connect an integration, which need the user signed in there */
+const OLD_DOT_INTEGRATION_SETUP_COMMANDS = new Set<string>([
+    READ_COMMANDS.CONNECT_POLICY_TO_QUICKBOOKS_ONLINE,
+    READ_COMMANDS.CONNECT_POLICY_TO_XERO,
+    READ_COMMANDS.CONNECT_POLICY_TO_NETSUITE_OAUTH,
+    READ_COMMANDS.CONNECT_POLICY_TO_GUSTO,
+    READ_COMMANDS.CONNECT_POLICY_TO_ZENEFITS,
+    READ_COMMANDS.CONNECT_POLICY_TO_MERGE,
+    READ_COMMANDS.CONNECT_POLICY_TO_DIGITS,
+    READ_COMMANDS.CONNECT_POLICY_TO_ZOHO_BOOKS,
+    READ_COMMANDS.CONNECT_POLICY_TO_FINANCIAL_FORCE,
+    READ_COMMANDS.CONNECT_POLICY_TO_COUNT,
+]);
+
+/**
+ * Whether a Classic link can be opened with the user's auth token. Anyone can post a link in a chat, and a GET with the token runs
+ * write commands as the user, so links that run commands open without it, except the integration setup ones App itself opens.
+ */
+function canOpenOldDotLinkSignedIn(href: string): boolean {
+    let url: URL;
+    let decodedPathname: string;
+    try {
+        url = new URL(href);
+        decodedPathname = decodeURIComponent(url.pathname);
+    } catch {
+        // A link we can't read could still reach a command, so it opens without the token
+        return false;
+    }
+
+    // Classic's web server decodes the path and resolves repeated slashes and dot segments before routing it, so read it the same way
+    const segments: string[] = [];
+    for (const segment of decodedPathname.split('/')) {
+        if (segment === '..') {
+            segments.pop();
+        } else if (segment && segment !== '.') {
+            segments.push(segment);
+        }
+    }
+    const [firstSegment = '', command = ''] = segments;
+    if (!OLD_DOT_COMMAND_PATHS.has(firstSegment)) {
+        return true;
+    }
+
+    // PHP decodes query param names and drops their leading spaces, so an encoded `command` param would replace the command in the path
+    const hasCommandParam = [...url.searchParams.keys()].some((key) => key.trimStart().startsWith('command'));
+    // The web server passes everything after `api/` to PHP as the command, so a path like `api/<command>/&command=X` would run X
+    return firstSegment === 'api' && segments.length === 2 && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command) && !hasCommandParam;
 }
 
 function getInternalExpensifyPath(href: string) {
@@ -143,7 +273,12 @@ function getInternalExpensifyPath(href: string) {
 
     const attrPath = Url.getPathFromURL(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
-    if (!hasExpensifyOrigin || attrPath.startsWith(CONFIG.EXPENSIFY.CONCIERGE_URL_PATHNAME) || attrPath.startsWith(CONFIG.EXPENSIFY.DEVPORTAL_URL_PATHNAME)) {
+    if (
+        !hasExpensifyOrigin ||
+        attrPath.startsWith(CONFIG.EXPENSIFY.CONCIERGE_URL_PATHNAME) ||
+        attrPath.startsWith(CONFIG.EXPENSIFY.DEVPORTAL_URL_PATHNAME) ||
+        !canOpenOldDotLinkSignedIn(href)
+    ) {
         return '';
     }
 
@@ -341,7 +476,7 @@ function getReportLinkRoute(
     }
 
     const backTo = Navigation.getActiveRoute();
-    const report = getReportOrDraftReport(reportRouteParams.reportID);
+    const report = getReportOrDraftReport({reportID: reportRouteParams.reportID});
     if (!reportRouteParams.reportActionID && isMoneyRequestReport(report)) {
         return ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: reportRouteParams.reportID, backTo});
     }
@@ -359,40 +494,47 @@ function getReportLinkRoute(
     return searchReportRoute;
 }
 
-function openLink(href: string, environmentURL: string, isAttachment = false) {
-    const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL);
+function openLink(href: string, environmentURL: string, isAttachment: boolean, session: OnyxEntry<Session>) {
+    const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL) || isSharedProductHostAppLink(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
     const internalNewExpensifyPath = getInternalNewExpensifyPath(href);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path comes from the link's URL, and nothing checks a string against Route at runtime
+    const internalNewExpensifyRoute = internalNewExpensifyPath as Route;
     const internalExpensifyPath = getInternalExpensifyPath(href);
 
     const isNarrowLayout = getIsNarrowLayout();
     const currentState = navigationRef.getRootState();
     const reportLinkRouteParams = getReportLinkRouteParams(href, internalNewExpensifyPath, hasSameOrigin, hasExpensifyOrigin);
-    const reportLinkRoute = getReportLinkRoute(reportLinkRouteParams, isNarrowLayout, currentState, isAnonymousUser());
+    const reportLinkRoute = getReportLinkRoute(reportLinkRouteParams, isNarrowLayout, currentState, isAnonymousUser(session));
     const focusedSearchReportActionRoute = getFocusedSearchReportActionRoute(reportLinkRouteParams, currentState);
-    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyPath;
+    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyRoute;
     const isRHPOpen = currentState?.routes?.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
     const isOnboardingTaskLink = !!routeToNavigate && hasJoinWorkspaceTaskParam(routeToNavigate);
     let shouldCloseRHP = false;
     if (!isNarrowLayout && isRHPOpen && !focusedSearchReportActionRoute) {
-        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate as Route);
+        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate);
         if (!targetWillNavigateToRHP && !isOnboardingTaskLink) {
             shouldCloseRHP = true;
         } else if (hasSameOrigin && !isOnboardingTaskLink) {
             // Cross-tab RHP→RHP: swap the background tab in place so the RHP stays mounted and the
             // user sees only the RHP content update + the underlying tab animate, no close+reopen
             // flicker (issue: https://github.com/Expensify/App/issues/89710).
-            swapBackgroundTabForRHPTarget(currentState, routeToNavigate as Route);
+            swapBackgroundTabForRHPTarget(currentState, routeToNavigate);
         }
     }
 
     if (reportLinkRoute) {
-        if (internalNewExpensifyPath && hasSameOrigin && isAnonymousUser() && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
-            signOutAndRedirectToSignIn();
+        if (internalNewExpensifyPath && hasSameOrigin && isAnonymousUser(session) && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
+            signOutAndRedirectToSignIn(session);
             return;
         }
         if (focusedSearchReportActionRoute && reportLinkRouteParams?.reportActionID) {
-            Navigation.setParams({reportActionID: reportLinkRouteParams.reportActionID}, focusedSearchReportActionRoute.routeKey, focusedSearchReportActionRoute.navigatorKey);
+            // The link is to one of the report's own comments, so no expense thread holds it
+            Navigation.setParams(
+                {reportActionID: reportLinkRouteParams.reportActionID, transactionThreadReportID: undefined},
+                focusedSearchReportActionRoute.routeKey,
+                focusedSearchReportActionRoute.navigatorKey,
+            );
             return;
         }
         if (shouldCloseRHP) {
@@ -405,14 +547,14 @@ function openLink(href: string, environmentURL: string, isAttachment = false) {
     // If we are handling a New Expensify link then we will assume this should be opened by the app internally. This ensures that the links are opened internally via react-navigation
     // instead of in a new tab or with a page refresh (which is the default behavior of an anchor tag)
     if (internalNewExpensifyPath && hasSameOrigin) {
-        if (isAnonymousUser() && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
-            signOutAndRedirectToSignIn();
+        if (isAnonymousUser(session) && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
+            signOutAndRedirectToSignIn(session);
             return;
         }
         if (shouldCloseRHP) {
             Navigation.closeRHPFlow();
         }
-        Navigation.navigate(internalNewExpensifyPath as Route);
+        Navigation.navigate(internalNewExpensifyRoute);
         return;
     }
     // If we are handling an old dot Expensify link we need to open it with openOldDotLink() so we can navigate to it with the user already logged in.
@@ -459,6 +601,7 @@ function openReportFromDeepLink(
             isFromDeepLink: true,
             hasReportActions: false,
             currentUserAccountID: callerAccountID,
+            hasCompletedGuidedSetupFlow,
         });
 
         // Show the sign-in page if the app is offline
@@ -505,6 +648,14 @@ function openReportFromDeepLink(
         return;
     }
 
+    // A native share that arrives before it is known whether onboarding comes first is parked, not replayed below.
+    // useOnboardingFlowRouter or the onboarding exit opens it. See #101425.
+    // An anonymous session is not parked: the replay below sends it to sign-in, since it cannot access the share flow.
+    if (isNativeShareLink(route) && shouldParkNativeShare(isAuthenticated) && !isAnonymousUser(currentSession)) {
+        setPendingNativeShare();
+        return;
+    }
+
     // Navigate to the report after sign-in/sign-up.
     waitForUserSignIn().then(() => {
         // A Submit-via-PDF secure access link must reach the report regardless of onboarding status: the report screen
@@ -516,8 +667,8 @@ function openReportFromDeepLink(
                 // anonymous session can never fulfill them even though report routes are otherwise anonymous-accessible
                 // (canAnonymousUserAccessRoute would allow it). Force a real sign-in first; the deep link is re-processed
                 // after sign-in. Without this the user lands on /r/:id?secureKey with no join, stuck loading/404.
-                if (isAnonymousUser()) {
-                    signOutAndRedirectToSignIn(true);
+                if (isAnonymousUser(currentSession)) {
+                    signOutAndRedirectToSignIn(currentSession, undefined, undefined, undefined, {shouldResetToHome: true});
                     return;
                 }
                 // On cold launch the report is already the initial route; navigating again would stack a duplicate
@@ -534,22 +685,48 @@ function openReportFromDeepLink(
         // `false` when the user still had to onboard as this deep link was captured (fresh sign-up, or a
         // stale react-native-web URL); honoring it after onboarding flashes the "Not here" page (#91437).
         let initialHasCompletedGuidedSetupFlow: boolean | undefined;
+        let latestOnboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>;
+        let hasNonPersonalPolicy = false;
+        let wasInvitedToNewDot = false;
+        let isPending = true;
+        let isActive = true;
+        const connections: Connection[] = [];
+
+        const disconnectSubscriptions = () => {
+            for (const connection of connections) {
+                connection.unsubscribe();
+            }
+            connections.length = 0;
+        };
+
+        const cleanup = () => {
+            isPending = false;
+            isActive = false;
+            disconnectSubscriptions();
+            pendingDeepLinkCleanups.delete(cleanup);
+        };
+
         // Subscribe to onboarding data using connectWithoutView to determine if user has completed the onboarding flow without affecting UI
-        const connection = Onyx.connectWithoutView({
+        const onboardingSubscription = {
             key: ONYXKEYS.NVP_ONBOARDING,
-            callback: (val) => {
-                if (!val && !isAnonymousUser()) {
+            callback: (val: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>) => {
+                latestOnboarding = val;
+                if (!isPending || (!val && !isAnonymousUser(currentSession))) {
                     return;
                 }
 
                 // Capture once. Use the raw flag, not the selector, which returns `true` for the empty NVP a fresh sign-up briefly has.
-                if (!isAuthenticated && initialHasCompletedGuidedSetupFlow === undefined && val && !isAnonymousUser()) {
+                if (!isAuthenticated && initialHasCompletedGuidedSetupFlow === undefined && val && !isAnonymousUser(currentSession)) {
                     initialHasCompletedGuidedSetupFlow = val.hasCompletedGuidedSetupFlow;
                 }
 
                 Navigation.waitForProtectedRoutes().then(() => {
-                    if (route && isAnonymousUser() && !canAnonymousUserAccessRoute(route)) {
-                        signOutAndRedirectToSignIn(true);
+                    if (!isPending) {
+                        return;
+                    }
+
+                    if (route && isAnonymousUser(currentSession) && !canAnonymousUserAccessRoute(route)) {
+                        signOutAndRedirectToSignIn(currentSession, undefined, undefined, undefined, {shouldResetToHome: true});
                         return;
                     }
 
@@ -560,43 +737,27 @@ function openReportFromDeepLink(
                         return;
                     }
 
+                    const state = navigationRef.getRootState();
+                    const currentFocusedRoute = findFocusedRoute(state);
+                    const isOnboardingOpen = state.routes.some((stateRoute) => stateRoute.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR) || isOnboardingFlowName(currentFocusedRoute?.name);
+                    // Invited users and workspace members skip onboarding, but an open flow must keep control until it finishes.
+                    const shouldSkipOnboarding = (hasNonPersonalPolicy || wasInvitedToNewDot) && !isOnboardingOpen;
+
                     const handleDeeplinkNavigation = () => {
-                        // We want to disconnect the connection so it won't trigger the deeplink again
-                        // every time the data is changed, for example, when re-login.
-                        Onyx.disconnect(connection);
+                        // Stop re-evaluating onboarding, but keep later loading and report waiters cancellable until navigation finishes.
+                        isPending = false;
+                        disconnectSubscriptions();
 
-                        const state = navigationRef.getRootState();
-                        const currentFocusedRoute = findFocusedRoute(state);
-
-                        if (isOnboardingFlowName(currentFocusedRoute?.name)) {
-                            if (hasCompletedGuidedSetupFlowSelector(val) === false) {
-                                setOnboardingErrorMessage('onboarding.purpose.errorBackButton');
-                            }
-                            return;
-                        }
-
-                        if (shouldSkipDeepLinkNavigation(route)) {
-                            return;
-                        }
-
-                        if (currentFocusedRoute?.name !== SCREENS.HOME && route === ROUTES.HOME) {
-                            return;
-                        }
-
-                        // Drop a deep link captured before onboarding finished: navigateAfterOnboarding owns the
-                        // post-onboarding destination and overrides it anyway, so honoring it only risks the flash (#91437).
-                        if (initialHasCompletedGuidedSetupFlow === false) {
-                            return;
-                        }
-
-                        // Navigation for signed users is handled by react-navigation.
-                        if (isAuthenticated) {
-                            return;
-                        }
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the route is the path of the deep link URL, and nothing checks a string against Route at runtime
+                        const deeplinkRoute = route as Route;
 
                         const navigateHandler = (reportParam?: OnyxEntry<Report>) => {
+                            if (!isActive) {
+                                return;
+                            }
+                            cleanup();
+
                             // Skip if the user already is in the deeplinked route.
-                            const deeplinkRoute = route as Route;
                             if (deeplinkRoute && Navigation.isActiveRoute(deeplinkRoute)) {
                                 return;
                             }
@@ -605,8 +766,15 @@ function openReportFromDeepLink(
                             const report = reportParam ?? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
                             // If the report does not exist, navigate to the last accessed report or Concierge chat
                             if (reportID && (!report?.reportID || report.errorFields?.notFound)) {
-                                // TODO: Pass guideAccountIDs once callers are fully migrated — PR 33 (https://github.com/Expensify/App/issues/66413); findLastAccessedReport falls back to hasExpensifyGuidesEmails → allPersonalDetails
-                                const lastAccessedReportID = findLastAccessedReport(false, undefined, shouldOpenOnAdminRoom(), reportID, reportNameValuePairs)?.reportID;
+                                // TODO: Pass guideAccountIDs in Phase B. findLastAccessedReport reaches hasExpensifyGuidesEmails, which falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
+                                const lastAccessedReportID = findLastAccessedReport(
+                                    false,
+                                    undefined,
+                                    isAnonymousUser(currentSession),
+                                    shouldOpenOnAdminRoom(),
+                                    reportID,
+                                    reportNameValuePairs,
+                                )?.reportID;
                                 if (lastAccessedReportID) {
                                     const lastAccessedReportRoute = ROUTES.REPORT_WITH_ID.getRoute(lastAccessedReportID);
                                     Navigation.navigate(lastAccessedReportRoute, {forceReplace: Navigation.getTopmostReportId() === reportID, waitForTransition: true});
@@ -628,30 +796,141 @@ function openReportFromDeepLink(
                             const forceReplace = navigationRef.getRootState().routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
                             Navigation.navigate(deeplinkRoute, {forceReplace, waitForTransition: true});
                         };
-                        // If we log with deeplink with reportID and data for this report is not available yet,
-                        // then we will wait for Onyx to completely merge data from OpenReport API with OpenApp API in AuthScreens
-                        if (reportID && !isAuthenticated && !reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.reportID) {
-                            const reportConnection = Onyx.connectWithoutView({
-                                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-                                // eslint-disable-next-line rulesdir/prefer-early-return
-                                callback: (report) => {
-                                    if (report?.errorFields?.notFound || report?.reportID || (report === undefined && CONST.REGEX.NON_NUMERIC.test(reportID))) {
-                                        Onyx.disconnect(reportConnection);
-                                        navigateHandler(report);
-                                    }
-                                },
-                            });
-                        } else {
+
+                        const openDeepLink = () => {
+                            if (!isActive) {
+                                return;
+                            }
+
+                            // OpenApp and OpenReport may not have written this report yet, and navigateHandler would read the missing
+                            // report as "does not exist" and send the user to the last accessed report or Concierge instead.
+                            if (reportID && !isAuthenticated && !reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.reportID) {
+                                connections.push(
+                                    Onyx.connectWithoutView({
+                                        key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                                        callback: (report) => {
+                                            if (!report?.errorFields?.notFound && !report?.reportID && !(report === undefined && CONST.REGEX.NON_NUMERIC.test(reportID))) {
+                                                return;
+                                            }
+                                            navigateHandler(report);
+                                        },
+                                    }),
+                                );
+                                return;
+                            }
+
                             navigateHandler();
+                        };
+
+                        // Shared with the onboarding branch below, which sits above this check and would otherwise let a parked link
+                        // replay past it.
+                        const shouldDropDeepLink = () => shouldSkipDeepLinkNavigation(route) || (currentFocusedRoute?.name !== SCREENS.HOME && route === ROUTES.HOME);
+
+                        // Opening the link while onboarding still owns the screen flashes the "Not here" page, so hand it to
+                        // navigateAfterOnboarding, which runs after the modal is gone and would otherwise lose it.
+                        const deferUntilAfterOnboarding = () => {
+                            if (initialHasCompletedGuidedSetupFlow !== false || shouldSkipOnboarding || shouldDropDeepLink()) {
+                                return false;
+                            }
+
+                            setDeepLinkToOpenAfterOnboarding(() => {
+                                if (!isActive) {
+                                    return false;
+                                }
+
+                                // A new account can finish onboarding before OpenApp does. Opening the link then shows its loading
+                                // skeleton, so wait until report data has loaded. This runs in navigation code, outside React, so
+                                // useOnyx is not available.
+                                const loadingConnection = Onyx.connectWithoutView({
+                                    key: ONYXKEYS.IS_LOADING_REPORT_DATA,
+                                    callback: (isLoadingReportData) => {
+                                        if (!isActive || isLoadingReportData) {
+                                            return;
+                                        }
+                                        loadingConnection.unsubscribe();
+
+                                        // The concierge route is a URL entry page that redirects itself, and on wide layouts it slides in as a
+                                        // panel first, so open the chat the way the rest of the app does instead.
+                                        if (findFocusedRoute(getStateFromPath(deeplinkRoute))?.name === SCREENS.CONCIERGE) {
+                                            cleanup();
+                                            navigateToConciergeChat({
+                                                conciergeReportID,
+                                                introSelected,
+                                                currentUserAccountID,
+                                                isSelfTourViewed,
+                                                hasCompletedGuidedSetupFlow: hasCompletedGuidedSetupFlowSelector(val),
+                                                conciergePersonalDetails,
+                                            });
+                                            return;
+                                        }
+                                        openDeepLink();
+                                    },
+                                });
+                                connections.push(loadingConnection);
+                                return true;
+                            });
+                            return true;
+                        };
+
+                        if (isOnboardingFlowName(currentFocusedRoute?.name)) {
+                            if (deferUntilAfterOnboarding()) {
+                                return;
+                            }
+
+                            if (hasCompletedGuidedSetupFlowSelector(val) === false) {
+                                setOnboardingErrorMessage('onboarding.purpose.errorBackButton');
+                            }
+                            cleanup();
+                            return;
                         }
+
+                        if (shouldDropDeepLink()) {
+                            cleanup();
+                            return;
+                        }
+
+                        // Navigation for signed users is handled by react-navigation.
+                        if (isAuthenticated) {
+                            cleanup();
+                            return;
+                        }
+
+                        if (deferUntilAfterOnboarding()) {
+                            return;
+                        }
+
+                        openDeepLink();
                     };
 
-                    if (hasCompletedGuidedSetupFlowSelector(val) || isAnonymousUser()) {
+                    if (hasCompletedGuidedSetupFlowSelector(val) || isAnonymousUser(currentSession) || shouldSkipOnboarding) {
                         handleDeeplinkNavigation();
                     }
                 });
             },
-        });
+        };
+
+        connections.push(Onyx.connectWithoutView(onboardingSubscription));
+        // OpenApp may load membership after onboarding data. This action runs outside React, so useOnyx cannot observe that change here.
+        connections.push(
+            Onyx.connectWithoutView({
+                key: ONYXKEYS.HAS_NON_PERSONAL_POLICY,
+                callback: (value) => {
+                    hasNonPersonalPolicy = !!value;
+                    onboardingSubscription.callback(latestOnboarding);
+                },
+            }),
+        );
+        // Invitation status can arrive after sign-in; this action must react to it even when workspace membership stays false.
+        connections.push(
+            Onyx.connectWithoutView({
+                key: ONYXKEYS.NVP_INTRO_SELECTED,
+                callback: (value) => {
+                    wasInvitedToNewDot = wasInvitedToNewDotSelector(value) ?? false;
+                    onboardingSubscription.callback(latestOnboarding);
+                },
+            }),
+        );
+        pendingDeepLinkCleanups.add(cleanup);
     });
 }
 
@@ -674,22 +953,26 @@ function getTravelDotLink(policyID: OnyxEntry<string>) {
 }
 
 /**
+ * Fetches a short-lived auth token for the current session. Resolves to undefined if the request fails.
+ */
+async function getShortLivedAuthToken(): Promise<string | undefined> {
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- The token comes back in the response, not in Onyx data
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {});
+        return response?.shortLivedAuthToken;
+    } catch (error) {
+        Log.warn('[Link] Failed to fetch short-lived auth token', {error});
+        return undefined;
+    }
+}
+
+/**
  * Fetches a short-lived auth token and appends it to the given setup link.
  * Falls back to returning the original link if the token request fails.
  */
-function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {})
-        .then((response) => {
-            if (!response?.shortLivedAuthToken) {
-                return setupLink;
-            }
-            return Url.appendParam(setupLink, 'authToken', response.shortLivedAuthToken);
-        })
-        .catch((error) => {
-            Log.warn('[Link] Failed to fetch short-lived auth token', {error});
-            return setupLink;
-        });
+async function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
+    const shortLivedAuthToken = await getShortLivedAuthToken();
+    return shortLivedAuthToken ? Url.appendParam(setupLink, 'authToken', shortLivedAuthToken) : setupLink;
 }
 
 export {
@@ -702,5 +985,6 @@ export {
     buildTravelDotURL,
     getTravelDotLink,
     openReportFromDeepLink,
+    getShortLivedAuthToken,
     getShortLivedAuthTokenURL,
 };

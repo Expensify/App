@@ -5,22 +5,24 @@ import CONST from '@src/CONST';
 import type {IOURequestType} from '@src/CONST';
 import type {LastSelectedDistanceRates, OnyxInputOrEntry, Transaction} from '@src/types/onyx';
 import type DefaultP2PMileageRate from '@src/types/onyx/DefaultP2PMileageRate';
-import type {Unit} from '@src/types/onyx/Policy';
+import type {RateAttributes, Unit} from '@src/types/onyx/Policy';
 import type Policy from '@src/types/onyx/Policy';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {TupleToUnion} from 'type-fest';
 
 import {format, parseISO} from 'date-fns';
 
 import DateUtils from './DateUtils';
 import {getDistanceUnitLabel, getFormattedDistanceInUnits} from './DistanceDisplayUtils';
+import {convertDistanceUnit, convertToDistanceInMeters} from './DistanceUnitConversionUtils';
 import getStoredDefaultP2PMileageRate from './getStoredDefaultP2PMileageRate';
-import {getDistanceRateCustomUnit, getDistanceRateCustomUnitRate, getUnitRateValue} from './PolicyUtils';
+import {getDistanceRateCustomUnit, getDistanceRateCustomUnitRate, getUnitRateValue} from './PolicyUtils/customUnits';
 import replaceAllDigits from './replaceAllDigits';
-import {getCurrency, getFormattedCreated, getRateID, isCustomUnitRateIDForP2P, isExpenseUnreported} from './TransactionUtils';
+import {getCurrency, getFormattedCreated, getRateID, isCustomUnitRateIDForP2P, isExpenseUnreported} from './TransactionUtils/fields';
 
 type MileageRate = {
     customUnitRateID?: string;
@@ -32,12 +34,16 @@ type MileageRate = {
     index?: number;
     startDate?: string | null;
     endDate?: string | null;
+    attributes?: RateAttributes;
 };
 
 type CommuterExclusionData = Required<Pick<TransactionCustomUnit, 'commuterExclusion' | 'reimbursableDistance' | 'distanceUnit'>>;
 
-const METERS_TO_KM = 0.001; // 1 kilometer is 1000 meters
-const METERS_TO_MILES = 0.000621371; // There are approximately 0.000621371 miles in a meter
+const COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS = ['commuterExclusion', 'reimbursableDistance', 'commuterExclusionType', 'commuterExclusionMethod'] as const;
+
+/** The custom unit's commuter exclusion fields, where null clears the stored value through Onyx.merge */
+type CommuterExclusionCustomUnitUpdate = {[Key in TupleToUnion<typeof COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS>]?: TransactionCustomUnit[Key] | null};
+
 const DEFAULT_P2P_RATE_CENTS_PER_MILE = 67;
 
 function getMileageRates(policy: OnyxInputOrEntry<Policy>, includeDisabledRates = false, selectedRateID?: string): Record<string, MileageRate> {
@@ -71,6 +77,7 @@ function getMileageRates(policy: OnyxInputOrEntry<Policy>, includeDisabledRates 
             index: rate.index,
             startDate: rate.startDate,
             endDate: rate.endDate,
+            attributes: rate.attributes,
         };
     }
 
@@ -117,25 +124,6 @@ function getDefaultMileageRate(policy: OnyxInputOrEntry<Policy>): MileageRate | 
 }
 
 /**
- * Converts a given distance in meters to the specified unit (kilometers or miles).
- *
- * @param distanceInMeters - The distance in meters to be converted.
- * @param unit - The desired unit of conversion, either 'km' for kilometers or 'mi' for miles.
- *
- * @returns The converted distance in the specified unit.
- */
-function convertDistanceUnit(distanceInMeters: number, unit: Unit): number {
-    switch (unit) {
-        case CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS:
-            return distanceInMeters * METERS_TO_KM;
-        case CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES:
-            return distanceInMeters * METERS_TO_MILES;
-        default:
-            throw new Error('Unsupported unit. Supported units are "mi" or "km".');
-    }
-}
-
-/**
  * Converts a distance into the given unit at the two decimal places the backend stores distances with. The
  * commuter exclusion arithmetic has to use this: the backend rounds both the trip and the commute before
  * subtracting, so an amount derived from unrounded values lands a cent away from the one the backend calculates
@@ -174,16 +162,15 @@ function getFormattedRateValue(
     isOffline?: boolean,
     useShortFormUnit?: boolean,
 ): string {
-    if (isOffline && !rate) {
+    if (isOffline && rate === undefined) {
         return translate('iou.defaultRate');
     }
-    if (!rate || !currency || !unit) {
+    if (rate === undefined || !currency || !unit) {
         return translate('iou.fieldPending');
     }
 
     const singularDistanceUnit = unit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? translate('common.mile') : translate('common.kilometer');
     const formattedRate = getUnitRateValue(toLocaleDigit, {rate}, useShortFormUnit);
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
     const currencySymbol = getCurrencySymbol(currency) || `${currency} `;
 
     return `${currencySymbol}${formattedRate} / ${useShortFormUnit ? unit : singularDistanceUnit}`;
@@ -277,7 +264,7 @@ function getDistanceMerchant(
     isZeroDistanceAllowed?: boolean,
     commuterExclusionData?: CommuterExclusionData | null,
 ): string {
-    if (!hasRoute || !rate) {
+    if (!hasRoute || rate === undefined) {
         return translate('iou.fieldPending');
     }
 
@@ -383,6 +370,51 @@ function getPolicyCommuterExclusionForDistance(policy: OnyxEntry<Policy>, distan
     const fixedDistanceInRequestUnit = convertRoundedDistanceUnit(convertToDistanceInMeters(commuterExclusions.fixedDistance ?? 0, fixedDistanceUnit), distanceUnit);
 
     return Math.max(0, Math.min(fixedDistanceInRequestUnit, distance));
+}
+
+/**
+ * Build the custom unit's commuter exclusion for the workspace a distance expense ends up on.
+ *
+ * A commuter exclusion belongs to the workspace the expense is on, and always describes the distance of
+ * `selectedCustomUnit`, or of `previousCustomUnit` when nothing is selected. Custom units are stored with Onyx.merge,
+ * which deep merges them, so both the exclusion of a workspace that is no longer the destination and the reimbursable
+ * distance of a previous merge selection would otherwise survive. The distance field then shows the reimbursable
+ * distance in place of the full distance.
+ *
+ * `iouRequestType` is the type the expense ends up with, so that the result matches the exclusion that creating the
+ * expense on the destination workspace would apply.
+ */
+function getCommuterExclusionCustomUnitUpdate(
+    selectedCustomUnit: TransactionCustomUnit | undefined,
+    previousCustomUnit: TransactionCustomUnit | undefined,
+    destinationPolicy: OnyxEntry<Policy>,
+    iouRequestType: IOURequestType | undefined,
+): CommuterExclusionCustomUnitUpdate {
+    const quantity = selectedCustomUnit?.quantity ?? previousCustomUnit?.quantity;
+    const distanceUnit = selectedCustomUnit?.distanceUnit ?? previousCustomUnit?.distanceUnit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
+    // The destination workspace's setting decides the exclusion, so it applies to an expense that arrives from a
+    // workspace excluding nothing, and stops applying to one that leaves a workspace that excludes a distance
+    const commuterExclusion =
+        typeof quantity === 'number' && isCommuterExclusionApplicableToRequestType(iouRequestType) ? getPolicyCommuterExclusionForDistance(destinationPolicy, quantity, distanceUnit) : 0;
+
+    if (commuterExclusion > 0 && typeof quantity === 'number') {
+        return {
+            commuterExclusion,
+            reimbursableDistance: Math.max(0, quantity - commuterExclusion),
+            commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+        };
+    }
+
+    // Null the exclusion keys that hold a value so Onyx removes them, leaving the ones that were never set out of the update
+    const clearedUpdate: CommuterExclusionCustomUnitUpdate = {};
+    for (const key of COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS) {
+        if (selectedCustomUnit?.[key] === undefined && previousCustomUnit?.[key] === undefined) {
+            continue;
+        }
+        clearedUpdate[key] = null;
+    }
+
+    return clearedUpdate;
 }
 
 function getTransactionCommuterExclusionData({
@@ -550,20 +582,6 @@ function getDistanceDisplayDetailsWithCommuter(
 }
 
 /**
- * Converts the distance from kilometers or miles to meters.
- *
- * @param distance - The distance to be converted.
- * @param unit - The unit of measurement for the distance.
- * @returns The distance in meters.
- */
-function convertToDistanceInMeters(distance: number, unit: Unit): number {
-    if (unit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS) {
-        return distance / METERS_TO_KM;
-    }
-    return distance / METERS_TO_MILES;
-}
-
-/**
  * Returns whether the distance custom unit rate ID is unset or represents a non-workspace rate (P2P or placeholder).
  */
 function isUnsetDistanceCustomUnitRateID(customUnitRateID: string | undefined): boolean {
@@ -696,10 +714,21 @@ function getRateMatchingCurrentRate(mileageRates: Record<string, MileageRate>, c
  *
  * `currentRate` resolves against the source policy, which this module cannot look up, so callers pass it in. It is optional because
  * a P2P expense carries its rate on the transaction.
+ * `isMatchingRate` distinguishes an eligible equivalent rate from a fallback with the same value.
  *
  * Let's ensure this logic is consistent with the logic in the backend (Auth), which is authoritative here.
+ *
+ * @returns The selected rate and whether it matches the current rate, or undefined when no usable destination rate exists.
  */
-function getRateForPolicyChange({transaction, policy, currentRate}: {transaction: OnyxEntry<Transaction>; policy: OnyxEntry<Policy>; currentRate?: MileageRate}): MileageRate | undefined {
+function getRateForPolicyChange({
+    transaction,
+    policy,
+    currentRate,
+}: {
+    transaction: OnyxEntry<Transaction>;
+    policy: OnyxEntry<Policy>;
+    currentRate?: MileageRate;
+}): {rate: MileageRate; isMatchingRate: boolean} | undefined {
     const expenseDate = getFormattedCreated(transaction);
     const mileageRates = getMileageRates(policy);
     const p2pRate = isCustomUnitRateIDForP2P(transaction) ? getRateForP2P(getCurrency(transaction), transaction) : undefined;
@@ -707,10 +736,11 @@ function getRateForPolicyChange({transaction, policy, currentRate}: {transaction
     // Otherwise an expense saved in kilometers is matched as miles and the fallback rate reprices it.
     const rateToMatch = currentRate ?? (p2pRate ? {...p2pRate, unit: getDistanceUnit(transaction, p2pRate)} : undefined);
 
-    const selectedRate = getRateMatchingCurrentRate(mileageRates, rateToMatch, expenseDate) ?? getBestEligibleRateOrPolicyDefault(mileageRates, expenseDate, policy);
+    const matchingRate = getRateMatchingCurrentRate(mileageRates, rateToMatch, expenseDate);
+    const selectedRate = matchingRate ?? getBestEligibleRateOrPolicyDefault(mileageRates, expenseDate, policy);
 
     // getDefaultMileageRate returns a fully shaped rate with an undefined customUnitRateID when the policy has no enabled rates, so normalize that case to undefined.
-    return selectedRate?.customUnitRateID ? selectedRate : undefined;
+    return selectedRate?.customUnitRateID ? {rate: selectedRate, isMatchingRate: !!matchingRate} : undefined;
 }
 
 /**
@@ -1022,21 +1052,27 @@ function prepareTextForDisplay(text: string): string {
     return text.replaceAll(/[^0-9., ]/g, '').replace(/^0+(?=\d)/, '');
 }
 
-function getRateDateLabel(rate: MileageRate, translate: LocaleContextProps['translate'], dateFnsLocale: DateFnsLocale | undefined): string {
-    const dateFormat = CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT;
+/** Formats a rate's start or end date the way rate labels and the distance rates table show it. */
+function formatRateDate(dateString: string | null | undefined, dateFnsLocale: DateFnsLocale | undefined): string {
+    if (!dateString) {
+        return '';
+    }
+    return format(parseISO(dateString), CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, {locale: dateFnsLocale});
+}
 
+function getRateDateLabel(rate: MileageRate, translate: LocaleContextProps['translate'], dateFnsLocale: DateFnsLocale | undefined): string {
     try {
         if (rate.startDate && rate.endDate) {
             return translate('iou.rateValidDateRange', {
-                startDate: format(parseISO(rate.startDate), dateFormat, {locale: dateFnsLocale}),
-                endDate: format(parseISO(rate.endDate), dateFormat, {locale: dateFnsLocale}),
+                startDate: formatRateDate(rate.startDate, dateFnsLocale),
+                endDate: formatRateDate(rate.endDate, dateFnsLocale),
             });
         }
         if (rate.startDate) {
-            return translate('iou.rateValidFrom', {startDate: format(parseISO(rate.startDate), dateFormat, {locale: dateFnsLocale})});
+            return translate('iou.rateValidFrom', {startDate: formatRateDate(rate.startDate, dateFnsLocale)});
         }
         if (rate.endDate) {
-            return translate('iou.rateValidUntil', {endDate: format(parseISO(rate.endDate), dateFormat, {locale: dateFnsLocale})});
+            return translate('iou.rateValidUntil', {endDate: formatRateDate(rate.endDate, dateFnsLocale)});
         }
     } catch {
         return '';
@@ -1045,12 +1081,74 @@ function getRateDateLabel(rate: MileageRate, translate: LocaleContextProps['tran
     return '';
 }
 
+type RateNameFields = Pick<MileageRate, 'name' | 'startDate' | 'endDate' | 'attributes'>;
+
+/** Matches a trailing ` - M/D/YY - M/D/YY` or ` - From M/D/YY` suffix that the backend appends to keep dated rate names unique */
+const RATE_NAME_DATE_SUFFIX_REGEX = / - (?:\d{1,2}\/\d{1,2}\/\d{2}(?:\d{2})? - \d{1,2}\/\d{1,2}\/\d{2}(?:\d{2})?|From \d{1,2}\/\d{1,2}\/\d{2}(?:\d{2})?)$/;
+
+/**
+ * Returns the trailing date suffix that getRateDisplayName hides, or an empty string when nothing is hidden.
+ * Only rates copied from the government rate table get the suffix from the backend, so a custom rate that was named with a date on purpose keeps it.
+ */
+function getRateNameDateSuffix(rate: RateNameFields): string {
+    if (!rate.name || !rate.attributes?.governmentRate) {
+        return '';
+    }
+
+    const suffix = RATE_NAME_DATE_SUFFIX_REGEX.exec(rate.name)?.at(0) ?? '';
+
+    // Keep the full name when stripping would leave nothing
+    return suffix === rate.name ? '' : suffix;
+}
+
+/**
+ * Returns the rate name without its trailing date suffix, since the date range is already shown next to it.
+ * Editors prefill this name and save it through getRateNameWithDateSuffix, so the raw name keeps its suffix.
+ */
+function getRateDisplayName(rate: RateNameFields): string | undefined {
+    const suffix = getRateNameDateSuffix(rate);
+    return suffix ? rate.name?.slice(0, -suffix.length) : rate.name;
+}
+
+/**
+ * Re-appends the date suffix hidden by getRateDisplayName to a name edited from the display name, so Onyx and the API keep the full raw name.
+ * Pass a sanitized name. An empty name stays empty so it still fails the required-name check.
+ */
+function getRateNameWithDateSuffix(rate: RateNameFields, editedDisplayName: string): string {
+    if (!editedDisplayName) {
+        return editedDisplayName;
+    }
+
+    return `${editedDisplayName}${getRateNameDateSuffix(rate)}`;
+}
+
+/**
+ * Sorts rates by display name. Rates that share a display name are ordered newest start date first, so the
+ * current band sits above its ended bands and a rate without a start date sorts last. The raw name keeps the order stable.
+ * displayNameOrderMultiplier only flips the display name order, so the tie-break stays the same in both directions.
+ */
+function compareRatesByDisplayName(a: RateNameFields, b: RateNameFields, localeCompare: LocaleContextProps['localeCompare'], displayNameOrderMultiplier = 1): number {
+    const displayNameDiff = localeCompare(getRateDisplayName(a) ?? '', getRateDisplayName(b) ?? '');
+    if (displayNameDiff !== 0) {
+        return displayNameDiff * displayNameOrderMultiplier;
+    }
+
+    const aStart = a.startDate ?? '';
+    const bStart = b.startDate ?? '';
+    if (aStart !== bStart) {
+        return aStart < bStart ? 1 : -1;
+    }
+
+    return localeCompare(a.name ?? '', b.name ?? '');
+}
+
 export default {
     getDefaultMileageRate,
     getDistanceMerchant,
     getDistanceRequestAmount,
     getCommuterExclusionDisplayData,
     getPolicyCommuterExclusionForDistance,
+    getCommuterExclusionCustomUnitUpdate,
     isCommuterExclusionApplicableToRequestType,
     hasCommuterExclusionPreviewForPolicy,
     getTransactionCommuterExclusionData,
@@ -1084,6 +1182,10 @@ export default {
     getBestEligibleRate,
     getRateForPolicyChange,
     getRateDateLabel,
+    formatRateDate,
+    getRateDisplayName,
+    getRateNameWithDateSuffix,
+    compareRatesByDisplayName,
 };
 
-export type {MileageRate, CommuterExclusionData};
+export type {MileageRate, CommuterExclusionData, CommuterExclusionCustomUnitUpdate};

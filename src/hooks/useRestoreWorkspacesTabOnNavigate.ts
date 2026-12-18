@@ -4,14 +4,14 @@ import {getWorkspacesTabStateFromSessionStorage} from '@libs/Navigation/helpers/
 import navigateToWorkspacesPage from '@libs/Navigation/helpers/navigateToWorkspacesPage';
 import {getTabState} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
-import type {DomainSplitNavigatorParamList, WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
+
+import {authTokenTypeSelector} from '@selectors/Session';
+import Onyx from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
-import useOnyx from './useOnyx';
 import useResponsiveLayout from './useResponsiveLayout';
 
 /**
@@ -22,16 +22,14 @@ import useResponsiveLayout from './useResponsiveLayout';
  * It resolves the last visited route from navigation state, fetches the matching policy/domain
  * from Onyx (to verify it's still accessible), and returns a callback that performs the navigation.
  *
- * Nav state is resolved at click time so the hook has no reactive subscriptions to navigation
- * — unrelated navigations (e.g. opening a report) don't trigger re-renders.
+ * Nav state, the policy and the domain are all read at click time, so the hook has no subscriptions to them.
+ * The tab bar that uses it is always mounted, so it doesn't re-render on unrelated navigations or on every workspace update.
  */
 function useRestoreWorkspacesTabOnNavigate() {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
 
-    return () => {
+    return async () => {
         // Find the last route the user had open in the Workspaces tab (workspace, domain, or list).
         // Priority: live nav state (root level) -> inside TabNavigator -> preserved state -> session storage.
         const rootState = navigationRef.isReady() ? navigationRef.getRootState() : undefined;
@@ -53,11 +51,14 @@ function useRestoreWorkspacesTabOnNavigate() {
         })();
 
         // If the last route was a specific workspace or domain, extract its ID from params
-        const params = lastWorkspacesTabNavigatorRoute?.state?.routes?.at(0)?.params as
-            | WorkspaceSplitNavigatorParamList[typeof SCREENS.WORKSPACE.INITIAL]
-            | DomainSplitNavigatorParamList[typeof SCREENS.DOMAIN.INITIAL];
-        const paramsPolicyID = params && 'policyID' in params ? params.policyID : undefined;
-        const paramsDomainAccountID = params && 'domainAccountID' in params ? params.domainAccountID : undefined;
+        const params = lastWorkspacesTabNavigatorRoute?.state?.routes?.at(0)?.params;
+        const paramsPolicyID = params && 'policyID' in params && typeof params.policyID === 'string' ? params.policyID : undefined;
+        // A domainAccountID parsed from the URL is a string, while one passed in navigation params is a number
+        const paramsDomainAccountID =
+            params && 'domainAccountID' in params && (typeof params.domainAccountID === 'string' || typeof params.domainAccountID === 'number') ? params.domainAccountID : undefined;
+
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
+        const [allPolicies, allDomains, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.SESSION]);
 
         // Fetch the policy/domain to verify it's still accessible (not deleted/hidden) before restoring
         const lastViewedPolicy =
@@ -74,6 +75,7 @@ function useRestoreWorkspacesTabOnNavigate() {
             domain: lastViewedDomain,
             lastWorkspacesTabNavigatorRoute,
             lastTabNavigatorRoute,
+            session: authTokenTypeSelector(session),
         });
     };
 }

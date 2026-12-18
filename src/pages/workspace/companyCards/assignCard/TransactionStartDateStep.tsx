@@ -1,4 +1,3 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import DatePicker from '@components/DatePicker';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
@@ -9,10 +8,10 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTransactionStartDateValidation from '@hooks/useTransactionStartDateValidation';
 
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -23,11 +22,12 @@ import {setAssignCardStepAndData} from '@userActions/CompanyCards';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {format} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+
+import withAssignCardAccess from './withAssignCardAccess';
 
 type TransactionStartDateStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_TRANSACTION_START_DATE>;
 
@@ -36,17 +36,17 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
-    const [assignCard, assignCardMeta] = useOnyx(ONYXKEYS.ASSIGN_CARD);
+    const [assignCard] = useOnyx(ONYXKEYS.ASSIGN_CARD);
     const isEditing = assignCard?.isEditing;
     const cardToAssign = assignCard?.cardToAssign;
 
     const [localDateOption, setLocalDateOption] = useState<string>();
-    const [errorText, setErrorText] = useState('');
     const [localStartDate, setLocalStartDate] = useState<string>();
     const dateOptionSelected = localDateOption ?? cardToAssign?.dateOption ?? CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.CUSTOM;
     const startDate = localStartDate ?? cardToAssign?.startDate ?? format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
+    const {requiredError, onValidationErrorChange, forgetSubmitAttempt, validateOnSubmit} = useTransactionStartDateValidation({dateOption: dateOptionSelected, startDate});
 
-    const handleBackButtonPress = () => {
+    const goBackToPreviousStep = () => {
         if (isEditing) {
             setAssignCardStepAndData({
                 isEditing: false,
@@ -55,8 +55,8 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
         Navigation.goBack();
     };
 
-    const handleSelectDateOption = (dateOption: string) => {
-        setErrorText('');
+    const selectDateOption = (dateOption: string) => {
+        forgetSubmitAttempt();
         setLocalDateOption(dateOption);
         if (dateOption === CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.FROM_BEGINNING) {
             return;
@@ -65,8 +65,7 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
     };
 
     const submit = () => {
-        if (dateOptionSelected === CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.CUSTOM && !isRequiredFulfilled(startDate)) {
-            setErrorText(translate('common.error.fieldRequired'));
+        if (!validateOnSubmit()) {
             return;
         }
 
@@ -96,8 +95,6 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
         },
     ];
 
-    const isLoading = isLoadingOnyxValue(assignCardMeta);
-
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -107,65 +104,51 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
         >
             <InteractiveStepWrapper
                 wrapperID="TransactionStartDateStep"
-                handleBackButtonPress={handleBackButtonPress}
+                handleBackButtonPress={goBackToPreviousStep}
                 headerTitle={translate('workspace.companyCards.assignCard')}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
-                {isLoading ? (
-                    <ActivityIndicator
-                        size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                        style={styles.h100}
+                <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{translate('workspace.companyCards.startDateDescription')}</Text>
+                <View style={styles.flex1}>
+                    <SelectionList
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={({value}) => selectDateOption(value)}
+                        data={dateOptions}
+                        shouldSingleExecuteRowSelect
+                        initiallyFocusedItemKey={dateOptionSelected}
+                        shouldUpdateFocusedIndex
+                        addBottomSafeAreaPadding
+                        footerContent={
+                            <Button
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_TRANSACTION_START_DATE_SUBMIT}
+                                variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                size={CONST.BUTTON_SIZE.LARGE}
+                                onPress={submit}
+                            >
+                                <Button.KeyboardShortcut />
+                                <Button.Text>{translate(isEditing ? 'common.save' : 'common.next')}</Button.Text>
+                            </Button>
+                        }
+                        listFooterContent={
+                            dateOptionSelected === CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.CUSTOM ? (
+                                <View style={[styles.ph5]}>
+                                    <DatePicker
+                                        inputID=""
+                                        value={startDate}
+                                        label={translate('iou.startDate')}
+                                        onInputChange={setLocalStartDate}
+                                        minDate={CONST.CALENDAR_PICKER.MIN_DATE}
+                                        errorText={requiredError}
+                                        onValidationErrorChange={onValidationErrorChange}
+                                    />
+                                </View>
+                            ) : null
+                        }
                     />
-                ) : (
-                    <>
-                        <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{translate('workspace.companyCards.startDateDescription')}</Text>
-                        <View style={styles.flex1}>
-                            <SelectionList
-                                ListItem={SingleSelectListItem}
-                                onSelectRow={({value}) => handleSelectDateOption(value)}
-                                data={dateOptions}
-                                shouldSingleExecuteRowSelect
-                                initiallyFocusedItemKey={dateOptionSelected}
-                                shouldUpdateFocusedIndex
-                                addBottomSafeAreaPadding
-                                footerContent={
-                                    <Button
-                                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                        size={CONST.BUTTON_SIZE.LARGE}
-                                        onPress={submit}
-                                    >
-                                        <Button.KeyboardShortcut />
-                                        <Button.Text>{translate(isEditing ? 'common.save' : 'common.next')}</Button.Text>
-                                    </Button>
-                                }
-                                listFooterContent={
-                                    dateOptionSelected === CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.CUSTOM ? (
-                                        <View style={[styles.ph5]}>
-                                            <DatePicker
-                                                inputID=""
-                                                value={startDate}
-                                                label={translate('iou.startDate')}
-                                                onInputChange={(value) => {
-                                                    if (!isRequiredFulfilled(value)) {
-                                                        setErrorText(translate('common.error.fieldRequired'));
-                                                    } else {
-                                                        setErrorText('');
-                                                    }
-                                                    setLocalStartDate(value);
-                                                }}
-                                                minDate={CONST.CALENDAR_PICKER.MIN_DATE}
-                                                errorText={errorText}
-                                            />
-                                        </View>
-                                    ) : null
-                                }
-                            />
-                        </View>
-                    </>
-                )}
+                </View>
             </InteractiveStepWrapper>
         </AccessOrNotFoundWrapper>
     );
 }
 
-export default TransactionStartDateStep;
+export default withAssignCardAccess(TransactionStartDateStep);

@@ -2,13 +2,15 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 type ReportWasDeletedResult = {
     /** Whether the report was deleted (was accessible, now is not) */
     wasDeleted: boolean;
     /** The parent report ID from when the report was still accessible */
     parentReportID: string | undefined;
+    /** The ID of the report that already existed when this one was optimistic, from when the report was still accessible */
+    preexistingReportID: string | undefined;
 };
 
 /**
@@ -28,10 +30,12 @@ function useReportWasDeleted(
     const wasEverAccessibleRef = useRef(false);
     const prevReportIDFromRouteRef = useRef(reportIDFromRoute);
     const [parentReportID, setParentReportID] = useState<string | undefined>(undefined);
+    const [preexistingReportID, setPreexistingReportID] = useState<string | undefined>(undefined);
     const [wasDeleted, setWasDeleted] = useState(false);
 
     const currentReportID = report?.reportID;
     const currentParentReportID = report?.parentReportID;
+    const currentPreexistingReportID = report?.preexistingReportID;
 
     useEffect(() => {
         const isRouteChanged = prevReportIDFromRouteRef.current !== reportIDFromRoute;
@@ -44,6 +48,7 @@ function useReportWasDeleted(
 
             setWasDeleted(false);
             setParentReportID(undefined);
+            setPreexistingReportID(undefined);
         }
 
         if (isReportAccessible) {
@@ -51,8 +56,9 @@ function useReportWasDeleted(
             // guarded by route checks to verify if the navigated report exists
             setWasDeleted(false);
             setParentReportID(currentParentReportID);
+            setPreexistingReportID(currentPreexistingReportID);
         }
-    }, [currentReportID, currentParentReportID, reportIDFromRoute]);
+    }, [currentReportID, currentParentReportID, currentPreexistingReportID, reportIDFromRoute]);
 
     useEffect(() => {
         if (!wasEverAccessibleRef.current || currentReportID || isOptimisticDelete || userLeavingStatus) {
@@ -63,7 +69,7 @@ function useReportWasDeleted(
         setWasDeleted(true);
     }, [currentReportID, isOptimisticDelete, userLeavingStatus]);
 
-    return useMemo(() => ({wasDeleted, parentReportID}), [wasDeleted, parentReportID]);
+    return {wasDeleted, parentReportID, preexistingReportID};
 }
 
 export default useReportWasDeleted;

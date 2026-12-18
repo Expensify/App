@@ -15,8 +15,9 @@ import type CustomSubPageProps from '@pages/settings/Wallet/InternationalDeposit
 import Text from '@src/components/Text';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CorpayFormField} from '@src/types/onyx/CorpayFields';
 
-import React, {useCallback, useMemo, useRef} from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
@@ -24,7 +25,7 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
 
-    const fieldData = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE]?.[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY] ?? {};
+    const fieldData: CorpayFormField | undefined = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE]?.[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY];
 
     const handleSubmit = useInternationalBankAccountFormSubmit({
         fieldIds: Object.keys(fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE] ?? {}),
@@ -32,26 +33,19 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
         shouldSaveDraft: isEditing,
     });
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM> => {
-            if (!fieldData.isRequired || values[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]) {
-                return {};
-            }
-            return {[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]: translate('common.error.pleaseSelectOne')};
-        },
-        [fieldData.isRequired, translate],
-    );
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM> => {
+        if (!fieldData?.isRequired || values[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]) {
+            return {};
+        }
+        return {[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]: translate('common.error.pleaseSelectOne')};
+    };
 
-    const options = useMemo(
-        () =>
-            (fieldData.valueSet ?? []).map((item) => {
-                return {
-                    value: item.id,
-                    label: item.text,
-                };
-            }),
-        [fieldData.valueSet],
-    );
+    const options = (fieldData?.valueSet ?? []).map((item) => {
+        return {
+            value: item.id,
+            label: item.text,
+        };
+    });
 
     return (
         <FormProvider
@@ -72,8 +66,8 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
             </CollapsibleHeaderOnKeyboardGroupMember>
             <InputWrapper
                 InputComponent={ValuePicker}
-                inputID={fieldData.id}
-                label={fieldData.label}
+                inputID={CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY}
+                label={fieldData?.label}
                 items={options}
                 shouldSaveDraft={!isEditing}
                 shouldShowModal={false}

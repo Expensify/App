@@ -2,18 +2,22 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useOnyx from '@hooks/useOnyx';
 import useOpenConciergeAnywhere from '@hooks/useOpenConciergeAnywhere';
-import usePermissions from '@hooks/usePermissions';
 import useSidePanelReportID from '@hooks/useSidePanelReportID';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {generateReportID} from '@libs/ReportUtils';
+
+import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 
 import {addAttachmentWithComment, addComment} from '@userActions/Report';
 import {createTaskFromMarkdown} from '@userActions/Task';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {SidePanelContext} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+
+import {isConciergeDescendantSelector} from '@selectors/Report';
 
 /**
  * Returns a callback that opens the side panel (or Concierge chat on native)
@@ -27,25 +31,33 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const sidePanelReportID = useSidePanelReportID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const {openConciergeAnywhere, isInSidePanel} = useOpenConciergeAnywhere();
-    const targetReportID = !forceConcierge && isInSidePanel && sidePanelReportID ? sidePanelReportID : conciergeReportID;
+    const [isSidePanelOnConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: isConciergeDescendantSelector(!forceConcierge && isInSidePanel ? sidePanelReportID : undefined, conciergeReportID),
+    });
+    const targetReportID = !forceConcierge && isInSidePanel && sidePanelReportID && !isSidePanelOnConciergeThread ? sidePanelReportID : conciergeReportID;
     const [targetReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(targetReportID)}`);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {timezone, accountID: currentUserAccountID} = currentUserPersonalDetails;
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const delegateAccountID = useDelegateAccountID();
-    const {isBetaEnabled} = usePermissions();
+    const {setShowFullHistory} = useConciergeChatHistoryActions(isInSidePanel);
     const shouldShowAskConcierge = !!targetReportID && !!targetReport;
 
-    const shouldRespondInThread = targetReportID === conciergeReportID && isBetaEnabled(CONST.BETAS.CONCIERGE_RESPOND_IN_THREAD);
+    const shouldRespondInThread = targetReportID === conciergeReportID;
+    const openThreadInSidePanel = isInSidePanel ? (threadReportID: string) => openConciergeAnywhere({forceConcierge, reportID: threadReportID}) : undefined;
 
-    const askConcierge = (searchQuery: string) => {
+    const askConcierge = (searchQuery: string, sidePanelContext?: SidePanelContext) => {
         const trimmedQuery = searchQuery.trim();
         if (!trimmedQuery || !shouldShowAskConcierge) {
             return;
         }
         const isTask = createTaskFromMarkdown({text: trimmedQuery, parentReport: targetReport, currentUserPersonalDetails, quickAction, delegateAccountID});
         if (isTask) {
-            openConciergeAnywhere({forceConcierge});
+            if (shouldRespondInThread) {
+                setShowFullHistory(true);
+            }
+            // The task lands in the Concierge chat, so Help has to leave the thread it is showing
+            openConciergeAnywhere({forceConcierge: forceConcierge || isSidePanelOnConciergeThread});
             return;
         }
         const conciergeThreadReportID = shouldRespondInThread ? generateReportID() : undefined;
@@ -58,13 +70,14 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             currentUserAccountID,
             shouldPlaySound: true,
             isInSidePanel,
+            sidePanelContext,
             delegateAccountID,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: !isInSidePanel,
+            openInSidePanel: openThreadInSidePanel,
         });
-        if (!conciergeThreadReportID || isInSidePanel) {
-            openConciergeAnywhere({forceConcierge, reportID: conciergeThreadReportID});
+        if (!conciergeThreadReportID) {
+            openConciergeAnywhere({forceConcierge});
         }
     };
 
@@ -73,8 +86,7 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             return;
         }
 
-        const willOpenThread = shouldRespondInThread && (!Array.isArray(attachments) || attachments.length === 1);
-        const conciergeThreadReportID = willOpenThread ? generateReportID() : undefined;
+        const conciergeThreadReportID = shouldRespondInThread ? generateReportID() : undefined;
         addAttachmentWithComment({
             report: targetReport,
             notifyReportID: targetReportID,
@@ -88,10 +100,10 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             delegateAccountID,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: !isInSidePanel,
+            openInSidePanel: openThreadInSidePanel,
         });
-        if (!conciergeThreadReportID || isInSidePanel) {
-            openConciergeAnywhere({forceConcierge, reportID: conciergeThreadReportID});
+        if (!conciergeThreadReportID) {
+            openConciergeAnywhere({forceConcierge});
         }
     };
 

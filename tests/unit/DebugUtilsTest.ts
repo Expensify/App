@@ -9,6 +9,7 @@ import {getObjectKeys} from '@libs/ObjectUtils';
 import {getAllReportErrors} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
@@ -24,10 +25,14 @@ import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_REPORT: Report = {
     ...createRandomReport(0, undefined),
+
+    // A random report never holds a Wise refusal, so the validator's wiseQuoteError case only runs with one set here
+    wiseQuoteError: {code: CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT, limit: 100000000, limitCurrency: CONST.CURRENCY.GBP, paymentCurrency: CONST.CURRENCY.GBP},
 };
 
 const MOCK_REPORT_ACTION: ReportAction = {
@@ -570,6 +575,17 @@ describe('DebugUtils', () => {
                 });
 
                 describe('collection index type is valid', () => {
+                    it('throws SyntaxError when a collection value is null', () => {
+                        // Given a collection whose only value is null, which used to fail with a TypeError instead of a validation error
+                        const collection = DebugUtils.onyxDataToString({a: null});
+
+                        // When the collection is validated
+                        // Then it fails like any other value that is not an object, so the Debug page can show the expected type
+                        expect(() => {
+                            DebugUtils.validateObject(collection, {foo: 'string'}, 'string');
+                        }).toThrow(new SyntaxError('debug.invalidValue', {cause: {expectedValues: `${DebugUtils.stringifyJSON({string: {foo: 'string'}})} | undefined | ''`}}));
+                    });
+
                     describe('collection value type is not valid', () => {
                         it('throws SyntaxError', () => {
                             expect(() => {
@@ -719,6 +735,28 @@ describe('DebugUtils', () => {
     });
 
     describe('validateTransactionDraftProperty', () => {
+        it.each([true, false, null, undefined])('accepts a saved company card restriction of %s', (forceReimbursable) => {
+            // Given the boolean or absent restriction supplied on an imported expense
+            const comment = DebugUtils.onyxDataToString({forceReimbursable});
+
+            // When the transaction comment is validated in Debug mode
+            const validate = () => DebugUtils.validateTransactionDraftProperty('comment', comment);
+
+            // Then Debug mode accepts the same representation as the backend
+            expect(validate).not.toThrow();
+        });
+
+        it('rejects a feed setting string as a transaction restriction', () => {
+            // Given a feed setting, which is not the representation saved on a transaction
+            const comment = DebugUtils.onyxDataToString({forceReimbursable: CONST.COMPANY_CARDS.FEED_REIMBURSABLE.DEFAULT_YES});
+
+            // When the transaction comment is validated in Debug mode
+            const validate = () => DebugUtils.validateTransactionDraftProperty('comment', comment);
+
+            // Then the invalid transaction metadata is rejected
+            expect(validate).toThrow();
+        });
+
         describe.each(getObjectKeys(MOCK_TRANSACTION))('%s', (key) => {
             it(`${DebugUtils.TRANSACTION_REQUIRED_PROPERTIES.includes(key) ? "throws SyntaxError when 'undefined'" : 'does not throw SyntaxError when "undefined"'}`, () => {
                 if (DebugUtils.TRANSACTION_REQUIRED_PROPERTIES.includes(key)) {
@@ -780,7 +818,7 @@ describe('DebugUtils', () => {
                 new SyntaxError('debug.invalidProperty', {
                     cause: {
                         propertyName: 'accountID',
-                        expectedType: 'number | undefined',
+                        expectedType: 'number | undefined | ""',
                     },
                 }),
             );
@@ -822,6 +860,37 @@ describe('DebugUtils', () => {
             );
         });
 
+        it('throws SyntaxError naming the first required property when the JSON is null', () => {
+            // Given JSON that is null, which used to fail with a TypeError when its properties were read
+            // When it is validated
+            // Then it is reported as missing the first required property, like any other value that is not an object
+            expect(() => {
+                DebugUtils.validateReportActionJSON('null');
+            }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'reportActionID'}}));
+        });
+
+        it('throws SyntaxError naming a required property that is empty', () => {
+            // Given a report action whose required created date is empty, which used to fail with a TypeError because that error has no expected values
+            const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, created: ''});
+
+            // When it is validated
+            // Then the empty required property is reported as missing
+            expect(() => {
+                DebugUtils.validateReportActionJSON(draftReportAction);
+            }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'created'}}));
+        });
+
+        it('throws SyntaxError expecting JSON when an object property is plain text', () => {
+            // Given a report action whose receipt is text that is not JSON, which used to fail with a TypeError because JSON.parse gives no expected values
+            const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, receipt: 'not json'});
+
+            // When it is validated
+            // Then the receipt is reported as an invalid property that expects JSON
+            expect(() => {
+                DebugUtils.validateReportActionJSON(draftReportAction);
+            }).toThrow(new SyntaxError('debug.invalidProperty', {cause: {propertyName: 'receipt', expectedType: 'JSON'}}));
+        });
+
         it('throws SyntaxError when property is missing', () => {
             const reportAction = {
                 ...MOCK_REPORT_ACTION,
@@ -837,6 +906,32 @@ describe('DebugUtils', () => {
                     },
                 }),
             );
+        });
+    });
+    describe('getValidationErrorMessage', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        it.each([
+            ['a missing required property', () => DebugUtils.validateTransactionViolationJSON('{}'), 'Missing type'],
+            [
+                'a property of the wrong kind',
+                () => DebugUtils.validateReportActionJSON(DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, isLoading: 2})),
+                'Invalid property: isLoading - Expected: true | false | undefined',
+            ],
+        ])('shows the translated text for %s in the JSON of a Create page', (_, validate, expectedMessage) => {
+            // Given the error a Create page JSON validator throws, which names the property in its cause
+            let error: unknown;
+            try {
+                validate();
+            } catch (e) {
+                error = e;
+            }
+
+            // When it is turned into the message shown under the JSON
+            const message = DebugUtils.getValidationErrorMessage(error, translateLocal);
+
+            // Then the property and the expected type are filled into the translated text, not shown as a translation key
+            expect(message).toBe(expectedMessage);
         });
     });
     describe('getReasonForShowingRowInLHN', () => {
@@ -857,6 +952,7 @@ describe('DebugUtils', () => {
         });
         it('returns null when report is not defined', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: undefined,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -865,12 +961,15 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBeNull();
         });
         it('returns correct reason when report has a valid draft comment', async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}1`, 'Hello world!');
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -879,11 +978,14 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasDraftComment');
         });
         it('returns correct reason when report has GBR', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     lastMentionedTime: '2024-08-10 18:70:44.171',
@@ -896,11 +998,14 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasGBR');
         });
         it('returns correct reason when report is pinned', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     isPinned: true,
@@ -912,11 +1017,14 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.pinnedByUser');
         });
         it('returns correct reason when report has add workspace room errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     errorFields: {
@@ -932,6 +1040,8 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasAddWorkspaceRoomErrors');
         });
@@ -940,6 +1050,7 @@ describe('DebugUtils', () => {
                 accountID: 1234,
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 1234,
                 report: {
                     ...baseReport,
                     participants: {
@@ -960,6 +1071,8 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isUnread');
         });
@@ -970,6 +1083,7 @@ describe('DebugUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${baseReport.reportID}`, reportNameValuePairs);
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(baseReport?.reportID));
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                 },
@@ -981,11 +1095,14 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isArchived');
         });
         it('returns correct reason when report is self DM', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
@@ -997,11 +1114,14 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isSelfDM');
         });
         it('returns correct reason when report is temporarily focused', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -1010,6 +1130,8 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isFocused');
         });
@@ -1063,6 +1185,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_TRANSACTION_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1072,6 +1195,8 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1125,6 +1250,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_EXPENSE_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1134,11 +1260,14 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
         it('returns correct reason when report has errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1148,6 +1277,8 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1167,7 +1298,9 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 hasGuidesEmails: false,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
                 transactionViolations,
+                isOffline: false,
             });
 
             // Then the reason is not hasGBR, because the SUBMIT badge is suppressed when nothing is submittable, matching the LHN row
@@ -1184,7 +1317,7 @@ describe('DebugUtils', () => {
             Onyx.clear();
         });
         it('returns undefined reason when report is not defined', () => {
-            const {reason} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(undefined, RORY_EMAIL, RORY_ACCOUNT_ID) ?? {};
+            const {reason} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(undefined, RORY_EMAIL, RORY_ACCOUNT_ID, undefined) ?? {};
             expect(reason).toBeUndefined();
         });
         it('returns correct reason when report has a join request', async () => {
@@ -1194,7 +1327,6 @@ describe('DebugUtils', () => {
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
@@ -1209,6 +1341,7 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reason).toBe('debug.reasonGBR.hasJoinRequest');
         });
@@ -1222,6 +1355,7 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reason).toBe('debug.reasonGBR.isUnreadWithMention');
         });
@@ -1239,6 +1373,7 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reason).toBe('debug.reasonGBR.isWaitingForAssigneeToCompleteAction');
         });
@@ -1251,6 +1386,7 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reason).toBe('debug.reasonGBR.hasChildReportAwaitingAction');
         });
@@ -1262,11 +1398,12 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reason).toBeUndefined();
         });
         it('returns undefined reportAction when report is not defined', () => {
-            const {reportAction} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(undefined, RORY_EMAIL, RORY_ACCOUNT_ID) ?? {};
+            const {reportAction} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(undefined, RORY_EMAIL, RORY_ACCOUNT_ID, undefined) ?? {};
             expect(reportAction).toBeUndefined();
         });
         it('returns the report action which is a join request', async () => {
@@ -1282,7 +1419,6 @@ describe('DebugUtils', () => {
                     reportActionID: '1',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
@@ -1297,6 +1433,7 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reportAction).toMatchObject(MOCK_REPORT_ACTIONS['1']);
         });
@@ -1368,7 +1505,7 @@ describe('DebugUtils', () => {
             if (!report) {
                 throw new Error('Expected the report fixture to be present');
             }
-            const {reportAction} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(report, RORY_EMAIL, 12345) ?? {};
+            const {reportAction} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(report, RORY_EMAIL, 12345, undefined) ?? {};
             expect(reportAction).toMatchObject(MOCK_REPORT_ACTIONS['1']);
         });
         it('returns undefined report action when report has no GBR', () => {
@@ -1379,6 +1516,7 @@ describe('DebugUtils', () => {
                     },
                     RORY_EMAIL,
                     RORY_ACCOUNT_ID,
+                    undefined,
                 ) ?? {};
             expect(reportAction).toBeUndefined();
         });
@@ -1387,7 +1525,7 @@ describe('DebugUtils', () => {
             const {chatReport, transactionViolations} = await setUpAutoRejectedOpenReport();
 
             // When the debug page asks why the chat shows a GBR, passing the violations like the LHN derived value does
-            const {reason} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(chatReport, RORY_EMAIL, RORY_ACCOUNT_ID, false, transactionViolations) ?? {};
+            const {reason} = DebugUtils.getReasonAndReportActionForGBRInLHNRow(chatReport, RORY_EMAIL, RORY_ACCOUNT_ID, undefined, false, transactionViolations) ?? {};
 
             // Then no GBR reason is reported, because the SUBMIT badge is suppressed when nothing is submittable, matching the LHN row
             expect(reason).toBeUndefined();
@@ -1409,19 +1547,20 @@ describe('DebugUtils', () => {
             });
             it('returns undefined when report has no RBR', () => {
                 const {reportAction} =
-                    DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                        {
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report: {
                             reportID: '1',
                         },
-                        chatReportR14932,
-                        undefined,
-                        sharedAllTransactions,
-                        undefined,
-                        false,
-                        {},
-                        false,
-                        RORY_ACCOUNT_ID,
-                    ) ?? {};
+                        chatReport: chatReportR14932,
+                        reportActions: undefined,
+                        transactions: sharedAllTransactions,
+                        transactionViolations: undefined,
+                        hasViolations: false,
+                        reportErrors: {},
+                        isOffline: false,
+                        currentUserAccountID: RORY_ACCOUNT_ID,
+                        policy: undefined,
+                    }) ?? {};
                 expect(reportAction).toBeUndefined();
             });
             it('returns undefined if it is a transaction thread, the transaction is missing smart scan fields and the report is not settled', async () => {
@@ -1478,7 +1617,19 @@ describe('DebugUtils', () => {
                 if (!report) {
                     throw new Error('Expected the report fixture to be present');
                 }
-                const {reportAction} = DebugUtils.getReasonAndReportActionForRBRInLHNRow(report, chatReportR14932, undefined, transactionForTest, undefined, false, {}, false, 12345) ?? {};
+                const {reportAction} =
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report,
+                        chatReport: chatReportR14932,
+                        reportActions: undefined,
+                        transactions: transactionForTest,
+                        transactionViolations: undefined,
+                        hasViolations: false,
+                        reportErrors: {},
+                        isOffline: false,
+                        currentUserAccountID: 12345,
+                        policy: undefined,
+                    }) ?? {};
                 expect(reportAction).toBe(undefined);
             });
             describe('There is a report action with smart scan errors', () => {
@@ -1545,17 +1696,18 @@ describe('DebugUtils', () => {
                     };
                     const reportErrors = getAllReportErrors(MOCK_CHAT_REPORT, MOCK_CHAT_REPORT_ACTIONS, mockTransactions, RORY_ACCOUNT_ID, undefined);
                     const {reportAction} =
-                        DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                            MOCK_CHAT_REPORT,
-                            chatReportR14932,
-                            MOCK_CHAT_REPORT_ACTIONS,
-                            mockTransactions,
-                            undefined,
-                            false,
+                        DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                            report: MOCK_CHAT_REPORT,
+                            chatReport: chatReportR14932,
+                            reportActions: MOCK_CHAT_REPORT_ACTIONS,
+                            transactions: mockTransactions,
+                            transactionViolations: undefined,
+                            hasViolations: false,
                             reportErrors,
-                            false,
-                            RORY_ACCOUNT_ID,
-                        ) ?? {};
+                            isOffline: false,
+                            currentUserAccountID: RORY_ACCOUNT_ID,
+                            policy: undefined,
+                        }) ?? {};
                     expect(reportAction).toMatchObject(MOCK_CHAT_REPORT_ACTIONS['1']);
                 });
                 it('returns correct report action which is a split bill and has an error', async () => {
@@ -1627,17 +1779,18 @@ describe('DebugUtils', () => {
                     };
                     const reportErrors = getAllReportErrors(MOCK_CHAT_REPORT, MOCK_REPORT_ACTIONS, mockTransactions, RORY_ACCOUNT_ID, undefined);
                     const {reportAction} =
-                        DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                            MOCK_CHAT_REPORT,
-                            chatReportR14932,
-                            MOCK_REPORT_ACTIONS,
-                            mockTransactions,
-                            undefined,
-                            false,
+                        DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                            report: MOCK_CHAT_REPORT,
+                            chatReport: chatReportR14932,
+                            reportActions: MOCK_REPORT_ACTIONS,
+                            transactions: mockTransactions,
+                            transactionViolations: undefined,
+                            hasViolations: false,
                             reportErrors,
-                            false,
-                            12345,
-                        ) ?? {};
+                            isOffline: false,
+                            currentUserAccountID: 12345,
+                            policy: undefined,
+                        }) ?? {};
                     expect(reportAction).toMatchObject(MOCK_REPORT_ACTIONS['3']);
                 });
             });
@@ -1685,19 +1838,20 @@ describe('DebugUtils', () => {
                 };
                 const reportErrors = getAllReportErrors(MOCK_REPORT, MOCK_REPORT_ACTIONS, sharedAllTransactions, RORY_ACCOUNT_ID, undefined);
                 const {reportAction} =
-                    DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                        {
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report: {
                             reportID: '1',
                         },
-                        chatReportR14932,
-                        MOCK_REPORT_ACTIONS,
-                        sharedAllTransactions,
-                        undefined,
-                        false,
+                        chatReport: chatReportR14932,
+                        reportActions: MOCK_REPORT_ACTIONS,
+                        transactions: sharedAllTransactions,
+                        transactionViolations: undefined,
+                        hasViolations: false,
                         reportErrors,
-                        false,
-                        RORY_ACCOUNT_ID,
-                    ) ?? {};
+                        isOffline: false,
+                        currentUserAccountID: RORY_ACCOUNT_ID,
+                        policy: undefined,
+                    }) ?? {};
                 expect(reportAction).toMatchObject(MOCK_REPORT_ACTIONS['1']);
             });
         });
@@ -1725,52 +1879,55 @@ describe('DebugUtils', () => {
 
                 const reportErrors = getAllReportErrors(mockedReport, mockedReportActions, sharedAllTransactions, RORY_ACCOUNT_ID, undefined);
                 const {reason} =
-                    DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                        mockedReport,
-                        chatReportR14932,
-                        mockedReportActions,
-                        sharedAllTransactions,
-                        undefined,
-                        false,
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report: mockedReport,
+                        chatReport: chatReportR14932,
+                        reportActions: mockedReportActions,
+                        transactions: sharedAllTransactions,
+                        transactionViolations: undefined,
+                        hasViolations: false,
                         reportErrors,
-                        false,
-                        RORY_ACCOUNT_ID,
-                    ) ?? {};
+                        isOffline: false,
+                        currentUserAccountID: RORY_ACCOUNT_ID,
+                        policy: undefined,
+                    }) ?? {};
                 expect(reason).toBe('debug.reasonRBR.hasErrors');
             });
             it('returns correct reason when there are violations', () => {
                 const {reason} =
-                    DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                        {
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report: {
                             reportID: '1',
                         },
-                        chatReportR14932,
-                        undefined,
-                        sharedAllTransactions,
-                        undefined,
-                        true,
-                        {},
-                        false,
-                        RORY_ACCOUNT_ID,
-                    ) ?? {};
+                        chatReport: chatReportR14932,
+                        reportActions: undefined,
+                        transactions: sharedAllTransactions,
+                        transactionViolations: undefined,
+                        hasViolations: true,
+                        reportErrors: {},
+                        isOffline: false,
+                        currentUserAccountID: RORY_ACCOUNT_ID,
+                        policy: undefined,
+                    }) ?? {};
                 expect(reason).toBe('debug.reasonRBR.hasViolations');
             });
             it('returns an undefined reason when the report is archived', () => {
                 const {reason} =
-                    DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                        {
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report: {
                             reportID: '1',
                         },
-                        chatReportR14932,
-                        undefined,
-                        sharedAllTransactions,
-                        undefined,
-                        true,
-                        {},
-                        false,
-                        RORY_ACCOUNT_ID,
-                        true,
-                    ) ?? {};
+                        chatReport: chatReportR14932,
+                        reportActions: undefined,
+                        transactions: sharedAllTransactions,
+                        transactionViolations: undefined,
+                        hasViolations: true,
+                        reportErrors: {},
+                        isOffline: false,
+                        currentUserAccountID: RORY_ACCOUNT_ID,
+                        policy: undefined,
+                        isArchivedReport: true,
+                    }) ?? {};
                 expect(reason).toBe(undefined);
             });
             it('returns correct reason when there are reports on the expense chat with violations', async () => {
@@ -1825,7 +1982,19 @@ describe('DebugUtils', () => {
                         reportID: '1',
                     }),
                 };
-                const {reason} = DebugUtils.getReasonAndReportActionForRBRInLHNRow(report, chatReportR14932, {}, violationTransactions, transactionViolations, false, {}, false, 1234) ?? {};
+                const {reason} =
+                    DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                        report,
+                        chatReport: chatReportR14932,
+                        reportActions: {},
+                        transactions: violationTransactions,
+                        transactionViolations,
+                        hasViolations: false,
+                        reportErrors: {},
+                        isOffline: false,
+                        currentUserAccountID: 1234,
+                        policy: undefined,
+                    }) ?? {};
                 expect(reason).toBe('debug.reasonRBR.hasTransactionThreadViolations');
             });
             it('forwards isOffline through to SidebarUtils so the live IOU transaction-thread receipt error surfaces only when isOffline=false excludes the deleted pending-delete action', () => {
@@ -1885,28 +2054,30 @@ describe('DebugUtils', () => {
                     }),
                 };
 
-                const offline = DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                    OFFLINE_EXPENSE_REPORT,
-                    OFFLINE_CHAT_REPORT,
-                    OFFLINE_REPORT_ACTIONS,
-                    OFFLINE_TRANSACTIONS,
-                    {},
-                    false,
-                    {},
-                    true,
-                    12345,
-                );
-                const online = DebugUtils.getReasonAndReportActionForRBRInLHNRow(
-                    OFFLINE_EXPENSE_REPORT,
-                    OFFLINE_CHAT_REPORT,
-                    OFFLINE_REPORT_ACTIONS,
-                    OFFLINE_TRANSACTIONS,
-                    {},
-                    false,
-                    {},
-                    false,
-                    12345,
-                );
+                const offline = DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                    report: OFFLINE_EXPENSE_REPORT,
+                    chatReport: OFFLINE_CHAT_REPORT,
+                    reportActions: OFFLINE_REPORT_ACTIONS,
+                    transactions: OFFLINE_TRANSACTIONS,
+                    transactionViolations: {},
+                    hasViolations: false,
+                    reportErrors: {},
+                    isOffline: true,
+                    currentUserAccountID: 12345,
+                    policy: undefined,
+                });
+                const online = DebugUtils.getReasonAndReportActionForRBRInLHNRow({
+                    report: OFFLINE_EXPENSE_REPORT,
+                    chatReport: OFFLINE_CHAT_REPORT,
+                    reportActions: OFFLINE_REPORT_ACTIONS,
+                    transactions: OFFLINE_TRANSACTIONS,
+                    transactionViolations: {},
+                    hasViolations: false,
+                    reportErrors: {},
+                    isOffline: false,
+                    currentUserAccountID: 12345,
+                    policy: undefined,
+                });
 
                 // Online: deleted pending-delete is skipped → 1 IOU thread → receipt error surfaces.
                 expect(online?.reason).toBe('debug.reasonRBR.hasErrors');

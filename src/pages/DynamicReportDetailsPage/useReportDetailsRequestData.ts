@@ -67,11 +67,13 @@ function useReportDetailsRequestData(reportID: string): ReportDetailsRequestData
         : undefined;
     const requestParentReportAction = caseID === CASES.MONEY_REPORT ? transactionThreadParentReportAction : parentReportAction;
     const {iouReport, chatReport: chatIOUReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(requestParentReportAction);
+    const isArchivedIOUReport = useReportIsArchived(iouReport?.reportID);
     const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
     const iouReportTransactionsCollection = useReportTransactionsCollection(iouReport?.reportID);
     const iouReportTransactions = Object.values(iouReportTransactionsCollection);
     const [requestParentReportActionChildReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(requestParentReportAction?.childReportID)}`);
     const [transactionThreadReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(requestParentReportAction?.childReportID)}`);
+    const [chatIOUReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReport?.chatReportID)}`);
 
     const isActionOwner =
         typeof requestParentReportAction?.actorAccountID === 'number' && typeof currentUserAccountID === 'number' && requestParentReportAction.actorAccountID === currentUserAccountID;
@@ -103,10 +105,12 @@ function useReportDetailsRequestData(reportID: string): ReportDetailsRequestData
         iouReport,
         chatIOUReport,
         isChatIOUReportArchived,
+        isArchivedIOUReport,
         iouPolicy,
         iouReportTransactions,
         requestParentReportActionChildReport,
         transactionThreadReportActions,
+        chatIOUReportActions,
         isDeletedParentAction,
         moneyRequestReport,
         isMoneyRequestReportArchived,

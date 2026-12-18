@@ -7,7 +7,6 @@ import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuar
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -42,9 +41,8 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
     const {canWrite: canWriteMoreFeatures, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const icons = useMemoizedLazyExpensifyIcons(['LuggageWithLines']);
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
-    const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard();
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
     const [isPreventSpotnanaTravelEnabled] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
 
     const autoAddTripName = policy?.travelSettings?.autoAddTripName !== false;
@@ -55,7 +53,6 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
         setPolicyTravelSettings(policy, {autoAddTripName: enabled});
     };
 
-    const isCodingSyncBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_CODING_SYNC);
     const isCodingSyncEnabled = policy?.travelSettings?.isCodingSyncEnabled ?? false;
 
     const toggleCodingSync = (enabled: boolean) => {
@@ -78,7 +75,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
             return;
         }
 
-        if (blockIfDefaultWorkspaceLacksTravel()) {
+        if (blockIfTravelUnavailable()) {
             return;
         }
 
@@ -117,6 +114,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
                     subtitle={translate('workspace.moreFeatures.travel.settings.autoAddTripName.subtitle')}
                     shouldPlaceSubtitleBelowSwitch
                     switchAccessibilityLabel={translate('workspace.moreFeatures.travel.settings.autoAddTripName.title')}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.AUTO_ADD_TRIP_NAME_SWITCH}
                     isActive={autoAddTripName}
                     onToggle={toggleAutoAddTripName}
                     disabled={!canWriteMoreFeatures}
@@ -127,23 +125,22 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
                     onCloseError={() => clearPolicyErrorField(policyID, 'autoAddTripName')}
                     wrapperStyle={styles.mt3}
                 />
-                {isCodingSyncBetaEnabled && (
-                    <ToggleSettingOptionRow
-                        title={translate('workspace.moreFeatures.travel.settings.codingSync.title')}
-                        subtitle={translate('workspace.moreFeatures.travel.settings.codingSync.subtitle')}
-                        shouldPlaceSubtitleBelowSwitch
-                        switchAccessibilityLabel={translate('workspace.moreFeatures.travel.settings.codingSync.title')}
-                        isActive={isCodingSyncEnabled}
-                        onToggle={toggleCodingSync}
-                        disabled={!canWriteMoreFeatures}
-                        disabledAction={withReadOnlyFallback()}
-                        showLockIcon={!canWriteMoreFeatures}
-                        pendingAction={policy?.pendingFields?.isCodingSyncEnabled}
-                        errors={policy?.errorFields?.isCodingSyncEnabled ?? undefined}
-                        onCloseError={() => clearPolicyErrorField(policyID, 'isCodingSyncEnabled')}
-                        wrapperStyle={styles.mt3}
-                    />
-                )}
+                <ToggleSettingOptionRow
+                    title={translate('workspace.moreFeatures.travel.settings.codingSync.title')}
+                    subtitle={translate('workspace.moreFeatures.travel.settings.codingSync.subtitle')}
+                    shouldPlaceSubtitleBelowSwitch
+                    switchAccessibilityLabel={translate('workspace.moreFeatures.travel.settings.codingSync.title')}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.CODING_SYNC_SWITCH}
+                    isActive={isCodingSyncEnabled}
+                    onToggle={toggleCodingSync}
+                    disabled={!canWriteMoreFeatures}
+                    disabledAction={withReadOnlyFallback()}
+                    showLockIcon={!canWriteMoreFeatures}
+                    pendingAction={policy?.pendingFields?.isCodingSyncEnabled}
+                    errors={policy?.errorFields?.isCodingSyncEnabled ?? undefined}
+                    onCloseError={() => clearPolicyErrorField(policyID, 'isCodingSyncEnabled')}
+                    wrapperStyle={styles.mt3}
+                />
             </Section>
             <WorkspaceTravelBillingSection policyID={policyID} />
         </>

@@ -4,6 +4,7 @@ import {FullScreenActionsContext, FullScreenStateContext} from '@components/Vide
 import useDebouncedState from '@hooks/useDebouncedState';
 
 import {isMobile as isMobileBrowser, isMobileWebKit} from '@libs/Browser';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 
 import variables from '@styles/variables';
 
@@ -18,7 +19,6 @@ import {Dimensions, useWindowDimensions} from 'react-native';
 import type WindowDimensions from './types';
 
 const initialViewportHeight = window.visualViewport?.height ?? window.innerHeight;
-const tagNamesOpenKeyboard = [CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[];
 const isMobile = isMobileBrowser();
 
 /**
@@ -61,8 +61,8 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
     const [, cachedViewportHeight, setCachedViewportHeight] = useDebouncedState(windowHeight, CONST.TIMING.RESIZE_DEBOUNCE_TIME);
 
     const handleFocusIn = useRef((event: FocusEvent) => {
-        const targetElement = event.target as HTMLElement;
-        if (tagNamesOpenKeyboard.includes(targetElement.tagName)) {
+        const targetElement = event.target;
+        if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(cachedViewportHeightWithKeyboardRef.current);
         }
     });
@@ -80,8 +80,8 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
     }, [isCachedViewportHeight]);
 
     const handleFocusOut = useRef((event: FocusEvent) => {
-        const targetElement = event.target as HTMLElement;
-        if (tagNamesOpenKeyboard.includes(targetElement.tagName)) {
+        const targetElement = event.target;
+        if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(initialViewportHeight);
         }
     });

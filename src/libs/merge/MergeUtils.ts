@@ -30,6 +30,11 @@ function isMergeSyncDone(policy: OnyxEntry<Policy>, connectionName: MergeConnect
     return policy?.connections?.[connectionName]?.lastSync?.syncStatus === CONST.MERGE.SYNC_STATUS.DONE;
 }
 
+/** Merge syncs report progress on the connection rather than the accounting sync progress key. */
+function isMergeSyncing(policy: OnyxEntry<Policy>, connectionName: MergeConnectionName): boolean {
+    return policy?.connections?.[connectionName]?.lastSync?.syncStatus === CONST.MERGE.SYNC_STATUS.SYNCING;
+}
+
 /** Returns true when the given Merge connection needs to be reconnected because its last sync failed to authenticate. */
 function hasMergeAuthenticationError(policy: OnyxEntry<Policy>, connectionName: MergeConnectionName): boolean {
     return !!policy?.connections?.[connectionName]?.lastSync?.isAuthenticationError;
@@ -62,9 +67,9 @@ function getMergeFinalApproverDisplayName(
     policyEmployeePersonalDetails: PersonalDetailsByLogin,
     translate: LocaleContextProps['translate'],
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-): string {
+): string | undefined {
     if (!finalApprover) {
-        return translate('workspace.merge.notSet');
+        return undefined;
     }
     return temporaryGetDisplayNameOrDefault({
         passedPersonalDetails: policyEmployeePersonalDetails[finalApprover],
@@ -123,6 +128,7 @@ export {
     isMergeConnectionName,
     isMergeManualSyncLimitReached,
     isMergeSyncDone,
+    isMergeSyncing,
     showMergeManualSyncLimitModalIfReached,
 };
 

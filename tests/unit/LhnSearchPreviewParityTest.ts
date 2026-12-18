@@ -23,6 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
+import readReportAttributes from '../utils/readReportAttributes';
 import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -69,8 +70,10 @@ function makeReport(overrides: Partial<Report> = {}): Report {
 const ORIGINAL_MESSAGE_BY_ACTION: Partial<Record<ReportAction['actionName'], Record<string, unknown>>> = {
     [CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED]: {label: 'QuickBooks Online', errorMessage: 'Invalid credentials', recurrenceCount: 1},
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN]: {feedName: 'Visa', policyID: '6'},
+    [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING]: {feedName: 'American Express Business', policyID: '6', warningDaysBeforeExpiry: 14},
     [CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE]: {maskedAccountNumber: '1234'},
     [CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED]: {maskedBankAccountNumber: '1234', policyID: '6'},
+    [CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE]: {policyID: '6', accountID: 2, bankName: 'Chase', lastFour: '1234'},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE]: {email: 'bob@test.com', role: 'member', didJoinPolicy: true},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_EMPLOYEE]: {email: 'bob@test.com', role: 'member'},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OVER_LIMIT_FORWARDS_TO]: {
@@ -184,6 +187,7 @@ const ORIGINAL_MESSAGE_BY_ACTION: Partial<Record<ReportAction['actionName'], Rec
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UNASSIGN_COMPANY_CARD]: {email: 'bob@test.com', feedName: 'Visa', cardLastFour: '1234'},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_LIABILITY]: {feedName: 'Visa', liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_STATEMENT_PERIOD]: {feedName: 'Visa', statementPeriodEndDay: 15, previousStatementPeriodEndDay: 1},
+    [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_REIMBURSABLE]: {feedName: 'Visa', forceReimbursable: 'force_yes', previousForceReimbursable: 'default_no'},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUDIT_RATE]: {oldAuditRate: 0.1, newAuditRate: 0.5},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_APPROVER_RULE]: {name: 'Travel', field: 'category', approverEmail: 'bob@test.com', approverName: 'Bob Boron', approverAccountID: 2},
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_APPROVER_RULE]: {name: 'Travel', field: 'category', approverEmail: 'bob@test.com', approverName: 'Bob Boron', approverAccountID: 2},
@@ -275,8 +279,6 @@ type ParityCase = {
     cardList?: OnyxEntry<CardList>;
     isReportArchived?: boolean;
     isTrackIntentUser?: boolean;
-    /** Leaves `convertToDisplayStringWithoutCurrency` off the Search config so the lib-side fallback is exercised. */
-    useSearchCurrencyFallback?: boolean;
 };
 
 function toReportActions(actions: ReportAction[]): ReportActions {
@@ -297,7 +299,6 @@ async function computeBothSurfaces({
     cardList,
     isReportArchived = false,
     isTrackIntentUser = false,
-    useSearchCurrencyFallback = false,
 }: ParityCase) {
     const reportsById: Record<string, Report> = {[report.reportID]: report};
     for (const extra of extraReports) {
@@ -324,7 +325,7 @@ async function computeBothSurfaces({
     }
 
     const sortedData = await getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS);
-    const reportAttributesValue = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+    const reportAttributesValue = await readReportAttributes();
     const reportAttributesDerived = reportAttributesValue?.reports;
 
     const canWrite = canUserPerformWriteAction(report, isReportArchived);
@@ -349,6 +350,7 @@ async function computeBothSurfaces({
     const card: Card | undefined = getExpensifyCardFromReportAction({reportAction: lhnLastAction, policy, cardList, workspaceCardList: undefined});
 
     const lhnOption = SidebarUtils.getOptionData({
+        lastOriginalAction: sortedData?.lastActions?.[report.reportID],
         report,
         reportAttributes: reportAttributesDerived?.[report.reportID],
         oneTransactionThreadReport: oneTransactionThreadReportID ? reportsById[oneTransactionThreadReportID] : undefined,
@@ -405,6 +407,7 @@ async function computeBothSurfaces({
             convertToDisplayString,
             conciergeReportID: CONCIERGE_REPORT_ID,
             isSearching: true,
+            formatPhoneNumber,
         },
         undefined,
         undefined,
@@ -416,7 +419,7 @@ async function computeBothSurfaces({
     const {options: searchResults} = getSearchOptions({
         dateFnsLocale: undefined,
         convertToDisplayString,
-        convertToDisplayStringWithoutCurrency: useSearchCurrencyFallback ? undefined : convertToDisplayStringWithoutCurrency,
+        convertToDisplayStringWithoutCurrency,
         options: optionList,
         draftComments: {},
         loginList: {},
@@ -464,6 +467,7 @@ const SIMPLE_CHAIN_ACTIONS: Array<ReportAction['actionName']> = [
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.TEAM_DOWNGRADE,
     CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
     CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN,
+    CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING,
     CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY,
@@ -536,6 +540,7 @@ const SIMPLE_CHAIN_ACTIONS: Array<ReportAction['actionName']> = [
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UNASSIGN_COMPANY_CARD,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_LIABILITY,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_STATEMENT_PERIOD,
+    CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_REIMBURSABLE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUDIT_RATE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_APPROVER_RULE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_APPROVER_RULE,
@@ -565,6 +570,7 @@ const SIMPLE_CHAIN_ACTIONS: Array<ReportAction['actionName']> = [
     CONST.REPORT.ACTIONS.TYPE.REROUTE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OWNERSHIP,
     CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED,
+    CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE,
     CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL,
     CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
     CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT,
@@ -1132,18 +1138,6 @@ describe('LHN vs Search preview parity', () => {
             expect(searchOptionFound).toBe(true);
             expect(lhnText).toContain(convertToDisplayStringWithoutCurrency(1234));
             expect(searchText).toBe(lhnText);
-        });
-
-        it('should format the amount in the active locale when Search falls back to the built-in currency formatter', async () => {
-            const {lhnText, searchText} = await computeBothSurfaces({
-                lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL, {
-                    originalMessage: {amount: 1234, merchant: 'ACME'},
-                }),
-                useSearchCurrencyFallback: true,
-            });
-            // The test helper is pinned to `en`; the lib fallback follows IntlStore, so the two disagree on the decimal separator.
-            expect(lhnText).toContain('12.34');
-            expect(searchText).toContain('12,34');
         });
     });
 });

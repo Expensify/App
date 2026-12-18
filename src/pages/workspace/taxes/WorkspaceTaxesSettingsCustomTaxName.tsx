@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -27,7 +27,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/WorkspaceTaxCustomName';
 import type {WorkspaceTaxCustomName} from '@src/types/form/WorkspaceTaxCustomName';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type WorkspaceTaxesSettingsCustomTaxNameProps = WithPolicyAndFullscreenLoadingProps &
@@ -43,21 +43,18 @@ function WorkspaceTaxesSettingsCustomTaxName({
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME>) => {
-            const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME> = {};
-            const customTaxName = values[INPUT_IDS.NAME];
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME>) => {
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME> = {};
+        const customTaxName = values[INPUT_IDS.NAME];
 
-            if (!isRequiredFulfilled(customTaxName)) {
-                errors.name = translate('workspace.taxes.error.customNameRequired');
-            } else if (customTaxName.length > CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH) {
-                errors.name = translate('common.error.characterLimitExceedCounter', customTaxName.length, CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH);
-            }
+        if (!isRequiredFulfilled(customTaxName)) {
+            errors.name = translate('workspace.taxes.error.customNameRequired');
+        } else if (customTaxName.length > CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH) {
+            errors.name = translate('common.error.characterLimitExceedCounter', customTaxName.length, CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH);
+        }
 
-            return errors;
-        },
-        [translate],
-    );
+        return errors;
+    };
 
     const submit = ({name}: WorkspaceTaxCustomName) => {
         setPolicyCustomTaxName(policyID, name, policy?.taxRates?.name);
@@ -76,7 +73,7 @@ function WorkspaceTaxesSettingsCustomTaxName({
                 testID="WorkspaceTaxesSettingsCustomTaxName"
                 style={styles.defaultModalContainer}
             >
-                <HeaderWithBackButton title={translate('workspace.taxes.customTaxName')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.customTaxName')} />
 
                 <FormProvider
                     formID={ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME}

@@ -1,7 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import usePreMountDestination from '@hooks/usePreMountDestination';
-import type {NarrowDestinationStrategy} from '@hooks/usePreMountDestination/types';
+import type {DestinationStrategy} from '@hooks/usePreMountDestination/types';
 
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -20,8 +20,8 @@ type PendingPreInsert = {
     cancelled: boolean;
 };
 
-type NarrowDestinationStrategyProps = {
-    narrowDestinationStrategy: NarrowDestinationStrategy;
+type DestinationStrategyProps = {
+    destinationStrategy: DestinationStrategy;
 };
 
 const pendingIdlePreInserts: PendingPreInsert[] = [];
@@ -35,6 +35,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     removePreInsertedFullscreenIfNeeded: jest.fn(),
     getIsFullscreenPreInsertedUnderRHP: jest.fn(),
     clearFullscreenPreInsertedFlag: jest.fn(),
+    getPreMountedFullscreenRouteKey: jest.fn(),
     dismissModal: jest.fn(),
     revealRouteBeforeDismissingModal: jest.fn(),
 }));
@@ -68,7 +69,12 @@ function mockOpenTransitionWait() {
     let transitionCallback: (() => void) | undefined;
     const cancel = jest.fn();
 
-    jest.mocked(TransitionTracker.runAfterTransitions).mockImplementation(({callback}) => {
+    jest.mocked(TransitionTracker.runAfterTransitions).mockImplementation(({callback, waitForUpcomingTransition}) => {
+        // Only the open-transition wait is held back; the check for an active transition runs at once, since none is active here
+        if (!waitForUpcomingTransition) {
+            callback();
+            return {cancel};
+        }
         transitionCallback = () => {
             callback();
         };
@@ -108,6 +114,7 @@ describe('usePreMountDestination', () => {
         pendingIdlePreInserts.length = 0;
         mockGetIsNarrowLayout.mockReturnValue(true);
         jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(false);
+        jest.mocked(Navigation.getPreMountedFullscreenRouteKey).mockReturnValue(undefined);
     });
 
     afterEach(() => {
@@ -115,6 +122,55 @@ describe('usePreMountDestination', () => {
     });
 
     describe('pre-insert scheduling', () => {
+        it('waits for a transition that is already running when the idle pre-insert fires', () => {
+            // Given the open-transition wait resolves early (a zero-length transition can end it before the RHP slide starts)
+            const {finishOpenTransition} = mockOpenTransitionWait();
+            let finishActiveTransition: (() => void) | undefined;
+            renderHook(() => usePreMountDestination(route));
+            act(() => {
+                finishOpenTransition();
+            });
+
+            // When the idle pre-insert fires while the RHP open is still sliding
+            jest.mocked(TransitionTracker.runAfterTransitions).mockImplementation(({callback}) => {
+                finishActiveTransition = () => {
+                    callback();
+                };
+                return {cancel: jest.fn()};
+            });
+            act(() => {
+                flushPendingIdlePreInserts();
+            });
+
+            // Then the destination is not inserted under the sliding RHP, where it would show behind it, but once the slide ends
+            expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalled();
+            act(() => {
+                finishActiveTransition?.();
+            });
+            expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(route);
+        });
+
+        it('cancels the wait for a running transition when the confirmation page unmounts first', () => {
+            // Given the idle pre-insert is waiting for the RHP open that is still sliding
+            const {finishOpenTransition} = mockOpenTransitionWait();
+            const {unmount} = renderHook(() => usePreMountDestination(route));
+            act(() => {
+                finishOpenTransition();
+            });
+            const cancelActiveWait = jest.fn();
+            jest.mocked(TransitionTracker.runAfterTransitions).mockImplementation(() => ({cancel: cancelActiveWait}));
+            act(() => {
+                flushPendingIdlePreInserts();
+            });
+
+            // When the user closes the page before that transition ends
+            unmount();
+
+            // Then the wait is cancelled, so the destination is never inserted under a closed RHP
+            expect(cancelActiveWait).toHaveBeenCalled();
+            expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalled();
+        });
+
         it('waits for the open transition before scheduling pre-insert on React idle queue by default', () => {
             const {finishOpenTransition} = mockOpenTransitionWait();
 
@@ -141,17 +197,26 @@ describe('usePreMountDestination', () => {
             expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(route);
         });
 
-        it('does not pre-insert on wide layout', () => {
+        it('calls preInsertFullscreenUnderRHP on wide layout, where Navigation pre-mounts inside the tab navigator', () => {
+            // Given a wide layout, where Navigation pre-mounts the destination inside the tab navigator
             mockGetIsNarrowLayout.mockReturnValue(false);
+            const {finishOpenTransition} = mockOpenTransitionWait();
+
+            // When the hook mounts and the RHP open transition ends
             renderHook(() => usePreMountDestination(route));
-            expect(TransitionTracker.runAfterTransitions).not.toHaveBeenCalled();
-            expect(Scheduler.scheduleWhenIdle).not.toHaveBeenCalled();
+            act(() => {
+                finishOpenTransition();
+                flushPendingIdlePreInserts();
+            });
+
+            // Then the hook calls preInsertFullscreenUnderRHP without checking the layout, because Navigation picks how to pre-mount
+            expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(route);
         });
 
         it('uses reveal-time navigation on narrow layout when configured', () => {
             const {result} = renderHook(() =>
                 usePreMountDestination(route, {
-                    narrowDestinationStrategy: CONST.NARROW_DESTINATION_STRATEGY.REVEAL,
+                    destinationStrategy: CONST.DESTINATION_STRATEGY.REVEAL,
                 }),
             );
 
@@ -165,16 +230,17 @@ describe('usePreMountDestination', () => {
             expect(Navigation.revealRouteBeforeDismissingModal).toHaveBeenCalledWith(route, {afterTransition});
         });
 
-        it('does not start pre-insert after starting on wide layout and resizing to narrow', () => {
+        it('schedules the pre-insert only once when starting on wide layout and resizing to narrow', () => {
+            // Given a hook that mounted on wide layout
             mockGetIsNarrowLayout.mockReturnValue(false);
             const {rerender} = renderHook(() => usePreMountDestination(route));
 
+            // When the layout switches to narrow without the route changing
             mockGetIsNarrowLayout.mockReturnValue(true);
             rerender(undefined);
 
-            expect(TransitionTracker.runAfterTransitions).not.toHaveBeenCalled();
-            expect(Scheduler.scheduleWhenIdle).not.toHaveBeenCalled();
-            expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalled();
+            // Then the scheduling from mount is kept rather than restarted
+            expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledTimes(1);
         });
 
         it('runs the scheduled pre-insert attempt after resizing from narrow to wide', () => {
@@ -228,6 +294,29 @@ describe('usePreMountDestination', () => {
 
             jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(true);
             unmountAfterSubmit();
+            expect(Navigation.removePreInsertedFullscreenIfNeeded).toHaveBeenCalledTimes(1);
+        });
+
+        it('drops a wide pre-mount on unmount after submit when no reveal consumed it', () => {
+            // Given a submitted form whose wide pre-mount is still registered, as after a plain dismiss (e.g. staying on Search)
+            const {finishOpenTransition} = mockOpenTransitionWait();
+            mockSuccessfulPreInsert();
+            const {unmount} = renderHook(() =>
+                usePreMountDestination(route, {
+                    shouldPreservePreInsertedRouteOnUnmount: () => true,
+                }),
+            );
+            act(() => {
+                finishOpenTransition();
+                flushPendingIdlePreInserts();
+            });
+            jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(true);
+            jest.mocked(Navigation.getPreMountedFullscreenRouteKey).mockReturnValue('tab-nav-pre-mounted');
+
+            // When the RHP unmounts
+            unmount();
+
+            // Then the hidden pre-mount is removed, since only a reveal would ever show it
             expect(Navigation.removePreInsertedFullscreenIfNeeded).toHaveBeenCalledTimes(1);
         });
 
@@ -311,6 +400,24 @@ describe('usePreMountDestination', () => {
             expect(Navigation.revealRouteBeforeDismissingModal).not.toHaveBeenCalled();
         });
 
+        it('reveal goes through revealRouteBeforeDismissingModal for an owned wide pre-mounted route instead of plain dismissing', () => {
+            // Given the hook pre-mounted this route inside the tab navigator on wide layout
+            mockGetIsNarrowLayout.mockReturnValue(false);
+            mockSuccessfulPreInsert();
+            jest.mocked(Navigation.getPreMountedFullscreenRouteKey).mockImplementation((requestedRoute) => (requestedRoute === route ? 'TabNavigator-pre-mounted' : undefined));
+            const {result} = preMountRoute(route);
+
+            // When the destination is revealed
+            act(() => {
+                result.current.reveal(afterTransition);
+            });
+
+            // Then reveal goes through REPLACE so the pre-mounted instance is revealed, and the flag is consumed there
+            expect(Navigation.revealRouteBeforeDismissingModal).toHaveBeenCalledWith(route, {afterTransition});
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.clearFullscreenPreInsertedFlag).not.toHaveBeenCalled();
+        });
+
         it('reveal dismisses over an owned pre-inserted route after resizing to wide', () => {
             mockSuccessfulPreInsert();
 
@@ -331,12 +438,12 @@ describe('usePreMountDestination', () => {
             const {finishOpenTransition} = mockOpenTransitionWait();
             mockSuccessfulPreInsert();
             const {result, rerender} = renderHook(
-                ({narrowDestinationStrategy}: NarrowDestinationStrategyProps) =>
+                ({destinationStrategy}: DestinationStrategyProps) =>
                     usePreMountDestination(route, {
-                        narrowDestinationStrategy,
+                        destinationStrategy,
                     }),
                 {
-                    initialProps: {narrowDestinationStrategy: CONST.NARROW_DESTINATION_STRATEGY.PRE_INSERT} as NarrowDestinationStrategyProps,
+                    initialProps: {destinationStrategy: CONST.DESTINATION_STRATEGY.PRE_INSERT} as DestinationStrategyProps,
                 },
             );
 
@@ -345,7 +452,7 @@ describe('usePreMountDestination', () => {
                 flushPendingIdlePreInserts();
             });
 
-            rerender({narrowDestinationStrategy: CONST.NARROW_DESTINATION_STRATEGY.REVEAL});
+            rerender({destinationStrategy: CONST.DESTINATION_STRATEGY.REVEAL});
 
             expect(Navigation.removePreInsertedFullscreenIfNeeded).not.toHaveBeenCalled();
 

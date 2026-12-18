@@ -6,6 +6,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
+import type {ListItem} from '@components/SelectionList/ListItem/types';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -16,66 +17,37 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {useAllPersonalDetails, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getRejectToStartAccountID, isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
-import {getSortedReportActions} from '@libs/ReportActionsUtils';
+import {isInstantSubmitEnabled} from '@libs/PolicyUtils';
+import {isClosedReport} from '@libs/ReportUtils';
 
 import variables from '@styles/variables';
 
 import {rejectExpenseReport} from '@userActions/IOU/RejectMoneyRequest';
+import {navigateToConciergeChat} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
+import {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
 import INPUT_IDS from '@src/types/form/ReportRejectForm';
-import type {PersonalDetailsList, ReportActions} from '@src/types/onyx';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type RejectExpenseReportPageProps = PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.REPORT_REJECT>;
-
-function lastForwardedActorAccountIDSelector(reportActions: OnyxEntry<ReportActions>) {
-    if (!reportActions) {
-        return undefined;
-    }
-
-    const sortedActions = getSortedReportActions(Object.values(reportActions), true);
-
-    // Walk reverse chronologically. A SUBMITTED action marks the start of the current
-    // approval cycle — any FORWARDED actions older than that are stale (from a prior
-    // submit→approve→reject→resubmit cycle) and must be ignored.
-    let lastForwardedActorAccountID: number | undefined;
-    for (const action of sortedActions) {
-        if (action.actionName === CONST.REPORT.ACTIONS.TYPE.SUBMITTED) {
-            break;
-        }
-        if (action.actionName === CONST.REPORT.ACTIONS.TYPE.FORWARDED && action.actorAccountID) {
-            lastForwardedActorAccountID = action.actorAccountID;
-            break;
-        }
-    }
-
-    return lastForwardedActorAccountID;
-}
-
-function submitterAndLastForwardedActorEmailSelector(submitterAccountID: number | undefined, lastForwardedActorAccountID: number | undefined) {
-    return (personalDetailsList: OnyxEntry<PersonalDetailsList>) => ({
-        submitterEmail: personalDetailsLoginSelector(submitterAccountID)(personalDetailsList),
-        lastForwardedActorEmail: personalDetailsLoginSelector(lastForwardedActorAccountID)(personalDetailsList),
-    });
-}
 
 function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const {reportID} = route.params;
@@ -86,9 +58,15 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const delegateAccountID = useDelegateAccountID();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
-    const [lastForwardedActorAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: lastForwardedActorAccountIDSelector});
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
+    const isBill = isBillReport(report);
+    const [forwardedActorAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {
+        selector: currentCycleForwardedActorAccountIDsSelector,
+    });
+    const isBillClosedAfterApproval = isBill && report?.stateNum === CONST.REPORT.STATE_NUM.APPROVED && isClosedReport(report);
+    const rejectToStartAccountID = getRejectToStartAccountID(report);
     const [{submitterEmail, lastForwardedActorEmail} = getEmptyObject<{submitterEmail: string | undefined; lastForwardedActorEmail: string | undefined}>()] = useAllPersonalDetails(
-        submitterAndLastForwardedActorEmailSelector(report?.ownerAccountID, lastForwardedActorAccountID),
+        submitterAndLastForwardedActorEmailSelector(rejectToStartAccountID, forwardedActorAccountIDs, currentUserPersonalDetails?.accountID, policy),
     );
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
@@ -96,6 +74,10 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const [selectionError, setSelectionError] = useState<string>('');
     const isSubmitAttempt = useRef(false);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const lastForwardedActorDetails = usePersonalDetailByLogin(lastForwardedActorEmail);
@@ -108,10 +90,13 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
               email: lastForwardedActorEmail,
           };
 
-    const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-    const hasPreviousApprover = previousApprover !== null && previousApprover.accountID !== currentUserPersonalDetails?.accountID && previousApprover.accountID !== submitterAccountID;
+    // A canceled payment can leave a bill submitted with a closed status, and Auth still allows rejecting it to a previous approver.
+    const hasPreviousApprover = !isBillClosedAfterApproval && previousApprover !== null;
 
-    const options = [];
+    // Like Classic, a bill on an instant submit policy goes back to its last approver instead of the invoice sender when it has one.
+    const canRejectToStart = !!rejectToStartAccountID && !(isBill && hasPreviousApprover && isInstantSubmitEnabled(policy));
+
+    const options: Array<ListItem & {accountID: number}> = [];
 
     if (hasPreviousApprover) {
         options.push({
@@ -126,20 +111,25 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const submitterName = usePersonalDetailByLogin(submitterEmail, (personalDetails) =>
         temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber}),
     );
-    options.push({
-        text: `${submitterName} (${translate('iou.rejectReport.submitter')})`,
-        alternateText: submitterEmail,
-        keyForList: String(submitterAccountID),
-        accountID: submitterAccountID,
-        isSelected: selectedTargetAccountID === String(submitterAccountID),
-    });
+    if (canRejectToStart) {
+        options.push({
+            text: `${submitterName} (${translate('iou.rejectReport.submitter')})`,
+            alternateText: submitterEmail,
+            keyForList: String(rejectToStartAccountID),
+            accountID: rejectToStartAccountID,
+            isSelected: selectedTargetAccountID === String(rejectToStartAccountID),
+        });
+    }
+
+    const shouldShowTargetPicker = options.length > 1;
+    const validSelectedTargetAccountID = options.some((option) => option.keyForList === selectedTargetAccountID) ? selectedTargetAccountID : '';
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORT_REJECT_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.REPORT_REJECT_FORM> = {};
         if (!values[INPUT_IDS.COMMENT]) {
             errors[INPUT_IDS.COMMENT] = translate('common.error.fieldRequired');
         }
-        if (isSubmitAttempt.current && hasPreviousApprover && !selectedTargetAccountID) {
+        if (isSubmitAttempt.current && shouldShowTargetPicker && !validSelectedTargetAccountID) {
             setSelectionError(translate('iou.rejectReport.selectMemberError'));
             errors[INPUT_IDS.COMMENT] = errors[INPUT_IDS.COMMENT] ?? undefined;
         } else if (isSubmitAttempt.current) {
@@ -159,21 +149,53 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
             return;
         }
 
-        const targetAccountID = hasPreviousApprover ? Number(selectedTargetAccountID) : submitterAccountID;
-        if (!report) {
+        const targetAccountID = shouldShowTargetPicker ? Number(validSelectedTargetAccountID) : options.at(0)?.accountID;
+        if (!report || !targetAccountID) {
             return;
         }
-        rejectExpenseReport(
-            report,
-            targetAccountID,
-            values[INPUT_IDS.COMMENT],
-            currentUserPersonalDetails?.accountID,
-            currentUserPersonalDetails?.displayName,
-            currentUserPersonalDetails?.avatar,
-            isTrackIntentUser,
-            delegateAccountID,
-            rules,
-        );
+        const reject = () =>
+            rejectExpenseReport(
+                report,
+                targetAccountID,
+                values[INPUT_IDS.COMMENT],
+                currentUserPersonalDetails?.accountID,
+                currentUserPersonalDetails?.displayName,
+                currentUserPersonalDetails?.avatar,
+                isTrackIntentUser,
+                delegateAccountID,
+                rules,
+            );
+
+        // Rejecting a bill back to the start deletes it, so leave the bill before it is removed. The report handler
+        // can't navigate here because the report screen mounts again when the bill disappears.
+        if (isBill && targetAccountID === rejectToStartAccountID) {
+            Navigation.dismissModal({
+                afterTransition: () => {
+                    // Dismissing the modal already closes the report opened from Search.
+                    if (!isReportTopmostSplitNavigator() || Navigation.getTopmostReportId() !== report.reportID) {
+                        reject();
+                        return;
+                    }
+
+                    Navigation.popToSidebar();
+                    navigateToConciergeChat({
+                        conciergeReportID,
+                        introSelected,
+                        currentUserAccountID: currentUserPersonalDetails.accountID,
+                        delegateAccountID,
+                        isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
+                        hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                        conciergePersonalDetails,
+                    });
+
+                    // The reject doesn't wait for Concierge to open, because it must be sent even when that navigation stalls.
+                    TransitionTracker.runAfterTransitions({callback: reject, waitForUpcomingTransition: true});
+                },
+            });
+            return;
+        }
+
+        reject();
         Navigation.goBack();
     };
 
@@ -184,12 +206,12 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
             testID="RejectExpenseReportPage"
         >
             <HeaderWithBackButton
-                title={translate('iou.rejectReport.title')}
+                title={translate('iou.rejectReport.title', {count: 1})}
                 onBackButtonPress={Navigation.goBack}
             />
             <FormProvider
                 formID={ONYXKEYS.FORMS.REPORT_REJECT_FORM}
-                submitButtonText={translate('iou.rejectReport.title')}
+                submitButtonText={translate('iou.rejectReport.title', {count: 1})}
                 style={[styles.flexGrow1, styles.ph5]}
                 onSubmit={onSubmit}
                 validate={validate}
@@ -200,8 +222,8 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 shouldRenderFooterAboveSubmit
                 footerContent={selectionError ? <FormHelpMessage message={selectionError} /> : undefined}
             >
-                <View style={styles.mb3}>
-                    <Text>{translate('iou.rejectReport.description')}</Text>
+                <View style={styles.mb5}>
+                    <Text>{translate('iou.rejectReport.description', {count: 1})}</Text>
                 </View>
                 <View style={styles.mb6}>
                     <InputWrapper
@@ -217,7 +239,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                         maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                     />
                 </View>
-                {hasPreviousApprover && (
+                {shouldShowTargetPicker && (
                     <View style={styles.mb6}>
                         <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
                         <View style={styles.mhn5}>

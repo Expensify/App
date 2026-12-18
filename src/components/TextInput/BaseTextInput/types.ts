@@ -1,9 +1,12 @@
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 
+import type {UseDateSegmentInputResult} from '@hooks/useDateSegmentInput';
+
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type IconAsset from '@src/types/utils/IconAsset';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {MarkdownRange, MarkdownStyle} from '@expensify/react-native-live-markdown';
 import type {NavigationProp, NavigationState} from '@react-navigation/native';
@@ -11,7 +14,27 @@ import type {ForwardedRef} from 'react';
 import type {GestureResponderEvent, StyleProp, TextInputProps, TextStyle, ViewStyle} from 'react-native';
 import type {MaskedTextInputOwnProps} from 'react-native-advanced-input-mask/lib/typescript/src/types';
 
-type InputType = 'markdown' | 'mask' | 'default';
+type InputType = 'markdown' | 'mask' | 'default' | 'dateSegments';
+
+/** Everything the segmented date input needs, which reaches it through `BaseTextInput` rather than directly */
+type DateSegmentsConfig = {
+    /** The localized mask, such as YYYY-MM-DD, which decides the segment order, their widths and the separators */
+    mask: string;
+
+    getSegmentProps: UseDateSegmentInputResult['getSegmentProps'];
+    setSegmentRef: UseDateSegmentInputResult['setSegmentRef'];
+    focusFirstUnfilledSegment: UseDateSegmentInputResult['focusFirstUnfilledSegment'];
+    selectLastSegment: UseDateSegmentInputResult['selectLastSegment'];
+    selectAllSegments: UseDateSegmentInputResult['selectAllSegments'];
+    isSegmentElement: UseDateSegmentInputResult['isSegmentElement'];
+    isAllSelected: UseDateSegmentInputResult['isAllSelected'];
+    /** Called as focus leaves the field, which the owner answers rather than the segments themselves */
+    onFieldBlur: () => void;
+
+    /** Whether digits are on screen. A date part way through being entered has no value yet, but is still clearable */
+    hasTypedDigits: UseDateSegmentInputResult['hasTypedDigits'];
+};
+
 type CustomBaseTextInputProps = ForwardedFSClassProps &
     WithSentryLabel & {
         label?: string;
@@ -29,6 +52,15 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
 
         /** Icon to display in right side of text input */
         icon?: IconAsset | null;
+
+        /** Makes the right-hand icon a button of its own, so a press on it is told apart from a press on the field */
+        onIconPress?: () => void;
+
+        /** What the right-hand icon button does, for screen readers. Required when `onIconPress` is given. */
+        iconAccessibilityLabel?: string;
+
+        /** Sentry label of the right-hand icon button. Defaults to `CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON` */
+        iconSentryLabel?: SentryLabel;
 
         /** Icon to display in left side of text input */
         iconLeft?: IconAsset | null;
@@ -114,6 +146,9 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         /** Force the floating label to render on a single line and ellipsize even when the input is multiline */
         shouldLabelStayOnSingleLine?: boolean;
 
+        /** Show the full label in a tooltip on hover when it is cut off. Web only, since there is no hover on native. */
+        shouldShowLabelTooltipWhenTruncated?: boolean;
+
         /** Set the default value to the input if there is a valid saved value */
         shouldUseDefaultValue?: boolean;
 
@@ -126,6 +161,9 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         onPress?: (event: GestureResponderEvent | KeyboardEvent) => void;
         isLoading?: boolean;
         autoCompleteType?: string;
+
+        /** Web only. Defaults to ignoring password managers for email inputs unless email or username autofill is requested. Explicit true/false overrides this default. */
+        shouldIgnorePasswordManager?: boolean;
 
         /** List of markdowns that won't be styled as a markdown */
         excludedMarkdownStyles?: Array<keyof MarkdownStyle>;
@@ -151,8 +189,11 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         clearButtonIconSize?: number;
         contentWidth?: number;
 
-        /** The type (internal implementation) of input. Can be one of: `default`, `mask`, `markdown` */
+        /** The type (internal implementation) of input. Can be one of: `default`, `mask`, `markdown`, `dateSegments` */
         type?: InputType;
+
+        /** Required by the `dateSegments` type, and ignored by every other one */
+        dateSegmentsConfig?: DateSegmentsConfig;
 
         mask?: MaskedTextInputOwnProps['mask'];
         customNotations?: MaskedTextInputOwnProps['customNotations'];
@@ -171,6 +212,9 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
 
         /** Callback when the input is cleared using the clear button */
         onClearInput?: () => void;
+
+        /** Sentry label of the clear button. Defaults to `CONST.SENTRY_LABEL.TEXT_INPUT.CLEAR_BUTTON` */
+        clearButtonSentryLabel?: SentryLabel;
 
         /** Whether the input should be enforced to take full height of container. Default is `false` */
         shouldUseFullInputHeight?: boolean;

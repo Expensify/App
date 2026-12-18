@@ -5,6 +5,7 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteSubsidiary} from '@libs/actions/connections/NetSuiteCommands';
@@ -22,7 +23,7 @@ import {clearNetSuiteErrorField} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import type {NetSuiteSubsidiary} from '@src/types/onyx/Policy';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
@@ -44,6 +45,8 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
             value: subsidiary.name,
         })) ?? [];
 
+    const {filteredData, textInputOptions} = useSelectionListSearch(subsidiaryListSections, translate('common.noResultsFound'));
+
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
         if (!keyForList || keyForList === currentSubsidiaryID) {
             return;
@@ -59,31 +62,27 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
                 subsidiary: currentSubsidiaryName,
                 subsidiaryID: currentSubsidiaryID,
             },
+            netsuiteConfig?.guestExportPoolEmployee,
+            netsuiteConfig?.guestExportPoolVendor,
         );
         Navigation.goBack();
     };
 
-    const listEmptyContent = useMemo(
-        () => (
-            <BlockingView
-                icon={illustrations.Telescope}
-                iconWidth={variables.emptyListIconWidth}
-                iconHeight={variables.emptyListIconHeight}
-                title={translate('workspace.netsuite.noSubsidiariesFound')}
-                subtitle={translate('workspace.netsuite.noSubsidiariesFoundDescription')}
-                containerStyle={styles.pb10}
-            />
-        ),
-        [translate, styles.pb10, illustrations.Telescope],
+    const listEmptyContent = (
+        <BlockingView
+            icon={illustrations.Telescope}
+            iconWidth={variables.emptyListIconWidth}
+            iconHeight={variables.emptyListIconHeight}
+            title={translate('workspace.netsuite.noSubsidiariesFound')}
+            subtitle={translate('workspace.netsuite.noSubsidiariesFoundDescription')}
+            containerStyle={styles.pb10}
+        />
     );
 
-    const listHeaderComponent = useMemo(
-        () => (
-            <View style={[styles.pb2, styles.ph5]}>
-                <Text style={[styles.pb2, styles.textNormal]}>{translate('workspace.netsuite.subsidiarySelectDescription')}</Text>
-            </View>
-        ),
-        [styles.pb2, styles.ph5, styles.textNormal, translate],
+    const listHeaderComponent = (
+        <View style={[styles.pb2, styles.ph5]}>
+            <Text style={[styles.pb2, styles.textNormal]}>{translate('workspace.netsuite.subsidiarySelectDescription')}</Text>
+        </View>
     );
 
     return (
@@ -92,7 +91,10 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteSubsidiarySelector"
-            data={subsidiaryListSections}
+            data={filteredData}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
             onSelectRow={updateSubsidiary}
             initiallyFocusedOptionKey={netsuiteConfig?.subsidiaryID ?? subsidiaryListSections?.at(0)?.keyForList}

@@ -13,6 +13,9 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
+
+import type {ReactNode} from 'react';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -55,14 +58,25 @@ type ScannerControlsBarProps = {
     /** Triggers photo capture from the camera */
     capturePhoto: () => void;
 
+    /** Whether the shutter is off, e.g. because the receipt can't take another page */
+    isShutterDisabled?: boolean;
+
     /** Toggles multi-scan mode on or off */
     toggleMultiScan?: () => void;
 
+    isReceiptEnhancementEnabled?: boolean;
+
+    /** Turns receipt enhancements on or off. When omitted the bar has no enhancement button and flash stays after the shutter */
+    toggleReceiptEnhancement?: () => void;
+
     /** Sentry label for the gallery button. Defaults to the scan labels */
-    gallerySentryLabel?: string;
+    gallerySentryLabel?: SentryLabel;
 
     /** Sentry label for the shutter button. Defaults to the scan label */
-    shutterSentryLabel?: string;
+    shutterSentryLabel?: SentryLabel;
+
+    /** Drawn over the shutter button, such as the auto-capture ring */
+    children?: ReactNode;
 };
 
 function ScannerControlsBar({
@@ -78,16 +92,45 @@ function ScannerControlsBar({
     onAttachmentPickerStatusChange,
     onPicked,
     capturePhoto,
+    isShutterDisabled = false,
     toggleMultiScan,
+    isReceiptEnhancementEnabled = false,
+    toggleReceiptEnhancement,
     gallerySentryLabel,
     shutterSentryLabel = CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.SHUTTER,
+    children,
 }: ScannerControlsBarProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const lazyIllustrations = useMemoizedLazyIllustrations(['Shutter']);
-    const lazyIcons = useMemoizedLazyExpensifyIcons(['Bolt', 'Gallery', 'ReceiptMultiple', 'boltSlash']);
+    const lazyIcons = useMemoizedLazyExpensifyIcons(['Bolt', 'Gallery', 'ReceiptMultiple', 'Sparkles', 'boltSlash']);
+    const hasReceiptEnhancementButton = !!toggleReceiptEnhancement;
+
+    // Empty View matching the gallery icon size so justifyContentAround keeps the shutter exactly centered
+    const spacer = <View style={StyleUtils.getWidthAndHeightStyle(variables.iconSizeMenuItem)} />;
+
+    const flashButton = setFlash ? (
+        <PressableWithFeedback
+            role={CONST.ROLE.SWITCH}
+            aria-checked={flash}
+            accessibilityLabel={translate('receipt.flash')}
+            sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.FLASH}
+            style={[hasReceiptEnhancementButton ? styles.alignItemsCenter : styles.alignItemsEnd, !hasFlash && styles.opacity0]}
+            disabled={cameraPermissionStatus !== RESULTS.GRANTED || !hasFlash}
+            onPress={() => setFlash((prevFlash) => !prevFlash)}
+        >
+            <Icon
+                height={variables.iconSizeMenuItem}
+                width={variables.iconSizeMenuItem}
+                src={flash ? lazyIcons.Bolt : lazyIcons.boltSlash}
+                fill={theme.textSupporting}
+            />
+        </PressableWithFeedback>
+    ) : (
+        spacer
+    );
 
     return (
         <View style={[styles.justifyContentAround, styles.alignItemsCenter, styles.p3, !isInLandscapeMode && styles.flexRow]}>
@@ -105,6 +148,10 @@ function ScannerControlsBar({
                         accessibilityLabel={translate('receipt.gallery')}
                         sentryLabel={gallerySentryLabel ?? (shouldAcceptMultipleFiles ? CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.CHOOSE_FILES : CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.CHOOSE_FILE)}
                         style={[styles.alignItemsStart, isMultiScanEnabled && styles.opacity0]}
+                        // Hidden in multi-scan, so it must not open the picker either
+                        disabled={isMultiScanEnabled}
+                        accessible={!isMultiScanEnabled}
+                        aria-hidden={isMultiScanEnabled}
                         onPress={() =>
                             openPicker({
                                 onPicked,
@@ -125,11 +172,13 @@ function ScannerControlsBar({
                     </PressableWithFeedback>
                 )}
             </AttachmentPicker>
+            {hasReceiptEnhancementButton && flashButton}
             <PressableWithFeedback
                 role={CONST.ROLE.BUTTON}
                 accessibilityLabel={translate('receipt.shutter')}
                 sentryLabel={shutterSentryLabel}
-                style={[styles.alignItemsCenter]}
+                style={[styles.alignItemsCenter, isShutterDisabled && styles.opacitySemiTransparent]}
+                disabled={isShutterDisabled}
                 onPress={capturePhoto}
             >
                 <ImageSVG
@@ -138,11 +187,32 @@ function ScannerControlsBar({
                     width={CONST.RECEIPT.SHUTTER_SIZE}
                     height={CONST.RECEIPT.SHUTTER_SIZE}
                 />
+                {children}
             </PressableWithFeedback>
+            {hasReceiptEnhancementButton && (
+                <PressableWithFeedback
+                    role={CONST.ROLE.SWITCH}
+                    aria-checked={isReceiptEnhancementEnabled}
+                    accessibilityLabel={translate('receipt.receiptEnhancements')}
+                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.RECEIPT_ENHANCEMENT}
+                    style={[styles.alignItemsCenter, isMultiScanEnabled && styles.opacity0]}
+                    disabled={isMultiScanEnabled}
+                    accessible={!isMultiScanEnabled}
+                    aria-hidden={isMultiScanEnabled}
+                    onPress={toggleReceiptEnhancement}
+                >
+                    <Icon
+                        height={variables.iconSizeMenuItem}
+                        width={variables.iconSizeMenuItem}
+                        src={lazyIcons.Sparkles}
+                        fill={isReceiptEnhancementEnabled ? theme.iconSuccessFill : theme.textSupporting}
+                    />
+                </PressableWithFeedback>
+            )}
             {canUseMultiScan && (
                 <PressableWithFeedback
-                    accessibilityRole="button"
-                    role={CONST.ROLE.BUTTON}
+                    role={CONST.ROLE.SWITCH}
+                    aria-checked={isMultiScanEnabled}
                     accessibilityLabel={translate('receipt.multiScan')}
                     sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.MULTI_SCAN}
                     style={styles.alignItemsEnd}
@@ -156,25 +226,7 @@ function ScannerControlsBar({
                     />
                 </PressableWithFeedback>
             )}
-            {!canUseMultiScan && !!setFlash && (
-                <PressableWithFeedback
-                    role={CONST.ROLE.BUTTON}
-                    accessibilityLabel={translate('receipt.flash')}
-                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.FLASH}
-                    style={[styles.alignItemsEnd, !hasFlash && styles.opacity0]}
-                    disabled={cameraPermissionStatus !== RESULTS.GRANTED || !hasFlash}
-                    onPress={() => setFlash?.((prevFlash) => !prevFlash)}
-                >
-                    <Icon
-                        height={variables.iconSizeMenuItem}
-                        width={variables.iconSizeMenuItem}
-                        src={flash ? lazyIcons.Bolt : lazyIcons.boltSlash}
-                        fill={theme.textSupporting}
-                    />
-                </PressableWithFeedback>
-            )}
-            {/* Empty View matching the gallery icon size so justifyContentAround keeps the shutter exactly centered */}
-            {!canUseMultiScan && !setFlash && <View style={StyleUtils.getWidthAndHeightStyle(variables.iconSizeMenuItem)} />}
+            {!canUseMultiScan && (hasReceiptEnhancementButton ? spacer : flashButton)}
         </View>
     );
 }

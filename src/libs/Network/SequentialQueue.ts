@@ -14,12 +14,14 @@ import {
 } from '@libs/actions/PersistedRequests';
 import {flushQueue, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {getIsOffline as isOfflineNetwork, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {processWithMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
-import {logReceiptEnqueued, logReceiptGaveUp, RECEIPT_BEARING_COMMANDS} from '@libs/telemetry/ReceiptObservability';
+import {logReceiptEnqueued, logReceiptGaveUp, logReceiptRolledBack, RECEIPT_BEARING_COMMANDS} from '@libs/telemetry/ReceiptObservability';
+import type {QueuedReceipt} from '@libs/telemetry/ReceiptObservability';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,6 +49,14 @@ Onyx.connectWithoutView({
     },
 });
 
+/** Retires a local Concierge turn when its queued write is dropped instead of reaching the server. */
+function completeFailedConciergeTurn(request: AnyRequest) {
+    if (!request.conciergeProcessingReportID || typeof request.data?.reportActionID !== 'string') {
+        return;
+    }
+    AgentZeroOptimisticStore.completeTurn(request.data.reportActionID);
+}
+
 // None of the prompting modules leave a mark on the response, so each branch below names the one that owns the prompt.
 function hasResponseAlreadyPromptedUser<TKey extends OnyxKey>(response: Response<TKey> | void): boolean {
     const jsonCode = response?.jsonCode;
@@ -65,8 +75,10 @@ function hasResponseAlreadyPromptedUser<TKey extends OnyxKey>(response: Response
     return isUnauthorizedSupportalResponse(response);
 }
 
-function shouldShowOpenAppFailureModal<TKey extends OnyxKey>(command: string, response: Response<TKey> | void): boolean {
-    return command === WRITE_COMMANDS.OPEN_APP && !hasLoadedApp && response?.jsonCode !== CONST.JSON_CODE.SUCCESS && !hasResponseAlreadyPromptedUser(response);
+function shouldShowOpenAppFailureModal<TKey extends OnyxKey>({command, shouldOfferRetryOnFailure}: AnyRequest, response: Response<TKey> | void): boolean {
+    return (
+        command === WRITE_COMMANDS.OPEN_APP && (!hasLoadedApp || !!shouldOfferRetryOnFailure) && response?.jsonCode !== CONST.JSON_CODE.SUCCESS && !hasResponseAlreadyPromptedUser(response)
+    );
 }
 
 // Use connectWithoutView since this is for network data and don't affect to any UI
@@ -352,6 +364,23 @@ function getQueueFlushedData() {
     return queueFlushedDataToStore;
 }
 
+function applyQueueFlushedData() {
+    const queueFlushedData = getQueueFlushedData();
+    if (queueFlushedData.length === 0) {
+        Log.info('[SequentialQueue] No queueFlushedData to apply');
+        return;
+    }
+    Log.info('[SequentialQueue] Applying queueFlushedData', false, {
+        queueFlushedDataLength: queueFlushedData.length,
+    });
+    Onyx.update(queueFlushedData).then(() => {
+        Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
+            queueFlushedDataLength: queueFlushedData.length,
+        });
+        clearQueueFlushedData();
+    });
+}
+
 /**
  * Process any persisted requests, when online, one at a time until the queue is empty.
  *
@@ -491,14 +520,15 @@ function process(): Promise<void> {
 
             // Only commit queueFlushedData (e.g. HAS_LOADED_APP: true) on success — HttpUtils resolves (not rejects) app-level
             // failures, so committing on a failed-but-resolved OpenApp/ReconnectApp would wrongly mark the app as loaded and
-            // break self-healing on the next boot.
-            if (requestToProcess.queueFlushedData && response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+            // break self-healing on the next boot. A response that pauses the queue is deferred until the update gap closes, so
+            // OnyxUpdateManager saves its flush data once it applies that response, otherwise the flush data could land first.
+            if (requestToProcess.queueFlushedData && response?.jsonCode === CONST.JSON_CODE.SUCCESS && !response.shouldPauseQueue) {
                 Log.info('[SequentialQueue] Will store queueFlushedData.', false, {
                     command: requestToProcess.command,
                     queueFlushedDataLength: requestToProcess.queueFlushedData.length,
                 });
                 saveQueueFlushedData(...requestToProcess.queueFlushedData);
-            } else if (shouldShowOpenAppFailureModal(requestToProcess.command, response)) {
+            } else if (shouldShowOpenAppFailureModal(requestToProcess, response)) {
                 Log.info('[SequentialQueue] OpenApp resolved with an app-level error, showing the failure modal', false, {jsonCode: response?.jsonCode});
                 setIsOpenAppFailureModalOpen(true);
             }
@@ -519,8 +549,12 @@ function process(): Promise<void> {
             // On sign out we cancel any in flight requests from the user. Since that user is no longer signed in their requests should not be retried.
             // Duplicate records don't need to be retried as they just mean the record already exists on the server
             if (error.name === CONST.ERROR.REQUEST_CANCELLED || error.message === CONST.ERROR.DUPLICATE_RECORD || shouldFailAllRequests) {
+                if (error.name === CONST.ERROR.REQUEST_CANCELLED || shouldFailAllRequests) {
+                    completeFailedConciergeTurn(requestToProcess);
+                }
                 if (shouldFailAllRequests) {
                     const onyxUpdates = [...(requestToProcess.failureData ?? []), ...(requestToProcess.finallyData ?? [])] as AnyOnyxUpdate[];
+                    logReceiptRolledBack({command: requestToProcess.command, data: requestToProcess.data, failureData: requestToProcess.failureData, trigger: 'failAll'});
                     Log.info('[SequentialQueue] Applying failure and finally data because shouldFailAllRequests', false, {
                         command: requestToProcess.command,
                         updatesCount: onyxUpdates.length,
@@ -592,6 +626,8 @@ function process(): Promise<void> {
                             errorName: error.name,
                         });
                     }
+                    logReceiptRolledBack({command: requestToProcess.command, data: requestToProcess.data, failureData: requestToProcess.failureData, trigger: 'gaveUp'});
+                    completeFailedConciergeTurn(requestToProcess);
                     Onyx.update(requestToProcess.failureData ?? []);
                     endPersistedRequestAndRemoveFromQueue(requestToProcess);
                     sequentialQueueRequestThrottle.clear();
@@ -694,7 +730,7 @@ function flush(shouldResetPromise = true) {
                 requestsLength: getAllPersistedRequests().length,
                 ongoingCommand: getPersistedOngoingRequest()?.command ?? 'null',
             });
-            Onyx.disconnect(connection);
+            connection.unsubscribe();
             process().finally(() => {
                 const remainingPersistedRequests = getAllPersistedRequests().length;
                 const hasOngoingRequest = !!getPersistedOngoingRequest();
@@ -726,22 +762,7 @@ function flush(shouldResetPromise = true) {
                 // The queue can be paused when we sync the data with backend so we should only update the Onyx data when the queue is empty
                 if (!hasRemainingRequests) {
                     Log.info('[SequentialQueue] Queue is empty, flushing Onyx updates');
-                    flushOnyxUpdatesQueue()?.then(() => {
-                        const queueFlushedData = getQueueFlushedData();
-                        if (queueFlushedData.length === 0) {
-                            Log.info('[SequentialQueue] No queueFlushedData to apply');
-                            return;
-                        }
-                        Log.info('[SequentialQueue] Applying queueFlushedData', false, {
-                            queueFlushedDataLength: queueFlushedData.length,
-                        });
-                        Onyx.update(queueFlushedData).then(() => {
-                            Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
-                                queueFlushedDataLength: queueFlushedData.length,
-                            });
-                            clearQueueFlushedData();
-                        });
-                    });
+                    flushOnyxUpdatesQueue()?.then(applyQueueFlushedData);
                 } else {
                     Log.info('[SequentialQueue] Queue still has requests, NOT flushing Onyx updates', false, {
                         remainingRequests: remainingPersistedRequests,
@@ -779,7 +800,14 @@ function unpause() {
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
-        flushOnyxUpdatesQueue();
+        // The queue drained while paused, so it skipped the flush data then. The flush data is shared by all tabs, and a tab
+        // that lost leadership while paused can still get here through the pause watchdog, so leave it to the leader.
+        flushOnyxUpdatesQueue()?.then(() => {
+            if (!isClientTheLeader()) {
+                return;
+            }
+            applyQueueFlushedData();
+        });
     }
 
     // We pass shouldResetPromise=false to preserve the existing isReadyPromise so that
@@ -830,12 +858,16 @@ async function handleConflictActions<TKey extends OnyxKey>(conflictAction: Confl
             willPushNewRequest: conflictAction.pushNewRequest ?? false,
             hasNextAction: !!conflictAction.nextAction,
         });
-        await deletePersistedRequestsByIndices(conflictAction.indices);
+        const deletion = deletePersistedRequestsByIndices(conflictAction.indices);
         if (conflictAction.pushNewRequest) {
             Log.info('[SequentialQueue] Pushing new request after delete', false, {
                 command: newRequest.command,
             });
-            await savePersistedRequest(newRequest);
+            // Both calls update the queue in memory before returning. Append before awaiting persistence so a request
+            // queued in the meantime cannot be saved and sent ahead of this one.
+            await Promise.all([deletion, savePersistedRequest(newRequest)]);
+        } else {
+            await deletion;
         }
         if (conflictAction.nextAction) {
             Log.info('[SequentialQueue] Processing next conflict action', false, {
@@ -865,12 +897,12 @@ async function push<TKey extends OnyxKey>(newRequest: OnyxRequest<TKey>): Promis
     if (RECEIPT_BEARING_COMMANDS.has(newRequest.command)) {
         const data = (newRequest.data ?? {}) as {
             transactionID?: string;
-            receipt?: {receiptTraceId?: string; receiptEnqueuedAt?: number};
+            receipt?: QueuedReceipt;
         };
         if (data.receipt) {
             data.receipt.receiptEnqueuedAt = Date.now();
             logReceiptEnqueued({
-                receiptTraceId: data.receipt.receiptTraceId,
+                receipt: data.receipt,
                 transactionID: data.transactionID,
                 command: newRequest.command,
                 persistedQueueLength: currentRequests.length,

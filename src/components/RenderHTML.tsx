@@ -4,17 +4,17 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Parser from '@libs/Parser';
 
-import type {RenderersProps} from 'react-native-render-html';
+import type {CustomTagRendererRecord, RenderersProps} from '@native-html/render';
 
-import React, {useMemo} from 'react';
-import {RenderHTMLConfigProvider, RenderHTMLSource, useSharedProps} from 'react-native-render-html';
+import {RenderHTMLConfigProvider, RenderHTMLSource, useRendererProps, useSharedProps} from '@native-html/render';
+import React from 'react';
 
-import htmlRenderers from './HTMLEngineProvider/HTMLRenderers';
 import BulletItemRenderer from './HTMLEngineProvider/HTMLRenderers/BulletItemRenderer';
 import ConciergeLinkRenderer from './HTMLEngineProvider/HTMLRenderers/ConciergeLinkRenderer';
 import OLRenderer from './HTMLEngineProvider/HTMLRenderers/OLRenderer';
 import SparklesIconRenderer from './HTMLEngineProvider/HTMLRenderers/SparklesIconRenderer';
 import ULRenderer from './HTMLEngineProvider/HTMLRenderers/ULRenderer';
+import {useHTMLRenderers} from './HTMLEngineProvider/HTMLRenderersContext';
 
 type LinkPressHandler = NonNullable<RenderersProps['a']>['onPress'];
 type ConciergeLinkPressHandler = () => void;
@@ -35,24 +35,60 @@ type RenderHTMLProps = {
     isSelectable?: boolean;
 };
 
-type SelectableHTMLConfigProviderProps = {
-    children: React.ReactNode;
-    isSelectable: boolean;
+const DEFAULT_LINK_RENDERERS: CustomTagRendererRecord = {
+    // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
+    /* eslint-disable @typescript-eslint/naming-convention */
+    'bullet-item': BulletItemRenderer,
+    'concierge-link': ConciergeLinkRenderer,
+    'sparkles-icon': SparklesIconRenderer,
+    /* eslint-enable @typescript-eslint/naming-convention */
+    ol: OLRenderer,
+    ul: ULRenderer,
 };
 
-function SelectableHTMLConfigProvider({children, isSelectable}: SelectableHTMLConfigProviderProps) {
+type HTMLConfigOverrideProviderProps = {
+    children: React.ReactNode;
+} & Pick<RenderHTMLProps, 'isSelectable' | 'onLinkPress' | 'onConciergeLinkPress'>;
+
+function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConciergeLinkPress}: HTMLConfigOverrideProviderProps) {
     const styles = useThemeStyles();
     const sharedProps = useSharedProps();
+    const htmlRenderers = useHTMLRenderers();
+    const anchorProps = useRendererProps('a');
+    const conciergeProps = useRendererProps<RenderersProps & Record<'concierge-link', {onPress?: ConciergeLinkPressHandler}>, 'concierge-link'>('concierge-link');
+    const hasLinkOverrides = !!(onLinkPress ?? onConciergeLinkPress);
+    let renderers = htmlRenderers;
+    if (hasLinkOverrides) {
+        renderers = {...DEFAULT_LINK_RENDERERS, ...htmlRenderers};
+        if (onLinkPress) {
+            // AnchorRenderer handles links itself; the built-in renderer honors renderersProps.a.onPress instead.
+            delete renderers.a;
+        }
+    }
+
+    const renderersProps = {
+        a: anchorProps,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+        'concierge-link': conciergeProps,
+    };
+    if (onLinkPress) {
+        renderersProps.a = {...renderersProps.a, onPress: onLinkPress};
+    }
+    if (onConciergeLinkPress) {
+        renderersProps['concierge-link'] = {...renderersProps['concierge-link'], onPress: onConciergeLinkPress};
+    }
 
     return (
         <RenderHTMLConfigProvider
             {...sharedProps}
             defaultTextProps={{
                 ...sharedProps.defaultTextProps,
-                selectable: isSelectable,
+                selectable: isSelectable ?? true,
+                ...(hasLinkOverrides ? {allowFontScaling: false} : {}),
                 style: [sharedProps.defaultTextProps.style, styles.overflowVisible],
             }}
-            renderers={htmlRenderers}
+            renderers={renderers}
+            renderersProps={renderersProps}
         >
             {children}
         </RenderHTMLConfigProvider>
@@ -69,41 +105,14 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
         throw new Error('RenderHTML must not be rendered inside a <Text> component, as it will break the layout on iOS. Render it as a sibling instead.');
     }
 
-    const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
-    const html = useMemo(() => {
-        return (
-            Parser.replace(htmlParam, {shouldEscapeText: false, filterRules: ['emoji']})
-                // Escape brackets when pasting a link, since unescaped [] can break Markdown link syntax
-                .replaceAll(RE_BRACKET_ESCAPE, (m) => (m.at(7) === '1' ? '[' : ']'))
-                // Remove double <emoji> tag if exists and keep the outermost tag (always the original tag).
-                .replaceAll(RE_EMOJI_OPEN_OR_CLOSE, '$1$2')
-                // Strip orphaned <br/> tags inside <ul> and <ol> that would render as extra empty items
-                .replaceAll(RE_BR_CLEANUP, '$1$2')
-        );
-    }, [htmlParam]);
-
-    const renderersProps = useMemo(() => {
-        return {
-            a: {
-                onPress: onLinkPress,
-            },
-            // Custom HTML renderer keys must use hyphenated tag names per react-native-render-html API
-            /* eslint-disable @typescript-eslint/naming-convention */
-            'concierge-link': {
-                onPress: onConciergeLinkPress,
-            },
-        };
-    }, [onLinkPress, onConciergeLinkPress]);
-
-    const renderers = {
-        /* eslint-disable @typescript-eslint/naming-convention */
-        'bullet-item': BulletItemRenderer,
-        'concierge-link': ConciergeLinkRenderer,
-        'sparkles-icon': SparklesIconRenderer,
-        ol: OLRenderer,
-        ul: ULRenderer,
-    };
+    const html = Parser.replace(htmlParam, {shouldEscapeText: false, filterRules: ['emoji']})
+        // Escape brackets when pasting a link, since unescaped [] can break Markdown link syntax
+        .replaceAll(RE_BRACKET_ESCAPE, (m) => (m.at(7) === '1' ? '[' : ']'))
+        // Remove double <emoji> tag if exists and keep the outermost tag (always the original tag).
+        .replaceAll(RE_EMOJI_OPEN_OR_CLOSE, '$1$2')
+        // Strip orphaned <br/> tags inside <ul> and <ol> that would render as extra empty items
+        .replaceAll(RE_BR_CLEANUP, '$1$2');
 
     const htmlSource = (
         <RenderHTMLSource
@@ -112,23 +121,19 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
         />
     );
 
-    if (onLinkPress || onConciergeLinkPress) {
-        return (
-            <RenderHTMLConfigProvider
-                defaultTextProps={{selectable: isSelectable ?? true, allowFontScaling: false, style: styles.overflowVisible}}
-                renderersProps={renderersProps}
-                renderers={renderers}
-            >
-                {htmlSource}
-            </RenderHTMLConfigProvider>
-        );
-    }
-
-    if (isSelectable === undefined) {
+    if (!onLinkPress && !onConciergeLinkPress && isSelectable === undefined) {
         return htmlSource;
     }
 
-    return <SelectableHTMLConfigProvider isSelectable={isSelectable}>{htmlSource}</SelectableHTMLConfigProvider>;
+    return (
+        <HTMLConfigOverrideProvider
+            isSelectable={isSelectable}
+            onLinkPress={onLinkPress}
+            onConciergeLinkPress={onConciergeLinkPress}
+        >
+            {htmlSource}
+        </HTMLConfigOverrideProvider>
+    );
 }
 
 export default RenderHTML;

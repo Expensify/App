@@ -42,8 +42,9 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type AddExistingExpensePageType = PlatformStackScreenProps<AddExistingExpensesParamList, typeof SCREENS.ADD_EXISTING_EXPENSES_ROOT>;
 
@@ -63,28 +64,32 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
     const [isLoadingUnreportedTransactions] = useOnyx(ONYXKEYS.IS_LOADING_UNREPORTED_TRANSACTIONS);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const shouldShowUnreportedTransactionsSkeletons = isLoadingUnreportedTransactions && hasMoreUnreportedTransactionsResults && !isOffline;
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const [allOpenReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: openExpenseReportIDsSelector});
     const [openReportDrafts] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT, {selector: openExpenseReportIDsSelector});
     const isInLandscapeMode = useIsInLandscapeMode();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const styles = useThemeStyles();
 
-    const transactionsSelector = useCallback(
-        (allTransactions: OnyxCollection<Transaction>) =>
-            getEligibleTransactionsToAdd({transactions: allTransactions, report, policy, cardList, currentUserAccountID, reportID, allOpenReports, openReportDrafts}),
-        [report, policy, cardList, currentUserAccountID, reportID, allOpenReports, openReportDrafts],
-    );
+    // Onyx applies the optimistic isLoadingUnreportedTransactions asynchronously, so this ref blocks repeat onEndReached calls until the flag catches up.
+    const isFetchingMoreUnreportedTransactionsRef = useRef(false);
+
+    const transactionsSelector = (allTransactions: OnyxCollection<Transaction>) =>
+        getEligibleTransactionsToAdd({transactions: allTransactions, report, policy, cardList, currentUserAccountID, reportID, allOpenReports, openReportDrafts});
     const [transactions = getEmptyArray<Transaction>()] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: transactionsSelector});
 
-    const fetchMoreUnreportedTransactions = () => {
-        if (!hasMoreUnreportedTransactionsResults || isLoadingUnreportedTransactions) {
+    useEffect(() => {
+        if (isLoadingUnreportedTransactions) {
             return;
         }
+        isFetchingMoreUnreportedTransactionsRef.current = false;
+    }, [isLoadingUnreportedTransactions]);
+
+    const fetchMoreUnreportedTransactions = () => {
+        if (!hasMoreUnreportedTransactionsResults || isLoadingUnreportedTransactions || isFetchingMoreUnreportedTransactionsRef.current) {
+            return;
+        }
+        isFetchingMoreUnreportedTransactionsRef.current = true;
         fetchUnreportedExpenses(offset + CONST.UNREPORTED_EXPENSES_PAGE_SIZE);
         setOffset((prevOffset) => prevOffset + CONST.UNREPORTED_EXPENSES_PAGE_SIZE);
     };
@@ -120,6 +125,24 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
     const onRowSelectionChange = (selectedRowKeys: string[]) => {
         setSelectedIds(selectedRowKeys);
         setErrorMessage('');
+    };
+
+    const createExpense = async () => {
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, draftTransactions] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+        ]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+        if (report?.policyID && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(report.policyID));
+            return;
+        }
+        interceptAnonymousUser(() => {
+            startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportID, draftTransactionIDs, undefined, false, backToReport);
+        }, session);
     };
 
     const paginationFooterContent = shouldShowUnreportedTransactionsSkeletons ? <UnreportedExpensesSkeleton fixedNumberOfItems={3} /> : undefined;
@@ -171,18 +194,8 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                         buttons={[
                             {
                                 buttonText: translate('iou.createExpense'),
-                                buttonAction: () => {
-                                    if (
-                                        report?.policyID &&
-                                        shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)
-                                    ) {
-                                        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(report.policyID));
-                                        return;
-                                    }
-                                    interceptAnonymousUser(() => {
-                                        startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportID, draftTransactionIDs, undefined, false, backToReport);
-                                    });
-                                },
+                                sentryLabel: CONST.SENTRY_LABEL.REPORT.ADD_EXISTING_EXPENSE_EMPTY_STATE_CREATE_EXPENSE,
+                                buttonAction: createExpense,
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
                         ]}

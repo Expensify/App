@@ -1,5 +1,5 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
-import type {SelectorType} from '@components/SelectionScreen';
+import type {SelectionScreenProps, SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -23,6 +23,10 @@ type TravelBillingPayableAccountSelectPageProps = {
     displayName: string;
     title?: TranslationPaths;
     data: Array<SelectorType<string>>;
+    textInputOptions?: SelectionScreenProps['textInputOptions'];
+    shouldShowListEmptyContent?: boolean;
+    /** Defaults to the selected row in data; searchable callers pass the key from their unfiltered list. */
+    initiallyFocusedOptionKey?: string;
     connectionName: ConnectionName;
     emptyStateTitle: TranslationPaths;
     emptyStateSubtitle: TranslationPaths;
@@ -39,8 +43,11 @@ type TravelBillingPayableAccountSelectPageProps = {
 function TravelBillingPayableAccountSelectPage({
     policyID,
     displayName,
-    title = 'workspace.common.travelInvoicingPayableAccount',
+    title = 'workspace.common.travelBillingPayableAccount',
     data,
+    textInputOptions,
+    shouldShowListEmptyContent,
+    initiallyFocusedOptionKey,
     connectionName,
     emptyStateTitle,
     emptyStateSubtitle,
@@ -77,9 +84,11 @@ function TravelBillingPayableAccountSelectPage({
             displayName={displayName}
             title={title}
             data={data}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={shouldShowListEmptyContent}
             onSelectRow={onSelect}
             shouldSingleExecuteRowSelect
-            initiallyFocusedOptionKey={data.find((option) => option.isSelected)?.keyForList}
+            initiallyFocusedOptionKey={initiallyFocusedOptionKey ?? data.find((option) => option.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
             connectionName={connectionName}
             onBackButtonPress={onBack}

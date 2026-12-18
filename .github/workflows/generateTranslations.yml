@@ -11,9 +11,24 @@ on:
         description: 'The full URL of the E/App pull request'
         required: true
         type: string
+      REVIEWED_CODE:
+        description: '⚠️ DANGER: I reviewed this pull request and verified that it does not contain any malicious code.'
+        type: boolean
+        required: true
+        default: false
 
 jobs:
+  # Validates the actor and that they reviewed the PR before any token is used or untrusted code is checked out.
+  prep:
+    uses: ./.github/workflows/validateBuildRequest.yml
+    with:
+      # pull_request runs have no dispatch inputs, and validateBuildRequest only enforces the review on workflow_dispatch.
+      REVIEWED_CODE: ${{ github.event_name == 'pull_request' || inputs.REVIEWED_CODE }}
+    secrets:
+      OS_BOTIFY_COMMIT_TOKEN: ${{ secrets.OS_BOTIFY_COMMIT_TOKEN }}
+
   generateTranslations:
+    needs: [prep]
     runs-on: blacksmith-4vcpu-ubuntu-2404
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.head.repo.fork }}
     steps:
@@ -42,23 +57,23 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ steps.pr-data.outputs.HEAD_SHA }}
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Setup tmate
         if: runner.debug == '1'
-        uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24
+        uses: mxschmitt/action-tmate@v3.24
         timeout-minutes: 60
         with:
           limit-access-to-actor: true
 
       - name: Check if English translations were modified
         id: check-en-changes
-        uses: ./.github/actions/javascript/getPullRequestIncrementalChanges
+        uses: $/.github/actions/javascript/getPullRequestIncrementalChanges
         with:
           FILE_PATHS: '["src/languages/en.ts"]'
           GITHUB_TOKEN: ${{ github.token }}

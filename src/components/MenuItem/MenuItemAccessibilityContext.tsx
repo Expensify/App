@@ -1,8 +1,10 @@
-import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
+import type {FSClass} from '@libs/Fullstory/types';
+
+import CONST from '@src/CONST';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-import {createContext, useContext, useEffect, useState} from 'react';
+import {createContext, useContext, useEffect, useId, useState} from 'react';
 
 /**
  * Label slots a `MenuItem` row can contribute, in the order they are announced. Keyed by line rather
@@ -16,6 +18,7 @@ type MenuItemLabelSlot = TupleToUnion<typeof MENU_ITEM_LABEL_SLOTS>;
 const MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT = {
     OPENS_IN_NEW_TAB: 'opensInNewTab',
     REVIEW_REQUIRED: 'reviewRequired',
+    ERROR: 'error',
     CONTEXT_MENU_AVAILABLE: 'contextMenuAvailable',
 } as const;
 
@@ -36,6 +39,9 @@ type MenuItemAccessibilityRegistries = {
 
     /** Leaves announce facts about the row here. Always there, since the facts are read even on a row that names itself */
     announcement: MenuItemAccessibilityRegistry<MenuItemAccessibilityAnnouncement>;
+
+    /** Masked text leaves register here, one entry per leaf, so the row also masks the label it builds from their text */
+    mask: MenuItemAccessibilityRegistry<string>;
 };
 
 const MenuItemAccessibilityContext = createContext<MenuItemAccessibilityRegistries | undefined>(undefined);
@@ -62,6 +68,15 @@ function useMenuItemAccessibilityLabel(slot: MenuItemLabelSlot, text: string | u
 /** Contributes an already translated announcement about the row */
 function useMenuItemAccessibilityAnnouncement(announcement: MenuItemAccessibilityAnnouncement, text: string | undefined) {
     useRegistration(useContext(MenuItemAccessibilityContext)?.announcement, announcement, text);
+}
+
+/**
+ * Marks the row as holding masked text. The row's accessibility label repeats the text of its leaves, and on the web
+ * it lands in the button's `aria-label`, so a masked leaf alone would still leave its text unmasked in session recordings.
+ */
+function useMenuItemMaskedText(fsClass: FSClass | undefined) {
+    const leafID = useId();
+    useRegistration(useContext(MenuItemAccessibilityContext)?.mask, leafID, fsClass === CONST.FULLSTORY.CLASS.MASK ? fsClass : undefined);
 }
 
 /**
@@ -98,34 +113,39 @@ function useKeyedRegistry<TKey>() {
 }
 
 /**
- * Builds the row's accessibility label and hint out of what its sub-components registered. An explicit
- * `accessibilityLabel` replaces the derived one and switches the label registry off, but the announcements
- * are still appended to it.
+ * Collects the row's label, announcements and context menu hint out of what its sub-components registered. An explicit
+ * `accessibilityLabel` replaces the derived label and switches the label registry off, but the announcements are still read after it.
  */
 function useMenuItemAccessibility(accessibilityLabel?: string) {
     const labels = useKeyedRegistry<MenuItemLabelSlot>();
     const announcements = useKeyedRegistry<MenuItemAccessibilityAnnouncement>();
+    const maskedLeaves = useKeyedRegistry<string>();
 
     const derivedLabel = MENU_ITEM_LABEL_SLOTS.map((slot) => labels.entries.get(slot))
         .filter(Boolean)
         .join(', ');
-    const labelAnnouncements = MENU_ITEM_LABEL_ANNOUNCEMENT_SLOTS.map((announcement) => announcements.entries.get(announcement)).filter(Boolean);
+    const labelAnnouncements = MENU_ITEM_LABEL_ANNOUNCEMENT_SLOTS.map((announcement) => announcements.entries.get(announcement)).filter((text): text is string => !!text);
+    // The error is also shown as text in the row, unlike the other announcements, which stand for icons
+    const errorAnnouncement = announcements.entries.get(MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.ERROR);
     const hintAnnouncements = MENU_ITEM_HINT_ANNOUNCEMENT_SLOTS.map((announcement) => announcements.entries.get(announcement)).filter(Boolean);
-
-    // Keeps the hints out of the name on native, and folds them into it on the web
-    const accessibilityProps = getContextMenuAccessibilityProps({
-        accessibilityLabel: [accessibilityLabel ?? derivedLabel, ...labelAnnouncements].filter(Boolean).join('. '),
-        contextMenuHint: hintAnnouncements.join('. ') || undefined,
-    });
 
     const registries: MenuItemAccessibilityRegistries = {
         label: accessibilityLabel === undefined ? labels.registry : undefined,
         announcement: announcements.registry,
+        mask: maskedLeaves.registry,
     };
+    const fsClass = maskedLeaves.entries.size > 0 ? CONST.FULLSTORY.CLASS.MASK : undefined;
 
-    return {...accessibilityProps, registries};
+    return {
+        label: accessibilityLabel ?? derivedLabel,
+        announcements: labelAnnouncements,
+        shownAnnouncements: errorAnnouncement ? [errorAnnouncement] : [],
+        contextMenuHint: hintAnnouncements.join('. ') || undefined,
+        fsClass,
+        registries,
+    };
 }
 
 export type {MenuItemLabelSlot};
 export default MenuItemAccessibilityContext;
-export {MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT, useMenuItemAccessibility, useMenuItemAccessibilityAnnouncement, useMenuItemAccessibilityLabel};
+export {MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT, useMenuItemAccessibility, useMenuItemAccessibilityAnnouncement, useMenuItemAccessibilityLabel, useMenuItemMaskedText};

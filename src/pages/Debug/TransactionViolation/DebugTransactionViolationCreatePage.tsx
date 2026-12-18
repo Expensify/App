@@ -20,7 +20,6 @@ import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import Debug from '@userActions/Debug';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -80,8 +79,7 @@ function DebugTransactionViolationCreatePage({
             DebugUtils.validateTransactionViolationJSON(updatedJSON);
             setError('');
         } catch (e) {
-            const {cause, message} = e as SyntaxError;
-            setError(cause ? translate(message as TranslationPaths, cause as never) : message);
+            setError(DebugUtils.getValidationErrorMessage(e, translate));
         }
         setDraftTransactionViolation(updatedJSON);
     };
@@ -126,6 +124,7 @@ function DebugTransactionViolationCreatePage({
                         </View>
                         <Text style={[styles.headerText, styles.textAlignCenter]}>{translate('debug.hint')}</Text>
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.DEBUG.TRANSACTION_VIOLATION_CREATE_SAVE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             isDisabled={!draftTransactionViolation || !!error}
                             onPress={createTransactionViolation}

@@ -1,4 +1,5 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldShowBottomDockedModalAsCard from '@hooks/useShouldShowBottomDockedModalAsCard';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Log from '@libs/Log';
@@ -36,6 +37,9 @@ type FeatureTrainingModalProps = {
 
     modalInnerContainerStyle?: ViewStyle;
 
+    /** Whether the modal should close when the user navigates back */
+    shouldHandleNavigationBack?: boolean;
+
     /** Composed feature training content */
     children?: ReactNode;
 };
@@ -47,10 +51,20 @@ function FeatureTrainingModal({
     shouldCloseOnConfirm = true,
     shouldUseScrollView: shouldUseScrollViewProp = false,
     width,
+    shouldHandleNavigationBack,
     children,
 }: FeatureTrainingModalProps) {
     const styles = useThemeStyles();
-    const {onboardingIsMediumOrLargerScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    // The modal sizes itself by isSmallScreenWidth (see BaseModal), so the same value decides here, not shouldUseNarrowLayout.
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const shouldShowBottomDockedModalAsCard = useShouldShowBottomDockedModalAsCard();
+    // A tablet or an unfolded foldable phone is wide, but its native layout is narrow, and there a centered modal fills the
+    // window. So the training is a bottom docked modal in every narrow layout: a sheet across the window held upright, and a
+    // card in its middle held sideways.
+    const shouldUseCenteredModal = !isSmallScreenWidth;
+    // The centered modal and the card wrap the content's fixed width. The sheet keeps the window's width and its own padding.
+    const hasFixedWidth = shouldUseCenteredModal || shouldShowBottomDockedModalAsCard;
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const pendingCloseRef = useRef(false);
@@ -94,13 +108,14 @@ function FeatureTrainingModal({
         <Modal
             isVisible={isModalVisible}
             shouldTreatModalAsCovering
-            type={onboardingIsMediumOrLargerScreenWidth ? CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE : CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
+            type={shouldUseCenteredModal ? CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE : CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
             onClose={closeModal}
+            shouldHandleNavigationBack={shouldHandleNavigationBack}
             innerContainerStyle={{
                 boxShadow: 'none',
                 ...(shouldUseScrollView ? styles.pb0 : styles.pb5),
-                paddingTop: onboardingIsMediumOrLargerScreenWidth ? undefined : MODAL_PADDING,
-                ...(onboardingIsMediumOrLargerScreenWidth
+                paddingTop: hasFixedWidth ? undefined : MODAL_PADDING,
+                ...(hasFixedWidth
                     ? {
                           flex: undefined,
                           width: 'auto',
@@ -131,3 +146,4 @@ function FeatureTrainingModal({
 }
 
 export default FeatureTrainingModal;
+export type {FeatureTrainingModalProps};

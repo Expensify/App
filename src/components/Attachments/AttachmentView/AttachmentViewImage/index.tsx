@@ -1,17 +1,18 @@
 import ImageView from '@components/ImageView';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
-import React, {memo} from 'react';
+import React from 'react';
 
 import type {AttachmentViewProps} from '..';
 
 type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAuthTokenRequired' | 'file' | 'onPress'> & {
-    url: string;
+    url: string | number;
 
     loadComplete: boolean;
 
@@ -20,10 +21,14 @@ type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAu
 };
 
 function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, loadComplete, onPress, onError, isImage}: AttachmentViewImageProps) {
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const children = (
+        // Remount on a new source so a rotated receipt gets its own spinner and stall timer
         <ImageView
+            key={url}
             attachmentID={attachmentID}
             onError={onError}
             url={url}
@@ -38,8 +43,7 @@ function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, load
             disabled={loadComplete}
             style={[styles.flex1, styles.flexRow, styles.alignSelfStretch]}
             accessibilityRole={CONST.ROLE.BUTTON}
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-            accessibilityLabel={file?.name || translate('attachmentView.unknownFilename')}
+            accessibilityLabel={isFileNameMasked ? translate('common.attachment') : file?.name || translate('attachmentView.unknownFilename')}
             sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAROUSEL.ITEM}
         >
             {children}
@@ -49,4 +53,4 @@ function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, load
     );
 }
 
-export default memo(AttachmentViewImage);
+export default AttachmentViewImage;

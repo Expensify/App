@@ -1,9 +1,21 @@
 type NativeTabBarOptionsParams = {
     shouldShowNativeTabBar: boolean;
-    /** Whether the account tab has an item in a narrow layout's bar, so its avatar is drawn. */
-    isAccountAvatarShown: boolean;
+    /** Whether the bar is laid out as a column along the side of the screen, as UIKit does on a foldable iPhone. */
+    isTabBarVertical: boolean;
     dotColors: Record<string, string | undefined>;
     tabLabels: Record<string, string>;
 };
 
+type TabBarHorizontalInsetParams = {
+    windowWidth: number;
+    isInLandscapeMode: boolean;
+    isTabBarVertical: boolean;
+    /** Width of the icon of each item in the bar, in the order the bar shows them. */
+    itemIconWidths: number[];
+};
+
+/** Distance from each side of the window to the side of the bar. */
+type GetTabBarHorizontalInset = (params: TabBarHorizontalInsetParams) => number;
+
 export default NativeTabBarOptionsParams;
+export type {GetTabBarHorizontalInset};

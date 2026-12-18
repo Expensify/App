@@ -3,7 +3,7 @@ import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import type {ListItem} from '@components/SelectionList/types';
 
 import {getVisibleCompanyCardFeedsForSelector} from '@libs/CardFeedUtils';
-import {getCardFeedIcon, getCardFeedWithDomainID, getCustomOrFormattedFeedName, getDomainByFundID, getPlaidInstitutionIconUrl} from '@libs/CardUtils';
+import {getCardFeedIcon, getCardFeedWithDomainID, getCustomOrFormattedFeedName, getPlaidInstitutionIconUrl} from '@libs/CardUtils';
 
 import variables from '@styles/variables';
 
@@ -11,7 +11,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
-import {Str} from 'expensify-common';
 import React from 'react';
 
 import useCardFeedErrors from './useCardFeedErrors';
@@ -24,20 +23,25 @@ import useOnyx from './useOnyx';
 import useThemeIllustrations from './useThemeIllustrations';
 import useThemeStyles from './useThemeStyles';
 
-type CardFeedListItem = ListItem & {
-    /** Combined feed key */
-    value: CompanyCardFeedWithDomainID;
+type CardFeedListItem<TValue extends string = CompanyCardFeedWithDomainID> = ListItem & {
+    /** Combined feed key; the feed id for a feed from another workspace */
+    value: TValue;
+    /** Key the feed has in the active policy's feed list (`${feed}${separator}${fundID}`), set for feeds from other workspaces. Undefined when the fundID is missing. */
+    selectionValue?: CompanyCardFeedWithDomainID;
     /** Card feed value */
     feed: CompanyCardFeedWithNumber;
     fundID?: number;
     country?: string;
 };
 
+/** A feed from another workspace. Its value is the feed id (`${fundID}_${feed}`), because the feed has no key in the active policy's feed list until it is linked. */
+type OtherWorkspaceCardFeedListItem = CardFeedListItem<string>;
+
 /**
  * Returns feed list items for card feeds from other workspaces (not the current policy),
  * excluding feeds already linked to the current policy. Used in the workspace company card feed selector.
  */
-function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
+function useOtherFeedsForFeedSelector(policyID: string): OtherWorkspaceCardFeedListItem[] {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useThemeIllustrations();
@@ -53,7 +57,7 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
     const visibleFeeds = getVisibleCompanyCardFeedsForSelector(allFeeds, translate, feedKeysWithCards, allPolicies, allDomains, currentUserAccountID);
 
     const getOtherFeeds = () => {
-        const otherPolicyFeeds: CardFeedListItem[] = [];
+        const otherPolicyFeeds: OtherWorkspaceCardFeedListItem[] = [];
         // `policyID` is stable for this hook invocation, so uppercase it once instead of per feed/linked-policy evaluation.
         const upperPolicyID = policyID.toUpperCase();
         for (const feed of visibleFeeds) {
@@ -62,30 +66,29 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
             if (feed?.linkedPolicyIDs?.filter(Boolean).some((linkedPolicyID) => linkedPolicyID.toUpperCase() === upperPolicyID)) {
                 continue;
             }
+            const feedName = feed.feed;
+            const fundID = Number(feed.fundID);
+
+            // The key this feed gets in the active policy's available list (`${feed}${separator}${fundID}`). Without a valid fundID there is no such key.
+            const feedValueForActivePolicy = fundID ? getCardFeedWithDomainID(feedName, fundID) : undefined;
+
             // Skip feeds already present in the active policy's available list to avoid duplicate rows across the two lists.
-            // `companyCardFeeds` is keyed at runtime by the domain-ID-suffixed feed value (`${feed}${separator}${fundID}`),
-            // so a membership check on that value avoids an unsafe assertion to the narrower `CompanyCardFeedWithNumber` key type.
-            const feedValueForActivePolicy = getCardFeedWithDomainID(feed.feed, Number(feed.fundID));
-            if (companyCardFeeds && feedValueForActivePolicy in companyCardFeeds) {
+            if (feedValueForActivePolicy && companyCardFeeds && feedValueForActivePolicy in companyCardFeeds) {
                 continue;
             }
-            const feedName = feed.feed;
             const plaidUrl = getPlaidInstitutionIconUrl(feedName);
-            // Use the same fundID-aware domain lookup as the visibility logic (`getVisibleCompanyCardFeedsForSelector`)
-            // so the domain email resolves even when the domains collection isn't keyed by fundID.
-            const domain = getDomainByFundID(allDomains, Number(feed.fundID));
             const firstLinkedPolicyID = feed?.linkedPolicyIDs?.at(0);
             // POLICY collection entries are keyed by uppercase policy IDs, so we uppercase before indexing (matches the Expensify-card path).
             const linkedPolicy = firstLinkedPolicyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${firstLinkedPolicyID.toUpperCase()}`] : undefined;
-            const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
             const shouldShowRBR = shouldShowRbrForFeedNameWithDomainID[feed.id];
 
             otherPolicyFeeds.push({
-                value: feed.id as CompanyCardFeedWithDomainID,
-                feed: feedName as CompanyCardFeedWithNumber,
-                fundID: Number(feed.fundID),
+                value: feed.id,
+                selectionValue: feedValueForActivePolicy,
+                feed: feedName,
+                fundID,
                 country: feed?.country,
-                alternateText: domainName ?? linkedPolicy?.name ?? firstLinkedPolicyID,
+                alternateText: feed.subtitle ?? linkedPolicy?.name ?? firstLinkedPolicyID,
                 text: getCustomOrFormattedFeedName(translate, feedName, feed.name),
                 keyForList: feed.id,
                 isSelected: feed.id === selectedFeedName,
@@ -112,4 +115,4 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
 }
 
 export default useOtherFeedsForFeedSelector;
-export type {CardFeedListItem};
+export type {CardFeedListItem, OtherWorkspaceCardFeedListItem};

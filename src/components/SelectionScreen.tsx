@@ -2,9 +2,12 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {PolicyFeature} from '@libs/PolicyUtils';
+
 import type {AccessVariant} from '@pages/workspace/AccessOrNotFoundWrapper';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
+import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
@@ -63,6 +66,9 @@ type SelectionScreenProps<T = string> = {
     /** The current feature name that the user tries to get access to */
     featureName?: PolicyFeatureName;
 
+    /** The policy feature permission required to write to this screen. Defaults to accounting. */
+    policyFeature?: PolicyFeature;
+
     /** Whether or not to block user from accessing the page */
     shouldBeBlocked?: boolean;
 
@@ -90,6 +96,9 @@ type SelectionScreenProps<T = string> = {
 
     /** Maximum number of title lines per row. Values above 1 let the title wrap instead of truncating */
     titleNumberOfLines?: number;
+
+    /** Maximum number of alternate text lines per row. Values above 1 let the alternate text wrap instead of truncating */
+    alternateNumberOfSupportedLines?: number;
 
     textInputOptions?: {
         /** Label for the text input */
@@ -124,6 +133,7 @@ function SelectionScreen<T = string>({
     policyID,
     accessVariants,
     featureName,
+    policyFeature = CONST.POLICY.POLICY_FEATURE.ACCOUNTING,
     shouldBeBlocked,
     connectionName,
     pendingAction,
@@ -136,6 +146,7 @@ function SelectionScreen<T = string>({
     textInputOptions,
     shouldUpdateFocusedIndex = false,
     titleNumberOfLines,
+    alternateNumberOfSupportedLines = 2,
     confirmButtonOptions,
 }: SelectionScreenProps<T>) {
     const {translate} = useLocalize();
@@ -144,11 +155,19 @@ function SelectionScreen<T = string>({
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const isConnectionEmpty = isEmpty(policy?.connections?.[connectionName]);
 
+    // Searchable selectors pin the selected option to the top upstream (in useSelectionListSearch or the caller's own
+    // search logic). These anti-jump list props keep that pinned row visible: mount-scroll is off because the pinned
+    // row is already at the top, and maintaining scroll position is disabled so clearing the search returns to the top.
+    // This only applies to searchable selectors.
+    const isSearchableList = !!(shouldShowTextInput ?? textInputOptions?.label);
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
             accessVariants={accessVariants}
             featureName={featureName}
+            policyFeature={policyFeature}
+            policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={isConnectionEmpty || shouldBeBlocked}
         >
             <ScreenWrapper
@@ -179,8 +198,10 @@ function SelectionScreen<T = string>({
                         shouldShowTextInput={shouldShowTextInput}
                         listFooterContent={listFooterContent}
                         shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
-                        shouldUpdateFocusedIndex={shouldUpdateFocusedIndex}
-                        alternateNumberOfSupportedLines={2}
+                        shouldUpdateFocusedIndex={isSearchableList || shouldUpdateFocusedIndex}
+                        shouldScrollToFocusedIndexOnMount={!isSearchableList}
+                        disableMaintainingScrollPosition={isSearchableList}
+                        alternateNumberOfSupportedLines={alternateNumberOfSupportedLines}
                         titleNumberOfLines={titleNumberOfLines}
                         addBottomSafeAreaPadding
                         confirmButtonOptions={confirmButtonOptions}
@@ -197,6 +218,6 @@ function SelectionScreen<T = string>({
     );
 }
 
-export type {SelectorType};
+export type {SelectionScreenProps, SelectorType};
 
 export default SelectionScreen;

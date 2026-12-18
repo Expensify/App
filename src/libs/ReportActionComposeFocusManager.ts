@@ -1,4 +1,5 @@
 import type {ComposerRef} from '@components/Composer/types';
+import {ALL_WIDE_RIGHT_MODALS} from '@components/WideRHPContextProvider/WIDE_RIGHT_MODALS';
 
 import SCREENS from '@src/SCREENS';
 
@@ -8,7 +9,6 @@ import type {TextInput} from 'react-native';
 import {findFocusedRoute} from '@react-navigation/native';
 import React from 'react';
 
-import isReportOpenInRHP from './Navigation/helpers/isReportOpenInRHP';
 import navigationRef from './Navigation/navigationRef';
 import preventTextInputFocusOnFirstResponderOnce from './preventTextInputFocusOnFirstResponderOnce';
 
@@ -24,7 +24,7 @@ const editComposerRef = React.createRef<ComposerRef>();
 /**
  * There can be 2 composers present at the same time. This ref is for the side panel.
  */
-const sidePanelComposerRef: RefObject<ComponentRef<typeof TextInput> | null> = React.createRef<ComponentRef<typeof TextInput>>();
+const sidePanelComposerRef: RefObject<ComponentRef<typeof TextInput> | ComposerRef | null> = React.createRef<ComponentRef<typeof TextInput> | ComposerRef>();
 
 // There are two types of focus callbacks: priority and general
 // Priority callback would take priority if it existed
@@ -49,10 +49,13 @@ function onComposerFocus(callback: FocusCallback | null, isPriorityCallback = fa
  * Request focus on the ReportActionComposer
  */
 function focus(shouldFocusForNonBlurInputOnTapOutside?: boolean) {
-    /** Do not trigger the refocusing when the active route is not the report screen */
-    const navigationState = navigationRef.getState();
-    const focusedRoute = findFocusedRoute(navigationState);
-    if (!navigationState || (!isReportOpenInRHP(navigationState) && focusedRoute?.name !== SCREENS.REPORT)) {
+    if (!navigationRef.isReady()) {
+        return;
+    }
+
+    // Use the current route so reports with locally initialized navigator state can refocus without focusing a covered report.
+    const focusedRoute = findFocusedRoute(navigationRef.getRootState());
+    if (!focusedRoute || (focusedRoute.name !== SCREENS.REPORT && !ALL_WIDE_RIGHT_MODALS.has(focusedRoute.name))) {
         return;
     }
 

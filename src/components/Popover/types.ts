@@ -1,23 +1,44 @@
 import type {PopoverAnchorPosition} from '@components/Modal/types';
 import type BaseModalProps from '@components/Modal/types';
+import type {AnchorType} from '@components/PopoverProvider/types';
 
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {ComponentRef, RefObject} from 'react';
-// eslint-disable-next-line no-restricted-imports
-import type {Text, View} from 'react-native';
+import type {View} from 'react-native';
 
 type PopoverProps = BaseModalProps &
     ChildrenProps & {
         anchorPosition?: PopoverAnchorPosition;
         anchorAlignment?: AnchorAlignment;
-        anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | ComponentRef<typeof Text> | null>;
+        anchorRef: RefObject<AnchorType>;
         disableAnimation?: boolean;
 
         /** Whether we don't want to show overlay */
         withoutOverlay?: boolean;
+
+        /**
+         * Judges `withoutOverlay` on screen size rather than on whether this is a narrow pane, so the popover survives
+         * inside the RHP on a wide screen. Only for one that must leave the control that opened it usable, such as the
+         * calendar the user keeps typing a date into. A small screen still gets the full modal.
+         */
+        shouldAllowWithoutOverlayInNarrowPane?: boolean;
+
+        /**
+         * Whether scrolling the page dismisses the popover. Only reaches an overlay-free popover, since the others
+         * cover the page and cannot be scrolled past in the first place.
+         * @default true
+         */
+        shouldCloseOnWheel?: boolean;
+
+        /**
+         * Whether leaving the browser tab dismisses the popover. Only reaches an overlay-free popover, since the
+         * others are dismissed by the modal layer instead.
+         * @default true
+         */
+        shouldCloseOnBrowserTabChange?: boolean;
 
         popoverDimensions?: Dimensions;
         withoutOverlayRef?: RefObject<ComponentRef<typeof View> | HTMLDivElement>;

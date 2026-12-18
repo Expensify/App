@@ -1,9 +1,11 @@
 import Icon from '@components/Icon';
+import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useHover from '@hooks/useHover';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
@@ -15,7 +17,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {CustomRendererProps, TBlock, TNode} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 
 import {useContext} from 'react';
 import {View} from 'react-native';
@@ -44,13 +46,16 @@ function getRowCellsText(rowTnode: TNode): string {
 }
 
 function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
+    // The row's cells are message content, so in a masked chat the row is named from its (masked) cells instead of a label
+    const isRowMasked = useIsFSLabelMasked();
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
     const {environmentURL} = useEnvironment();
+    const session = useSession();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const {hovered, bind} = useHover();
-    const {anchor, report, action, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
 
     // Header rows (inside <thead>) use header padding; body rows use the compact min-height.
@@ -86,14 +91,20 @@ function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
         );
     }
 
+    const rowCellsText = getRowCellsText(tnode);
+    let rowAccessibilityLabel = rowCellsText || translate('iou.viewDetails');
+    if (isRowMasked && rowCellsText) {
+        rowAccessibilityLabel = '';
+    }
+
     return (
         <PressableWithoutFeedback
             style={rowStyle}
             hoverStyle={styles.htmlTableRowHovered}
-            onPress={() => openLink(rowLinkURL, environmentURL)}
-            onLongPress={(event) => onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID))}
+            onPress={() => openLink(rowLinkURL, environmentURL, false, session)}
+            onLongPress={(event) => onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel))}
             role={CONST.ROLE.BUTTON}
-            accessibilityLabel={getRowCellsText(tnode) || translate('iou.viewDetails')}
+            accessibilityLabel={rowAccessibilityLabel}
             accessibilityHint={translate('iou.viewDetails')}
             sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.TABLE_ROW}
             shouldUseHapticsOnLongPress

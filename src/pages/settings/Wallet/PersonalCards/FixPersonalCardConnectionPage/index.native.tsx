@@ -1,7 +1,8 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import PlaidLink from '@components/PlaidLink';
+import type {PlaidLinkError} from '@components/PlaidLink/types';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
@@ -39,7 +40,7 @@ import {WebView} from 'react-native-webview';
 
 import useFixPersonalCardConnection from './useFixPersonalCardConnection';
 
-type FixPersonalCardConnectionPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.PERSONAL_CARD_FIX_CONNECTION>;
+type FixPersonalCardConnectionPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_PERSONAL_CARD_FIX_CONNECTION>;
 
 function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPageProps) {
     const {cardID} = route.params;
@@ -47,7 +48,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
     const {translate} = useLocalize();
     const webViewRef = useRef<WebView>(null);
     const [isConnectionCompleted, setConnectionCompleted] = useState(false);
-    const {card, url, isPlaid, country} = useFixPersonalCardConnection(cardID);
+    const {card, url, isPlaid, country, cardDetailsPath} = useFixPersonalCardConnection(cardID);
     const {isOffline} = useNetwork();
     const hasRequestedPlaidToken = useRef(false);
 
@@ -99,7 +100,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
         // The non-Plaid flow relies on useFixPersonalCardConnection's effect, which
         // doesn't fire here because we navigate away before isCardBroken flips.
         updatePersonalCardConnection(cardID, card?.lastScrapeResult);
-        Navigation.goBack(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_DETAILS.getRoute(cardID));
+        Navigation.goBack(cardDetailsPath);
     };
 
     const handlePlaidLinkEvent = (eventName: string) => {
@@ -110,7 +111,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
         }
     };
 
-    const handlePlaidLinkError = (error: ErrorEvent | null) => {
+    const handlePlaidLinkError = (error: PlaidLinkError | null) => {
         Log.hmmm('[PlaidLink] Fix personal card error: ', error?.message);
     };
 
@@ -148,10 +149,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
             shouldEnablePickerAvoiding={false}
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
-                title={translate('personalCard.fixCard')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('personalCard.fixCard')} />
             <FullPageOfflineBlockingView addBottomSafeAreaPadding>
                 {isPlaid && renderPlaid()}
                 {!isPlaid && !!url && !isConnectionCompleted && (

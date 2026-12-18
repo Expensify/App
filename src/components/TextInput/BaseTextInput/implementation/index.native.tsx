@@ -15,6 +15,7 @@ import TextInputClearButton from '@components/TextInput/TextInputClearButton';
 import TextInputLabel from '@components/TextInput/TextInputLabel';
 import TextInputMeasurement from '@components/TextInput/TextInputMeasurement';
 
+import useInputFSClass from '@hooks/useInputFSClass';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -24,8 +25,10 @@ import useTextInputAccessibility from '@hooks/useTextInputAccessibility';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
+import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import variables from '@styles/variables';
 
@@ -51,6 +54,9 @@ function BaseTextInput({
     errorText = '',
     iconLeft = null,
     icon = null,
+    onIconPress,
+    iconAccessibilityLabel,
+    iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     textInputContainerStyles,
     shouldApplyPaddingToContainer = true,
     touchableInputWrapperStyle,
@@ -90,12 +96,15 @@ function BaseTextInput({
     onClearInput,
     iconContainerStyle,
     clearButtonStyle,
+    clearButtonSentryLabel,
     clearButtonIconSize,
     shouldUseDefaultLineHeightForPrefix = true,
     ref,
-    sentryLabel,
+    // A press on the field focuses the input, so inputs without a label of their own report under a shared one.
+    sentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.FIELD,
     rightHandSideComponent,
     shouldAllowFocusInLandscapeMode = false,
+    shouldIgnorePasswordManager: _shouldIgnorePasswordManager,
     ...props
 }: BaseTextInputProps) {
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
@@ -112,7 +121,6 @@ function BaseTextInput({
 
     const {hasError = false} = inputProps;
     // Disabling this line for safeness as nullish coalescing works only if the value is undefined or null
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
     const initialValue = value || defaultValue || '';
     const initialActiveLabel = !!forceActiveLabel || initialValue.length > 0 || !!prefixCharacter || !!suffixCharacter;
     const isMultiline = multiline || autoGrowHeight;
@@ -218,12 +226,14 @@ function BaseTextInput({
     const inputValue = value ?? '';
     const hasValue = inputValue.length > 0 || hasValueRef.current;
 
-    // Activate or deactivate the label when either focus changes, or for controlled
-    // components when the value prop changes:
+    // Keep the label clear of values and adornments, including changes while the input is blurred.
     useEffect(() => {
         if (
             hasValue ||
             isFocused ||
+            forceActiveLabel ||
+            !!prefixCharacter ||
+            !!suffixCharacter ||
             // If the text has been supplied by Chrome autofill, the value state is not synced with the value
             // as Chrome doesn't trigger a change event. When there is autofill text, keep the label activated.
             isInputAutoFilled(input.current)
@@ -232,7 +242,7 @@ function BaseTextInput({
         } else {
             deactivateLabel();
         }
-    }, [activateLabel, deactivateLabel, hasValue, isFocused]);
+    }, [activateLabel, deactivateLabel, forceActiveLabel, hasValue, isFocused, prefixCharacter, suffixCharacter]);
 
     // When the value prop gets cleared externally, we need to keep the ref in sync:
     useEffect(() => {
@@ -266,6 +276,11 @@ function BaseTextInput({
         }
     };
 
+    const onChangeText = (newValue: string) => {
+        recordTyping();
+        setValue(newValue);
+    };
+
     const togglePasswordVisibility = useCallback(() => {
         setPasswordHidden((prevPasswordHidden) => !prevPasswordHidden);
     }, []);
@@ -276,20 +291,21 @@ function BaseTextInput({
 
     const inputHelpText = errorText || hint;
     const placeholderValue = !!prefixCharacter || !!suffixCharacter || isFocused || !hasLabel || (hasLabel && forceActiveLabel) ? placeholder : undefined;
-    const newTextInputContainerStyles: StyleProp<ViewStyle> = StyleSheet.flatten([
-        styles.textInputContainer,
-        !hasLabel && styles.pt0,
-        textInputContainerStyles,
-        !shouldApplyPaddingToContainer && styles.p0,
-        !!contentWidth && StyleUtils.getWidthStyle(textInputWidth + (shouldApplyPaddingToContainer ? styles.textInputContainer.padding * 2 : 0)),
-        autoGrow && StyleUtils.getAutoGrowWidthInputContainerStyles(textInputWidth, autoGrowExtraSpace, autoGrowMarginSide),
-        !hideFocusedState && isFocused && styles.borderColorFocus,
-        (!!hasError || !!errorText) && styles.borderColorDanger,
-        autoGrowHeight && {scrollPaddingTop: typeof maxAutoGrowHeight === 'number' ? 2 * maxAutoGrowHeight : undefined},
-        isAutoGrowHeightMarkdown && styles.pb2,
-        inputProps.disabled && styles.textInputDisabledContainer,
-        shouldAddPaddingBottom && styles.pb1,
-    ]);
+    const newTextInputContainerStyles: StyleProp<ViewStyle> =
+        StyleSheet.flatten([
+            styles.textInputContainer,
+            !hasLabel && styles.pt0,
+            textInputContainerStyles,
+            !shouldApplyPaddingToContainer && styles.p0,
+            !!contentWidth && StyleUtils.getWidthStyle(textInputWidth + (shouldApplyPaddingToContainer ? styles.textInputContainer.padding * 2 : 0)),
+            autoGrow && StyleUtils.getAutoGrowWidthInputContainerStyles(textInputWidth, autoGrowExtraSpace, autoGrowMarginSide),
+            !hideFocusedState && isFocused && styles.borderColorFocus,
+            (!!hasError || !!errorText) && styles.borderColorDanger,
+            autoGrowHeight && {scrollPaddingTop: typeof maxAutoGrowHeight === 'number' ? 2 * maxAutoGrowHeight : undefined},
+            isAutoGrowHeightMarkdown && styles.pb2,
+            inputProps.disabled && styles.textInputDisabledContainer,
+            shouldAddPaddingBottom && styles.pb1,
+        ]) ?? {};
 
     // TextInputMeasurement is absolutely positioned, so it doesn’t inherit padding/border.
     // We extract the horizontal padding/border from the input container to get an accurate width.
@@ -304,8 +320,19 @@ function BaseTextInput({
     // Height fix is needed only for Text single line inputs
     const shouldApplyHeight = !shouldUseFullInputHeight && !isMultiline && !isMarkdownEnabled;
     const accessibilityLabel = [label, hint].filter(Boolean).join(', ');
+
+    const isIconPressable = !!onIconPress && !isReadOnly;
+    const iconContainerStyles = [
+        StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff),
+        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
+        iconContainerStyle,
+    ];
     const resolvedAccessibilityLabel = inputProps.accessibilityLabel ?? accessibilityLabel;
-    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel);
+    const inputFSClass = useInputFSClass(getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry), inputProps);
+    // A masked or secret input's value stays out of its accessibility value, which FullStory can record and which would make
+    // VoiceOver read a password instead of its dots. VoiceOver then falls back to the field's own value handling.
+    const shouldHideAccessibilityValue = inputFSClass === CONST.FULLSTORY.CLASS.MASK || !!inputProps.secureTextEntry;
+    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel, shouldHideAccessibilityValue);
     const isKeyboardType = props.keyboardType ? undefined : props.inputMode;
 
     return (
@@ -442,8 +469,9 @@ function BaseTextInput({
                                 maxLength={maxLength}
                                 onFocus={onFocus}
                                 onBlur={onBlur}
-                                onChangeText={setValue}
+                                onChangeText={onChangeText}
                                 secureTextEntry={passwordHidden}
+                                forwardedFSClass={inputFSClass}
                                 onPressOut={inputProps.onPress}
                                 showSoftInputOnFocus={!disableKeyboard}
                                 keyboardType={inputProps.keyboardType}
@@ -472,7 +500,9 @@ function BaseTextInput({
                                         onClearInput?.();
                                     }}
                                     iconSize={clearButtonIconSize}
+                                    fieldLabel={label}
                                     style={[StyleUtils.getTextInputIconContainerStyles(hasLabel, false, verticalPaddingDiff), clearButtonStyle]}
+                                    sentryLabel={clearButtonSentryLabel}
                                 />
                             )}
                             {!!inputProps.isLoading && !shouldShowClearButton && (
@@ -488,6 +518,7 @@ function BaseTextInput({
                             )}
                             {!!inputProps.secureTextEntry && (
                                 <Checkbox
+                                    sentryLabel={CONST.SENTRY_LABEL.TEXT_INPUT.PASSWORD_VISIBILITY_TOGGLE}
                                     style={StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff)}
                                     onPress={togglePasswordVisibility}
                                     onMouseDown={(event) => {
@@ -501,19 +532,33 @@ function BaseTextInput({
                                     />
                                 </Checkbox>
                             )}
-                            {!inputProps.secureTextEntry && !!icon && (
-                                <View
-                                    style={[
-                                        StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff),
-                                        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
-                                        iconContainerStyle,
-                                    ]}
-                                >
+                            {!inputProps.secureTextEntry && !!icon && !isIconPressable && (
+                                <View style={iconContainerStyles}>
                                     <Icon
                                         src={icon}
                                         fill={theme.icon}
                                     />
                                 </View>
+                            )}
+                            {!inputProps.secureTextEntry && !!icon && isIconPressable && (
+                                <PressableWithoutFeedback
+                                    style={iconContainerStyles}
+                                    role={CONST.ROLE.BUTTON}
+                                    accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
+                                    // The field around it answers a press by focusing the input, which is the opposite of what a
+                                    // button in the field is for, so the press is kept from reaching it.
+                                    onMouseDown={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                    }}
+                                    onPress={onIconPress}
+                                    sentryLabel={iconSentryLabel}
+                                >
+                                    <Icon
+                                        src={icon}
+                                        fill={theme.icon}
+                                    />
+                                </PressableWithoutFeedback>
                             )}
                         </View>
                     </View>

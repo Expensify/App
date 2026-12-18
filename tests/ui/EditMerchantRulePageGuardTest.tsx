@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
@@ -6,7 +6,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as API from '@libs/API';
-import {READ_COMMANDS} from '@libs/API/types';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -33,6 +33,7 @@ const OTHER_POLICY_ID = 'policy2';
 const RULE_ID = 'merchantRule1';
 const ADMIN_EMAIL = 'admin@example.com';
 const ADMIN_ACCOUNT_ID = 1;
+const FETCH_STATUS_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${POLICY_ID}` as const;
 
 const {FIELD} = CONST.RULES.EXPENSE_DEFAULT;
 const {TRIGGERS: TRIGGER, ACTIONS: ACTION} = CONST.RULES;
@@ -60,9 +61,9 @@ function buildEditableRule(): Rule {
     };
 }
 
-/** Stops `GetRules` from actually going out, so a test can hold the collection in whatever fetch state it needs. */
+/** Settles the fetch without changing the rules seeded by the test. */
 function stubRulesFetch() {
-    return jest.spyOn(API, 'read').mockImplementation(() => {});
+    return jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NO_RESPONSE});
 }
 
 async function seedOnyx(rule?: Rule) {
@@ -70,6 +71,8 @@ async function seedOnyx(rule?: Rule) {
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildRulesEnabledControlPolicy());
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: buildPersonalDetails(ADMIN_EMAIL, ADMIN_ACCOUNT_ID, 'admin')});
+        // An unsaved locale starts a write that blocks GetRules.
+        await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DEFAULT);
         await Onyx.merge(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: ADMIN_ACCOUNT_ID});
         if (rule) {
             await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}${RULE_ID}`, rule);
@@ -103,10 +106,20 @@ function renderEditMerchantRulePage() {
  * ruleID with a freshly built merchant rule, so the page has to refuse rather than render an empty form.
  */
 describe('EditMerchantRulePage route guard', () => {
+    let requestSpy: ReturnType<typeof stubRulesFetch>;
+
+    beforeEach(() => {
+        requestSpy = stubRulesFetch();
+    });
+
     afterEach(async () => {
+        // Clearing the fetch status while the editor is mounted starts another request.
+        cleanup();
         await act(async () => {
             await Onyx.clear();
         });
+        await waitForBatchedUpdatesWithAct();
+        requestSpy.mockRestore();
     });
 
     it('opens the editor for a rule this policy can edit', async () => {
@@ -139,24 +152,22 @@ describe('EditMerchantRulePage route guard', () => {
 
     it('fetches the rules collection when it is reached without one loaded', async () => {
         // Given this route is deep linkable, so nothing on the way in has populated the rules collection
-        const readSpy = stubRulesFetch();
         await seedOnyx();
 
         // When the editor mounts against an empty collection
         renderEditMerchantRulePage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then it requests the rules rather than settling on not-found for a rule that does exist server side
-        expect(readSpy).toHaveBeenCalledWith(READ_COMMANDS.GET_RULES, expect.anything(), expect.anything());
-        readSpy.mockRestore();
+        // Then it requests the rules rather than settling on not-found for a rule that does exist server side. The
+        // request only goes out once the fetch flags have loaded from Onyx, which can take more than one tick.
+        await waitFor(() => expect(requestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES, {scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID}));
     });
 
     it('waits for the fetch instead of showing not-found or an empty form before the collection arrives', async () => {
         // Given the request is in flight, so Onyx has hydrated the collection as empty but nothing has answered yet
-        const readSpy = stubRulesFetch();
         await seedOnyx();
         await act(async () => {
-            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, true);
+            await Onyx.set(FETCH_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADING);
         });
 
         // When the editor mounts
@@ -167,16 +178,13 @@ describe('EditMerchantRulePage route guard', () => {
         // form filled in now would save over the rule the link points at
         expect(screen.getByTestId('EditMerchantRulePageLoading')).toBeOnTheScreen();
         expect(screen.queryByTestId('EditMerchantRulePage')).toBeNull();
-        readSpy.mockRestore();
     });
 
     it('refuses a ruleID that is absent once the collection has been fetched', async () => {
         // Given the fetch has answered and the rule is genuinely not in the collection
-        const readSpy = stubRulesFetch();
         await seedOnyx();
         await act(async () => {
-            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, false);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, true);
+            await Onyx.set(FETCH_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADED);
         });
 
         // When the editor mounts
@@ -185,7 +193,6 @@ describe('EditMerchantRulePage route guard', () => {
 
         // Then the guard fires, since waiting any longer would never produce the rule
         expect(screen.queryByTestId('EditMerchantRulePage')).toBeNull();
-        readSpy.mockRestore();
     });
 
     it('refuses a nested filter tree the form cannot represent', async () => {

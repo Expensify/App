@@ -46,13 +46,13 @@ describe('Created date scoped labels (#98148)', () => {
     });
 
     describe('getFilterViewLabelKey (filter menu row, applied chip, filter subpage title)', () => {
-        it('returns "Created date" for the DATE filter in expense-report and task search', () => {
+        it('returns "Created date" for the DATE filter in expense-report, task and invoice search', () => {
             expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, EXPENSE_REPORT)).toBe('search.filters.createdDate');
             expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, TASK)).toBe('search.filters.createdDate');
+            expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, INVOICE)).toBe('search.filters.createdDate');
         });
 
-        it('keeps "Date" for the DATE filter in invoice, expense, trip and with no type', () => {
-            expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, INVOICE)).toBe('common.date');
+        it('keeps "Date" for the DATE filter in expense, trip and with no type', () => {
             expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, EXPENSE)).toBe('common.date');
             expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, TRIP)).toBe('common.date');
             expect(getFilterViewLabelKey(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE)).toBe('common.date');
@@ -65,15 +65,15 @@ describe('Created date scoped labels (#98148)', () => {
 
     describe('column builders (getExpenseHeaders is shared by expense, invoice, trip and the opened report)', () => {
         it('always keeps the DATE header on "Date" (expense, invoice, trip and the opened single-report table)', () => {
-            const dateColumn = getExpenseHeaders().find((column) => column.columnName === DATE);
+            const dateColumn = getExpenseHeaders({}).find((column) => column.columnName === DATE);
             expect(dateColumn?.translationKey).toBe('common.date');
         });
     });
 
     describe('getTableMinWidth (horizontal-scroll budget)', () => {
-        // 24 = leading checkbox; 80/62 = Created/Date column width
-        const CREATED_DATE_MIN_WIDTH = 24 + 80;
-        const DATE_MIN_WIDTH = 24 + 62;
+        // 20 = leading checkbox; 80/62 = Created/Date column width
+        const CREATED_DATE_MIN_WIDTH = 20 + 80;
+        const DATE_MIN_WIDTH = 20 + 62;
 
         it('gives the DATE column the wider "Created" budget in expense-report and task search', () => {
             expect(getTableMinWidth([DATE], EXPENSE_REPORT)).toBe(CREATED_DATE_MIN_WIDTH);

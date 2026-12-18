@@ -108,6 +108,10 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
             featureName={featureName}
             policyFeature={policyFeature}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
+            shouldBeBlocked={!!getConnectedIntegration(policy) && exportMenuItem?.shouldShowMenuItem !== true}
+            fullPageNotFoundViewProps={{
+                onBackButtonPress: () => Navigation.goBack(backPath),
+            }}
         >
             <SelectionScreen
                 policyID={policyID}
@@ -127,6 +131,7 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
                     </View>
                 }
                 featureName={featureName}
+                policyFeature={policyFeature}
                 displayName="DynamicWorkspaceCompanyCardAccountSelectCardPage"
                 data={searchedListOptions ?? []}
                 textInputOptions={{

@@ -13,6 +13,7 @@ import type {
     RemoveDomainAdminParams,
     RequestDomainAdminshipParams,
     ResetDomainMemberTwoFactorAuthParams,
+    RevokeDomainMemberSessionsParams,
     SetDefaultDomainSecurityGroupParams,
     SetTechnicalContactEmailParams,
     SetTwoFactorAuthExemptEmailForDomainParams,
@@ -26,7 +27,10 @@ import {getCommandURL} from '@libs/ApiUtils';
 import {USER_AVATARS} from '@libs/Avatars/UserAvatarCatalog';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
+import Growl from '@libs/Growl';
+import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import {getIsOffline} from '@libs/NetworkState';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import {getDefaultAvatarName} from '@libs/UserAvatarUtils';
@@ -42,7 +46,7 @@ import type {BaseVacationDelegate} from '@src/types/onyx/VacationDelegate';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type PrefixedRecord from '@src/types/utils/PrefixedRecord';
 
-import type {NullishDeep, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxMergeInput, OnyxUpdate} from 'react-native-onyx';
 
 import {Num} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -50,6 +54,7 @@ import Onyx from 'react-native-onyx';
 import type {ScimTokenWithState} from './ScimToken/ScimTokenUtils';
 
 import {ScimTokenState} from './ScimToken/ScimTokenUtils';
+import {finishSigningOutOnAllDevices} from './Session';
 
 /**
  * Fetches a validation code that the user is supposed to put in the domain's DNS records to verify it
@@ -131,7 +136,11 @@ function resetDomainValidationError(accountID: number) {
  * when accessing the domain initial page
  */
 function openDomainPage(domainAccountID: number) {
-    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID});
+    const key = `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: true}}];
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: false}}];
+
+    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID}, {optimisticData, successData: finallyData, failureData: finallyData});
 }
 
 /**
@@ -347,9 +356,13 @@ async function getScimToken(domainName: string): Promise<ScimTokenWithState> {
             };
         }
 
+        if (!('SCIMToken' in response) || typeof response.SCIMToken !== 'string') {
+            return {state: ScimTokenState.ERROR, error: genericError};
+        }
+
         return {
             state: ScimTokenState.VALUE,
-            value: (response as {SCIMToken: string}).SCIMToken,
+            value: response.SCIMToken,
         };
     } catch (error) {
         return {
@@ -1257,8 +1270,10 @@ function clearDomainErrors(domainAccountID: number) {
  * @param defaultSecurityGroupID Security group ID to be used for optimistic updates
  */
 function addMemberToDomain(domainAccountID: number, email: string, defaultSecurityGroupID: string) {
-    const DOMAIN_SECURITY_GROUP = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${defaultSecurityGroupID}`;
+    const DOMAIN_SECURITY_GROUP: SecurityGroupKey = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${defaultSecurityGroupID}`;
     const optimisticAccountID = generateAccountID(email);
+    const optimisticMembership: NonNullable<OnyxMergeInput<typeof ONYXKEYS.COLLECTION.DOMAIN>> = {};
+    optimisticMembership[DOMAIN_SECURITY_GROUP] = {shared: {[optimisticAccountID]: 'read'}};
 
     const optimisticData: Array<
         | OnyxUpdate<
@@ -1272,13 +1287,7 @@ function addMemberToDomain(domainAccountID: number, email: string, defaultSecuri
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-            value: {
-                [DOMAIN_SECURITY_GROUP]: {
-                    shared: {
-                        [optimisticAccountID]: 'read',
-                    },
-                },
-            } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, Partial<DomainSecurityGroup>>,
+            value: optimisticMembership,
         },
         buildPersonalDetailsUpdate({
             [optimisticAccountID]: {
@@ -1422,10 +1431,16 @@ function clearDomainMemberError(domainAccountID: number, accountID: number, emai
         },
     });
 
+    // Lock and unlock requests may still be in flight when an unrelated member error is dismissed.
     Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {
         member: {
             [email]: null,
-            [accountID]: null,
+            [accountID]: {
+                pendingAction: null,
+                vacationDelegate: null,
+                twoFactorAuthExemptEmails: null,
+                changeDomainSecurityGroup: null,
+            },
         },
     });
 }
@@ -2145,6 +2160,44 @@ function resetDomainMemberTwoFactorAuth(domainAccountID: number, targetAccountID
     API.write(WRITE_COMMANDS.RESET_DOMAIN_MEMBER_TWO_FACTOR_AUTH, params, {optimisticData, failureData, successData});
 }
 
+/**
+ * Signs a domain member out on all of their devices. The request waits for the server and is never queued, because
+ * replaying it after reconnecting could sign the member out long after the admin gave up on it.
+ *
+ * @returns whether the member was signed out, so the confirmation can stay open with an error and offer a retry
+ */
+async function revokeDomainMemberSessions(domainAccountID: number, accountID: number, translate: LocalizedTranslate): Promise<boolean> {
+    if (getIsOffline()) {
+        return false;
+    }
+
+    try {
+        const params: RevokeDomainMemberSessionsParams = {
+            domainAccountID,
+            accountIDList: String(accountID),
+        };
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Sign-out must wait for the server response and must never enter the persisted write queue.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS, params);
+        // These outcome fields aren't on the shared Response type, where a `status` key would clash with the HTTP status other responses use.
+        const outcome: Record<string, unknown> = response ?? {};
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS || outcome.status !== CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED) {
+            return false;
+        }
+
+        // An admin who signs out their own account loses this session too, so they follow the self-service sign-out.
+        if (outcome.wasCallerSignedOut === true) {
+            await finishSigningOutOnAllDevices(translate);
+            return true;
+        }
+
+        Growl.success({bodyText: translate('domain.members.signOutAllDevicesSuccess'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        return true;
+    } catch (error) {
+        Log.hmmm('Unable to sign out domain member on all devices', {error});
+        return false;
+    }
+}
+
 function exportMembersToCSV(domainAccountID: number, onDownloadFailed: () => void, translate: LocalizedTranslate) {
     const finalParameters = enhanceParameters(WRITE_COMMANDS.EXPORT_DOMAIN_MEMBERS_CSV, {
         domainAccountID,
@@ -2180,23 +2233,15 @@ function changeDomainSecurityGroup(
     targetSecurityGroupKey: SecurityGroupKey,
 ) {
     const accountIDStr = String(accountID);
+    const optimisticMembership: NonNullable<OnyxMergeInput<typeof ONYXKEYS.COLLECTION.DOMAIN>> = {};
+    optimisticMembership[currentSecurityGroupKey] = {shared: {[accountIDStr]: null}};
+    optimisticMembership[targetSecurityGroupKey] = {shared: {[accountIDStr]: 'read'}};
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-            value: {
-                [currentSecurityGroupKey]: {
-                    shared: {
-                        [accountIDStr]: null,
-                    },
-                },
-                [targetSecurityGroupKey]: {
-                    shared: {
-                        [accountIDStr]: 'read',
-                    },
-                },
-            } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, Partial<DomainSecurityGroup>>,
+            value: optimisticMembership,
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2231,22 +2276,16 @@ function changeDomainSecurityGroup(
         },
     ];
 
+    const rollbackMembership: NonNullable<OnyxMergeInput<typeof ONYXKEYS.COLLECTION.DOMAIN>> = {};
+    // The target assignment must win when both keys name the same group.
+    rollbackMembership[currentSecurityGroupKey] = {shared: {[accountIDStr]: currentSecurityGroup.shared?.[accountIDStr]}};
+    rollbackMembership[targetSecurityGroupKey] = {shared: {[accountIDStr]: null}};
+
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-            value: {
-                [currentSecurityGroupKey]: {
-                    shared: {
-                        [accountIDStr]: currentSecurityGroup.shared?.[accountIDStr],
-                    },
-                },
-                [targetSecurityGroupKey]: {
-                    shared: {
-                        [accountIDStr]: null,
-                    },
-                },
-            } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, Partial<DomainSecurityGroup>>,
+            value: rollbackMembership,
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2773,6 +2812,7 @@ function clearDomainHighlightItems(domainAccountID: number) {
 }
 
 export {
+    revokeDomainMemberSessions,
     getDomainValidationCode,
     validateDomain,
     resetDomainValidationError,

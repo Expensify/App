@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -21,7 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/SageIntactCredentialsForm';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type SageIntacctPrerequisitesPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_SAGE_INTACCT_PREREQUISITES>;
@@ -32,38 +32,29 @@ function EnterSageIntacctCredentialsPage({route}: SageIntacctPrerequisitesPagePr
     const {inputCallbackRef} = useAutoFocusInput();
     const policyID: string = route.params.policyID;
 
-    const confirmCredentials = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM>) => {
-            connectToSageIntacct(policyID, values);
-            Navigation.dismissModal();
-        },
-        [policyID],
-    );
+    const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM>) => {
+        connectToSageIntacct(policyID, values);
+        Navigation.dismissModal();
+    };
 
     const formItems = Object.values(INPUT_IDS);
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM>) => {
-            const errors: FormInputErrors<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM> = {};
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM>) => {
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM> = {};
 
-            for (const formItem of formItems) {
-                if (values[formItem]) {
-                    continue;
-                }
-                addErrorMessage(errors, formItem, translate('common.error.fieldRequired'));
+        for (const formItem of formItems) {
+            if (values[formItem]) {
+                continue;
             }
-            return errors;
-        },
-        [formItems, translate],
-    );
+            addErrorMessage(errors, formItem, translate('common.error.fieldRequired'));
+        }
+        return errors;
+    };
     return (
         <ScreenWrapper
             testID="EnterSageIntacctCredentialsPage"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
-                title={translate('workspace.intacct.sageIntacctSetup')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.intacct.sageIntacctSetup')} />
             <FormProvider
                 style={[styles.flexGrow1, styles.ph5]}
                 formID={ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM}
@@ -92,6 +83,7 @@ function EnterSageIntacctCredentialsPage({route}: SageIntacctPrerequisitesPagePr
                             spellCheck={false}
                             secureTextEntry={formItem === INPUT_IDS.PASSWORD}
                             autoCorrect={false}
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                         />
                     </View>
                 ))}

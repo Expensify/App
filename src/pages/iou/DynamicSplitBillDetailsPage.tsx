@@ -1,22 +1,27 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import {ImageBehaviorContextProvider} from '@components/Image/ImageBehaviorContextProvider';
 import MoneyRequestConfirmationList from '@components/MoneyRequestConfirmationList';
 import MoneyRequestHeaderStatusBar from '@components/MoneyRequestHeaderStatusBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOpenReport from '@hooks/useOpenReport';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
-import useReportTransactions from '@hooks/useReportTransactions';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -28,7 +33,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SplitDetailsNavigatorParamList} from '@libs/Navigation/types';
 import {getParticipantsOption, getPolicyExpenseReportOption} from '@libs/OptionsListUtils';
-import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {isPolicyExpenseChat} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {areRequiredFieldsEmpty, hasReceipt, isDistanceRequest as isDistanceRequestUtil, isMapDistanceRequest as isMapDistanceRequestUtil, isScanning} from '@libs/TransactionUtils';
@@ -46,8 +51,10 @@ import type {Participant} from '@src/types/onyx/IOU';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React, {useCallback, useState} from 'react';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type SplitBillDetailsPageProps = WithReportAndReportActionOrNotFoundProps & PlatformStackScreenProps<SplitDetailsNavigatorParamList, typeof SCREENS.SPLIT_DETAILS.DYNAMIC_ROOT>;
 
@@ -66,38 +73,90 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const participantAccountIDs = originalMessage?.participantAccountIDs ?? [];
 
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(IOUTransactionID)}`);
+    const openReport = useOpenReport();
+    const {isOffline} = useNetwork();
+    const isReportLoadPending = useIsReportLoadPending(reportID);
+    const recoveryKey = `${reportID}-${reportAction?.reportActionID}-${IOUTransactionID}`;
+    const requestedRecoveryKey = useRef<string | undefined>(undefined);
+    const [observedPendingKey, setObservedPendingKey] = useState<string>();
+    const shouldRecoverTransaction = !!reportID && !!IOUTransactionID && !!reportAction && !isDeletedAction(reportAction) && isEmptyObject(transaction);
+    // Report load pending is initially false before the request is queued, so keep loading until the request has been sent and finished.
+    const isLoadingTransaction = shouldRecoverTransaction && !isOffline && (isReportLoadPending || observedPendingKey !== recoveryKey);
+
+    useEffect(() => {
+        if (isReportLoadPending) {
+            if (requestedRecoveryKey.current === recoveryKey) {
+                setObservedPendingKey(recoveryKey);
+            }
+            return;
+        }
+        if (!shouldRecoverTransaction || isOffline || requestedRecoveryKey.current === recoveryKey) {
+            return;
+        }
+
+        requestedRecoveryKey.current = recoveryKey;
+        openReport({reportID, reportActionID: reportAction?.reportActionID, hasReportActions: true, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
+    }, [isReportLoadPending, recoveryKey, shouldRecoverTransaction, isOffline, openReport, reportID, reportAction?.reportActionID]);
+
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${IOUTransactionID}`);
+    const accountIDToName = useMentionedAccountIDToNameMap(draftTransaction?.comment?.comment);
     const [personalDetails] = useAllPersonalDetails();
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const reportAttributesDerived = useReportAttributes();
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
+    const [policyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${report?.policyID}`);
     const privateIsArchived = useReportIsArchived(reportID);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     // In case this is workspace split expense, we manually add the workspace as the second participant of the split expense
     // because we don't save any accountID in the report action's originalMessage other than the payee's accountID
-    let participants: Array<Participant | OptionData>;
-    if (isPolicyExpenseChat(report)) {
-        participants = [
-            getParticipantsOption({accountID: participantAccountIDs.at(0), selected: true, reportID: ''}, personalDetails, translate),
-            getPolicyExpenseReportOption(
-                {...report, selected: true, reportID},
-                privateIsArchived,
-                personalDetails,
-                report,
-                policy,
-                {translate, dateFnsLocale, convertToDisplayString},
-                session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                rules,
-                reportAttributesDerived,
-            ),
-        ];
-    } else {
-        participants = participantAccountIDs.map((accountID) => getParticipantsOption({accountID, selected: true, reportID: ''}, personalDetails, translate));
-    }
+    const participants: Array<Participant | OptionData> = isPolicyExpenseChat(report)
+        ? [
+              getParticipantsOption(
+                  {
+                      accountID: participantAccountIDs.at(0),
+                      selected: true,
+                      reportID: '',
+                  },
+                  personalDetails,
+                  translate,
+                  formatPhoneNumber,
+              ),
+              getPolicyExpenseReportOption(
+                  {
+                      ...report,
+                      selected: true,
+                      reportID,
+                  },
+                  privateIsArchived,
+                  personalDetails,
+                  report,
+                  policy,
+                  {
+                      translate,
+                      dateFnsLocale,
+                      convertToDisplayString,
+                      formatPhoneNumber,
+                  },
+                  session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                  rules,
+                  reportAttributesDerived,
+              ),
+          ]
+        : participantAccountIDs.map((accountID) =>
+              getParticipantsOption(
+                  {
+                      accountID,
+                      selected: true,
+                      reportID: '',
+                  },
+                  personalDetails,
+                  translate,
+                  formatPhoneNumber,
+              ),
+          );
     const actorAccountID = reportAction?.actorAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const payeePersonalDetails = personalDetails?.[actorAccountID];
     const participantsExcludingPayee = participants.filter((participant) => participant.accountID !== reportAction?.actorAccountID);
@@ -112,9 +171,17 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const delegateAccountID = useDelegateAccountID();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const chatReportTransactions = useReportTransactions(reportID);
-    const onConfirm = useCallback(() => {
+    const completeSplit = async () => {
         setIsConfirmed(true);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
+        const [quickAction, introSelected, allTransactions, allTransactionViolations] = await Onyx.multiGet([
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
+        const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations);
+        const hasChatReportTransactions = Object.values((reportID ? reportTransactionsAndViolations?.[reportID]?.transactions : undefined) ?? {}).some(Boolean);
         completeSplitBill({
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
@@ -127,36 +194,26 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             transactionViolations,
             personalDetails,
             delegateAccountID,
-            isTrackIntentUser,
+            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             sessionEmail: session?.email,
             formatPhoneNumber,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
+            accountIDToName,
+            policyDraft,
         });
         cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
-        dismissModalAndOpenReportInInboxTab(reportID, undefined, chatReportTransactions.length > 0);
-    }, [
-        isVendorMatchingBetaEnabled,
-        chatReportTransactions.length,
-        reportID,
-        reportAction,
-        draftTransaction,
-        session?.accountID,
-        session?.email,
-        isASAPSubmitBetaEnabled,
-        quickAction,
-        transactionViolations,
-        personalDetails,
-        delegateAccountID,
-        isTrackIntentUser,
-        formatPhoneNumber,
-        getCurrencyDecimals,
-        rules,
-    ]);
+        dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);
+    };
+
+    if (isLoadingTransaction) {
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
+    }
 
     return (
         <ScreenWrapper testID="DynamicSplitBillDetailsPage">
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(reportAction) || isEmptyObject(transaction)}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.details')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
@@ -197,14 +254,15 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                                 reportID={reportID}
                                 reportActionID={reportAction?.reportActionID}
                                 transaction={isEditingSplitBill && draftTransaction ? draftTransaction : transaction}
-                                onConfirm={onConfirm}
+                                onConfirm={completeSplit}
                                 isPolicyExpenseChat={isPolicyExpenseChat(report)}
                                 policyID={isPolicyExpenseChat(report) ? report?.policyID : undefined}
                                 action={isEditingSplitBill ? CONST.IOU.ACTION.EDIT : CONST.IOU.ACTION.CREATE}
                                 onToggleBillable={(billable) => {
-                                    setDraftSplitTransaction(transaction?.transactionID, draftTransaction, {billable}, getCurrencyDecimals, getCurrencySymbol);
+                                    setDraftSplitTransaction(translate, transaction?.transactionID, draftTransaction ?? transaction, {billable}, getCurrencyDecimals, getCurrencySymbol);
                                 }}
                                 isConfirmed={isConfirmed}
+                                isDiscardModalVisible={false}
                             />
                         )}
                     </ImageBehaviorContextProvider>

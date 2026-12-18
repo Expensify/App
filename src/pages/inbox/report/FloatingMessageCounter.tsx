@@ -16,7 +16,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {StyleProp, TextStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue, withSpring} from 'react-native-reanimated';
 
@@ -85,6 +85,9 @@ type FloatingMessageCounterProps = {
     /** Callback when the action badge pill is clicked */
     onActionBadgePress?: () => void;
 
+    /** Whether the action badge target is below the viewport, so the pill points down instead of up */
+    isActionBadgeTargetBelow?: boolean;
+
     /** Whether to show "Mark as done" copy instead of "Submit" copy for track-intent users */
     shouldShowMarkAsDoneCopy?: boolean;
 };
@@ -99,6 +102,7 @@ function FloatingMessageCounter({
     actionBadge,
     actionBadgeBrickRoadStatus,
     onActionBadgePress,
+    isActionBadgeTargetBelow = false,
     shouldShowMarkAsDoneCopy,
 }: FloatingMessageCounterProps) {
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow', 'UpArrow']);
@@ -111,11 +115,13 @@ function FloatingMessageCounter({
     const isVisible = isActive || shouldShowActionBadgePill;
 
     // Keep the last shown pill while it slides out so hiding the action badge pill does not flash the Latest messages pill
-    const visibleActionBadge = shouldShowActionBadgePill ? {actionBadge, actionBadgeBrickRoadStatus} : undefined;
+    const visibleActionBadge = shouldShowActionBadgePill ? {actionBadge, actionBadgeBrickRoadStatus, isActionBadgeTargetBelow} : undefined;
     const [lastVisibleActionBadge, setLastVisibleActionBadge] = useState(visibleActionBadge);
     if (
         isVisible &&
-        (lastVisibleActionBadge?.actionBadge !== visibleActionBadge?.actionBadge || lastVisibleActionBadge?.actionBadgeBrickRoadStatus !== visibleActionBadge?.actionBadgeBrickRoadStatus)
+        (lastVisibleActionBadge?.actionBadge !== visibleActionBadge?.actionBadge ||
+            lastVisibleActionBadge?.actionBadgeBrickRoadStatus !== visibleActionBadge?.actionBadgeBrickRoadStatus ||
+            lastVisibleActionBadge?.isActionBadgeTargetBelow !== visibleActionBadge?.isActionBadgeTargetBelow)
     ) {
         setLastVisibleActionBadge(visibleActionBadge);
     }
@@ -123,17 +129,17 @@ function FloatingMessageCounter({
     const shouldRenderActionBadgePill = !!renderedActionBadge;
     const isError = renderedActionBadge?.actionBadgeBrickRoadStatus === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
 
-    const show = useCallback(() => {
+    const show = () => {
         'worklet';
 
         translateY.set(withSpring(MARKER_ACTIVE_TRANSLATE_Y));
-    }, [translateY]);
+    };
 
-    const hide = useCallback(() => {
+    const hide = () => {
         'worklet';
 
         translateY.set(withSpring(MARKER_INACTIVE_TRANSLATE_Y));
-    }, [translateY]);
+    };
 
     useEffect(() => {
         if (isVisible) {
@@ -161,7 +167,7 @@ function FloatingMessageCounter({
                         <FloatingPillButton
                             variant={isError ? CONST.BUTTON_VARIANT.DANGER : CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={onActionBadgePress}
-                            icon={icons.UpArrow}
+                            icon={renderedActionBadge.isActionBadgeTargetBelow ? icons.DownArrow : icons.UpArrow}
                             iconFill={theme.textLight}
                             label={actionBadgeText}
                             textStyle={styles.textWhite}
@@ -184,4 +190,5 @@ function FloatingMessageCounter({
 
 FloatingMessageCounter.displayName = 'FloatingMessageCounter';
 
-export default React.memo(FloatingMessageCounter);
+export default FloatingMessageCounter;
+export type {FloatingMessageCounterProps};

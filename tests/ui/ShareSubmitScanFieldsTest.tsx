@@ -5,7 +5,7 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {clearMoneyRequestAmount, setMoneyRequestAmount} from '@libs/actions/IOU/MoneyRequest';
+import {clearMoneyRequestAmount, setMoneyRequestAmount, setMoneyRequestCurrency} from '@libs/actions/IOU/MoneyRequest';
 
 import SubmitDetailsPage from '@pages/Share/SubmitDetailsPage';
 
@@ -49,15 +49,15 @@ function getDraft(): Promise<OnyxEntry<Transaction>> {
         const connection = Onyx.connect({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`,
             callback: (value) => {
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
                 resolve(value);
             },
         });
     });
 }
 
-/** Renders the share Submit confirmation with the real confirmation list and opens the fields behind "Show more". */
-async function renderShareConfirmationAndShowMore() {
+/** Renders the share Submit confirmation with the real confirmation list. */
+async function renderShareConfirmation() {
     render(
         <OnyxListItemProvider>
             <HTMLEngineProvider>
@@ -73,6 +73,11 @@ async function renderShareConfirmationAndShowMore() {
         </OnyxListItemProvider>,
     );
     await waitForBatchedUpdatesWithAct();
+}
+
+/** Renders the share Submit confirmation and opens the fields behind "Show more". */
+async function renderShareConfirmationAndShowMore() {
+    await renderShareConfirmation();
     fireEvent.press(await screen.findByText(translateLocal('common.showMore')));
     await waitForBatchedUpdatesWithAct();
 }
@@ -187,7 +192,7 @@ describe('SubmitDetailsPage — manually entered Scan fields', () => {
         });
 
         // When the Submit page mounts for the newly picked chat
-        await renderShareConfirmationAndShowMore();
+        await renderShareConfirmation();
 
         // Then the draft follows the new destination, and neither the merchant nor the currency the user entered is
         // overwritten by the policy's output currency.
@@ -195,6 +200,54 @@ describe('SubmitDetailsPage — manually entered Scan fields', () => {
         expect(draft?.reportID).toBe(SHARED_REPORT_ID);
         expect(draft?.currency).toBe('EUR');
         expect(draft?.merchant).toBe('Starbucks');
+
+        // And the fields the user already filled in open expanded rather than hiding behind "Show more"
+        expect(screen.queryByText(translateLocal('common.showMore'))).not.toBeOnTheScreen();
+        expect(screen.getByLabelText(translateLocal('common.merchant'))).toHaveDisplayValue('Starbucks');
+    });
+
+    it('keeps a currency picked before entering an amount through draft reinitialization', async () => {
+        // Given a shared receipt with no manually entered amount
+        await renderShareConfirmationAndShowMore();
+
+        // When the currency picker saves an explicit choice without setting an amount
+        await act(async () => {
+            setMoneyRequestCurrency(CONST.IOU.OPTIMISTIC_TRANSACTION_ID, 'EUR', false, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then initialization preserves the choice and leaves the amount for SmartScan
+        const draft = await getDraft();
+        expect(draft?.currency).toBe('EUR');
+        expect(draft?.isAmountSet).toBeFalsy();
+        expect(screen.getByLabelText(translateLocal('iou.amount'))).toHaveDisplayValue('');
+
+        // When workspace data arrives after the currency was selected
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                id: POLICY_ID,
+                name: 'Workspace',
+                type: CONST.POLICY.TYPE.TEAM,
+                outputCurrency: 'USD',
+                role: CONST.POLICY.ROLE.ADMIN,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the workspace default cannot replace the explicit currency-only choice
+        expect((await getDraft())?.currency).toBe('EUR');
+
+        // When the user picks another currency while the amount is still empty
+        await act(async () => {
+            setMoneyRequestCurrency(CONST.IOU.OPTIMISTIC_TRANSACTION_ID, 'GBP', false, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the latest choice replaces the previously remembered currency without setting an amount
+        const updatedDraft = await getDraft();
+        expect(updatedDraft?.currency).toBe('GBP');
+        expect(updatedDraft?.isAmountSet).toBeFalsy();
+        expect(screen.getByLabelText(translateLocal('iou.amount'))).toHaveDisplayValue('');
     });
 
     // Clearing the amount sets `isAmountSet` back to false while the picked currency stays on the draft, so the

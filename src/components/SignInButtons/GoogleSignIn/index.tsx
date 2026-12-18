@@ -7,21 +7,16 @@ import {beginGoogleSignIn} from '@userActions/Session';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type Response from '@src/types/modules/google';
 import type Locale from '@src/types/onyx/Locale';
 import type {StoredMarketingAttribution} from '@src/types/onyx/MarketingAttribution';
+import type Response from '@src/types/web/google';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
-type GoogleSignInProps = {
-    isDesktopFlow?: boolean;
-    // eslint-disable-next-line react/no-unused-prop-types
-    onPress?: () => void;
-    onPointerDown?: () => void;
-};
+import type GoogleSignInProps from './types';
 
 /** Div IDs for styling the two different Google Sign-In buttons. */
 const mainId = 'google-sign-in-main';
@@ -42,7 +37,7 @@ function GoogleSignIn({isDesktopFlow = false, onPointerDown}: GoogleSignInProps)
     const styles = useThemeStyles();
     const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
     const [marketingAttribution] = useOnyx(ONYXKEYS.MARKETING_ATTRIBUTION);
-    const loadScript = useCallback(() => {
+    const loadScript = () => {
         const google = window.google;
         if (google) {
             google.accounts.id.initialize({
@@ -65,7 +60,7 @@ function GoogleSignIn({isDesktopFlow = false, onPointerDown}: GoogleSignInProps)
                 width: '300px',
             });
         }
-    }, [preferredLocale, marketingAttribution]);
+    };
 
     React.useEffect(() => {
         const script = document.createElement('script');
@@ -104,4 +99,3 @@ function GoogleSignIn({isDesktopFlow = false, onPointerDown}: GoogleSignInProps)
 }
 
 export default GoogleSignIn;
-export type {GoogleSignInProps};

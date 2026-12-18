@@ -9,6 +9,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -20,6 +21,7 @@ import type {TravelNavigatorParamList} from '@libs/Navigation/types';
 import {formatCancelledDescription, getReservationDetailsFromSequence, getReservationsFromTripReport} from '@libs/TripReservationUtils';
 
 import {openTravelDotLink} from '@userActions/Link';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -32,6 +34,7 @@ import type {PersonalDetailsList} from '@src/types/onyx';
 import type {StackScreenProps} from '@react-navigation/stack';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 
 import CarTripDetails from './CarTripDetails';
@@ -47,7 +50,6 @@ type DynamicTripDetailsPageProps = StackScreenProps<TravelNavigatorParamList, ty
 
 function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
     const icons = useMemoizedLazyExpensifyIcons([
-        'NewWindow',
         'Plane',
         'PlaneCircleSlash',
         'Bed',
@@ -65,6 +67,7 @@ function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const [isBlockedFromSpotnanaTravel] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
+    const {isBetaEnabled} = usePermissions();
     const {isOffline} = useNetwork();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.path);
 
@@ -74,6 +77,7 @@ function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
     const {transactionID, sequenceIndex, pnr, reportID} = route.params;
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID ?? reportID}`);
@@ -81,9 +85,14 @@ function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
 
     const tripID = parentReportNameValuePairs?.tripData?.tripID;
     // If pnr is not passed and transaction is present, we want to use transaction to get the trip reservations as the provided sequenceIndex now refers to the position of trip reservation in transaction's reservation list
-    const tripReservations = getReservationsFromTripReport(!Number(pnr) && transaction ? undefined : parentReport, parentReportNameValuePairs, transaction ? [transaction] : []);
+    const tripReservations = getReservationsFromTripReport(
+        !Number(pnr) && transaction ? undefined : parentReport,
+        parentReportNameValuePairs,
+        transaction ? [transaction] : [],
+        isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL),
+    );
 
-    const {reservation, prevReservation, reservationType, reservationIcon, isCancelled} = getReservationDetailsFromSequence(icons, tripReservations, Number(sequenceIndex));
+    const {reservation, previousConnectingFlight, reservationType, reservationIcon, isCancelled} = getReservationDetailsFromSequence(icons, tripReservations, Number(sequenceIndex));
     const travelerEmail = reservation?.travelerPersonalInfo?.email;
     const [travelerPersonalDetails] = useAllPersonalDetails((personalDetails: OnyxEntry<PersonalDetailsList>) => pickTravelerPersonalDetails(personalDetails, travelerEmail));
 
@@ -122,7 +131,7 @@ function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
                 <ScrollView>
                     {!!reservation && reservationType === CONST.RESERVATION_TYPE.FLIGHT && (
                         <FlightTripDetails
-                            prevReservation={prevReservation}
+                            previousConnectingFlight={previousConnectingFlight}
                             reservation={reservation}
                             personalDetails={travelerPersonalDetails}
                         />
@@ -145,35 +154,47 @@ function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
                             personalDetails={travelerPersonalDetails}
                         />
                     )}
-                    <MenuItem
-                        title={translate('travel.modifyTrip')}
-                        icon={icons.Pencil}
-                        iconRight={icons.NewWindow}
-                        shouldShowRightIcon
-                        onPress={() => {
+                    <MenuItem.Root
+                        sentryLabel={CONST.SENTRY_LABEL.TRAVEL.TRIP_DETAILS_MODIFY_TRIP}
+                        onPress={callIfAuthenticated(() => {
                             setIsModifyTripLoading(true);
                             openTravelDotLink(activePolicyID, CONST.TRIP_ID_PATH(tripID))?.finally(() => {
                                 setIsModifyTripLoading(false);
                             });
-                        }}
-                        wrapperStyle={styles.mt3}
-                        shouldShowLoadingSpinnerIcon={isModifyTripLoading}
-                        disabled={isModifyTripLoading || isOffline}
-                    />
-                    <MenuItem
-                        title={translate('travel.tripSupport')}
-                        icon={icons.Phone}
-                        iconRight={icons.NewWindow}
-                        shouldShowRightIcon
-                        onPress={() => {
+                        }, session)}
+                        style={styles.mt3}
+                        isDisabled={isModifyTripLoading || isOffline}
+                    >
+                        <MenuItem.Row>
+                            <MenuItem.Leading>{isModifyTripLoading ? <MenuItem.Spinner /> : <MenuItem.Icon src={icons.Pencil} />}</MenuItem.Leading>
+                            <MenuItem.Content>
+                                <MenuItem.Title>{translate('travel.modifyTrip')}</MenuItem.Title>
+                            </MenuItem.Content>
+                            <MenuItem.Trailing>
+                                <MenuItem.NewWindowIcon />
+                            </MenuItem.Trailing>
+                        </MenuItem.Row>
+                    </MenuItem.Root>
+                    <MenuItem.Root
+                        sentryLabel={CONST.SENTRY_LABEL.TRAVEL.TRIP_DETAILS_TRIP_SUPPORT}
+                        onPress={callIfAuthenticated(() => {
                             setIsTripSupportLoading(true);
                             openTravelDotLink(activePolicyID, CONST.TRIP_SUPPORT)?.finally(() => {
                                 setIsTripSupportLoading(false);
                             });
-                        }}
-                        shouldShowLoadingSpinnerIcon={isTripSupportLoading}
-                        disabled={isTripSupportLoading || isOffline}
-                    />
+                        }, session)}
+                        isDisabled={isTripSupportLoading || isOffline}
+                    >
+                        <MenuItem.Row>
+                            <MenuItem.Leading>{isTripSupportLoading ? <MenuItem.Spinner /> : <MenuItem.Icon src={icons.Phone} />}</MenuItem.Leading>
+                            <MenuItem.Content>
+                                <MenuItem.Title>{translate('travel.tripSupport')}</MenuItem.Title>
+                            </MenuItem.Content>
+                            <MenuItem.Trailing>
+                                <MenuItem.NewWindowIcon />
+                            </MenuItem.Trailing>
+                        </MenuItem.Row>
+                    </MenuItem.Root>
                 </ScrollView>
             </FullPageNotFoundView>
         </ScreenWrapper>

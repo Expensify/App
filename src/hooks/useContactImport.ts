@@ -12,7 +12,7 @@ import type {PersonalDetails} from '@src/types/onyx';
 
 import type {PermissionStatus} from 'react-native-permissions';
 
-import {useCallback, useState} from 'react';
+import {useState} from 'react';
 import {RESULTS} from 'react-native-permissions';
 
 import useLocalize from './useLocalize';
@@ -29,25 +29,30 @@ type UseContactImportResult = {
     setContactPermissionState: React.Dispatch<React.SetStateAction<PermissionStatus>>;
 };
 
+type UseContactImportOptions = {
+    /** Whether the screen lists device contacts. When false, nothing is checked or imported on focus or on return to the foreground. */
+    shouldImportContacts?: boolean;
+};
+
 /**
  * Custom hook that handles importing device contacts,
  * managing permissions, and transforming contact data
  * into a format suitable for use in the app.
  */
-function useContactImport(): UseContactImportResult {
+function useContactImport({shouldImportContacts = true}: UseContactImportOptions = {}): UseContactImportResult {
     const [contactPermissionState, setContactPermissionState] = useState<PermissionStatus>(RESULTS.UNAVAILABLE);
     const [contacts, setContacts] = useState<Array<SearchOption<PersonalDetails>>>([]);
     const {localeCompare, formatPhoneNumber} = useLocalize();
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
 
-    const importAndSaveContacts = useCallback(() => {
+    const importAndSaveContacts = () => {
         contactImport().then(({contactList, permissionStatus}: ContactImportResult) => {
             setContactPermissionState(permissionStatus);
             const usersFromContact = getContactsExtended(contactList, localeCompare, formatPhoneNumber, countryCode, loginList);
             setContacts(usersFromContact);
         });
-    }, [localeCompare, formatPhoneNumber, countryCode, loginList]);
+    };
 
     // Opens the system contact picker and adds the picked contacts to the list, replacing any earlier copy of the same login
     const pickContact = () => {
@@ -64,8 +69,8 @@ function useContactImport(): UseContactImportResult {
     useContactPermissions({
         importAndSaveContacts,
         setContacts,
-        contactPermissionState,
         setContactPermissionState,
+        shouldImportContacts,
     });
 
     return {

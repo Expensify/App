@@ -3,8 +3,8 @@ import type {IntroSelected, PersonalDetailsList, Report, ReportAction, Transacti
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {createTransactionThreadReport, setOptimisticTransactionThread} from './actions/Report';
-import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, isSentMoneyReportAction} from './ReportActionsUtils';
-import {findSelfDMReportID, getReportOrDraftReport} from './ReportUtils';
+import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, getSentMoneyReportActionForTransactionID, isSentMoneyReportAction} from './ReportActionsUtils';
+import {findSelfDMReportID, getReportOrDraftReport, isIOUReport} from './ReportUtils';
 import {isExpenseUnreported} from './TransactionUtils';
 
 /**
@@ -35,6 +35,9 @@ type ResolveReportContext = {
     conciergeChat: OnyxEntry<Report>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
+
+    /** The lastModified of each policy's cached full policy snapshot, keyed by policyID */
+    fullPolicySnapshotLastModifiedByPolicyID?: Record<string, number>;
 };
 
 /**
@@ -94,6 +97,10 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
     // report that can be opened: the prev/next carousel enabled its arrow from the transaction alone and then had
     // nowhere to navigate, so the press did nothing. createTransactionThreadReport recognizes an unreported
     // transaction and parents the new thread to the self-DM.
+    // An unreported expense has no parent expense report to build the thread from; report "0" is a
+    // placeholder, not a row in the collection.
+    // reportID is the expense's own report, so it is never a draft.
+    const iouReport = isUnreported ? undefined : (getReportOrDraftReport({reportID, reportDraft: {}}) ?? expense.report);
     const transactionThreadReport = createTransactionThreadReport({
         introSelected: context.introSelected,
         conciergeChat: context.conciergeChat,
@@ -101,14 +108,38 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
         hasCompletedGuidedSetupFlow: context.hasCompletedGuidedSetupFlow,
         currentUserLogin: context.currentUserEmail ?? '',
         currentUserAccountID: context.currentUserAccountID,
-        // An unreported expense has no parent expense report to build the thread from; report "0" is a
-        // placeholder, not a row in the collection.
-        iouReport: isUnreported ? undefined : (getReportOrDraftReport(reportID) ?? expense.report),
+        iouReport,
         iouReportAction: iouAction,
         transaction,
         personalDetails: context.personalDetails,
+        fullPolicySnapshotLastModified: iouReport?.policyID ? context.fullPolicySnapshotLastModifiedByPolicyID?.[iouReport.policyID] : undefined,
     });
     return transactionThreadReport?.reportID ?? reportID;
+}
+
+/**
+ * The thread of the pay action for money sent with Pay someone, once its report was moved to a workspace.
+ *
+ * That money has no action that created it, so `getReportIDToOpenForExpense` opens its report, which shows the expense
+ * while the report is an IOU report. A moved report is an expense report that the table view shows as a table, so
+ * stepping between expenses lands on the pay action's thread instead, as the money's row in that table does.
+ */
+function getMovedSentMoneyThreadReportID(expense: TransactionThreadNavigationDescriptor): string | undefined {
+    const report = getReportOrDraftReport({reportID: expense.reportID, reportDraft: {}}) ?? expense.report;
+    if (!report || isIOUReport(report)) {
+        return undefined;
+    }
+    const payAction = isSentMoneyReportAction(expense.reportAction)
+        ? expense.reportAction
+        : getSentMoneyReportActionForTransactionID(Object.values(getAllReportActions(expense.reportID) ?? {}), expense.transaction.transactionID);
+    if (!payAction?.childReportID) {
+        return undefined;
+    }
+    // The thread exists server-side but may not have been fetched, so set it optimistically before navigating to it.
+    if (!getReportOrDraftReport({reportID: payAction.childReportID, reportDraft: {}})) {
+        setOptimisticTransactionThread(payAction.childReportID, expense.reportID, payAction.reportActionID, report.policyID);
+    }
+    return payAction.childReportID;
 }
 
 /**
@@ -161,9 +192,10 @@ function getOrCreateTransactionThreadReportID(
         iouReportAction,
         transaction,
         personalDetails: context.personalDetails,
+        fullPolicySnapshotLastModified: iouReport?.policyID ? context.fullPolicySnapshotLastModifiedByPolicyID?.[iouReport.policyID] : undefined,
     });
     return transactionThreadReport?.reportID;
 }
 
-export {getReportIDToOpenForExpense, getOrCreateTransactionThreadReportID};
+export {getReportIDToOpenForExpense, getMovedSentMoneyThreadReportID, getOrCreateTransactionThreadReportID};
 export type {TransactionThreadNavigationDescriptor};

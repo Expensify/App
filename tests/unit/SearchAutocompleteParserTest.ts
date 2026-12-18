@@ -13,6 +13,13 @@ type ExpectedAutocompleteParserResult = Omit<SearchAutocompleteResult, 'autocomp
 
 const tests: Array<{query: string; expected: ExpectedAutocompleteParserResult}> = [
     {
+        query: 'declinedUnresolved:yes',
+        expected: {
+            autocomplete: {key: 'declinedUnresolved', value: 'yes', negated: false, start: 19, length: 3},
+            ranges: [{key: 'declinedUnresolved', value: 'yes', negated: false, start: 19, length: 3}],
+        },
+    },
+    {
         query: parserCommonTests.simple,
         expected: {
             autocomplete: {key: 'type', value: 'expense', negated: false, start: 5, length: 7},
@@ -339,6 +346,22 @@ const tests: Array<{query: string; expected: ExpectedAutocompleteParserResult}> 
             ranges: [
                 {key: 'receiptType', value: 'hotel', negated: false, start: 13, length: 5},
                 {key: 'receiptType', value: 'itemized', negated: false, start: 19, length: 8},
+            ],
+        },
+    },
+    {
+        query: 'violation:missingCategory,overLimit',
+        expected: {
+            autocomplete: {
+                key: 'violationName',
+                value: 'overLimit',
+                start: 26,
+                length: 9,
+                negated: false,
+            },
+            ranges: [
+                {key: 'violationName', value: 'missingCategory', negated: false, start: 10, length: 15},
+                {key: 'violationName', value: 'overLimit', negated: false, start: 26, length: 9},
             ],
         },
     },
@@ -829,6 +852,34 @@ const nameFieldContinuationTests: Array<{query: string; expected: ExpectedAutoco
         },
         description: 'any-approval user-friendly alias maps to anyApproval',
     },
+    {
+        query: 'export-failed>=2026-11-08',
+        expected: {
+            autocomplete: {
+                key: 'exportFailed',
+                value: '2026-11-08',
+                negated: false,
+                start: 15,
+                length: 10,
+            },
+            ranges: [{key: 'exportFailed', value: '2026-11-08', negated: false, start: 15, length: 10}],
+        },
+        description: 'export-failed user-friendly alias maps to exportFailed',
+    },
+    {
+        query: '-exportFailed:never',
+        expected: {
+            autocomplete: {
+                key: 'exportFailed',
+                value: 'never',
+                negated: true,
+                start: 14,
+                length: 5,
+            },
+            ranges: [{key: 'exportFailed', value: 'never', negated: true, start: 14, length: 5}],
+        },
+        description: 'negated exportFailed date filter keeps the negation',
+    },
 ];
 
 describe('autocomplete parser', () => {
@@ -888,5 +939,48 @@ describe('autocomplete parser - escaped values', () => {
         const range = ranges.find((candidate) => candidate.key === 'policyID');
 
         expect(query.slice(range?.start, (range?.start ?? 0) + (range?.length ?? 0))).toBe('"Acme \\"US\\",Inc"');
+    });
+});
+
+describe('autocomplete parser ordinary consumers', () => {
+    test.each([
+        ['createdBy:alice', 'createdBy', 'alice'],
+        ['ReportID:123', 'reportID', '123'],
+        ['TAXRATE:20', 'TAXRATE', '20'],
+        ['report-field-LongSuffix:value', 'reportField-LongSuffix', 'value'],
+        ['merchant:""', 'merchant', ''],
+        ['merchant:"Acme\\,Inc"', 'merchant', 'Acme,Inc'],
+    ])('preserves the generated ordinary result for %s', (query, key, value) => {
+        // Given ordinary query syntax that includes keys outside the closed filter union.
+        const ordinary: unknown = parse(query);
+        const explicitQuery: unknown = parse(query, {startRule: 'query'});
+        const library: unknown = parse(query, {peg$library: true});
+        // When the typed consumer narrows only fields it actually reads.
+        const result = parseForAutocomplete(query);
+        // Then it preserves all generated fields, offsets and the library's distinct wrapper shape.
+        expect(result).toBeDefined();
+        expect(result).toEqual(ordinary);
+        expect(explicitQuery).toEqual(ordinary);
+        expect(result?.ranges).toHaveLength(1);
+        expect(result?.ranges[0]).toMatchObject({key, value, start: query.indexOf(':') + 1, length: query.length - query.indexOf(':') - 1});
+        // @ts-expect-error Raw library output cannot satisfy the ordinary consumed-field view.
+        expect(library satisfies NonNullable<ReturnType<typeof parseForAutocomplete>>).toBe(library);
+        // @ts-expect-error The ordinary consumer intentionally exposes no parser-options parameter.
+        const unsupportedOptions = parseForAutocomplete(query, {peg$library: true});
+        expect(unsupportedOptions).toEqual(ordinary);
+        expect(library).not.toHaveProperty('ranges');
+        expect(library).toHaveProperty('peg$result', ordinary);
+    });
+
+    it('keeps empty input and an unfinished filter distinct', () => {
+        // Given no ranges yet, both ordinary inputs remain valid parser results.
+        const empty = '';
+        const unfinished = 'from:';
+        // When the ordinary consumers parse them without library options.
+        const emptyResult = parseForAutocomplete(empty);
+        const unfinishedResult = parseForAutocomplete(unfinished);
+        // Then nullable autocomplete and an empty value retain their producer shapes.
+        expect(emptyResult).toEqual({autocomplete: null, ranges: []});
+        expect(unfinishedResult).toEqual({autocomplete: {key: 'from', negated: false, value: '', start: 5, length: 0}, ranges: []});
     });
 });

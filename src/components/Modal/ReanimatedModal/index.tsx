@@ -1,5 +1,6 @@
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import KeyboardAvoidingView from '@components/KeyboardAvoidingView';
+import ModalVerticalBar from '@components/Modal/ModalVerticalBar';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -14,10 +15,10 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {NativeEventSubscription, ViewStyle} from 'react-native';
+import type {EventSubscription, ViewStyle} from 'react-native';
 
 import noop from 'lodash/noop';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {BackHandler, Modal, StyleSheet, View} from 'react-native';
 import {LayoutAnimationConfig} from 'react-native-reanimated';
 
@@ -55,6 +56,7 @@ function ReanimatedModal({
     swipeDirection,
     swipeThreshold,
     shouldPreventScrollOnFocus,
+    shouldDeactivateFocusTrapOnOutsideInteraction,
     initialFocus,
     shouldIgnoreBackHandlerDuringTransition = false,
     shouldEnableNewFocusManagement,
@@ -67,13 +69,13 @@ function ReanimatedModal({
     const [isTransitioning, setIsTransitioning] = useState(false);
     const {windowWidth, windowHeight} = useWindowDimensions();
 
-    const backHandlerListener = useRef<NativeEventSubscription | null>(null);
+    const backHandlerListener = useRef<EventSubscription | null>(null);
     const transitionHandleRef = useRef<TransitionHandle | null>(null);
     const containerRef = useRef<ComponentRef<typeof View> | null>(null);
 
     const styles = useThemeStyles();
 
-    const onBackButtonPressHandler = useCallback(() => {
+    const onBackButtonPressHandler = () => {
         if (shouldIgnoreBackHandlerDuringTransition && isTransitioning) {
             return false;
         }
@@ -82,17 +84,14 @@ function ReanimatedModal({
             return true;
         }
         return false;
-    }, [isVisibleState, onBackButtonPress, isTransitioning, shouldIgnoreBackHandlerDuringTransition]);
+    };
 
-    const handleEscape = useCallback(
-        (e: KeyboardEvent) => {
-            if (e.key !== 'Escape' || onBackButtonPressHandler() !== true) {
-                return;
-            }
-            e.stopImmediatePropagation();
-        },
-        [onBackButtonPressHandler],
-    );
+    const handleEscape = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || onBackButtonPressHandler() !== true) {
+            return;
+        }
+        e.stopImmediatePropagation();
+    };
 
     useEffect(() => {
         if (getPlatform() === CONST.PLATFORM.WEB) {
@@ -148,11 +147,9 @@ function ReanimatedModal({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isVisible, isContainerOpen, isTransitioning]);
 
-    const backdropStyle: ViewStyle = useMemo(() => {
-        return {width: windowWidth, height: windowHeight, backgroundColor: backdropColor};
-    }, [windowWidth, windowHeight, backdropColor]);
+    const backdropStyle: ViewStyle = {width: windowWidth, height: windowHeight, backgroundColor: backdropColor};
 
-    const onOpenCallBack = useCallback(() => {
+    const onOpenCallBack = () => {
         setIsTransitioning(false);
         setIsContainerOpen(true);
         if (transitionHandleRef.current) {
@@ -160,9 +157,9 @@ function ReanimatedModal({
             transitionHandleRef.current = null;
         }
         onModalShow();
-    }, [onModalShow]);
+    };
 
-    const onCloseCallBack = useCallback(() => {
+    const onCloseCallBack = () => {
         setIsTransitioning(false);
         setIsContainerOpen(false);
         if (transitionHandleRef.current) {
@@ -176,11 +173,9 @@ function ReanimatedModal({
         if (getPlatform() === CONST.PLATFORM.ANDROID) {
             onModalHide();
         }
-    }, [onModalHide]);
+    };
 
-    const modalStyle = useMemo(() => {
-        return {zIndex: StyleSheet.flatten(style)?.zIndex};
-    }, [style]);
+    const modalStyle = {zIndex: StyleSheet.flatten(style)?.zIndex};
 
     const containerView = (
         <Container
@@ -234,7 +229,9 @@ function ReanimatedModal({
                 transparent
                 animationType="none"
                 visible={modalVisibility}
-                onRequestClose={onBackButtonPressHandler}
+                onRequestClose={() => {
+                    onBackButtonPressHandler();
+                }}
                 statusBarTranslucent={statusBarTranslucent}
                 testID={testID}
                 onDismiss={() => {
@@ -246,26 +243,29 @@ function ReanimatedModal({
                 style={modalStyle}
                 {...props}
             >
-                {isBackdropMounted && hasBackdrop && backdropView}
-                {avoidKeyboard ? (
-                    <KeyboardAvoidingView
-                        behavior="padding"
-                        pointerEvents="box-none"
-                        style={[style, {margin: 0}]}
-                    >
-                        {isVisibleState && containerView}
-                    </KeyboardAvoidingView>
-                ) : (
-                    <FocusTrapForModal
-                        active={modalVisibility}
-                        initialFocus={initialFocus}
-                        shouldReturnFocus={shouldReturnFocus ?? !shouldEnableNewFocusManagement}
-                        shouldPreventScroll={shouldPreventScrollOnFocus}
-                        launcherRef={launcherRef}
-                    >
-                        {isVisibleState && containerView}
-                    </FocusTrapForModal>
-                )}
+                <ModalVerticalBar isClosing={!isVisibleState}>
+                    {isBackdropMounted && hasBackdrop && backdropView}
+                    {avoidKeyboard ? (
+                        <KeyboardAvoidingView
+                            behavior="padding"
+                            pointerEvents="box-none"
+                            style={[style, styles.m0]}
+                        >
+                            {isVisibleState && containerView}
+                        </KeyboardAvoidingView>
+                    ) : (
+                        <FocusTrapForModal
+                            active={modalVisibility}
+                            initialFocus={initialFocus}
+                            shouldReturnFocus={shouldReturnFocus ?? !shouldEnableNewFocusManagement}
+                            shouldPreventScroll={shouldPreventScrollOnFocus}
+                            shouldDeactivateOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
+                            launcherRef={launcherRef}
+                        >
+                            {isVisibleState && containerView}
+                        </FocusTrapForModal>
+                    )}
+                </ModalVerticalBar>
             </Modal>
         </LayoutAnimationConfig>
     );

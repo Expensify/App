@@ -1,58 +1,72 @@
 import ScrollView from '@components/ScrollView';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
 
-import CONST from '@src/CONST';
+import type {InsightsFilterControlsProps} from './insightsControls';
 
-import React from 'react';
-import {View} from 'react-native';
-
+import InsightsCaptureControlsView from './InsightsCaptureControlsView';
 import InsightsCompareControl from './InsightsCompareControl';
+import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
 import InsightsDateControl from './InsightsDateControl';
+import InsightsExportButton from './InsightsExportButton';
 import InsightsGroupCurrencyControl from './InsightsGroupCurrencyControl';
 import InsightsWorkspaceControl from './InsightsWorkspaceControl';
 
-type InsightsPageControlsProps = {
-    /** Page-level filters every chart on the dashboard is narrowed by */
-    filters: InsightsFilters;
+type InsightsPageControlsProps = InsightsFilterControlsProps & {
+    /** Whether there is more than one workspace to pick from */
+    shouldShowWorkspaceControl: boolean;
 
-    /** Filters the dashboard starts from, which a control's Reset returns to */
-    defaultFilters: InsightsFilters;
-
-    onChange: (update: Partial<InsightsFilters>) => void;
+    onExport: () => Promise<void>;
+    isExportDisabled?: boolean;
+    isExporting?: boolean;
+    captureRef?: InsightsCaptureRef;
 };
 
-function InsightsPageControls({filters, defaultFilters, onChange}: InsightsPageControlsProps) {
+function InsightsPageControls({
+    filters,
+    defaultFilters,
+    onChange,
+    isPolicyAvailable,
+    shouldShowWorkspaceControl,
+    onExport,
+    isExportDisabled = false,
+    isExporting = false,
+    captureRef,
+}: InsightsPageControlsProps) {
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isBetaEnabled} = usePermissions();
 
     const controls = (
         <>
             <InsightsDateControl
                 value={filters.date}
                 onChange={(date) => onChange({date})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
-            {isBetaEnabled(CONST.BETAS.INSIGHTS_COMPARE) && (
-                <InsightsCompareControl
-                    value={filters.compare}
-                    onChange={(compare) => onChange({compare})}
+            <InsightsCompareControl
+                value={filters.compare}
+                defaultValue={defaultFilters.compare}
+                onChange={(compare) => onChange({compare})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+            />
+            {shouldShowWorkspaceControl && (
+                <InsightsWorkspaceControl
+                    value={filters.policyIDs}
+                    onChange={(policyIDs) => onChange({policyIDs})}
+                    isPolicyAvailable={isPolicyAvailable}
+                    popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
                 />
             )}
-            <InsightsWorkspaceControl
-                value={filters.policyIDs}
-                onChange={(policyIDs) => onChange({policyIDs})}
-            />
             <InsightsGroupCurrencyControl
                 value={filters.groupCurrency}
                 defaultValue={defaultFilters.groupCurrency}
                 onChange={(groupCurrency) => onChange({groupCurrency})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
         </>
     );
@@ -72,9 +86,17 @@ function InsightsPageControls({filters, defaultFilters, onChange}: InsightsPageC
     }
 
     return (
-        <View style={[pageGutter, styles.pb5, styles.insightsPageControlsContainer]}>
-            <View style={[styles.centeredContentWidthLimiter, styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.justifyContentEnd, styles.gap2]}>{controls}</View>
-        </View>
+        <InsightsCaptureControlsView
+            captureRef={captureRef}
+            style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter, styles.gap2]}
+        >
+            {controls}
+            <InsightsExportButton
+                onExport={onExport}
+                isExportDisabled={isExportDisabled}
+                isExporting={isExporting}
+            />
+        </InsightsCaptureControlsView>
     );
 }
 

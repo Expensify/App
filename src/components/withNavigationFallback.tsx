@@ -2,7 +2,7 @@ import Log from '@libs/Log';
 
 import type {NavigationProp} from '@react-navigation/native';
 import type {ParamListBase} from '@react-navigation/routers';
-import type {ComponentType} from 'react';
+import type {ComponentType, FunctionComponent} from 'react';
 
 import {NavigationContext} from '@react-navigation/core';
 import React, {useContext} from 'react';
@@ -52,26 +52,28 @@ const FALLBACK_NAVIGATION_CONTEXT_VALUE: NavigationContextValue = {
 
 type WithNavigationFallbackImplProps<TProps extends Record<string, unknown>> = {
     WrappedComponent: ComponentType<TProps>;
-} & TProps;
+    wrappedProps: TProps;
+};
 
-function WithNavigationFallbackImpl<TProps extends Record<string, unknown>>({WrappedComponent, ...props}: WithNavigationFallbackImplProps<TProps>) {
+function WithNavigationFallbackImpl<TProps extends Record<string, unknown>>({WrappedComponent, wrappedProps}: WithNavigationFallbackImplProps<TProps>) {
     const context = useContext(NavigationContext);
 
     return context ? (
-        <WrappedComponent {...(props as unknown as TProps)} />
+        <WrappedComponent {...wrappedProps} />
     ) : (
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the fallback is an inert stand-in with only the methods screens call outside a navigator; it cannot hold a real navigation state.
         <NavigationContext.Provider value={FALLBACK_NAVIGATION_CONTEXT_VALUE as unknown as NavigationProp<ParamListBase>}>
-            <WrappedComponent {...(props as unknown as TProps)} />
+            <WrappedComponent {...wrappedProps} />
         </NavigationContext.Provider>
     );
 }
 
-export default function <TProps extends Record<string, unknown>>(WrappedComponent: ComponentType<TProps>): ComponentType<TProps> {
+export default function <TProps extends Record<string, unknown>>(WrappedComponent: ComponentType<TProps>): FunctionComponent<TProps> {
     function WithNavigationFallback(props: TProps) {
         return (
             <WithNavigationFallbackImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }

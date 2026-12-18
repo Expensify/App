@@ -1,3 +1,5 @@
+import useDecisionModal from '@hooks/useDecisionModal';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import {setIsUsingImportedState, setPreservedAccount, setPreservedUserSession} from '@libs/actions/App';
@@ -6,19 +8,19 @@ import {rollbackOngoingRequest} from '@libs/actions/PersistedRequests';
 import {cleanAndTransformState, importState} from '@libs/ImportOnyxStateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
-import type {OnyxValues} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import React, {useState} from 'react';
+import React from 'react';
 
 import type ImportOnyxStateProps from './types';
 
 import BaseImportOnyxState from './BaseImportOnyxState';
 
 export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
-    const [isErrorModalVisible, setIsErrorModalVisible] = useState(false);
+    const {translate} = useLocalize();
+    const {showDecisionModal} = useDecisionModal();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
 
@@ -38,7 +40,7 @@ export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
                 rollbackOngoingRequest();
                 const fileContent = text;
 
-                const transformedState = cleanAndTransformState<OnyxValues>(fileContent);
+                const transformedState = cleanAndTransformState(fileContent);
 
                 const currentUserSessionCopy = {...session};
                 setPreservedUserSession(currentUserSessionCopy);
@@ -58,18 +60,16 @@ export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
             })
             .catch((error) => {
                 console.error('Error importing state:', error);
-                setIsErrorModalVisible(true);
+                showDecisionModal({
+                    title: translate('initialSettingsPage.troubleshoot.invalidFile'),
+                    prompt: translate('initialSettingsPage.troubleshoot.invalidFileDescription'),
+                    secondOptionText: translate('common.ok'),
+                });
             })
             .finally(() => {
                 setIsLoading(false);
             });
     };
 
-    return (
-        <BaseImportOnyxState
-            onFileRead={handleFileRead}
-            isErrorModalVisible={isErrorModalVisible}
-            setIsErrorModalVisible={setIsErrorModalVisible}
-        />
-    );
+    return <BaseImportOnyxState onFileRead={handleFileRead} />;
 }

@@ -4,9 +4,9 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
+import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -29,11 +29,10 @@ import {domainNameSelector, groupsSelector, selectSecurityGroupForAccount} from 
 import {loginSelector} from '@selectors/PersonalDetails';
 import React, {useState} from 'react';
 
-import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import type {SecurityGroupItem} from './useDomainGroupOptions';
 
-type SecurityGroupItem = ListItem & {
-    value: string;
-};
+import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import useDomainGroupOptions from './useDomainGroupOptions';
 
 type MoveUserBetweenGroupsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.MEMBER_MOVE_TO_GROUP>;
 
@@ -50,13 +49,10 @@ function MoveUserBetweenGroupsPage({route}: MoveUserBetweenGroupsPageProps) {
     const [memberLogin] = usePersonalDetail(accountID, loginSelector);
 
     const currentGroupId = userSecurityGroup?.key.replace(CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, '');
+    // Keep the original membership pinned while a different destination is staged.
+    const initialGroupId = useInitialSelection(currentGroupId, {resetOnFocus: true});
 
-    const data: SecurityGroupItem[] = (securityGroups ?? []).map(({id, details}) => ({
-        text: details.name ?? '',
-        keyForList: id,
-        value: id,
-        isSelected: id === (selectedGroupId ?? currentGroupId),
-    }));
+    const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId ?? currentGroupId, initialGroupId);
 
     const handleSelectRow = (item: SecurityGroupItem) => {
         setSelectedGroupId(item.value);
@@ -103,10 +99,15 @@ function MoveUserBetweenGroupsPage({route}: MoveUserBetweenGroupsPageProps) {
                     data={data}
                     onSelectRow={handleSelectRow}
                     ListItem={SingleSelectListItem}
-                    initiallyFocusedItemKey={currentGroupId}
+                    initiallyFocusedItemKey={initialGroupId}
+                    shouldScrollToFocusedIndexOnMount={false}
+                    shouldUpdateFocusedIndex
+                    disableMaintainingScrollPosition
+                    textInputOptions={textInputOptions}
                 />
                 <FixedFooter>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MOVE_TO_GROUP_SAVE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={moveToSelectedGroup}

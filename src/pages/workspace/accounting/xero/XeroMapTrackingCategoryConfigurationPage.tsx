@@ -9,31 +9,31 @@ import {clearXeroErrorField, enablePolicyReportFields} from '@libs/actions/Polic
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isControlPolicy, settingsPendingAction} from '@libs/PolicyUtils';
 
-import type {WithPolicyProps} from '@pages/workspace/withPolicy';
+import type {SettingsNavigatorParamList} from '@navigation/types';
+
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ROUTES from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 
-import {useRoute} from '@react-navigation/native';
-import React, {useCallback, useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
-type RouteParams = {
-    categoryId?: string;
-    categoryName?: string;
-};
+type XeroMapTrackingCategoryConfigurationPageProps = WithPolicyConnectionsProps &
+    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY>;
 
-function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
+function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTrackingCategoryConfigurationPageProps) {
     const {translate} = useLocalize();
-    const route = useRoute();
-    const params = route.params as RouteParams;
+    const params = route.params;
     const styles = useThemeStyles();
     const categoryId = params?.categoryId ?? '';
-    const categoryName = decodeURIComponent(params?.categoryName ?? '');
+    // Navigation already decodes route params, so decoding the name again would crash on names like `100% Billable`
+    const categoryName = params?.categoryName ?? '';
     const decodedCategoryName = getDecodedCategoryName(categoryName);
     const policyID = policy?.id;
     const {config} = policy?.connections?.xero ?? {};
@@ -46,57 +46,47 @@ function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
         ([key, value]) => key.startsWith(CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX) && value === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD,
     );
 
-    const optionsList = useMemo(
-        () =>
-            Object.values(CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS).map((option) => ({
-                value: option,
-                text: translate(`workspace.xero.trackingCategoriesOptions.${option.toUpperCase()}` as TranslationPaths),
-                keyForList: option,
-                isSelected: option === currentTrackingCategoryValue,
-            })),
-        [translate, currentTrackingCategoryValue],
+    const optionsList = Object.values(CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS).map((option) => ({
+        value: option,
+        text: translate(`workspace.xero.trackingCategoriesOptions.${option}`),
+        keyForList: option,
+        isSelected: option === currentTrackingCategoryValue,
+    }));
+
+    const listHeaderComponent = (
+        <View style={[styles.pb2, styles.ph5]}>
+            <Text style={[styles.pb5, styles.textNormal]}>{translate('workspace.xero.mapTrackingCategoryToDescription', decodedCategoryName)}</Text>
+        </View>
     );
 
-    const listHeaderComponent = useMemo(
-        () => (
-            <View style={[styles.pb2, styles.ph5]}>
-                <Text style={[styles.pb5, styles.textNormal]}>{translate('workspace.xero.mapTrackingCategoryToDescription', decodedCategoryName)}</Text>
-            </View>
-        ),
-        [translate, styles.pb2, styles.ph5, styles.pb5, styles.textNormal, decodedCategoryName],
-    );
-
-    const updateMapping = useCallback(
-        (option: {value: string}) => {
-            if (option.value !== currentTrackingCategoryValue) {
-                if (option.value === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD && !isControlPolicy(policy)) {
-                    const backToRoute = ROUTES.WORKSPACE_UPGRADE.getRoute(
-                        policyID,
-                        `${CONST.REPORT_FIELDS_FEATURE.xero.mapping}`,
-                        ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID),
-                    );
-                    Navigation.navigate(`${backToRoute}&categoryId=${categoryId}`);
-                    return;
-                }
-                if (!policyID) {
-                    return;
-                }
-                updateXeroMappings(
+    const updateMapping = (option: {value: string}) => {
+        if (option.value !== currentTrackingCategoryValue) {
+            if (option.value === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD && !isControlPolicy(policy)) {
+                const backToRoute = ROUTES.WORKSPACE_UPGRADE.getRoute(
                     policyID,
-                    categoryId ? {[`${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`]: option.value} : {},
-                    categoryId ? {[`${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`]: currentTrackingCategoryValue} : {},
+                    `${CONST.REPORT_FIELDS_FEATURE.xero.mapping}`,
+                    ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID),
                 );
-                if (!reportFieldTrackingCategories.length && option.value === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD) {
-                    enablePolicyReportFields(policyID, true);
-                }
-                if (reportFieldTrackingCategories.length === 1 && currentTrackingCategoryValue === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD) {
-                    enablePolicyReportFields(policyID, false);
-                }
+                Navigation.navigate(`${backToRoute}&categoryId=${categoryId}`);
+                return;
             }
-            Navigation.goBack(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID));
-        },
-        [categoryId, currentTrackingCategoryValue, reportFieldTrackingCategories.length, policy, policyID],
-    );
+            if (!policyID) {
+                return;
+            }
+            updateXeroMappings(
+                policyID,
+                categoryId ? {[`${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`]: option.value} : {},
+                categoryId ? {[`${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`]: currentTrackingCategoryValue} : {},
+            );
+            if (!reportFieldTrackingCategories.length && option.value === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD) {
+                enablePolicyReportFields(policyID, true);
+            }
+            if (reportFieldTrackingCategories.length === 1 && currentTrackingCategoryValue === CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.REPORT_FIELD) {
+                enablePolicyReportFields(policyID, false);
+            }
+        }
+        Navigation.goBack(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID));
+    };
 
     return (
         <SelectionScreen

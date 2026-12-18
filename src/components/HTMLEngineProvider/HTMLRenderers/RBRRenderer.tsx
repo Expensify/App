@@ -1,34 +1,51 @@
 import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {TextStyle} from 'react-native';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
 import {StyleSheet} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
+
+import {getTextContent} from './TableRowLink';
 
 function RBRRenderer({tnode, style}: CustomRendererProps<TText | TPhrasing>) {
     const styles = useThemeStyles();
     const htmlAttribs = tnode.attributes;
     const isSmall = htmlAttribs?.issmall !== undefined;
     const shouldShowEllipsis = htmlAttribs?.shouldshowellipsis !== undefined;
-    const flattenStyle = StyleSheet.flatten(style as TextStyle);
+    const flattenStyle = StyleSheet.flatten(style);
 
     return (
         <TNodeChildrenRenderer
             tnode={tnode}
             renderChild={(props) => {
+                const textStyle = [styles.textLabelError, styles.badgeDangerText, flattenStyle, isSmall ? styles.textMicro : {}];
+                if (!shouldShowEllipsis) {
+                    return (
+                        <Text
+                            numberOfLines={0}
+                            ellipsizeMode="tail"
+                            key={props.key}
+                            style={textStyle}
+                        >
+                            {props.childElement}
+                        </Text>
+                    );
+                }
+
+                // The tooltip shows plain text because it can't hold a link. The link in the line stays clickable.
                 return (
-                    <Text
-                        numberOfLines={shouldShowEllipsis ? 1 : 0}
-                        ellipsizeMode="tail"
+                    <TextWithTooltip
                         key={props.key}
-                        style={[styles.textLabelError, flattenStyle, isSmall ? styles.textMicro : {}]}
+                        text={getTextContent(props.childTnode)}
+                        shouldShowTooltip
+                        style={textStyle}
                     >
                         {props.childElement}
-                    </Text>
+                    </TextWithTooltip>
                 );
             }}
         />

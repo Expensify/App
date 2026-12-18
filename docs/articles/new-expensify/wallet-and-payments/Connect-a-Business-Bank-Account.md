@@ -25,16 +25,17 @@ To connect a business bank account, the Workspace must have Workflows enabled. [
 
 ## How to add a new US business bank account in Wallet
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), click **Account > Wallet**. 
-2. Click **Add bank account**.
-3. Select **Make payments**.
-4. Choose the country where your bank is located.
-5. Select **Log into your bank** (preferred) or **Connect manually**.
-6. Complete the identity verification, company details, and Beneficial Owner steps described below.
+1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
+2. Select **Wallet**.
+3. Click **Add bank account**.
+4. Select **Make payments**.
+5. Choose the country where your bank is located.
+6. Select **Log into your bank** (preferred) or **Connect manually**.
+7. Complete the identity verification, company details, and Beneficial Owner steps described below.
 
 <!-- SCREENSHOT:
 Suggestion: Wallet page showing Add bank account button and the Make payments option
-Location: After step 3
+Location: After step 4
 Purpose: Shows the new Wallet entry point for business bank accounts
 -->
 
@@ -108,7 +109,7 @@ Expensify asks only for the last four digits of each Beneficial Owner's Social S
 
 After you submit your details:
 
-1. **Documentation review** — If automated verification can't confirm your details, a **Verification** step appears asking you to upload additional documents before you finish. Only the documents needed for the checks that failed are shown. Upload each requested file with **Choose file**, then click **Verify**. If you'd rather submit the documents another way, click **Finish via chat** to complete verification with Concierge.
+1. **Documentation review** — If automated verification can't confirm your details, a **Verification** step appears asking you to upload additional documents before you finish. Only the documents needed for the checks that failed are shown. Upload each requested file with **Choose file**, then click **Verify**. The **Finish via chat** option is also available in this flow. If you need manual verification assistance, select **Account > Help > Talk to a human**; Concierge AI does not review identity documents or complete verification.
 2. **Test transactions** — Once your account is nearly ready, you'll see the message **"Your bank account is almost set up!"** This means Expensify has sent three test transactions, which usually arrive within 1–2 business days.
 3. **Validation** — Enter the three exact amounts to complete setup. Learn how to [validate a business bank account](/articles/new-expensify/wallet-and-payments/Validate-a-Business-Bank-Account).
 
@@ -124,6 +125,7 @@ Every bank account shows a status badge. A finished account shows **Active**. An
 - **Pending** with a **Please confirm test transactions** message and a **Confirm** action means the account was submitted and is waiting on test transactions. Click the account row to open **Validate your bank account**. If **Continue setup** and **Start over** appear first, click **Continue setup** to reach it. Learn how to [validate a business bank account](/articles/new-expensify/wallet-and-payments/Validate-a-Business-Bank-Account).
 - **Verifying** means Expensify is reviewing your documentation and no action is needed from you.
 - **Locked** means the account requires attention before it can be used. Learn how to [unlock a business bank account](/articles/new-expensify/wallet-and-payments/Unlock-a-Business-Bank-Account).
+- **Active** with a **Connect to Plaid for a more accurate Expensify Card limit** or **Fix your Plaid connection for a more accurate Expensify Card limit** message and a **Connect**/**Fix** action means the account isn't connected through Plaid or the account's Plaid connection is broken. Select **Connect**/**Fix**, log into your bank through Plaid, and choose the matching bank account.
 
 [Learn what each bank account connection status means](/articles/new-expensify/wallet-and-payments/Check-Bank-Account-and-Card-Connection-Status).
 
@@ -186,7 +188,7 @@ Expensify follows federal regulations (BSA/AML laws) and anti-fraud measures. If
 - **Address verification** — Proof of your personal address, such as a driver's license or utility bill.
 - **Date of birth verification** — A US-issued ID.
 
-Upload each requested file with **Choose file**, then click **Verify**. You can also click **Finish via chat** to submit the documents to Concierge instead.
+Upload each requested file with **Choose file**, then click **Verify**. If you use **Finish via chat** and need help with document review, select **Account > Help > Talk to a human**. Continue to follow the document-submission instructions in the verification flow.
 
 ## What should I do if I don't see all three test transactions?
 
@@ -198,7 +200,7 @@ Wait two business days. If the transactions still haven't arrived, contact your 
 
 ACH Originator Name: **Expensify**
 
-Once completed, contact Concierge to re-trigger the test transactions.
+Once completed, select **Account > Help > Talk to a human** to request new test transactions.
 
 ## How does Expensify protect my data?
 

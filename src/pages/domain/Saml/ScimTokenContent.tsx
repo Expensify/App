@@ -34,6 +34,7 @@ function ScimTokenContent({domainName}: ScimTokenContentProps) {
     if (!oktaScimToken || oktaScimToken.state === ScimTokenState.LOADING) {
         return (
             <ButtonDisabledWhenOffline
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.SAML.REVEAL_SCIM_TOKEN}
                 style={styles.alignSelfStart}
                 onPress={fetchOktaScimToken}
                 isLoading={oktaScimToken?.state === ScimTokenState.LOADING}
@@ -50,6 +51,7 @@ function ScimTokenContent({domainName}: ScimTokenContentProps) {
                 message={oktaScimToken.error}
                 onRetry={fetchOktaScimToken}
                 size={CONST.BUTTON_SIZE.SMALL}
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.SAML.RETRY_SCIM_TOKEN}
             />
         );
     }
@@ -59,6 +61,8 @@ function ScimTokenContent({domainName}: ScimTokenContentProps) {
         <CopyableTextField
             value={oktaScimToken.value}
             textStyle={styles.fontSizeLabel}
+            // The token is a secret that grants access to the domain's user provisioning
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         />
     );
 }

@@ -1,6 +1,7 @@
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import {receiptSliceSelector} from '@components/MoneyRequestConfirmationList/sections/selectors';
 import useTransactionSelector from '@components/MoneyRequestConfirmationList/sections/useTransactionSelector';
+import AddReceiptPageButton from '@components/MoneyRequestConfirmationListFooter/AddReceiptPageButton';
 import ConfirmationReceiptThumbnail from '@components/MoneyRequestConfirmationListFooter/ConfirmationReceiptThumbnail';
 import useCompactReceiptDimensions from '@components/MoneyRequestConfirmationListFooter/hooks/useCompactReceiptDimensions';
 import useReceiptThumbnailSource from '@components/MoneyRequestConfirmationListFooter/hooks/useReceiptThumbnailSource';
@@ -14,7 +15,7 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 import {shouldShowReceiptEmptyState} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {isMapBasedDistanceRequest, isScanRequest} from '@libs/TransactionUtils';
+import {isMapBasedDistanceRequest} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -73,16 +74,16 @@ function ReceiptSection({
     const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
     const isInLandscapeMode = useIsInLandscapeMode();
-    const {action, iouType, transactionID, reportID, isReadOnly, isPerDiemRequest, isDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest} = useConfirmationFields();
+    const {action, iouType, transactionID, reportID, isReadOnly, isPerDiemRequest, isDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest, isScanRequest} =
+        useConfirmationFields();
     const transaction = useTransactionSelector(transactionID, receiptSliceSelector);
 
     const receiptSource = useReceiptThumbnailSource({transaction, receiptPath, receiptFilename});
 
     const horizontalMargin = typeof styles.moneyRequestImage.marginHorizontal === 'number' ? styles.moneyRequestImage.marginHorizontal : 0;
-    const isScan = isScanRequest(transaction);
     const compact = useCompactReceiptDimensions({
         showMoreFields,
-        isScan,
+        isScan: isScanRequest,
         isInLandscapeMode,
         windowWidth,
         horizontalMargin,
@@ -115,6 +116,7 @@ function ReceiptSection({
                 resolvedReceiptImage={receiptSource.resolvedReceiptImage as string | undefined}
                 effectiveReceiptSource={receiptSource.effectiveReceiptSource}
                 receiptPageCount={transaction?.receipt?.pageCount ?? 0}
+                receiptPhotoPageCount={transaction?.receipt?.pages?.length ?? 0}
                 isOdometerDistanceRequest={isOdometerDistanceRequest}
                 isDistanceRequest={isDistanceRequest}
                 isMapDistanceRequest={isMapBasedDistanceRequest(transaction)}
@@ -124,7 +126,9 @@ function ReceiptSection({
                 onPDFLoadSuccess={compact.endReceiptLoadSpan}
                 onCompactReceiptContainerLayout={compact.handleCompactReceiptContainerLayout}
                 onReceiptLoad={compact.handleReceiptLoad}
-            />
+            >
+                {isReceiptEditable && <AddReceiptPageButton />}
+            </ConfirmationReceiptThumbnail>
         );
     }
 
@@ -135,6 +139,7 @@ function ReceiptSection({
 
     return (
         <ReceiptEmptyState
+            sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.RECEIPT_EMPTY_STATE}
             onPress={() => {
                 if (!transactionID) {
                     return;

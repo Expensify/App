@@ -1,4 +1,4 @@
-import {addPendingNewTransactionIDs} from '@libs/actions/IOU/PendingNewTransactions';
+import {flagNewTransactionForChatPreview} from '@libs/actions/IOU/PendingNewTransactions';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import {getPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
@@ -13,6 +13,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import dismissModalAndOpenReportInInboxTab from './dismissModalAndOpenReportInInboxTab';
+import getModalRouteOnTop from './getModalRouteOnTop';
 import isReportTopmostSplitNavigator from './isReportTopmostSplitNavigator';
 import isSearchTopmostFullScreenRoute from './isSearchTopmostFullScreenRoute';
 
@@ -32,8 +33,8 @@ type NavigateAfterExpenseCreateParams = {
     /** Whether the destination report already contains transactions */
     hasMultipleTransactions: boolean;
 
-    /** Whether to record the transaction ID in the report's pendingNewTransactionIDs metadata, used to highlight the newly-added row */
-    shouldAddPendingNewTransactionIDs?: boolean;
+    /** Whether `activeReportID` is the chat whose preview shows this transaction, which only the caller knows. */
+    shouldFlagNewTransactionForChatPreview: boolean;
 
     /** Whether to perform navigation, or only run the side effects */
     shouldNavigate?: boolean;
@@ -75,7 +76,7 @@ function navigateAfterExpenseCreate({
     isFromGlobalCreate,
     isInvoice,
     hasMultipleTransactions,
-    shouldAddPendingNewTransactionIDs = false,
+    shouldFlagNewTransactionForChatPreview,
     shouldNavigate = true,
     isLookingAroundUser = false,
     isSelfDMDestination = false,
@@ -91,8 +92,8 @@ function navigateAfterExpenseCreate({
         if (shouldNavigate) {
             dismissModalAndOpenReportInInboxTab(activeReportID, isInvoice, hasMultipleTransactions, transactionID);
         }
-        if (shouldAddPendingNewTransactionIDs) {
-            addPendingNewTransactionIDs(activeReportID, transactionID);
+        if (shouldFlagNewTransactionForChatPreview) {
+            flagNewTransactionForChatPreview({chatReportID: activeReportID, transactionID});
         }
         return;
     }
@@ -116,6 +117,9 @@ function navigateAfterExpenseCreate({
     setPendingSubmitFollowUpAction(followUpAction);
 
     const queryString = buildCannedSearchQuery({type});
+
+    // Uses the same check as REPLACE_FULLSCREEN_UNDER_RHP, which reveals under any modal, not only the RHP.
+    const isModalOnTop = () => !!getModalRouteOnTop(navigationRef.getRootState());
     const navigateToSearch = () => {
         // On the fast path, onConfirm already cleared the flag and dismissed the modal,
         // so this branch is only reached on the slow path (user submitted before the
@@ -132,8 +136,10 @@ function navigateAfterExpenseCreate({
             } else {
                 Log.info('[IOU] navigateToSearch: already on matching Search root with RHP dismissed - no-op');
             }
-        } else {
+        } else if (isModalOnTop()) {
             Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query: queryString, searchKey}));
+        } else {
+            Log.info('[IOU] navigateToSearch: no modal on top - no-op');
         }
     };
 

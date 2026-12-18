@@ -20,6 +20,7 @@ type ThemeColors = {
     border: Color;
     borderLighter: Color;
     borderFocus: Color;
+    borderSelected: Color;
     icon: Color;
     iconMenu: Color;
     iconHovered: Color;
@@ -75,6 +76,7 @@ type ThemeColors = {
     textDark: Color;
     textReversed: Color;
     textBackground: Color;
+    textSelectionBackground: Color;
     textMutedReversed: Color;
     textError: Color;
     textSuccess: Color;
@@ -108,6 +110,8 @@ type ThemeColors = {
     badgeDangerBG: Color;
     badgeSuccessText: Color;
     badgeDangerText: Color;
+    badgeInfoBG: Color;
+    badgeInfoText: Color;
     badgeAdHoc: Color;
     badgeAdHocHover: Color;
     badgeOfferBG: Color;
@@ -136,7 +140,7 @@ type ThemeColors = {
     trialTimer: Color;
 
     reportStatusBadge: Record<
-        'draft' | 'outstanding' | 'paid' | 'approved' | 'closed' | 'deleted' | 'unreported',
+        'draft' | 'outstanding' | 'paid' | 'approved' | 'closed' | 'deleted' | 'unreported' | 'canceled',
         {
             backgroundColor: Color;
             textColor: Color;

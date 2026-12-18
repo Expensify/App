@@ -1,16 +1,14 @@
 import PrevNextButtons from '@components/PrevNextButtons';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
-import Text from '@components/Text';
 
 import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useSearchSections from '@hooks/useSearchSections';
+import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {startSpan} from '@libs/telemetry/activeSpans';
-
-import Navigation from '@navigation/Navigation';
+import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
 import {saveLastSearchParams} from '@userActions/ReportNavigation';
 import {search} from '@userActions/Search';
@@ -23,8 +21,10 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {startTransition, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+
+import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
 
 type MoneyRequestReportNavigationProps = {
     reportID?: string;
@@ -129,6 +129,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     // Lightweight subscriptions only: the current search query and its loading flag. These never mount
     // the heavy useSearchSections subscription set, so the fast context path stays cheap.
     const [lastSearchQuery] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY);
+    const shouldReturnTripRooms = useShouldReturnTripRooms(lastSearchQuery?.queryJSON?.type);
     const [isSearchLoading = false] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${lastSearchQuery?.queryJSON?.hash}`, {selector: searchLoadingSelector});
 
     // Fast path: use the pre-computed IDs from the search context when they are usable and no page is in
@@ -199,17 +200,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
         if (!reportId) {
             return;
         }
-        startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_${reportId}`, {
-            name: 'ReportNavigation',
-            op: CONST.TELEMETRY.SPAN_OPEN_REPORT,
-        });
-        startTransition(() => {
-            Navigation.setParams({
-                reportID: reportId,
-                reportActionID: undefined,
-                referrer: undefined,
-            });
-        });
+        openReportInPlace(reportId);
     };
 
     const goToNextReport = () => {
@@ -230,6 +221,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
                     searchKey: lastSearchQuery.searchKey,
                     isLoading: isSearchLoading,
                     shouldUpdateLastSearchParams: true,
+                    shouldReturnTripRooms,
                 });
             });
         }
@@ -255,15 +247,18 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
             {shouldDisplayNavigationArrows && (
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                     {!shouldDisplayNarrowVersion && (
-                        <Text style={[styles.mutedTextLabel, styles.textAlignRight, styles.tabularNums]}>
-                            {translate('common.currentOfTotal', {current: currentIndex + 1, total: allReportsCount})}
-                        </Text>
+                        <MoneyRequestReportNavigationCounter
+                            current={currentIndex + 1}
+                            total={allReportsCount}
+                        />
                     )}
                     <PrevNextButtons
                         isPrevButtonDisabled={hidePrevButton}
                         isNextButtonDisabled={hideNextButton}
                         onNext={goToNextReport}
                         onPrevious={goToPrevReport}
+                        previousAccessibilityLabel={translate('common.previousReport')}
+                        nextAccessibilityLabel={translate('common.nextReport')}
                     />
                 </View>
             )}

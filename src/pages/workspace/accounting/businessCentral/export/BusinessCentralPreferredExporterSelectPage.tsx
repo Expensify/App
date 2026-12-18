@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearBusinessCentralErrorField, updateBusinessCentralExporter} from '@libs/actions/connections/BusinessCentral';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -35,9 +35,8 @@ function BusinessCentralPreferredExporterSelectPage({policy}: WithPolicyConnecti
     const savedExporter = businessCentralConfig?.export?.exporter;
 
     // We use the logical OR (||) here instead of ?? because `exporter` could be an empty string on a fresh connection
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
     const exporter = savedExporter || policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.getRoute(policyID) : undefined;
 
     const data: ExporterListItem[] =

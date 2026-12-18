@@ -3,16 +3,19 @@ import type {TransactionListItemType} from '@components/Search/SearchList/ListIt
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
-import type {OriginalMessageIOU, Policy, Report, ReportAction, ReportLoadingState, Transaction} from '@src/types/onyx';
+import type {CardList, OriginalMessageIOU, Policy, PolicyCategories, Report, ReportAction, ReportLoadingState, Transaction, TransactionViolations} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {getStableReportSelector} from '@selectors/Report';
+
+import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
 import {getLatestErrorField} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
 import {isPaidGroupPolicy} from './PolicyUtils';
-import {getIOUActionForTransactionID, getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction} from './ReportActionsUtils';
+import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction, isSentMoneyReportAction} from './ReportActionsUtils';
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
@@ -21,11 +24,12 @@ import {
     hasOnlyNonReimbursableTransactions,
     hasUpdatedTotal,
     isInvoiceReport,
+    isIOUReport,
     isMoneyRequestReport,
     isOneTransactionReport,
     isReportTransactionThread,
 } from './ReportUtils';
-import {getSupersededPendingCardTransactionIDs, isTransactionPendingDelete} from './TransactionUtils';
+import {getSupersededPendingCardTransactionIDs, getVisibleTransactionViolations, isTransactionPendingDelete} from './TransactionUtils';
 
 /**
  * The key of a reject the backend recorded against an expense it has already moved. It reports those under the
@@ -46,12 +50,45 @@ function isSelectableReportTransaction(transaction: OnyxEntry<Transaction>): boo
  * is dismissed, and its checkbox is disabled, so counting it would hide those actions for good.
  */
 function isEveryReportTransactionSelected(transactions: Transaction[], selectedTransactionIDs: string[]): boolean {
-    const selectableTransactions = transactions.filter(isSelectableReportTransaction);
-    if (selectedTransactionIDs.length === 0 || selectableTransactions.length === 0) {
+    if (selectedTransactionIDs.length === 0) {
         return false;
     }
     const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    return selectableTransactions.every((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
+    let hasSelectableTransaction = false;
+    for (const transaction of transactions) {
+        if (!isSelectableReportTransaction(transaction)) {
+            continue;
+        }
+        if (!selectedTransactionIDSet.has(transaction.transactionID)) {
+            return false;
+        }
+        hasSelectableTransaction = true;
+    }
+    return hasSelectableTransaction;
+}
+
+/** On a Submit workspace, Submit is blocked once this many of the report's expenses are selected */
+const SUBMIT_POLICY_BLOCKING_SELECTION_COUNT = 2;
+
+/**
+ * Counts the selected expenses that are on this report, so an expense the report doesn't hold can't block Submit. It stops
+ * at `limit`, since callers only need to know whether the count reaches it.
+ */
+function getSelectedReportTransactionCountUpTo(transactions: Transaction[], selectedTransactionIDs: string[], limit: number): number {
+    if (selectedTransactionIDs.length === 0) {
+        return 0;
+    }
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    let count = 0;
+    for (const transaction of transactions) {
+        if (count >= limit) {
+            break;
+        }
+        if (selectedTransactionIDSet.has(transaction.transactionID)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 function isBillableEnabledOnPolicy(policy: Policy | OnyxEntry<Policy> | undefined): boolean {
@@ -84,24 +121,6 @@ function isActionVisibleOnMoneyRequestReport(action: ReportAction, shouldShowCre
 }
 
 /**
- * Give a list of report actions and a list of transactions,
- * function will return a list of reportIDs for the threads for the IOU parent action of every transaction.
- * It is used in UI to allow for navigation to "sibling" transactions when opening a single transaction (report) view.
- */
-function getThreadReportIDsForTransactions(reportActions: ReportAction[], transactions: Transaction[]) {
-    return transactions
-        .map((transaction) => {
-            if (isTransactionPendingDelete(transaction)) {
-                return;
-            }
-
-            const action = getIOUActionForTransactionID(reportActions, transaction.transactionID);
-            return action?.childReportID;
-        })
-        .filter((reportID): reportID is string => !!reportID);
-}
-
-/**
  * Returns a correct reportID for a given TransactionListItemType for navigation/displaying purposes.
  */
 function getReportIDForTransaction(transactionItem: TransactionListItemType, IOUTransactionID?: string) {
@@ -115,6 +134,8 @@ function getReportIDForTransaction(transactionItem: TransactionListItemType, IOU
  * Filters all available transactions and returns the ones that belong to not removed action and not removed parent action.
  */
 function getAllNonDeletedTransactions(transactions: OnyxCollection<Transaction>, reportActions: ReportAction[], isOffline = false, includeOrphanedTransactions = false) {
+    const iouActionByTransactionID = getIOUActionsByTransactionID(reportActions);
+
     const nonDeletedTransactions = Object.values(transactions ?? {}).filter((transaction): transaction is Transaction => {
         if (!transaction) {
             return false;
@@ -129,7 +150,7 @@ function getAllNonDeletedTransactions(transactions: OnyxCollection<Transaction>,
             return true;
         }
 
-        const action = getIOUActionForTransactionID(reportActions, transaction.transactionID);
+        const action = iouActionByTransactionID.get(transaction.transactionID);
         if (!action && includeOrphanedTransactions) {
             return true;
         }
@@ -166,10 +187,27 @@ function isSingleTransactionReport(report: OnyxEntry<Report>, transactions: Tran
  * Returns whether a "table" ReportView/MoneyRequestReportView should be used for the report.
  *
  * If report is a special "transaction thread" we want to use other Report views.
- * Likewise, if report has only 1 connected transaction, then we also use other views.
+ * A single expense stays inline unless its report is eligible for the beta-gated table preference.
  */
-function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[]) {
-    return !isReportTransactionThread(report) && !isSingleTransactionReport(report, transactions);
+function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[], shouldUseSingleExpenseTableView = false, reportActions: ReportAction[] = []) {
+    return (
+        !isReportTransactionThread(report) &&
+        (!isSingleTransactionReport(report, transactions) || (shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, transactions, reportActions)))
+    );
+}
+
+/**
+ * Invoices and sent-money reports keep their existing single-expense presentation. Moving a sent-money report to a
+ * workspace turns it into an expense report but keeps its pay action, so only an IOU report counts as one.
+ */
+function canUseSingleExpenseTableView(report: OnyxEntry<Report>, transactions: Transaction[], reportActions: ReportAction[]) {
+    return (
+        isMoneyRequestReport(report) &&
+        !isInvoiceReport(report) &&
+        !isReportTransactionThread(report) &&
+        isSingleTransactionReport(report, transactions) &&
+        !(isIOUReport(report) && reportActions.some(isSentMoneyReportAction))
+    );
 }
 
 function shouldWaitForTransactions(
@@ -245,17 +283,90 @@ const getTotalAmountForIOUReportPreviewButton = (
     return convertToDisplayString(totalDisplaySpend, report?.currency);
 };
 
+const EMPTY_VIOLATIONS: TransactionViolations = [];
+
+/**
+ * Returns the violations of a report row's transaction that the current user can see. Returns the stable
+ * EMPTY_VIOLATIONS reference for the common no-violations case so the row's props stay referentially stable.
+ */
+function getVisibleReportRowViolations(
+    transaction: Transaction,
+    violations: OnyxEntry<TransactionViolations>,
+    email: string,
+    accountID: number,
+    report: OnyxEntry<Report>,
+    ownerLogin: string | undefined,
+    policy: OnyxEntry<Policy>,
+): TransactionViolations {
+    if (!violations?.length) {
+        return EMPTY_VIOLATIONS;
+    }
+    const visibleViolations = getVisibleTransactionViolations(transaction, violations, email, accountID, report, ownerLogin, policy);
+    return visibleViolations.length === 0 ? EMPTY_VIOLATIONS : visibleViolations;
+}
+
+function getReportRowPolicy(policy: OnyxEntry<Policy>): OnyxEntry<Policy> {
+    if (!policy) {
+        return policy;
+    }
+    const {employeeList, lastModified, pendingFields, errors, errorFields, isLoading, ...rowPolicy} = policy;
+    return rowPolicy;
+}
+
+function getReportRowPolicyCategories(policyCategories: OnyxEntry<PolicyCategories>, category: string | undefined): PolicyCategories | undefined {
+    const rowCategory = category ? policyCategories?.[category] : undefined;
+    const rowCategories = rowCategory && category ? {[category]: rowCategory} : undefined;
+    if (hasAnyCategoryGLCode(rowCategories)) {
+        return rowCategories;
+    }
+
+    // CategoryGLCodeCell stays editable only when the workspace has any GL code, so keep one GL-coded category even if the row's category has none.
+    const glCodeCategory = Object.entries(policyCategories ?? {}).find(
+        ([name, policyCategory]) =>
+            !!policyCategory?.enabled && policyCategory.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !!getCategoryGLCode(policyCategories, name).trim(),
+    );
+    if (!glCodeCategory) {
+        return rowCategories;
+    }
+    const [glCodeCategoryName, glCodePolicyCategory] = glCodeCategory;
+    return {...rowCategories, [glCodeCategoryName]: glCodePolicyCategory};
+}
+
+function getReportRowReport(report: OnyxEntry<Report>): OnyxEntry<Report> {
+    const stableReport = getStableReportSelector(report);
+    if (!stableReport) {
+        return stableReport;
+    }
+    const {unheldTotal, unheldNonReimbursableTotal, ...rowReport} = stableReport;
+    return rowReport;
+}
+
+const EMPTY_CARDS: CardList = {};
+
+function getReportRowCards(cards: OnyxEntry<CardList>, cardID: number | undefined): CardList {
+    const card = cardID ? cards?.[cardID] : undefined;
+    return card && cardID ? {[cardID]: card} : EMPTY_CARDS;
+}
+
 export {
+    EMPTY_VIOLATIONS,
+    getReportRowCards,
+    getReportRowPolicy,
+    getReportRowPolicyCategories,
+    getReportRowReport,
+    getVisibleReportRowViolations,
     isActionVisibleOnMoneyRequestReport,
-    getThreadReportIDsForTransactions,
     getReportIDForTransaction,
     getTotalAmountForIOUReportPreviewButton,
     getAllNonDeletedTransactions,
     isSingleTransactionReport,
     shouldDisplayReportTableView,
+    canUseSingleExpenseTableView,
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getTransactionRejectErrorKey,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
+    getSelectedReportTransactionCountUpTo,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
 };

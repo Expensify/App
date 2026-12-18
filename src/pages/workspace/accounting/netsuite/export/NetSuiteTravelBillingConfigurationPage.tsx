@@ -3,24 +3,22 @@ import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
-import useIsUnifiedConnectionsBetaEnabled from '@hooks/useIsUnifiedConnectionsBetaEnabled';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Parser from '@libs/Parser';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
 import TravelBillingContinuousReconciliationSection from '@pages/workspace/accounting/common/TravelBillingContinuousReconciliationSection';
-import {getAccountingSettingsRoute} from '@pages/workspace/connections/utils';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES from '@src/ROUTES';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ValueOf} from 'type-fest';
 
@@ -33,6 +31,7 @@ type NetSuiteSectionType = {
     subscribedSettings: string[];
     pendingAction?: PendingAction;
     brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
+    sentryLabel: SentryLabel;
 };
 
 const payableAccountSetting = [CONST.NETSUITE_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT];
@@ -43,8 +42,6 @@ function NetSuiteTravelBillingConfigurationPage({policy}: WithPolicyConnectionsP
     const styles = useThemeStyles();
 
     const policyID = policy?.id ?? String(CONST.DEFAULT_NUMBER_ID);
-    const isUnifiedConnectionsBetaEnabled = useIsUnifiedConnectionsBetaEnabled();
-    const netSuiteExportBackPath = createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT.path, getAccountingSettingsRoute(isUnifiedConnectionsBetaEnabled, policyID));
     const config = policy?.connections?.netsuite?.options?.config;
 
     const {payableList} = policy?.connections?.netsuite?.options?.data ?? {};
@@ -54,6 +51,7 @@ function NetSuiteTravelBillingConfigurationPage({policy}: WithPolicyConnectionsP
         {
             title: travelPayableAccount?.name,
             description: translate('workspace.netsuite.nonReimbursableJournalPostingAccount'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.TRAVEL_BILLING_ROW.JOURNAL_POSTING_ACCOUNT,
             onPress: () => {
                 if (!policyID) {
                     return;
@@ -69,6 +67,7 @@ function NetSuiteTravelBillingConfigurationPage({policy}: WithPolicyConnectionsP
                 ? translate(`workspace.netsuite.journalPostingPreference.values.${config.travelInvoicingJournalPostingPreference}`)
                 : translate(`workspace.netsuite.journalPostingPreference.values.${CONST.NETSUITE_JOURNAL_POSTING_PREFERENCE.JOURNALS_POSTING_INDIVIDUAL_LINE}`),
             description: translate('workspace.netsuite.journalPostingPreference.label'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.TRAVEL_BILLING_ROW.JOURNAL_POSTING_PREFERENCE,
             onPress: () => {
                 if (!policyID) {
                     return;
@@ -84,14 +83,14 @@ function NetSuiteTravelBillingConfigurationPage({policy}: WithPolicyConnectionsP
     return (
         <ConnectionLayout
             displayName="NetSuiteTravelBillingConfigurationPage"
-            headerTitle="workspace.common.travelInvoicing"
+            headerTitle="workspace.common.travelBilling"
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             contentContainerStyle={styles.pb2}
             titleStyle={styles.ph5}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            onBackButtonPress={() => Navigation.goBack(netSuiteExportBackPath)}
+            onBackButtonPress={() => Navigation.goBack()}
         >
             <MenuItemField
                 name={translate('workspace.accounting.exportAs')}
@@ -107,6 +106,7 @@ function NetSuiteTravelBillingConfigurationPage({policy}: WithPolicyConnectionsP
                     errorRowStyles={[styles.ph5]}
                 >
                     <MenuItemField
+                        sentryLabel={section.sentryLabel}
                         name={section.description}
                         onPress={section.onPress}
                         value={section.title}
@@ -118,6 +118,8 @@ function NetSuiteTravelBillingConfigurationPage({policy}: WithPolicyConnectionsP
             <TravelBillingContinuousReconciliationSection
                 policy={policy}
                 connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.TRAVEL_BILLING_CONTINUOUS_RECONCILIATION_SWITCH.NETSUITE}
+                reconciliationAccountSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.TRAVEL_BILLING_RECONCILIATION_ACCOUNT.NETSUITE}
                 isAutoSyncEnabled={!!policy?.connections?.netsuite?.config?.autoSync?.enabled}
                 isPayableAccountSet={!!config?.travelInvoicingPayableAccountID}
             />

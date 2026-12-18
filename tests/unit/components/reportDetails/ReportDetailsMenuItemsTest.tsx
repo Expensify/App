@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -12,6 +12,8 @@ import Navigation from '@libs/Navigation/Navigation';
 import ReportDetailsMenuItems from '@pages/DynamicReportDetailsPage/ReportDetailsMenuItems';
 import type {ReportDetailsRequestData} from '@pages/DynamicReportDetailsPage/types';
 
+import * as ReportActions from '@userActions/Report';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
@@ -24,11 +26,12 @@ import {createRandomReport} from '../../../utils/collections/reports';
 import createMock from '../../../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@components/MenuItem', () => {
+// Every row, preset or composed, draws its title through this leaf, so it marks one row per title
+jest.mock('@components/MenuItem/leaves/content/MenuItemTitle', () => {
     const {Text} = jest.requireActual<Record<string, React.FC<Record<string, unknown>>>>('react-native');
     return {
         __esModule: true,
-        default: ({title}: {title: string}) => <Text testID="menuRow">{title}</Text>,
+        default: ({children}: {children: string}) => <Text testID="menuRow">{children}</Text>,
     };
 });
 jest.mock('@hooks/useOnyx', () => {
@@ -66,6 +69,12 @@ async function renderMenu(requestData?: ReportDetailsRequestData) {
             </CurrentUserPersonalDetailsContext.Provider>
         </OnyxListItemProvider>,
     );
+    await waitForBatchedUpdatesWithAct();
+}
+
+async function leaveFromMenu() {
+    await renderMenu();
+    fireEvent.press(screen.getByLabelText('Leave'), {type: 'press'});
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -182,6 +191,53 @@ describe('ReportDetailsMenuItems', () => {
         expect(getRenderedRows()).toEqual(['Go to room', 'Invite', 'Settings', 'Leave']);
     });
 
+    it('should pass the stored Concierge chat, intro choice and onboarding status to leaveRoom when leaving a room', async () => {
+        // Given a room plus non-default onboarding data, because leaving the room the user was routed to sends them back
+        // to Concierge and leaveRoom uses the intro choice and tour status to decide what that chat shows
+        const conciergeReportID = '500';
+        const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
+        const leaveRoom = jest.spyOn(ReportActions, 'leaveRoom').mockImplementation(() => {});
+        await seedReport(buildChat(CONST.REPORT.CHAT_TYPE.POLICY_ROOM));
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, introSelected);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
+        });
+
+        // When the user leaves the room from the menu
+        await leaveFromMenu();
+
+        // Then the room is left once, and the stored Concierge chat, intro choice, tour status and guided setup status
+        // still reach leaveRoom
+        expect(leaveRoom).toHaveBeenCalledTimes(1);
+        // conciergeReportID
+        expect(leaveRoom.mock.lastCall?.[2]).toBe(conciergeReportID);
+        // introSelected
+        expect(leaveRoom.mock.lastCall?.[3]).toEqual(introSelected);
+        // isSelfTourViewed
+        expect(leaveRoom.mock.lastCall?.[4]).toBe(true);
+        // hasCompletedGuidedSetupFlow
+        expect(leaveRoom.mock.lastCall?.[5]).toBe(false);
+    });
+
+    it('should tell leaveGroupChat to clear the quick action when it points at the group chat being left', async () => {
+        // Given a group chat that the stored quick action targets, because the quick action would point at a chat the
+        // user can no longer open once they leave
+        const leaveGroupChat = jest.spyOn(ReportActions, 'leaveGroupChat').mockImplementation(() => {});
+        await seedReport(buildChat(CONST.REPORT.CHAT_TYPE.GROUP));
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, {action: CONST.QUICK_ACTIONS.SEND_MONEY, chatReportID: reportID});
+        });
+
+        // When the user leaves the group chat from the menu
+        await leaveFromMenu();
+
+        // Then the group chat is left once, and the stored quick action still reaches leaveGroupChat as the clear flag
+        expect(leaveGroupChat).toHaveBeenCalledTimes(1);
+        // shouldClearQuickAction
+        expect(leaveGroupChat.mock.lastCall?.[1]).toBe(true);
+    });
+
     it('should render Go to workspace instead of Go to room when the room is already open behind the page', async () => {
         // Given a workspace chat of a policy the user administers, while that chat is the screen behind the Details page
         const policyID = 'ABC';
@@ -237,7 +293,7 @@ describe('ReportDetailsMenuItems', () => {
         expect(getRenderedRows()).toEqual(['Members', 'Settings', 'Mark as incomplete']);
     });
 
-    it('should render the track expense rows between Settings and the later rows', async () => {
+    it('should render the track expense destinations after Settings without Leave', async () => {
         // Given a thread on a track expense in the self DM, with its request data mounted
         const selfDMReportID = '300';
         const parentReportActionID = '301';
@@ -257,7 +313,7 @@ describe('ReportDetailsMenuItems', () => {
         // When the menu renders for the money case
         await renderMenu(requestData);
 
-        // Then both submit destinations render right after Settings, as the inline track pushes did
-        expect(getRenderedRows()).toEqual(['Members', 'Settings', 'Submit to a friend', 'Submit to my employer', 'Leave']);
+        // Then both submit destinations follow Settings, without Leave because tracked expenses keep their participants
+        expect(getRenderedRows()).toEqual(['Members', 'Settings', 'Submit to a friend', 'Submit to my employer']);
     });
 });

@@ -885,6 +885,42 @@ describe('DistanceRequestUtils', () => {
             expect(result).toBe('3.49 mi @ $0.67 / mi');
         });
 
+        it('formats a $0 rate instead of treating it as pending', () => {
+            // Given a 12 mile route on a $0 rate
+            // When the distance merchant is built
+            const result = DistanceRequestUtils.getDistanceMerchant(
+                true,
+                DistanceRequestUtils.convertToDistanceInMeters(12, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                0,
+                'USD',
+                translateLocal,
+                toLocaleDigitMock,
+                getCurrencySymbolMock,
+            );
+
+            // Then it shows the $0 rate, since $0 is a real rate rather than a missing one
+            expect(result).toBe('12.00 mi @ $0.00 / mi');
+        });
+
+        it('returns pending when there is no rate', () => {
+            // Given a 12 mile route whose rate hasn't been resolved
+            // When the distance merchant is built
+            const result = DistanceRequestUtils.getDistanceMerchant(
+                true,
+                DistanceRequestUtils.convertToDistanceInMeters(12, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                undefined,
+                'USD',
+                translateLocal,
+                toLocaleDigitMock,
+                getCurrencySymbolMock,
+            );
+
+            // Then it shows pending until a rate is known
+            expect(result).toBe(translateLocal('iou.fieldPending'));
+        });
+
         it('formats zero reimbursable commuter distance', () => {
             const result = DistanceRequestUtils.getDistanceMerchant(
                 true,
@@ -943,6 +979,24 @@ describe('DistanceRequestUtils', () => {
         it('should return out-of-policy message for workspace expenses with invalid rate', () => {
             const result = DistanceRequestUtils.getRateForExpenseDisplay('Default Rate', true, ...rateParams);
             expect(result).toBe(translateLocal('common.rateOutOfPolicy'));
+        });
+
+        it('should format a $0 rate for P2P expenses', () => {
+            // Given a P2P distance expense on a $0 rate
+            // When its rate is formatted for display
+            const result = DistanceRequestUtils.getRateForExpenseDisplay(undefined, false, 'mi', 0, 'USD', translateLocal, toLocaleDigitMock, getCurrencySymbolMock, false);
+
+            // Then it reads as $0 per mile
+            expect(result).toBe(`$0 / ${translateLocal('common.mile')}`);
+        });
+
+        it('should show the actual $0 rate rather than the default rate label while offline', () => {
+            // Given a P2P distance expense on a $0 rate while offline
+            // When its rate is formatted for display
+            const result = DistanceRequestUtils.getRateForExpenseDisplay(undefined, false, 'mi', 0, 'USD', translateLocal, toLocaleDigitMock, getCurrencySymbolMock, true);
+
+            // Then the $0 rate is shown, as the offline default rate label is only for a rate that isn't known
+            expect(result).toBe(`$0 / ${translateLocal('common.mile')}`);
         });
     });
 
@@ -1023,7 +1077,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
 
             // Then the equivalent rate is chosen so the expense is not repriced
-            expect(result?.customUnitRateID).toBe('MATCHING_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'MATCHING_RATE_ID'}, isMatchingRate: true});
         });
 
         it('does not match a disabled rate and falls back to the default rate', () => {
@@ -1037,7 +1091,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
 
             // Then the default rate is used instead
-            expect(result?.customUnitRateID).toBe('DEFAULT_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false});
         });
 
         it('does not match a rate with the same value in a different currency', () => {
@@ -1051,7 +1105,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
 
             // Then it is not treated as a match
-            expect(result?.customUnitRateID).toBe('DEFAULT_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false});
         });
 
         it('does not match any rate when the destination policy uses a different distance unit', () => {
@@ -1068,7 +1122,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
 
             // Then the unit mismatch disqualifies the whole policy from matching and the default rate is used
-            expect(result?.customUnitRateID).toBe('DEFAULT_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false});
         });
 
         it('does not match a value-matching rate whose date range excludes the expense date', () => {
@@ -1082,7 +1136,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
 
             // Then the default rate is used
-            expect(result?.customUnitRateID).toBe('DEFAULT_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false});
         });
 
         it('picks the narrowest date range when several rates match the current value', () => {
@@ -1097,7 +1151,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
 
             // Then the narrower range wins, matching the date ranking used everywhere else
-            expect(result?.customUnitRateID).toBe('MATCHING_H1_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'MATCHING_H1_RATE_ID'}, isMatchingRate: true});
         });
 
         it('returns undefined when the destination policy has no enabled rate', () => {
@@ -1127,7 +1181,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction, policy});
 
             // Then the P2P rate value is matched against the destination policy
-            expect(result?.customUnitRateID).toBe('MATCHING_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'MATCHING_RATE_ID'}, isMatchingRate: true});
         });
 
         it('matches a P2P expense against the unit saved on the transaction, not the loaded global default unit', () => {
@@ -1148,7 +1202,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction, policy});
 
             // Then the kilometer rate still matches, so the expense is not repriced by the fallback rate
-            expect(result?.customUnitRateID).toBe('MATCHING_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'MATCHING_RATE_ID'}, isMatchingRate: true});
         });
 
         it('does not match a P2P expense against a destination policy whose unit differs from the transaction unit', () => {
@@ -1166,7 +1220,7 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction, policy});
 
             // Then the unit mismatch disqualifies the match and the destination's default rate is used
-            expect(result?.customUnitRateID).toBe('DEFAULT_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false});
         });
 
         it('uses the modified date over the created date when checking rate eligibility', () => {
@@ -1181,7 +1235,210 @@ describe('DistanceRequestUtils', () => {
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction, policy, currentRate});
 
             // Then the rate valid for the modified date is matched
-            expect(result?.customUnitRateID).toBe('MATCHING_2025_RATE_ID');
+            expect(result).toMatchObject({rate: {customUnitRateID: 'MATCHING_2025_RATE_ID'}, isMatchingRate: true});
+        });
+
+        it.each([
+            {endDate: '2026-03-14', isMatchingRate: false},
+            {endDate: '2026-03-15', isMatchingRate: true},
+        ])('distinguishes an equivalent fallback from an eligible match ending on $endDate', ({endDate, isMatchingRate}) => {
+            // Given a destination whose only enabled rate has the same value as the source rate
+            const policy = buildDestinationPolicy({ONLY_RATE_ID: buildRate('ONLY_RATE_ID', 70, {endDate})});
+
+            // When selecting a rate for the expense date
+            const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
+
+            // Then the selected ID alone does not imply that it was an eligible equivalent match
+            expect(result).toMatchObject({rate: {customUnitRateID: 'ONLY_RATE_ID'}, isMatchingRate});
+        });
+
+        describe('selection reason', () => {
+            it('returns true for a selected rate equivalent to the current rate', () => {
+                // Given a selected rate with the same value, currency and unit as the current rate
+                const policy = buildDestinationPolicy({MATCHING_RATE_ID: buildRate('MATCHING_RATE_ID', 70)});
+                // When checking whether the expense keeps its price
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
+                // Then the eligible equivalent rate preserves its price
+                expect(result?.isMatchingRate).toBe(true);
+            });
+            it('returns false for a different default rate', () => {
+                // Given the destination default differs from the current rate
+                const policy = buildDestinationPolicy({DEFAULT_RATE_ID: defaultRate});
+                // When selecting the rate
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
+                // Then the expense must be recalculated
+                expect(result?.isMatchingRate).toBe(false);
+            });
+            it('matches the saved P2P rate and unit without a resolved current rate', () => {
+                // Given a P2P expense saved in kilometers
+                const transaction = buildTransaction({
+                    comment: {customUnit: {customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, defaultP2PRate: 70, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS}},
+                });
+                const policy = buildDestinationPolicy({MATCHING_RATE_ID: buildRate('MATCHING_RATE_ID', 70)}, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+                // When selecting its destination rate
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction, policy});
+                // Then the saved P2P value is an eligible match
+                expect(result?.isMatchingRate).toBe(true);
+            });
+            it('treats an unknown non-P2P source rate as a fallback', () => {
+                // Given a workspace rate that could not be resolved
+                const policy = buildDestinationPolicy({DEFAULT_RATE_ID: buildRate('DEFAULT_RATE_ID', 70)});
+                // When selecting without a source rate
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy});
+                // Then no equivalent rate is known
+                expect(result?.isMatchingRate).toBe(false);
+            });
+        });
+    });
+
+    describe('getRateDisplayName', () => {
+        const baseName = 'Cars & Vans (Diesel/Hybrid) - Up to 1600cc';
+        const governmentAttributes = {governmentRate: {sourceRateID: 'GB_2026-06-01', rate: 14, startDate: '2026-06-01'}};
+
+        it('strips a trailing date range suffix from an ended government band', () => {
+            // Given an ended government band whose name carries the date range the backend appends for uniqueness
+            const rate = {name: `${baseName} - 6/1/26 - 8/31/26`, startDate: '2026-06-01', endDate: '2026-08-31', attributes: governmentAttributes};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the suffix is removed, because the date range is already shown next to the name
+            expect(result).toBe(baseName);
+        });
+
+        it('strips a trailing "From" suffix from a government band', () => {
+            // Given an open-ended government band whose name carries a "From" date suffix
+            const rate = {name: `${baseName} - From 9/1/26`, startDate: '2026-09-01', attributes: governmentAttributes};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the suffix is removed
+            expect(result).toBe(baseName);
+        });
+
+        it('keeps the suffix on a custom dated rate', () => {
+            // Given a custom rate with dates that a user named with a date on purpose, so it has no government rate snapshot
+            const rate = {name: 'Summer - 6/1/26 - 8/31/26', startDate: '2026-06-01', endDate: '2026-08-31'};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the name is unchanged, because the backend only adds the suffix to government rates
+            expect(result).toBe(rate.name);
+        });
+
+        it('leaves names that start with a date unchanged', () => {
+            // Given a government rate whose name puts the date range first
+            const rate = {name: '4/6/26 - 4/5/27 United Kingdom', startDate: '2026-04-06', endDate: '2027-04-05', attributes: governmentAttributes};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the name is unchanged, because only a trailing suffix is stripped
+            expect(result).toBe(rate.name);
+        });
+
+        it('leaves names without a suffix unchanged', () => {
+            // Given a government rate whose name has no date suffix
+            const rate = {name: baseName, startDate: '2026-09-01', attributes: governmentAttributes};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the name is unchanged
+            expect(result).toBe(baseName);
+        });
+
+        it('ignores a date in the middle of a name', () => {
+            // Given a government rate whose name has a date that isn't at the end
+            const rate = {name: `${baseName} - 6/1/26 - 8/31/26 (Legacy)`, startDate: '2026-06-01', endDate: '2026-08-31', attributes: governmentAttributes};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the name is unchanged
+            expect(result).toBe(rate.name);
+        });
+
+        it('returns the raw name when stripping would leave it empty', () => {
+            // Given a government rate whose whole name is a date suffix
+            const rate = {name: ' - 6/1/26 - 8/31/26', startDate: '2026-06-01', endDate: '2026-08-31', attributes: governmentAttributes};
+
+            // When getting its display name
+            const result = DistanceRequestUtils.getRateDisplayName(rate);
+
+            // Then the raw name is kept so the rate still has a visible name
+            expect(result).toBe(rate.name);
+        });
+    });
+
+    describe('getRateNameWithDateSuffix', () => {
+        const governmentAttributes = {governmentRate: {sourceRateID: 'GB_2026-09-01', rate: 14, startDate: '2026-09-01'}};
+
+        it('appends the hidden date suffix to the edited name', () => {
+            // Given a government band whose date suffix is hidden in the editors
+            const rate = {name: 'Cars - From 9/1/26', startDate: '2026-09-01', attributes: governmentAttributes};
+
+            // When the user renames it from "Cars" to "Vans"
+            const result = DistanceRequestUtils.getRateNameWithDateSuffix(rate, 'Vans');
+
+            // Then the saved name keeps the original suffix, so Onyx and the API still get the full raw name
+            expect(result).toBe('Vans - From 9/1/26');
+        });
+
+        it('returns the edited name as is when no suffix is hidden', () => {
+            // Given a custom dated rate that keeps its date in the editors, because it has no government rate snapshot
+            const rate = {name: 'Summer - 6/1/26 - 8/31/26', startDate: '2026-06-01', endDate: '2026-08-31'};
+
+            // When the user renames it
+            const result = DistanceRequestUtils.getRateNameWithDateSuffix(rate, 'Winter');
+
+            // Then nothing is appended, because the editors showed the full name
+            expect(result).toBe('Winter');
+        });
+
+        it('keeps an empty name empty', () => {
+            // Given a government band whose date suffix is hidden in the editors
+            const rate = {name: 'Cars - From 9/1/26', startDate: '2026-09-01', attributes: governmentAttributes};
+
+            // When the user clears the name
+            const result = DistanceRequestUtils.getRateNameWithDateSuffix(rate, '');
+
+            // Then the name stays empty, so the required-name check fails instead of saving only the suffix
+            expect(result).toBe('');
+        });
+    });
+
+    describe('compareRatesByDisplayName', () => {
+        const localeCompare: LocaleContextProps['localeCompare'] = (a, b) => a.localeCompare(b);
+        const baseName = 'Cars & Vans (Diesel/Hybrid) - Up to 1600cc';
+        const governmentAttributes = {governmentRate: {sourceRateID: 'GB_2026-09-01', rate: 14, startDate: '2026-09-01'}};
+        const currentBand = {name: `${baseName} - From 9/1/26`, startDate: '2026-09-01', attributes: governmentAttributes};
+        const endedBand = {name: `${baseName} - 6/1/26 - 8/31/26`, startDate: '2026-06-01', endDate: '2026-08-31', attributes: governmentAttributes};
+        const undatedRate = {name: baseName};
+        const otherRate = {name: 'Bicycle', startDate: '2026-01-01'};
+
+        it('sorts by display name, then newest start date first, then rates without a start date last', () => {
+            // Given rates where several share the same display name
+            const rates = [undatedRate, endedBand, otherRate, currentBand];
+
+            // When sorting them by display name
+            const result = [...rates].sort((a, b) => DistanceRequestUtils.compareRatesByDisplayName(a, b, localeCompare));
+
+            // Then the current band sits above its ended band, and the undated rate with the same display name sorts last
+            expect(result).toEqual([otherRate, currentBand, endedBand, undatedRate]);
+        });
+
+        it('keeps the start date tie-break when the display name order is reversed', () => {
+            // Given the same rates
+            const rates = [undatedRate, endedBand, otherRate, currentBand];
+
+            // When sorting them by display name in descending order
+            const result = [...rates].sort((a, b) => DistanceRequestUtils.compareRatesByDisplayName(a, b, localeCompare, -1));
+
+            // Then only the display name order flips, so the current band still sits above its ended band
+            expect(result).toEqual([currentBand, endedBand, undatedRate, otherRate]);
         });
     });
 });

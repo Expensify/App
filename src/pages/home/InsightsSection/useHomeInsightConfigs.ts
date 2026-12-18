@@ -1,71 +1,86 @@
-import useCardFeedsForDisplay from '@hooks/useCardFeedsForDisplay';
-import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
+import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-import {getSuggestedSearches, getSuggestedSearchesVisibility, SPEND_INSIGHT_KEYS} from '@libs/SearchUIUtils';
+import useOnyxState from '@hooks/useOnyxState';
 
 import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
-import INSIGHTS_DASHBOARD_SPECS, {getVisibleCharts} from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {getPoliciesInScope, getVisibleCharts} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
-import {applyInsightsFilters} from '@pages/Insights/insightsQueries';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {InsightsGraphKey} from '@src/types/onyx';
+import type {SentryLabel, WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import {defaultExpensifyCardSelector} from '@selectors/Card';
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+type HomeInsightGraphKey = Extract<
+    InsightsGraphKey,
+    | typeof CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME
+    | typeof CONST.INSIGHTS.GRAPH.TOP_SPENDERS
+    | typeof CONST.INSIGHTS.GRAPH.TOP_MERCHANTS
+    | typeof CONST.INSIGHTS.GRAPH.TOP_CATEGORIES
+    | typeof CONST.INSIGHTS.GRAPH.TOP_TAGS
+>;
 
-const HOME_INSIGHT_ICONS: Record<InsightsGraphKey, SearchTypeMenuItem['icon']> = {
+type HomeInsightChartSpec = InsightsChartSpec & {graphKey: HomeInsightGraphKey};
+
+/** A chart Home can show, with the icon of its item in the title dropdown. */
+type HomeInsightConfig = WithRequiredSentryLabel & {
+    chart: HomeInsightChartSpec;
+    icon: ExpensifyIconName;
+};
+
+const HOME_INSIGHT_ICONS: Record<HomeInsightGraphKey, ExpensifyIconName> = {
     [CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME]: 'CalendarSolid',
     [CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: 'User',
     [CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]: 'Basket',
     [CONST.INSIGHTS.GRAPH.TOP_CATEGORIES]: 'Folder',
+    [CONST.INSIGHTS.GRAPH.TOP_TAGS]: 'Tag',
 };
 
-/** Builds a Home insight that queries the same chart as the Insights page. */
-function buildInsightConfigFromChart(chart: InsightsChartSpec, filters: InsightsFilters): SearchTypeMenuItem {
-    const searchQuery = applyInsightsFilters(chart, filters);
-    const searchQueryJSON = buildSearchQueryJSON(searchQuery);
+const HOME_INSIGHT_SENTRY_LABELS: Record<HomeInsightGraphKey, SentryLabel> = {
+    [CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.SPEND_OVER_TIME,
+    [CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.TOP_SPENDERS,
+    [CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.TOP_MERCHANTS,
+    [CONST.INSIGHTS.GRAPH.TOP_CATEGORIES]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.TOP_CATEGORIES,
+    [CONST.INSIGHTS.GRAPH.TOP_TAGS]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.TOP_TAGS,
+};
 
-    return {
-        key: chart.graphKey,
-        translationPath: chart.titleKey,
-        type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-        icon: HOME_INSIGHT_ICONS[chart.graphKey],
-        searchQuery,
-        searchQueryJSON,
-        hash: searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID,
-        similarSearchHash: searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID,
-        recentSearchHash: searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID,
-    };
+const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
+
+/** The Spend dashboard's charts, in display order. They are static, so React Compiler can cache the work that reads them. */
+const SPEND_CHARTS = [headlineChart, ...supportingCharts];
+
+/** Whether the chart is one Home can show. */
+function isHomeInsightChart(chart: InsightsChartSpec): chart is HomeInsightChartSpec {
+    return chart.graphKey in HOME_INSIGHT_ICONS;
 }
 
-/**
- * Builds the configs for the Home insights the current user should see, in display order.
- * With the Insights page beta, the charts and their visibility match the Insights Spend dashboard, otherwise the Spend menu.
- */
-function useHomeInsightConfigs(): {configs: SearchTypeMenuItem[]; isResolved: boolean} {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [defaultExpensifyCard] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: defaultExpensifyCardSelector});
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const {defaultCardFeed, cardFeedsByPolicy} = useCardFeedsForDisplay();
-    const {isBetaEnabled} = usePermissions();
-    const {filters, isResolved: areFiltersResolved} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
+type HomeInsightConfigs = {
+    /** The insights the user can pick from, in display order */
+    configs: HomeInsightConfig[];
 
-    if (!isBetaEnabled(CONST.BETAS.INSIGHTS_PAGE)) {
-        const {visibility, shouldShowExpensifyCard} = getSuggestedSearchesVisibility(session?.email, cardFeedsByPolicy, policies, defaultExpensifyCard, false, !!isTrackIntentUser);
-        const suggestedSearches = getSuggestedSearches(session?.accountID, (defaultCardFeed ?? defaultExpensifyCard)?.id, shouldShowExpensifyCard);
-        return {configs: SPEND_INSIGHT_KEYS.filter((key) => visibility[key]).map((key) => suggestedSearches[key]), isResolved: true};
-    }
+    /** Filters saved on the Spend dashboard, which Home draws its charts with */
+    filters: InsightsFilters;
+};
 
-    const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
-    const configs = getVisibleCharts([headlineChart, ...supportingCharts], policies, filters.policyIDs, session?.email).map((chart) => buildInsightConfigFromChart(chart, filters));
-    return {configs, isResolved: areFiltersResolved};
+/** Builds the Home insights the current user should see, from the Spend dashboard's filters and chart visibility. */
+function useHomeInsightConfigs(): HomeInsightConfigs {
+    // Home has no tag level picker, so it leaves out the workspaces that would make the filters load and check tag lists.
+    // That takes one request per workspace, which large accounts cannot afford on every Home load. Home uses the saved
+    // tag level as is, and the Insights page corrects a level that no longer exists.
+    const {filters} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
+
+    // The selector returns the visible charts, which come from the static specs, so Home doesn't re-render on workspace updates that leave them the same
+    const visibleCharts = useOnyxState((state) =>
+        getVisibleCharts(SPEND_CHARTS, getPoliciesInScope(state[ONYXKEYS.COLLECTION.POLICY], filters.policyIDs), state[ONYXKEYS.SESSION]?.email).filter(isHomeInsightChart),
+    );
+    const configs = visibleCharts.map((chart): HomeInsightConfig => ({
+        chart,
+        icon: HOME_INSIGHT_ICONS[chart.graphKey],
+        sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
+    }));
+    return {configs, filters};
 }
 
 export default useHomeInsightConfigs;
+export type {HomeInsightConfig};

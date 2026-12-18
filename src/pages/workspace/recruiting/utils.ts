@@ -2,6 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import {getMergeSetupLink} from '@libs/actions/connections/merge';
+import {isATSWaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import {getMergeFinalApproverDisplayName, hasMergeAuthenticationError} from '@libs/merge/MergeUtils';
 import {getConnectedATSProvider, getMergeATSApprovalMode, getMergeATSApproverField, isMergeATSCompleteSetupNeeded} from '@libs/merge/RecruitingUtils';
 
@@ -9,8 +10,9 @@ import type {MergeProviderCardDescriptor, MergeProviderConfigRow} from '@pages/w
 
 import CONST from '@src/CONST';
 import MERGE_ATS_PROVIDERS from '@src/CONST/MERGE_ATS_PROVIDERS';
-import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
+import type {MergeATSProviderEntry, MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ROUTES from '@src/ROUTES';
+import type {Beta} from '@src/types/onyx';
 import type Policy from '@src/types/onyx/Policy';
 import type {MergeATSApproverField} from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -25,12 +27,15 @@ type GetRecruitingCardsParams = {
     icons: Record<'Download', IconAsset>;
     translate: LocaleContextProps['translate'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    isBetaEnabled: (beta: Beta) => boolean;
 };
 
 function getApproverFieldName(approverField: MergeATSApproverField | undefined, translate: LocaleContextProps['translate']): string | undefined {
     switch (approverField) {
         case CONST.MERGE.ATS_APPROVER_FIELD.RECRUITER:
             return translate('workspace.recruiting.approverFields.recruiter');
+        case CONST.MERGE.ATS_APPROVER_FIELD.HIRING_MANAGER:
+            return translate('workspace.recruiting.approverFields.hiringManager');
         case CONST.MERGE.ATS_APPROVER_FIELD.RECRUITING_COORDINATOR:
             return translate('workspace.recruiting.approverFields.recruitingCoordinator');
         default:
@@ -58,7 +63,7 @@ function getDefaultApproverLabel(
             return `${translate('workspace.merge.approvalModes.basic')} • ${approver}`;
         }
 
-        return `${translate('workspace.merge.approvalModes.advanced')} • ${getApproverFieldLabel(policy, translate)} -> ${approver}`;
+        return `${translate('workspace.merge.approvalModes.advanced')} • ${getApproverFieldLabel(policy, translate)}${approver ? ` -> ${approver}` : ''}`;
     }
 
     if (approvalMode === CONST.MERGE.APPROVAL_MODE.CUSTOM) {
@@ -104,6 +109,7 @@ function getConfigRows(
     const rows: MergeProviderConfigRow[] = [
         {
             field: 'filters',
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.RECRUITING_FILTERS,
             icon: icons.Download,
             title: translate('workspace.recruiting.importSettings'),
             shouldRenderAsMenuItem: true,
@@ -113,6 +119,7 @@ function getConfigRows(
         },
         {
             field: 'approvalMode',
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.RECRUITING_APPROVAL_MODE,
             description: translate('workspace.recruiting.defaultApprover'),
             title: getDefaultApproverLabel(policy, policyEmployeePersonalDetails, translate, formatPhoneNumber),
             numberOfLinesTitle: 2,
@@ -125,14 +132,21 @@ function getConfigRows(
     return rows;
 }
 
-function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, icons, translate, formatPhoneNumber}: GetRecruitingCardsParams): MergeProviderCardDescriptor[] {
-    return ObjectUtils.typedKeys(MERGE_ATS_PROVIDERS).map((slug) => {
-        const providerEntry = MERGE_ATS_PROVIDERS[slug];
+function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, icons, translate, formatPhoneNumber, isBetaEnabled}: GetRecruitingCardsParams): MergeProviderCardDescriptor[] {
+    return ObjectUtils.typedKeys(MERGE_ATS_PROVIDERS).flatMap((slug) => {
+        const providerEntry: MergeATSProviderEntry = MERGE_ATS_PROVIDERS[slug];
         const state = getRecruitingCardState(policy, slug);
         const needsSetup = state.isConnected && !state.needsReconnect && isMergeATSCompleteSetupNeeded(policy);
 
-        return {
+        // An unreleased provider stays connectable for beta users and for workspaces that already connected it.
+        const canConnect = !providerEntry.beta || isBetaEnabled(providerEntry.beta) || state.isConnected;
+        if (!canConnect && !isATSWaitlistIntegration(slug)) {
+            return [];
+        }
+
+        const card: MergeProviderCardDescriptor = {
             key: `merge_ats_${slug}`,
+            waitlistIntegration: !canConnect && isATSWaitlistIntegration(slug) ? slug : undefined,
             category: CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING,
             connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS,
             displayName: providerEntry.displayName,
@@ -142,6 +156,8 @@ function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, ic
             configRows: state.isConnected && !state.needsReconnect ? getConfigRows(policy, policyID, policyEmployeePersonalDetails, icons, translate, formatPhoneNumber) : [],
             ...state,
         };
+
+        return [card];
     });
 }
 

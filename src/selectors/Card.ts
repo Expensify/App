@@ -1,12 +1,24 @@
 import {getExpensifyCardFeedsForDisplay} from '@libs/CardFeedUtils';
-import {hasActiveExpensifyCard, hasAssignedCardMatching, isActiveCard, isCard, isCardHiddenFromSearch, isCSVFeedOrExpensifyCard, isExpensifyCard, isPersonalCard} from '@libs/CardUtils';
+import {
+    hasActiveExpensifyCard,
+    hasAssignedCardMatching,
+    hasDisplayableAssignedCards,
+    isActiveCard,
+    isCard,
+    isCardHiddenFromSearch,
+    isCSVFeedOrExpensifyCard,
+    isPersonalCard,
+    mergeCardListWithWorkspaceFeeds,
+} from '@libs/CardUtils';
 import {filterObject} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardFeeds, CardList, NonPersonalAndWorkspaceCardListDerivedValue, WorkspaceCardsList} from '@src/types/onyx';
+import type {CardList, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {deepEqual} from 'fast-equals';
 
 /**
  * Builds a lightweight map of "${domainID}_${feedName}" keys that have card entries.
@@ -77,14 +89,49 @@ const getBankLinkedPersonalCards = (cards: OnyxEntry<CardList>): CardList => {
  * matching a feed's `fundID` against that workspace's candidate fund IDs — its primary feed (`linkedPolicyIDs`), a
  * `preferredPolicy`-linked feed, or the policy's `policyAccountID` — via `getActiveExpensifyCardFeedID`.
  */
-const expensifyCardFeedsForDisplaySelector = (allCards: OnyxEntry<NonPersonalAndWorkspaceCardListDerivedValue>) =>
+const expensifyCardFeedsForDisplaySelector = (allCards: OnyxEntry<CardList>) =>
     Object.values(getExpensifyCardFeedsForDisplay(allCards ?? undefined, undefined)).filter((feed) => feed.country !== CONST.TRAVEL.PROGRAM_TRAVEL_US);
 
 /**
  * Selects the Expensify Card feed from the card list and returns the first regular (non-travel) one.
  */
-const defaultExpensifyCardSelector = (allCards: OnyxEntry<NonPersonalAndWorkspaceCardListDerivedValue>) => {
+const defaultExpensifyCardSelector = (allCards: OnyxEntry<CardList>) => {
     return expensifyCardFeedsForDisplaySelector(allCards).at(0);
+};
+
+// WeakMap keys for an absent input, so the cache can be keyed by every pair of inputs it is called with
+const NO_CARD_LIST: CardList = {};
+const NO_WORKSPACE_CARD_FEEDS: NonNullable<OnyxCollection<WorkspaceCardsList>> = {};
+
+// Keyed by the inputs, not a "last input" slot, so callers that pass different inputs at the same time don't
+// evict each other's result
+const nonPersonalAndWorkspaceCardListByInputs = new WeakMap<NonNullable<OnyxCollection<WorkspaceCardsList>>, WeakMap<CardList, CardList>>();
+let lastNonPersonalAndWorkspaceCardList: CardList | undefined;
+
+/**
+ * The user's non-personal cards plus every workspace feed card. Every mounted consumer shares one merge per write.
+ * A merge equal to the last one returns the last object, so a write that leaves the merged list unchanged doesn't
+ * make consumers re-run their own selectors.
+ */
+const nonPersonalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList => {
+    const workspaceCardFeedsKey = workspaceCardFeeds ?? NO_WORKSPACE_CARD_FEEDS;
+    const cardListKey = cardList ?? NO_CARD_LIST;
+
+    let resultsByCardList = nonPersonalAndWorkspaceCardListByInputs.get(workspaceCardFeedsKey);
+    if (!resultsByCardList) {
+        resultsByCardList = new WeakMap();
+        nonPersonalAndWorkspaceCardListByInputs.set(workspaceCardFeedsKey, resultsByCardList);
+    }
+    const cachedResult = resultsByCardList.get(cardListKey);
+    if (cachedResult) {
+        return cachedResult;
+    }
+
+    const mergedCardList = mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, cardList, true);
+    const result = lastNonPersonalAndWorkspaceCardList && deepEqual(mergedCardList, lastNonPersonalAndWorkspaceCardList) ? lastNonPersonalAndWorkspaceCardList : mergedCardList;
+    lastNonPersonalAndWorkspaceCardList = result;
+    resultsByCardList.set(cardListKey, result);
+    return result;
 };
 
 /**
@@ -92,22 +139,9 @@ const defaultExpensifyCardSelector = (allCards: OnyxEntry<NonPersonalAndWorkspac
  */
 const cardByIdSelector = (cardID: string) => (cardList: OnyxEntry<CardList>) => cardList?.[cardID];
 
-/**
- * Checks if all Expensify cards have been shipped (state is not STATE_NOT_ISSUED).
- * Only considers valid Expensify cards - ignores personal cards, company cards, and invalid entries.
- * Returns true if there are no Expensify cards pending issue, or if there are no Expensify cards at all.
- */
-const areAllExpensifyCardsShipped = (cardList: OnyxEntry<CardList>): boolean =>
-    Object.values(cardList ?? {})
-        .filter((card) => isCard(card) && isExpensifyCard(card))
-        .every((card) => card.state !== CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED);
-
 const isExpensifyCardContinuousReconciliationEnabledSelector = (value: boolean | string | undefined): boolean | undefined => {
     return typeof value === 'string' ? value === '1' : value;
 };
-
-/** Picks the shared company card custom names from a domain's card feeds, avoiding a subscription to the entire CardFeeds object. */
-const companyCardCustomNamesSelector = (cardFeeds: OnyxEntry<CardFeeds>) => cardFeeds?.settings?.companyCardCustomNames;
 
 /**
  * Determines whether a workspace has at least one active Expensify Card.
@@ -122,17 +156,26 @@ const hasIssuedExpensifyCardSelector = (cardsList: OnyxEntry<WorkspaceCardsList>
 /** Reduces the card list to a boolean so consumers don't re-render on unrelated card changes. */
 const hasActiveExpensifyCardSelector = (cardList: OnyxEntry<CardList>): boolean => hasActiveExpensifyCard(cardList ?? undefined);
 
+/** Reduces the card list to whether the Wallet shows any assigned card, so the Wallet page doesn't re-render on unrelated card changes. */
+const hasDisplayableAssignedCardsSelector = (cardList: OnyxEntry<CardList>): boolean => hasDisplayableAssignedCards(cardList ?? undefined);
+
+const selectNoCardList = (): CardList | undefined => undefined;
+
+const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
+
 export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
     defaultExpensifyCardSelector,
     expensifyCardFeedsForDisplaySelector,
     cardByIdSelector,
-    areAllExpensifyCardsShipped,
     buildFeedKeysWithAssignedCards,
     getBankLinkedPersonalCards,
     isExpensifyCardContinuousReconciliationEnabledSelector,
-    companyCardCustomNamesSelector,
     hasIssuedExpensifyCardSelector,
     hasActiveExpensifyCardSelector,
+    nonPersonalAndWorkspaceCardListSelector,
+    hasDisplayableAssignedCardsSelector,
+    selectNoCardList,
+    selectNoWorkspaceCardsLists,
 };

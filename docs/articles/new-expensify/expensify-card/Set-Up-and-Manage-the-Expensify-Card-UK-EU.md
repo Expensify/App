@@ -58,9 +58,9 @@ Once you meet the requirements, you can enable the Expensify Card on your GBP or
 4. Click **Issue new card**.
 5. Select the GBP or EUR business bank account that will be used to settle all Expensify Card transactions.
 6. Review the **One more step** instructions and click **Go to Concierge**.
-7. In your conversation with Concierge, provide the most recent three months of bank statements for the bank account you selected in Step 5. These statements help determine your workspace's eligible spending limit.
+7. Select **Account > Help > Talk to a human** to request application review and instructions for providing the most recent three months of bank statements for the bank account you selected in Step 5. These statements help determine your workspace's eligible spending limit.
 
-Concierge will review your request and contact you if any additional information is needed. Approval typically takes one to two business days. Once your workspace is approved, you can begin issuing Expensify Cards.
+The support team can review your request and advise if additional information is needed; Concierge AI does not review bank statements. If your workspace is approved, you can begin issuing Expensify Cards.
 
 ---
 
@@ -92,9 +92,10 @@ Members activate their own physical Expensify Cards after receiving them.
 
 To activate a physical Expensify Card: 
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Account > Wallet**.
-2. Select the physical Expensify Card.
-3. Follow the prompts to activate the card.
+1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
+2. Select **Wallet**.
+3. Select the physical Expensify Card.
+4. Follow the prompts to activate the card.
 
 After activation, the card is ready to use.
 
@@ -116,4 +117,4 @@ Yes. The Expensify Card protects online transactions with Visa Secure. For more 
 
 ## How do I get help?
 
-If you need help with eligibility, verification, spending limits, or issuing cards, message **Concierge** directly from the Expensify app.
+For routine questions about eligibility or issuing cards, ask **Concierge**. To request application, verification, or company spending-limit review, select **Account > Help > Talk to a human**.

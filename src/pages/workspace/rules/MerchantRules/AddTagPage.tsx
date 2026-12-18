@@ -19,7 +19,7 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 
 import useMerchantRuleRoute from './useMerchantRuleRoute';
 
@@ -33,30 +33,33 @@ function AddTagPage({route}: AddTagPageProps) {
 
     const [form] = useOnyx(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
     const [policyTags = getEmptyArray<ValueOf<PolicyTagLists>>()] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, {selector: getTagLists});
-    const hasDependentTags = policyTags.some((tagList) => Object.values(tagList.tags).some((tag) => !!tag.rules?.parentTagsFilter || !!tag.parentTagsFilter));
+    const hasDependentTags = policyTags.some((tagList) => Object.values(tagList.tags ?? {}).some((tag) => !!tag.rules?.parentTagsFilter || !!tag.parentTagsFilter));
     const tagList = policyTags.find((item) => item.orderWeight === orderWeight);
     const formTags = getTagArrayFromName(form?.tag ?? '');
     const formTag = formTags.at(orderWeight);
     const parentTagPath = formTags.slice(0, orderWeight).join(':');
 
-    const tagItems = useMemo(() => {
-        const tags: Array<{name: string; value: string}> = [];
-        for (const tag of Object.values(tagList?.tags ?? {})) {
-            // The rule keeps its own tag even once disabled, but not one being deleted, matching the rule page's tag row.
-            if (tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-                continue;
-            }
-            if (tag.name !== formTag && !tag.enabled) {
-                continue;
-            }
-            if (!matchesParentTagPath(tag, parentTagPath)) {
-                continue;
-            }
-            tags.push({name: getCleanedTagName(tag.name), value: tag.name});
+    const tags: Array<{
+        name: string;
+        value: string;
+    }> = [];
+    for (const tag of Object.values(tagList?.tags ?? {})) {
+        // The rule keeps its own tag even once disabled, but not one being deleted, matching the rule page's tag row.
+        if (tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
         }
-
-        return tags;
-    }, [tagList?.tags, formTag, parentTagPath]);
+        if (tag.name !== formTag && !tag.enabled) {
+            continue;
+        }
+        if (!matchesParentTagPath(tag, parentTagPath)) {
+            continue;
+        }
+        tags.push({
+            name: getCleanedTagName(tag.name),
+            value: tag.name,
+        });
+    }
+    const tagItems = tags;
 
     const selectedTagItem = tagItems.find(({value}) => value === formTag);
 

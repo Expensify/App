@@ -9,6 +9,7 @@ import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useIsReportActionsLoaded from '@hooks/useIsReportActionsLoaded';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOptimisticTransactionThreadOffline from '@hooks/useOptimisticTransactionThreadOffline';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import usePrevious from '@hooks/usePrevious';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
@@ -64,6 +65,7 @@ import type {Transaction} from '@src/types/onyx';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {deepEqual} from 'fast-equals';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
@@ -95,6 +97,8 @@ function ReportFetchHandler() {
     const route = useRoute<ReportScreenRoute>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
     const reportActionIDFromRoute = route?.params?.reportActionID;
+    // Set when the linked comment belongs to one of this report's expense threads (see navigateToLinkedReportAction)
+    const transactionThreadReportIDFromRoute = route?.params && 'transactionThreadReportID' in route.params ? route.params.transactionThreadReportID : undefined;
 
     // Only the main report route carries a Submit-via-PDF secure access key.
     const secureKeyFromRoute = route.name === SCREENS.REPORT ? route.params?.secureKey : undefined;
@@ -124,6 +128,9 @@ function ReportFetchHandler() {
     const hiddenPreMountFetchedRouteRef = useRef<Pick<ReportScreenRoute, 'key' | 'params'> | undefined>(undefined);
 
     const [reportOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
+    const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(reportOnyx?.policyID)}`, {
+        selector: fullPolicySnapshotLastModifiedSelector,
+    });
     const [hasReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDFromRoute}`, {selector: Boolean});
     const [reportDraftOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDFromRoute}`);
     const [isPreMountedDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PRE_MOUNTED_DRAFT}${reportIDFromRoute}`);
@@ -209,10 +216,9 @@ function ReportFetchHandler() {
             return;
         }
 
-        // A draft-only report (created optimistically via createDraftWorkspace, e.g. the "Submit to my employer" Submit
-        // workspace when the user has none) exists only in REPORT_DRAFT and has no server counterpart. openReport would
-        // 403 "Report not found" and merge an errorFields.notFound stub into REPORT, shadowing the draft. It's persisted
-        // later by the confirmation's AddTrackedExpenseToPolicy request, so never openReport it here.
+        // A draft-only workspace report has no server counterpart until confirmation persists it.
+        // Calling openReport before then would return 403 and merge a notFound error into REPORT,
+        // shadowing REPORT_DRAFT, so skip fetching it.
         if (!reportOnyx?.reportID && !!reportDraftOnyx?.reportID) {
             return;
         }
@@ -247,7 +253,8 @@ function ReportFetchHandler() {
             reportID: reportIDFromRoute,
             introSelected,
             conciergeChat,
-            reportActionID: reportActionIDFromRoute,
+            // A comment of another report can't be the cursor of this report's pages
+            reportActionID: transactionThreadReportIDFromRoute ? undefined : reportActionIDFromRoute,
             participants: dmParticipants,
             personalDetails,
             hasReportActions,
@@ -260,6 +267,7 @@ function ReportFetchHandler() {
             currentUserAccountID,
             isSelfTourViewed,
             hasCompletedGuidedSetupFlow,
+            fullPolicySnapshot: reportOnyx?.policyID && fullPolicySnapshotLastModified ? {policyID: reportOnyx.policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
         });
     });
 
@@ -280,6 +288,7 @@ function ReportFetchHandler() {
             iouReportAction: iouAction,
             transaction: currentReportTransactions.at(0),
             personalDetails,
+            fullPolicySnapshotLastModified,
         });
     });
 
@@ -342,26 +351,30 @@ function ReportFetchHandler() {
     // workspace chat. The navigation guards in ReportScreen block any redirect, but the report
     // stays blank until something re-fetches it. This effect detects the wipe and re-fetches.
     // See issue #84248.
+    // OpenApp also leaves out read Concierge threads, so a full reload wipes an open one the same way.
     const prevReportID = usePrevious(report?.reportID);
+    const prevParentReportID = usePrevious(report?.parentReportID);
     useEffect(() => {
         if (isInPreloadedTab) {
             return;
         }
         const wasJustWiped = !!prevReportID && prevReportID === reportIDFromRoute && !report?.reportID;
-        if (!wasJustWiped || !isCurrentRouteOwnWorkspaceChatRef.current) {
+        const wasConciergeThread = !!conciergeReportID && prevParentReportID === conciergeReportID;
+        if (!wasJustWiped || (!isCurrentRouteOwnWorkspaceChatRef.current && !wasConciergeThread)) {
             return;
         }
         fetchReport();
         // fetchReport is a stable useEffectEvent callback and does not need to be listed as a dependency.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [report?.reportID, prevReportID, reportIDFromRoute, isInPreloadedTab]);
+    }, [report?.reportID, prevReportID, prevParentReportID, conciergeReportID, reportIDFromRoute, isInPreloadedTab]);
 
     useEffect(() => {
-        if (!transactionThreadReportID || !route?.params?.reportActionID || !isOneTransactionThread(childReport, report, linkedAction)) {
+        // `reportActions` is the same list `transactionThreadReportID` above is derived from, so both checks agree on which actions the report has
+        if (!transactionThreadReportID || !route?.params?.reportActionID || !isOneTransactionThread(childReport, report, linkedAction, undefined, reportActions)) {
             return;
         }
         navigation.setParams({reportActionID: ''});
-    }, [transactionThreadReportID, route?.params?.reportActionID, linkedAction, reportID, navigation, report, childReport]);
+    }, [transactionThreadReportID, route?.params?.reportActionID, linkedAction, reportID, navigation, report, childReport, reportActions]);
 
     // When an approver opens a Submit-via-PDF secure access link (/r/:reportID?secureKey=...), validate it once they're
     // signed in. On success the backend shares the report and sets them as manager; on failure the ReportNotFoundGuard
@@ -429,6 +442,8 @@ function ReportFetchHandler() {
 
         createOneTransactionThread();
     }, [reportLoadingState.hasOnceLoadedReportActions, reportMetadata?.isOptimisticReport, transactionThreadReport?.reportID, transactionThreadReportID, isOffline]);
+
+    useOptimisticTransactionThreadOffline(report, reportActions, transactionThreadReportID);
 
     const hasHeldPublicRoomJoin = useRef(false);
 
@@ -705,8 +720,10 @@ function ReportFetchHandler() {
             iouReport: report,
             transaction,
             personalDetails,
+            fullPolicySnapshotLastModified,
         });
     }, [
+        fullPolicySnapshotLastModified,
         introSelected,
         isSelfTourViewed,
         hasCompletedGuidedSetupFlow,

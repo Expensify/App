@@ -9,6 +9,7 @@ import {
     getMergeFieldValue,
     getRateFromMerchant,
     isEmptyMergeValue,
+    isMergeSourceDeleted,
     selectTargetAndSourceTransactionsForMerge,
     shouldNavigateToReceiptReview,
     willReportBecomeOneTransactionReportAfterMerge,
@@ -30,7 +31,8 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
-import {convertToDisplayString, translateLocal} from '../utils/TestHelper';
+import createMock from '../utils/createMock';
+import {convertToDisplayString, formatPhoneNumber, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // Mock localeCompare function for tests
@@ -41,6 +43,51 @@ describe('MergeTransactionUtils', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         return waitForBatchedUpdates();
+    });
+
+    describe('isMergeSourceDeleted', () => {
+        const SOURCE_TRANSACTION_ID = '123';
+        const buildIOUAction = (deleted?: string): ReportAction =>
+            createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                message: {IOUTransactionID: SOURCE_TRANSACTION_ID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, html: 'expense', ...(deleted && {deleted})},
+            });
+
+        it('flags a source whose IOU action was deleted', () => {
+            // Given the source expense was deleted elsewhere and the delete isn't confirmed yet, so its IOU action is marked as deleted
+            const sourceReportActions = [buildIOUAction('2026-11-26 10:00:00.000')];
+
+            // When checking the source, which has no delete waiting to be sent on this device
+            const isDeleted = isMergeSourceDeleted(SOURCE_TRANSACTION_ID, false, sourceReportActions);
+
+            // Then it is flagged, because Auth rejects merging a deleted expense
+            expect(isDeleted).toBe(true);
+        });
+
+        it('flags a source whose delete was already confirmed', () => {
+            // Given the delete was confirmed, so the IOU action is gone and a DELETED_TRANSACTION action names the source
+            const deletedTransactionAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION>>({
+                reportActionID: '2',
+                actionName: CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION,
+                message: {transactionID: SOURCE_TRANSACTION_ID},
+            });
+
+            // When checking the source before the merge is sent
+            const isDeleted = isMergeSourceDeleted(SOURCE_TRANSACTION_ID, false, [deletedTransactionAction]);
+
+            // Then it is flagged, because that action is all that is left of the deleted expense
+            expect(isDeleted).toBe(true);
+        });
+
+        it('does not flag a source that is not loaded', () => {
+            // Given none of the source's report actions are in Onyx, because its report was never opened
+            // When checking the source before the merge is sent
+            const isDeleted = isMergeSourceDeleted(SOURCE_TRANSACTION_ID, false, []);
+
+            // Then it is not flagged, because missing data doesn't mean the expense was deleted
+            expect(isDeleted).toBe(false);
+        });
     });
 
     describe('shouldNavigateToReceiptReview', () => {
@@ -346,7 +393,7 @@ describe('MergeTransactionUtils', () => {
                 created: '2025-01-02T00:00:00.000Z',
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             // Only the different values are in the conflict fields
             expect(result.conflictFields).toEqual(['amount', 'created', 'description', 'reimbursable', 'reportID']);
@@ -395,6 +442,7 @@ describe('MergeTransactionUtils', () => {
                 distanceExpense,
                 {...distanceExpense, transactionID: 'secondTransaction'},
                 mockLocaleCompare,
+                translateLocal,
                 mockGetCurrencyDecimals,
                 [],
                 excludingWorkspace,
@@ -448,6 +496,7 @@ describe('MergeTransactionUtils', () => {
                     distanceExpense,
                     {...distanceExpense, transactionID: 'secondTransaction'},
                     mockLocaleCompare,
+                    translateLocal,
                     mockGetCurrencyDecimals,
                     [],
                     excludingWorkspace,
@@ -501,6 +550,7 @@ describe('MergeTransactionUtils', () => {
                 distanceExpense,
                 {...distanceExpense, transactionID: 'secondTransaction'},
                 mockLocaleCompare,
+                translateLocal,
                 mockGetCurrencyDecimals,
                 [],
                 excludingWorkspace,
@@ -534,7 +584,7 @@ describe('MergeTransactionUtils', () => {
                 currency: CONST.CURRENCY.USD,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -557,7 +607,7 @@ describe('MergeTransactionUtils', () => {
                 cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -584,7 +634,7 @@ describe('MergeTransactionUtils', () => {
                 },
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -611,7 +661,7 @@ describe('MergeTransactionUtils', () => {
                 currency: CONST.CURRENCY.AUD,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -644,7 +694,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).not.toContain('attendees');
                 expect(result.mergeableData).toMatchObject({
@@ -677,7 +727,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).not.toContain('attendees');
                 expect(result.mergeableData).toMatchObject({
@@ -710,7 +760,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).toContain('attendees');
             });
@@ -750,7 +800,7 @@ describe('MergeTransactionUtils', () => {
                             attendees: sourceAttendees,
                         },
                     };
-                    return getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                    return getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
                 };
 
                 it('should not conflict when neither expense has attendees', () => {
@@ -818,7 +868,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).not.toContain('attendees');
             });
@@ -846,7 +896,7 @@ describe('MergeTransactionUtils', () => {
                 reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('taxValue');
             expect(result.conflictFields).toContain('merchant');
@@ -864,7 +914,7 @@ describe('MergeTransactionUtils', () => {
                 reportID: sharedReportID,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('reportID');
             expect(result.mergeableData).toMatchObject({
@@ -1106,7 +1156,16 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for merchant
-            const result = getDisplayValue('merchant', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'merchant',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return empty string
             expect(result).toBe('');
@@ -1121,8 +1180,26 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display values for boolean fields
-            const reimbursableResult = getDisplayValue('reimbursable', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
-            const billableResult = getDisplayValue('billable', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const reimbursableResult = getDisplayValue(
+                'reimbursable',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
+            const billableResult = getDisplayValue(
+                'billable',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return translated Yes/No values
             expect(reimbursableResult).toBe('common.yes');
@@ -1138,7 +1215,16 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for amount
-            const result = getDisplayValue('amount', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'amount',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return formatted currency string
             expect(result).toBe('$10.00');
@@ -1154,7 +1240,16 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for description
-            const result = getDisplayValue('description', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'description',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return cleaned text without HTML and with spaces instead of line breaks
             expect(result).toBe('This is a test description with line breaks and more text');
@@ -1168,7 +1263,7 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for tag
-            const result = getDisplayValue('tag', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue('tag', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare, formatPhoneNumber);
 
             // Then it should return sanitized tag names separated by commas
             expect(result).toBe('Department, Engineering, Frontend');
@@ -1185,7 +1280,16 @@ describe('MergeTransactionUtils', () => {
                     ],
                 },
             };
-            const result = getDisplayValue('attendees', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'attendees',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             expect(result).toBe('Test User 1, Test User 2');
         });
@@ -1200,8 +1304,26 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display values for string fields
-            const merchantResult = getDisplayValue('merchant', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
-            const categoryResult = getDisplayValue('category', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const merchantResult = getDisplayValue(
+                'merchant',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
+            const categoryResult = getDisplayValue(
+                'category',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return the string values
             expect(merchantResult).toBe('Starbucks Coffee');
@@ -1216,7 +1338,16 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for reportID
-            const result = getDisplayValue('reportID', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'reportID',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return translated "None"
             expect(result).toBe('common.none');
@@ -1231,7 +1362,16 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for reportID
-            const result = getDisplayValue('reportID', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'reportID',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return the reportName
             expect(result).toBe('Test Report Name');
@@ -1257,7 +1397,16 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get display value for reportID
-            const result = getDisplayValue('reportID', transaction, getTransactionDetails(transaction), undefined, translateLocal, convertToDisplayString, mockLocaleCompare);
+            const result = getDisplayValue(
+                'reportID',
+                transaction,
+                getTransactionDetails(transaction),
+                undefined,
+                translateLocal,
+                convertToDisplayString,
+                mockLocaleCompare,
+                formatPhoneNumber,
+            );
 
             // Then it should return the report's name from Onyx
             expect(result).toBe(report.reportName);
@@ -1273,7 +1422,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = 'New Merchant Name';
 
             // When we get updated values for merchant field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'merchant', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'merchant',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should return an object with the field value
             expect(result).toEqual({
@@ -1290,7 +1446,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = 2500;
 
             // When we get updated values for amount field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'amount', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'amount',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should include both amount and currency
             expect(result).toEqual({
@@ -1309,7 +1472,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = '456';
 
             // When we get updated values for reportID field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'reportID', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'reportID',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should include both reportID and reportName
             expect(result).toEqual({
@@ -1344,7 +1514,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = 'New Distance Merchant';
 
             // When we get updated values for merchant field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'merchant', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'merchant',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should include merchant plus all distance-specific fields
             expect(result).toEqual({
@@ -1799,7 +1976,7 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get mergeable data and conflict fields
-            const {conflictFields} = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const {conflictFields} = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             // Then amount should still be a conflict field (not auto-resolved by transactionType: 'card')
             expect(conflictFields).toContain('amount');

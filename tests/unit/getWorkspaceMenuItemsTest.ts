@@ -8,6 +8,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import createUKFuelRateTaxPolicy from '../utils/createUKFuelRateTaxPolicy';
 
 const currentUserLogin = 'member@example.com';
 const mockIcon: IconAsset = () => null;
@@ -16,9 +17,7 @@ const icons = {
     Users: mockIcon,
     Hashtag: mockIcon,
     Document: mockIcon,
-    Sync: mockIcon,
     Connect: mockIcon,
-    Receipt: mockIcon,
     Briefcase: mockIcon,
     Folder: mockIcon,
     Tag: mockIcon,
@@ -35,7 +34,6 @@ const icons = {
     Gear: mockIcon,
     Bolt: mockIcon,
     Bot: mockIcon,
-    UserPlus: mockIcon,
 };
 
 function buildPolicy(role: Policy['role']): Policy {
@@ -51,6 +49,19 @@ function buildPolicy(role: Policy['role']): Policy {
 }
 
 describe('getWorkspaceMenuItems', () => {
+    it.each([false, true])('shows the distance VAT red dot unless dismissed: %s', (isDismissed) => {
+        // Given a workspace with an invalid fuel-band tax mapping
+        const policy = createUKFuelRateTaxPolicy();
+        const attributes = policy.customUnits?.distance.attributes;
+        if (!attributes) {
+            throw new Error('Expected distance attributes');
+        }
+        attributes.isUKFuelRateTaxErrorDismissed = isDismissed;
+        // When its workspace menu is built
+        const items = getWorkspaceMenuItems({policy, policyID: policy.id, currentUserLogin, icons, convertToDisplayString: () => ''});
+        // Then the distance menu leads to the warning only while it is not dismissed
+        expect(items.find((item) => item.translationKey === 'workspace.common.distanceRates')?.brickRoadIndicator).toBe(isDismissed ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+    });
     it('does not build routes until a menu item is selected', () => {
         const getRouteSpy = jest.spyOn(ROUTES.WORKSPACE_OVERVIEW, 'getRoute');
 
@@ -80,10 +91,11 @@ describe('getWorkspaceMenuItems', () => {
             convertToDisplayString: () => '',
         });
 
-        expect(items.map((item) => item.translationKey)).toEqual(['workspace.common.profile', 'workspace.common.members', 'workspace.common.rooms']);
+        expect(items.map((item) => item.translationKey)).toEqual(['workspace.common.profile', 'workspace.common.members', 'agentsPage.title', 'workspace.common.rooms']);
         expect(items.map((item) => item.getRoute())).toEqual([
             ROUTES.WORKSPACE_OVERVIEW.getRoute(policy.id),
             ROUTES.WORKSPACE_MEMBERS.getRoute(policy.id),
+            ROUTES.WORKSPACE_AGENTS.getRoute(policy.id),
             ROUTES.WORKSPACE_ROOMS.getRoute(policy.id),
         ]);
     });
@@ -100,6 +112,8 @@ describe('getWorkspaceMenuItems', () => {
         });
 
         expect(items.map((item) => item.translationKey)).toEqual(['workspace.common.profile', 'workspace.common.members', 'workspace.common.rooms']);
+        // A personal policy has too few rows to group, so none of them carries a section title
+        expect(items.map((item) => item.sectionTranslationKey)).toEqual([undefined, undefined, undefined]);
     });
 
     it('highlights the most recently enabled feature', () => {
@@ -139,6 +153,25 @@ describe('getWorkspaceMenuItems', () => {
         expect(items.find((item) => item.translationKey === 'workspace.common.members')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
 
+    it('badges the Members row with "New roles" only while the new roles are promoted', () => {
+        // Given an admin on a Control workspace
+        const policy = buildPolicy(CONST.POLICY.ROLE.ADMIN);
+        const buildItems = (shouldShowNewRolesBadge: boolean) =>
+            getWorkspaceMenuItems({policy, policyID: policy.id, currentUserLogin, icons, shouldShowNewRolesBadge, convertToDisplayString: () => ''});
+
+        // When the promotion is shown
+        const promotedMembersItem = buildItems(true).find((item) => item.screenName === SCREENS.WORKSPACE.MEMBERS);
+        // Then Members carries the green badge, so admins learn the roles exist where they assign them
+        expect(promotedMembersItem?.badgeTranslationKey).toBe('workspace.common.newRoles');
+        expect(promotedMembersItem?.isBadgeSuccess).toBe(true);
+
+        // When the promotion is over or dismissed
+        const membersItem = buildItems(false).find((item) => item.screenName === SCREENS.WORKSPACE.MEMBERS);
+        // Then Members has no badge at all
+        expect(membersItem?.badgeTranslationKey).toBeUndefined();
+        expect(membersItem?.isBadgeSuccess).toBe(false);
+    });
+
     it('shows an error indicator when general Workspace settings have errors', () => {
         const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), errorFields: {name: {error: 'Whoops'}}});
 
@@ -153,7 +186,7 @@ describe('getWorkspaceMenuItems', () => {
         expect(items.find((item) => item.translationKey === 'workspace.common.profile')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
 
-    it('shows an accounting sync error only when a sync is not in progress', () => {
+    it('shows an accounting sync error on Connections only when a sync is not in progress', () => {
         const policy = createMock<Policy>({
             ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
             areConnectionsEnabled: true,
@@ -181,23 +214,8 @@ describe('getWorkspaceMenuItems', () => {
                 convertToDisplayString: () => '',
             });
 
-        expect(buildItems(false).find((item) => item.translationKey === 'workspace.common.accounting')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
-        expect(buildItems(true).find((item) => item.translationKey === 'workspace.common.accounting')?.brickRoadIndicator).toBeUndefined();
-    });
-
-    it('shows an error indicator when receipt partner credentials require attention', () => {
-        const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), receiptPartners: {enabled: true}});
-
-        const items = getWorkspaceMenuItems({
-            policy,
-            policyID: policy.id,
-            currentUserLogin,
-            icons,
-            shouldShowEnterCredentialsError: true,
-            convertToDisplayString: () => '',
-        });
-
-        expect(items.find((item) => item.translationKey === 'workspace.common.receiptPartners')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        expect(buildItems(false).find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        expect(buildItems(true).find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBeUndefined();
     });
 
     it('shows an error indicator when company cards require attention', () => {
@@ -317,7 +335,7 @@ describe('getWorkspaceMenuItems', () => {
         expect(items.find((item) => item.translationKey === 'workspace.common.rules')?.brickRoadIndicator).toBeUndefined();
     });
 
-    it('shows an information indicator when Merge HR setup is incomplete', () => {
+    it('shows an information indicator on Connections when Merge HR setup is incomplete', () => {
         const policy = createMock<Policy>({
             ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
             isHREnabled: true,
@@ -338,10 +356,10 @@ describe('getWorkspaceMenuItems', () => {
             convertToDisplayString: () => '',
         });
 
-        expect(items.find((item) => item.translationKey === 'workspace.common.hr')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.INFO);
+        expect(items.find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.INFO);
     });
 
-    it('shows an information indicator on Accounting when the QBO refresh token is about to expire', () => {
+    it('shows an information indicator on Connections when the QBO refresh token is about to expire', () => {
         const policy = createMock<Policy>({
             ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
             areConnectionsEnabled: true,
@@ -361,10 +379,10 @@ describe('getWorkspaceMenuItems', () => {
             convertToDisplayString: () => '',
         });
 
-        expect(items.find((item) => item.translationKey === 'workspace.common.accounting')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.INFO);
+        expect(items.find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.INFO);
     });
 
-    it('keeps the error indicator on Accounting when a sync error exists even if the QBO refresh token is about to expire', () => {
+    it('keeps the error indicator on Connections when a sync error exists even if the QBO refresh token is about to expire', () => {
         const policy = createMock<Policy>({
             ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
             areConnectionsEnabled: true,
@@ -384,10 +402,10 @@ describe('getWorkspaceMenuItems', () => {
             convertToDisplayString: () => '',
         });
 
-        expect(items.find((item) => item.translationKey === 'workspace.common.accounting')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        expect(items.find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
 
-    it('shows an error indicator when the Merge HR connection has an authentication error', () => {
+    it('shows an error indicator on Connections when the Merge HR connection has an authentication error', () => {
         const policy = createMock<Policy>({
             ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
             isHREnabled: true,
@@ -407,88 +425,37 @@ describe('getWorkspaceMenuItems', () => {
             convertToDisplayString: () => '',
         });
 
-        expect(items.find((item) => item.translationKey === 'workspace.common.hr')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        expect(items.find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
 
-    it('hides the Recruiting row when the Merge ATS beta is disabled', () => {
-        const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), isRecruitingEnabled: true});
+    it('shows Categories near the top of a minimal Track workspace and leaves out the empty sections', () => {
+        // Given an admin of a workspace created for tracking, where Categories is the only optional feature enabled
+        const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), type: CONST.POLICY.TYPE.TEAM, areCategoriesEnabled: true});
 
-        const buildItems = (isRecruitingBetaEnabled: boolean) =>
-            getWorkspaceMenuItems({
-                policy,
-                policyID: policy.id,
-                currentUserLogin,
-                icons,
-                isRecruitingBetaEnabled,
-                convertToDisplayString: () => '',
-            });
-
-        expect(buildItems(false).find((item) => item.translationKey === 'workspace.common.recruiting')).toBeUndefined();
-
-        const recruitingItem = buildItems(true).find((item) => item.translationKey === 'workspace.common.recruiting');
-        expect(recruitingItem?.getRoute()).toBe(ROUTES.WORKSPACE_RECRUITING.getRoute(policy.id));
-        expect(recruitingItem?.screenName).toBe(SCREENS.WORKSPACE.RECRUITING);
-    });
-
-    it('shows the Recruiting row when an ATS connection exists even without the policy flag', () => {
-        const policy = createMock<Policy>({
-            ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
-            isRecruitingEnabled: undefined,
-            connections: {
-                [CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS]: {
-                    config: {integration: 'greenhouse'},
-                    lastSync: {syncStatus: CONST.MERGE.SYNC_STATUS.DONE},
-                },
-            },
-        });
-
+        // When the Workspace menu is built
         const items = getWorkspaceMenuItems({
             policy,
             policyID: policy.id,
             currentUserLogin,
             icons,
-            isRecruitingBetaEnabled: true,
             convertToDisplayString: () => '',
         });
 
-        expect(items.find((item) => item.translationKey === 'workspace.common.recruiting')).toBeDefined();
+        // Then Categories sits in Organize right under Reports, Rooms and Agents stay visible, and no row belongs to Spend or Earn
+        expect(items.map((item) => [item.translationKey, item.sectionTranslationKey])).toEqual([
+            ['workspace.common.profile', undefined],
+            ['common.reports', 'workspace.moreFeatures.organizeSection.title'],
+            ['workspace.common.categories', 'workspace.moreFeatures.organizeSection.title'],
+            ['workspace.common.connections', 'workspace.moreFeatures.organizeSection.title'],
+            ['workspace.common.members', 'workspace.moreFeatures.manageSection.title'],
+            ['agentsPage.title', 'workspace.moreFeatures.manageSection.title'],
+            ['workspace.common.rooms', 'workspace.moreFeatures.manageSection.title'],
+            ['workspace.common.moreFeatures', 'workspace.moreFeatures.configureSection.title'],
+        ]);
     });
 
-    it('hides the Recruiting row on a workspace whose plan cannot access the feature', () => {
-        const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), type: CONST.POLICY.TYPE.TEAM, isRecruitingEnabled: true});
-
-        const items = getWorkspaceMenuItems({
-            policy,
-            policyID: policy.id,
-            currentUserLogin,
-            icons,
-            isRecruitingBetaEnabled: true,
-            convertToDisplayString: () => '',
-        });
-
-        expect(items.find((item) => item.translationKey === 'workspace.common.recruiting')).toBeUndefined();
-    });
-
-    it('does not highlight a newly enabled Recruiting feature while the Merge ATS beta is disabled', () => {
-        const policy = createMock<Policy>({
-            ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
-            isRecruitingEnabled: true,
-            pendingFields: {isRecruitingEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-        });
-
-        const items = getWorkspaceMenuItems({
-            policy,
-            policyID: policy.id,
-            currentUserLogin,
-            icons,
-            previousPendingFields: {},
-            convertToDisplayString: () => '',
-        });
-
-        expect(items.filter((item) => item.highlighted)).toHaveLength(0);
-    });
-
-    it('preserves the complete enabled Workspace menu order and presentation data', () => {
+    it('groups the complete enabled Workspace menu into sections and preserves its presentation data', () => {
+        // Given an admin of a workspace with every feature enabled
         const policy = createMock<Policy>({
             ...buildPolicy(CONST.POLICY.ROLE.ADMIN),
             areConnectionsEnabled: true,
@@ -517,36 +484,34 @@ describe('getWorkspaceMenuItems', () => {
         });
         const convertToDisplayString = jest.fn(() => '$1.23');
 
+        // When the Workspace menu is built
         const items = getWorkspaceMenuItems({
             policy,
             policyID: policy.id,
             currentUserLogin,
             icons,
             isVendorMatchingBetaEnabled: true,
-            isRecruitingBetaEnabled: true,
             convertToDisplayString,
         });
 
+        // Then the rows follow the Overview, Organize, Manage, Spend, Earn and Configure grouping, keeping their routes and screens
         expect(items.map((item) => item.translationKey)).toEqual([
             'workspace.common.profile',
-            'workspace.common.members',
-            'workspace.common.rooms',
             'common.reports',
-            'workspace.common.accounting',
-            'workspace.common.hr',
-            'workspace.common.recruiting',
-            'workspace.common.receiptPartners',
-            'workspace.common.mcp',
             'workspace.common.categories',
             'workspace.common.tags',
+            'workspace.common.connections',
             'workspace.common.taxes',
             'workspace.common.vendors',
+            'workspace.common.members',
             'workspace.common.workflows',
             'workspace.common.rules',
-            'workspace.common.distanceRates',
-            'workspace.common.travel',
+            'agentsPage.title',
+            'workspace.common.rooms',
             'workspace.common.expensifyCard',
             'workspace.common.companyCards',
+            'workspace.common.travel',
+            'workspace.common.distanceRates',
             'common.perDiem',
             'iou.time',
             'workspace.common.invoices',
@@ -554,24 +519,21 @@ describe('getWorkspaceMenuItems', () => {
         ]);
         expect(items.map((item) => item.getRoute())).toEqual([
             ROUTES.WORKSPACE_OVERVIEW.getRoute(policy.id),
-            ROUTES.WORKSPACE_MEMBERS.getRoute(policy.id),
-            ROUTES.WORKSPACE_ROOMS.getRoute(policy.id),
             ROUTES.WORKSPACE_REPORTS.getRoute(policy.id),
-            ROUTES.POLICY_ACCOUNTING.getRoute(policy.id),
-            ROUTES.WORKSPACE_HR.getRoute(policy.id),
-            ROUTES.WORKSPACE_RECRUITING.getRoute(policy.id),
-            ROUTES.WORKSPACE_RECEIPT_PARTNERS.getRoute(policy.id),
-            ROUTES.WORKSPACE_MCP.getRoute(policy.id),
             ROUTES.WORKSPACE_CATEGORIES.getRoute(policy.id),
             ROUTES.WORKSPACE_TAGS.getRoute(policy.id),
+            ROUTES.WORKSPACE_CONNECTIONS.getRoute(policy.id),
             ROUTES.WORKSPACE_TAXES.getRoute(policy.id),
             ROUTES.WORKSPACE_VENDORS.getRoute(policy.id),
+            ROUTES.WORKSPACE_MEMBERS.getRoute(policy.id),
             ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id),
             ROUTES.WORKSPACE_RULES.getRoute(policy.id),
-            ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(policy.id),
-            ROUTES.WORKSPACE_TRAVEL.getRoute(policy.id),
+            ROUTES.WORKSPACE_AGENTS.getRoute(policy.id),
+            ROUTES.WORKSPACE_ROOMS.getRoute(policy.id),
             ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(policy.id),
             ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policy.id),
+            ROUTES.WORKSPACE_TRAVEL.getRoute(policy.id),
+            ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(policy.id),
             ROUTES.WORKSPACE_PER_DIEM.getRoute(policy.id),
             ROUTES.WORKSPACE_TIME_TRACKING.getRoute(policy.id),
             ROUTES.WORKSPACE_INVOICES.getRoute(policy.id),
@@ -579,28 +541,47 @@ describe('getWorkspaceMenuItems', () => {
         ]);
         expect(items.map((item) => item.screenName)).toEqual([
             SCREENS.WORKSPACE.PROFILE,
-            SCREENS.WORKSPACE.MEMBERS,
-            SCREENS.WORKSPACE.ROOMS,
             SCREENS.WORKSPACE.REPORTS,
-            SCREENS.WORKSPACE.ACCOUNTING.ROOT,
-            SCREENS.WORKSPACE.HR,
-            SCREENS.WORKSPACE.RECRUITING,
-            SCREENS.WORKSPACE.RECEIPT_PARTNERS,
-            SCREENS.WORKSPACE.MCP,
             SCREENS.WORKSPACE.CATEGORIES,
             SCREENS.WORKSPACE.TAGS,
+            SCREENS.WORKSPACE.CONNECTIONS,
             SCREENS.WORKSPACE.TAXES,
             SCREENS.WORKSPACE.VENDORS,
+            SCREENS.WORKSPACE.MEMBERS,
             SCREENS.WORKSPACE.WORKFLOWS,
             SCREENS.WORKSPACE.RULES,
-            SCREENS.WORKSPACE.DISTANCE_RATES,
-            SCREENS.WORKSPACE.TRAVEL,
+            SCREENS.WORKSPACE.AGENTS,
+            SCREENS.WORKSPACE.ROOMS,
             SCREENS.WORKSPACE.EXPENSIFY_CARD,
             SCREENS.WORKSPACE.COMPANY_CARDS,
+            SCREENS.WORKSPACE.TRAVEL,
+            SCREENS.WORKSPACE.DISTANCE_RATES,
             SCREENS.WORKSPACE.PER_DIEM,
             SCREENS.WORKSPACE.TIME_TRACKING,
             SCREENS.WORKSPACE.INVOICES,
             SCREENS.WORKSPACE.MORE_FEATURES,
+        ]);
+        expect(items.map((item) => item.sectionTranslationKey)).toEqual([
+            undefined,
+            'workspace.moreFeatures.organizeSection.title',
+            'workspace.moreFeatures.organizeSection.title',
+            'workspace.moreFeatures.organizeSection.title',
+            'workspace.moreFeatures.organizeSection.title',
+            'workspace.moreFeatures.organizeSection.title',
+            'workspace.moreFeatures.organizeSection.title',
+            'workspace.moreFeatures.manageSection.title',
+            'workspace.moreFeatures.manageSection.title',
+            'workspace.moreFeatures.manageSection.title',
+            'workspace.moreFeatures.manageSection.title',
+            'workspace.moreFeatures.manageSection.title',
+            'workspace.moreFeatures.spendSection.title',
+            'workspace.moreFeatures.spendSection.title',
+            'workspace.moreFeatures.spendSection.title',
+            'workspace.moreFeatures.spendSection.title',
+            'workspace.moreFeatures.spendSection.title',
+            'workspace.moreFeatures.spendSection.title',
+            'workspace.moreFeatures.earnSection.title',
+            'workspace.moreFeatures.configureSection.title',
         ]);
         expect(items.find((item) => item.translationKey === 'workspace.common.rules')?.icon).toBe(icons.Bolt);
         expect(items.find((item) => item.translationKey === 'workspace.common.invoices')?.badgeText).toBe('$1.23');
@@ -608,7 +589,7 @@ describe('getWorkspaceMenuItems', () => {
     });
 });
 
-describe('getWorkspaceMenuItems with the unified Connections beta', () => {
+describe('getWorkspaceMenuItems Connections row', () => {
     it('replaces the separate integration rows with a single Connections row', () => {
         // Given an admin on a workspace with every integration feature turned on
         const policy = createMock<Policy>({
@@ -620,14 +601,12 @@ describe('getWorkspaceMenuItems with the unified Connections beta', () => {
             isMCPEnabled: true,
         });
 
-        // When the Workspace menu is built with the beta on
+        // When the Workspace menu is built
         const items = getWorkspaceMenuItems({
             policy,
             policyID: policy.id,
             currentUserLogin,
             icons,
-            isRecruitingBetaEnabled: true,
-            isUnifiedConnectionsBetaEnabled: true,
             convertToDisplayString: () => '',
         });
 
@@ -663,13 +642,12 @@ describe('getWorkspaceMenuItems with the unified Connections beta', () => {
             receiptPartners: {enabled: false},
         });
 
-        // When the Workspace menu is built with the beta on
+        // When the Workspace menu is built
         const items = getWorkspaceMenuItems({
             policy,
             policyID: policy.id,
             currentUserLogin,
             icons,
-            isUnifiedConnectionsBetaEnabled: true,
             convertToDisplayString: () => '',
         });
 
@@ -681,18 +659,37 @@ describe('getWorkspaceMenuItems with the unified Connections beta', () => {
         // Given a workspace whose receipt partner credentials need attention
         const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), receiptPartners: {enabled: true}});
 
-        // When the Workspace menu is built with the beta on
+        // When the Workspace menu is built
         const items = getWorkspaceMenuItems({
             policy,
             policyID: policy.id,
             currentUserLogin,
             icons,
             shouldShowEnterCredentialsError: true,
-            isUnifiedConnectionsBetaEnabled: true,
             convertToDisplayString: () => '',
         });
 
         // Then the error shows on Connections, since the Receipt partners row it used to show on is gone
         expect(items.find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
+
+    it.each([CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED, CONST.POLICY.MORE_FEATURES.ARE_RECEIPT_PARTNERS_ENABLED])(
+        'shows an error indicator on Connections when turning on %s failed',
+        (featureName) => {
+            // Given connecting an integration failed to turn its feature on
+            const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.ROLE.ADMIN), errorFields: {[featureName]: {error: 'Whoops'}}});
+
+            // When the Workspace menu is built
+            const items = getWorkspaceMenuItems({
+                policy,
+                policyID: policy.id,
+                currentUserLogin,
+                icons,
+                convertToDisplayString: () => '',
+            });
+
+            // Then Connections points the admin to the page where the error can be read and dismissed
+            expect(items.find((item) => item.translationKey === 'workspace.common.connections')?.brickRoadIndicator).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        },
+    );
 });

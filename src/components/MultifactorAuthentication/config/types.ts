@@ -82,6 +82,7 @@ type MultifactorAuthenticationScenarioResponse = {
  */
 type MultifactorAuthenticationScenarioPureMethod<T extends Record<string, unknown>> = (
     params: MultifactorAuthenticationActionParams<T, 'signedChallenge'>,
+    context?: {signal: AbortSignal},
 ) => Promise<MultifactorAuthenticationScenarioResponse>;
 
 /**
@@ -105,6 +106,9 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
      * (e.g., whether to show the outcome screen or let the callback handle navigation).
      */
     callback?: MultifactorAuthenticationScenarioCallback;
+
+    /** Makes the MFA modal invisible once the action succeeds, so the callback must skip the outcome screen. */
+    shouldHideModalOnSuccess?: true;
 
     /**
      * Called when the user cancels the MFA flow. When provided, cancel() awaits this function

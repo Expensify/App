@@ -7,6 +7,7 @@ import type {LHNOptionsListProps} from '@components/LHNOptionsList/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import FS from '@libs/Fullstory';
 import {setHasRadio} from '@libs/NetworkState';
 
 import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
@@ -25,6 +26,8 @@ import createMock from '../../utils/createMock';
 import {getFakeReport} from '../../utils/LHNTestUtils';
 
 // Mock dynamic imports that break without --experimental-vm-modules
+// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
+jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => true);
 jest.mock('@src/languages/IntlStore', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
     const en: Record<string, unknown> = require('@src/languages/en').default;
@@ -90,7 +93,7 @@ describe('LHNOptionsList', () => {
     const mockReport = getFakeReport([1, 2], 0, false);
 
     const defaultProps: LHNOptionsListProps = {
-        data: [mockReport],
+        data: [mockReport.reportID],
         onSelectRow: jest.fn(),
         optionMode: CONST.OPTION_MODE.DEFAULT,
         onFirstItemRendered: jest.fn(),
@@ -118,11 +121,15 @@ describe('LHNOptionsList', () => {
         );
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         act(() => {
             Onyx.init({
                 keys: ONYXKEYS,
             });
+        });
+
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`, mockReport);
         });
 
         jest.clearAllMocks();
@@ -265,7 +272,7 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList is rendered
-            render(getLHNOptionsListElement({data: [report]}));
+            render(getLHNOptionsListElement({data: [report.reportID]}));
 
             // Then the queued message should be displayed because DEW submissions are processed async and the user needs feedback
             const reportItem = await waitFor(() => getReportItem(reportID));
@@ -322,7 +329,7 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList is rendered
-            render(getLHNOptionsListElement({data: [report]}));
+            render(getLHNOptionsListElement({data: [report.reportID]}));
 
             // Then the queued message should NOT appear because the server processes DEW submissions immediately when online
             const reportItem = await waitFor(() => getReportItem(reportID));
@@ -389,12 +396,12 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList renders the workspace thread
-            render(getLHNOptionsListElement({data: [threadReport]}));
+            render(getLHNOptionsListElement({data: [threadReport.reportID]}));
 
             // Then it should render a single avatar, not a diagonal (multiple) avatar
             await waitFor(() => {
                 expect(screen.getByTestId('SingleAvatar')).toBeTruthy();
-                expect(screen.queryByTestId('ReportActionAvatars-MultipleAvatars')).toBeNull();
+                expect(screen.queryByTestId('Avatar-MultipleAvatars')).toBeNull();
             });
         });
     });
@@ -465,11 +472,11 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList renders the expense request thread
-            render(getLHNOptionsListElement({data: [threadReport]}));
+            render(getLHNOptionsListElement({data: [threadReport.reportID]}));
 
             // Then it should render a subscript avatar (workspace expense requests preserve subscript)
             await waitFor(() => {
-                expect(screen.getByTestId('ReportActionAvatars-Subscript')).toBeTruthy();
+                expect(screen.getByTestId('Avatar-Subscript')).toBeTruthy();
             });
         });
     });
@@ -530,13 +537,13 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList renders the task report
-            render(getLHNOptionsListElement({data: [taskReport]}));
+            render(getLHNOptionsListElement({data: [taskReport.reportID]}));
 
             // Then it should render the owner alone, without the workspace subscript
             await waitFor(() => {
                 expect(screen.getByTestId('SingleAvatar')).toBeTruthy();
             });
-            expect(screen.queryByTestId('ReportActionAvatars-Subscript')).toBeNull();
+            expect(screen.queryByTestId('Avatar-Subscript')).toBeNull();
         });
 
         it('should render the copilot avatar for a workspace task a copilot created, even without chatReportID', async () => {
@@ -603,7 +610,7 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList renders the task report
-            render(getLHNOptionsListElement({data: [taskReport]}));
+            render(getLHNOptionsListElement({data: [taskReport.reportID]}));
 
             // Then the row shows the copilot alone, badged as acting for the owner, like the task header
             await waitFor(() => {
@@ -670,11 +677,11 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList renders the invoice report
-            render(getLHNOptionsListElement({data: [invoiceReport]}));
+            render(getLHNOptionsListElement({data: [invoiceReport.reportID]}));
 
             // Then it should render a subscript avatar (workspace icon + user avatar)
             await waitFor(() => {
-                expect(screen.getByTestId('ReportActionAvatars-Subscript')).toBeTruthy();
+                expect(screen.getByTestId('Avatar-Subscript')).toBeTruthy();
             });
         });
     });
@@ -719,14 +726,51 @@ describe('LHNOptionsList', () => {
             });
 
             // When the LHNOptionsList renders the IOU report
-            render(getLHNOptionsListElement({data: [report]}));
+            render(getLHNOptionsListElement({data: [report.reportID]}));
 
             // Then it should render diagonal (multiple) avatars
             await waitFor(() => {
-                expect(screen.getByTestId('ReportActionAvatars-MultipleAvatars')).toBeTruthy();
+                expect(screen.getByTestId('Avatar-MultipleAvatars')).toBeTruthy();
                 expect(screen.queryByTestId('SingleAvatar')).toBeNull();
-                expect(screen.queryByTestId('ReportActionAvatars-Subscript')).toBeNull();
+                expect(screen.queryByTestId('Avatar-Subscript')).toBeNull();
             });
+        });
+    });
+
+    describe('FullStory masking of the last message preview', () => {
+        afterEach(() => {
+            jest.mocked(FS.getChatFSClass).mockReset();
+        });
+
+        it('describes a masked chat row by its preview instead of putting the preview in its label', async () => {
+            // Given a self DM, which is masked in FullStory (the library is mocked in tests, so its decision is set here), with a last
+            // message that shows as the row's preview
+            jest.mocked(FS.getChatFSClass).mockReturnValue(CONST.FULLSTORY.CLASS.MASK);
+            const reportID = 'maskedPreviewReport';
+            const lastMessage = 'Note to self about the plan';
+            const accountID = 1;
+            const report: Report = {
+                reportID,
+                reportName: 'Self DM',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                lastMessageText: lastMessage,
+                participants: {[accountID]: {notificationPreference: 'always'}},
+            };
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+            });
+
+            // When the row renders
+            render(getLHNOptionsListElement({data: [reportID]}));
+            const row = await getReportItem(reportID);
+            const preview = await screen.findByText(lastMessage);
+
+            // Then the row's label, which FullStory records as is, leaves the preview out, and the row points at the (masked) preview
+            // instead, so screen readers on the web still read it as the row's description
+            expect(row.props.accessibilityLabel).not.toContain(lastMessage);
+            expect(preview.props.nativeID).toBeTruthy();
+            expect(row.props['aria-describedby']).toBe(preview.props.nativeID);
         });
     });
 });

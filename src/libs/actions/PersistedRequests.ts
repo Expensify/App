@@ -1,3 +1,6 @@
+import {isClientTheLeader} from '@libs/ActiveClientManager';
+import canPersistRequest from '@libs/canPersistRequest';
+import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import Log from '@libs/Log';
 import sanitizeLogParams from '@libs/sanitizeLogParams';
 
@@ -20,6 +23,8 @@ let isInitialized = false;
 const knownRequestIDs = new Set<number>();
 const knownOngoingRequestIDs = new Set<number>();
 let crossTabRequestsCallback: (() => void) | undefined;
+let ongoingRequestFinishedByOtherTabCallback: ((request: AnyRequest, wasQueuedAgain: boolean) => void) | undefined;
+let latestStoredRequestIDs = new Set<number>();
 // Tracks the number of unresolved Onyx.set()/Onyx.multiSet() promises initiated
 // by this tab. While any own writes are pending, the Onyx callback must NOT
 // reconcile deletions, because the callback may have been triggered synchronously
@@ -56,11 +61,58 @@ function onCrossTabRequestsMerged(callbackFunction: () => void) {
     crossTabRequestsCallback = callbackFunction;
 }
 
+/**
+ * Runs the callback in this tab when another tab (the leader) finishes sending a queued request. The leader applies the
+ * response only in its own memory, so RAM-only keys the request updates never reach this tab and have to be settled here.
+ * It also runs with `wasQueuedAgain` when the leader puts the request back in the queue to retry it, because once the
+ * retries run out the leader drops it from the queue without clearing the ongoing request again.
+ */
+function onOngoingRequestFinishedByOtherTab(callbackFunction: (request: AnyRequest, wasQueuedAgain: boolean) => void) {
+    ongoingRequestFinishedByOtherTabCallback = callbackFunction;
+}
+
+function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
+    if (isClientTheLeader()) {
+        return;
+    }
+    const diskIDs = new Set<number>();
+    for (const r of diskRequests) {
+        const requestIndex = getClientRequestIndex(r);
+        if (requestIndex != null) {
+            diskIDs.add(requestIndex);
+        }
+    }
+    const previousLength = persistedRequests.length;
+    const removedRequests: AnyRequest[] = [];
+    persistedRequests = persistedRequests.filter((r) => {
+        const requestIndex = getClientRequestIndex(r);
+        const isKept = requestIndex == null || diskIDs.has(requestIndex);
+        if (!isKept) {
+            removedRequests.push(r);
+        }
+        return isKept;
+    });
+    if (persistedRequests.length !== previousLength) {
+        Log.info('[PersistedRequests] Reconciled deletions from leader tab', false, {
+            removedCount: previousLength - persistedRequests.length,
+            remainingCount: persistedRequests.length,
+            removedCommands: getCommands(removedRequests),
+            removedRequestIDs: removedRequests.map((r) => getClientRequestIndex(r)),
+        });
+    }
+}
+
 // We have opted for connectWithoutView here as this module is strictly non-UI
 Onyx.connectWithoutView({
     key: ONYXKEYS.PERSISTED_REQUESTS,
     callback: (val) => {
         Log.info('[PersistedRequests] hit Onyx connect callback', false, {isValNullish: val == null, isInitialized});
+
+        if (isInitialized && val == null && persistedRequests.length > 0) {
+            Log.hmmm('[PersistedRequests] Onyx.clear dropped queued requests', {droppedCommands: getCommands(persistedRequests)});
+        }
+
+        latestStoredRequestIDs = new Set((val ?? []).map((r) => getClientRequestIndex(r)).filter((requestIndex): requestIndex is number => requestIndex != null));
 
         // After initialization, in-memory is authoritative — ignore stale disk
         // callbacks to prevent out-of-order Onyx.set() from overwriting the
@@ -85,35 +137,13 @@ Onyx.connectWithoutView({
                     }
                 }
                 persistedRequests = [...persistedRequests, ...newFromOtherTabs];
-                trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, persistedRequests));
                 crossTabRequestsCallback?.();
                 return;
             }
 
-            // Reconcile deletions from the leader tab. When pendingOnyxWrites > 0,
-            // the callback may be a stale own-write (broadcastUpdate fires synchronously
-            // inside Onyx.set) — skip to preserve Issue 4 protection. When counter is 0,
-            // the callback is from a cross-tab storage event, safe to remove from memory
-            // any requests the leader already processed.
-            if (pendingOnyxWrites === 0) {
-                const diskIDs = new Set<number>();
-                for (const r of val) {
-                    const requestIndex = getClientRequestIndex(r);
-                    if (requestIndex != null) {
-                        diskIDs.add(requestIndex);
-                    }
-                }
-                const previousLength = persistedRequests.length;
-                persistedRequests = persistedRequests.filter((r) => {
-                    const requestIndex = getClientRequestIndex(r);
-                    return requestIndex == null || diskIDs.has(requestIndex);
-                });
-                if (persistedRequests.length !== previousLength) {
-                    Log.info('[PersistedRequests] Reconciled deletions from leader tab', false, {
-                        removedCount: previousLength - persistedRequests.length,
-                        remainingCount: persistedRequests.length,
-                    });
-                }
+            const isCrossTabWrite = pendingOnyxWrites === 0;
+            if (isCrossTabWrite) {
+                adoptLeaderDeletions(val);
             }
             return;
         }
@@ -204,6 +234,21 @@ Onyx.connectWithoutView({
             Log.info('[PersistedRequests] Triggering initialization callback from ongoing request', false);
             triggerInitializationCallback();
         }
+
+        // The ongoing request changed, so another tab finished sending it or put it back in the queue to retry. Requests
+        // this tab sent itself are skipped: it applied their response directly.
+        if (!previousOngoingRequest) {
+            return;
+        }
+        const previousRequestIndex = getClientRequestIndex(previousOngoingRequest);
+        const isSameRequest = !!val && previousRequestIndex === requestIndex;
+        const wasSentByThisTab = previousRequestIndex != null && knownOngoingRequestIDs.has(previousRequestIndex);
+        const wasQueuedAgain = previousRequestIndex != null && latestStoredRequestIDs.has(previousRequestIndex);
+        if (isSameRequest || wasSentByThisTab) {
+            return;
+        }
+        Log.info('[PersistedRequests] Ongoing request finished in another tab', false, {command: previousOngoingRequest.command, wasQueuedAgain});
+        ongoingRequestFinishedByOtherTabCallback?.(previousOngoingRequest, wasQueuedAgain);
     },
 });
 
@@ -232,6 +277,14 @@ function save<TKey extends OnyxKey>(requestToPersist: Request<TKey>): Promise<vo
         ongoingRequest: ongoingRequest?.command ?? 'null',
         isInitialized,
     });
+
+    // A receipt that comes back from disk after a restart is uploaded from its name and type, so they must be stored with it
+    for (const value of Object.values(requestToPersist.data ?? {})) {
+        if (typeof Blob !== 'undefined' && value instanceof Blob) {
+            copyFileMetadataToOwnProperties(value);
+        }
+    }
+
     // If not initialized yet, queue the request for later processing
     if (!isInitialized) {
         Log.info('[PersistedRequests] Queueing request until initialization completes', false, {
@@ -373,18 +426,6 @@ function update<TKey extends OnyxKey>(oldRequestIndex: number, newRequest: Reque
     });
 }
 
-function shouldPersistOngoingRequest(request: AnyRequest | null): boolean {
-    if (!request?.data) {
-        return true;
-    }
-
-    return !Object.values(request.data).some((value) => {
-        const isFile = typeof File !== 'undefined' && value instanceof File;
-        const isBlob = typeof Blob !== 'undefined' && value instanceof Blob;
-        return isFile || isBlob;
-    });
-}
-
 function updateOngoingRequest<TKey extends OnyxKey>(newRequest: Request<TKey>) {
     Log.info('[PersistedRequests] Updating the ongoing request', false, {ongoingRequest: sanitizeLogParams(ongoingRequest), newRequest: sanitizeLogParams(newRequest)});
     ongoingRequest = newRequest as AnyRequest;
@@ -393,7 +434,7 @@ function updateOngoingRequest<TKey extends OnyxKey>(newRequest: Request<TKey>) {
     if (ongoingRequestIndex != null) {
         knownOngoingRequestIDs.add(ongoingRequestIndex);
     }
-    if (shouldPersistOngoingRequest(ongoingRequest)) {
+    if (canPersistRequest(ongoingRequest)) {
         trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, newRequest as AnyRequest));
         return;
     }
@@ -447,11 +488,8 @@ function processNextRequest(): AnyRequest | null {
     // Persist both the updated queue and the ongoing request to disk atomically.
     // This ensures that if the app crashes mid-flight, the ongoing request is not
     // lost (Bug #80759 Issue 3a) and the queue on disk matches memory (Issue 3c).
-    // Skip persisting ongoingRequest when it contains non-serializable values
-    // (e.g. File objects in data.file or data.receipt). IndexedDB cannot clone
-    // native File objects (DataCloneError). These requests cannot survive a crash
-    // anyway since File references are lost on restart.
-    if (shouldPersistOngoingRequest(ongoingRequest)) {
+    // On web a request holding a File can't be stored, see canPersistRequest.
+    if (canPersistRequest(ongoingRequest)) {
         trackOnyxWrite(
             Onyx.multiSet({
                 [ONYXKEYS.PERSISTED_REQUESTS]: persistedRequests,
@@ -529,6 +567,11 @@ function getOngoingRequest(): AnyRequest | null {
     return ongoingRequest;
 }
 
+/** The request being sent comes first, since it was taken from the front of the queue, and saves made before the queue loaded come last */
+function getAllIncludingOngoing(): AnyRequest[] {
+    return [...(ongoingRequest ? [ongoingRequest] : []), ...persistedRequests, ...pendingSaveOperations];
+}
+
 /**
  * Reset the pending Onyx write counter. Used ONLY in tests to simulate
  * a clean state before cross-tab event simulations. In production,
@@ -543,6 +586,8 @@ export {
     clear,
     save,
     getAll,
+    getAllIncludingOngoing,
+    getClientRequestIndex,
     getCommands,
     endRequestAndRemoveFromQueue,
     update,
@@ -554,5 +599,6 @@ export {
     deleteRequestsByIndices,
     onInitialization,
     onCrossTabRequestsMerged,
+    onOngoingRequestFinishedByOtherTab,
     resetPendingWritesForTest,
 };

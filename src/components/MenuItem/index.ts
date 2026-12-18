@@ -28,6 +28,7 @@
  * ```
  */
 import MenuItemContent from './layout/MenuItemContent';
+import MenuItemGroup from './layout/MenuItemGroup';
 import MenuItemLeading from './layout/MenuItemLeading';
 import MenuItemRoot from './layout/MenuItemRoot';
 import MenuItemRow from './layout/MenuItemRow';
@@ -43,10 +44,13 @@ import MenuItemHelpText from './leaves/helpText/MenuItemHelpText';
 import MenuItemHelpTextHTML from './leaves/helpText/MenuItemHelpTextHTML';
 import MenuItemIcon from './leaves/leading/MenuItemIcon';
 import MenuItemIconNarrow from './leaves/leading/MenuItemIconNarrow';
+import MenuItemSpinner from './leaves/leading/MenuItemSpinner';
+import MenuItemSpinnerNarrow from './leaves/leading/MenuItemSpinnerNarrow';
 import MenuItemBrickRoadIndicator from './leaves/trailing/icons/MenuItemBrickRoadIndicator';
 import MenuItemChevron from './leaves/trailing/icons/MenuItemChevron';
 import MenuItemDownCaret from './leaves/trailing/icons/MenuItemDownCaret';
 import MenuItemNewWindowIcon from './leaves/trailing/icons/MenuItemNewWindowIcon';
+import MenuItemTrailingIcon from './leaves/trailing/icons/MenuItemTrailingIcon';
 import MenuItemCopy from './leaves/trailing/MenuItemCopy';
 import MenuItemExternalLink from './leaves/trailing/MenuItemExternalLink';
 import MenuItemRightLabel from './leaves/trailing/MenuItemRightLabel';
@@ -55,12 +59,15 @@ import LegacyMenuItem from './MenuItem';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- The barrel attaches the compound API to the legacy component. This is not a usage.
 const MenuItem = Object.assign(LegacyMenuItem, {
     Root: MenuItemRoot,
+    Group: MenuItemGroup,
     Row: MenuItemRow,
     Leading: MenuItemLeading,
     Content: MenuItemContent,
     Trailing: MenuItemTrailing,
     Icon: MenuItemIcon,
     IconNarrow: MenuItemIconNarrow,
+    Spinner: MenuItemSpinner,
+    SpinnerNarrow: MenuItemSpinnerNarrow,
     Label: MenuItemLabel,
     Title: MenuItemTitle,
     Description: MenuItemDescription,
@@ -72,6 +79,7 @@ const MenuItem = Object.assign(LegacyMenuItem, {
     Chevron: MenuItemChevron,
     DownCaret: MenuItemDownCaret,
     NewWindowIcon: MenuItemNewWindowIcon,
+    TrailingIcon: MenuItemTrailingIcon,
     RightLabel: MenuItemRightLabel,
     Copy: MenuItemCopy,
     ExternalLink: MenuItemExternalLink,

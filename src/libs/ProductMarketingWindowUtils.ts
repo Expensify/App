@@ -1,18 +1,24 @@
-import September2026PromoImage from '@assets/images/september2026-promo.png';
+import InsightsLaunchPromoImage from '@assets/images/insights-launch-promo.png';
 
 import type {IllustrationName} from '@components/Icon/IllustrationLoader';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
+import type {SingleImageSource} from '@src/types/utils/ReactNativeCompat';
 
-import type {ImageSourcePropType} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
+
+import {toDate} from 'date-fns-tz';
+
+const SEVEN_DAYS_IN_MS = 7 * 24 * 60 * 60 * 1000;
 
 type ProductMarketingAnnouncementVisual =
     | {
           type: 'image';
-          source: ImageSourcePropType;
+          source: SingleImageSource;
       }
     | {
           type: 'illustration';
@@ -21,7 +27,18 @@ type ProductMarketingAnnouncementVisual =
 
 type ProductMarketingAnnouncementUpdateKey = ValueOf<typeof CONST.MARKETING_WINDOW_UPDATE_KEYS>;
 
-/** A single product marketing announcement, shown to every user. All content is authored by marketing per release. */
+/** Where the primary CTA sends the user: an in-app route, or an external page opened in a new tab. */
+type ProductMarketingCtaDestination =
+    | {
+          type: 'route';
+          route: Route;
+      }
+    | {
+          type: 'externalLink';
+          url: string;
+      };
+
+/** A single product marketing announcement, resolved for the user's role. All content is authored by marketing per release. */
 type ProductMarketingAnnouncement = {
     /** Stable key for this product update. A later update must use a new key. */
     updateKey: ProductMarketingAnnouncementUpdateKey;
@@ -38,23 +55,78 @@ type ProductMarketingAnnouncement = {
     /** Label of the primary CTA button. */
     ctaLabel: TranslationPaths;
 
-    /** External page the primary CTA opens in a new tab. */
-    ctaUrl: string;
+    /** Where the primary CTA sends the user. */
+    ctaDestination: ProductMarketingCtaDestination;
+
+    /**
+     * UTC release time of this announcement, in `yyyy-MM-dd HH:mm:ss` format. Accounts that first signed in after this
+     * time never see the announcement. Other accounts see it once this time has passed and seven days have passed since
+     * their first sign-in.
+     */
+    releasedAt: string;
 };
 
 /**
- * The single active product marketing announcement, or null when no window should be shown.
+ * Returns the single active product marketing announcement for the user's role, or null when no window should be shown.
  * Only one announcement can be active at a time — there is no stacking or queueing. When the active
  * announcement is dismissed, nothing is shown until a later release replaces it with a new update key.
+ * The Insights launch targets admins on at least one active workspace; non-admins have no active announcement.
  */
-const ACTIVE_PRODUCT_MARKETING_ANNOUNCEMENT: ProductMarketingAnnouncement | null = {
-    updateKey: CONST.MARKETING_WINDOW_UPDATE_KEYS.PRODUCT_UPDATE_SEPTEMBER_2026,
-    visual: {type: 'image', source: September2026PromoImage},
-    heading: 'productMarketingWindow.heading',
-    body: 'productMarketingWindow.body',
-    ctaLabel: 'common.learnMore',
-    ctaUrl: CONST.CLAUDE_MCP_HELP_URL,
-};
+function getActiveProductMarketingAnnouncement(isAdmin: boolean): ProductMarketingAnnouncement | null {
+    if (!isAdmin) {
+        return null;
+    }
+
+    return {
+        updateKey: CONST.MARKETING_WINDOW_UPDATE_KEYS.PRODUCT_UPDATE_DECEMBER_2026_INSIGHTS,
+        visual: {type: 'image', source: InsightsLaunchPromoImage},
+        heading: 'productMarketingWindow.insights.heading',
+        body: 'productMarketingWindow.insights.body',
+        ctaLabel: 'productMarketingWindow.tryItOut',
+        ctaDestination: {type: 'route', route: ROUTES.INSIGHTS.getRoute(CONST.INSIGHTS.DASHBOARD.SPEND)},
+        releasedAt: '2026-12-01 00:00:00',
+    };
+}
+
+/**
+ * The instant the announcement becomes eligible to show based on the user's account age, in epoch milliseconds.
+ * Returns:
+ * - a number: eligibility starts at that instant (the later of seven days after first sign-in and the release time).
+ * - null: the announcement can never show for this user, because it was released before their first sign-in.
+ * - undefined: there is no announcement, or the first sign-in date is missing or invalid. Callers hide the
+ *   announcement because they can't tell how old the account is.
+ */
+function getProductMarketingAnnouncementEligibleAt(announcement: ProductMarketingAnnouncement | null, firstSignInDate: OnyxEntry<string>): number | null | undefined {
+    if (!announcement || !firstSignInDate) {
+        return undefined;
+    }
+
+    const firstSignInTime = toDate(firstSignInDate, {timeZone: 'UTC'}).getTime();
+    const releasedTime = toDate(announcement.releasedAt, {timeZone: 'UTC'}).getTime();
+    if (Number.isNaN(firstSignInTime) || Number.isNaN(releasedTime)) {
+        return undefined;
+    }
+
+    if (releasedTime < firstSignInTime) {
+        return null;
+    }
+
+    return Math.max(firstSignInTime + SEVEN_DAYS_IN_MS, releasedTime);
+}
+
+/**
+ * Whether the announcement currently passes the account-age gate. A missing or invalid first-sign-in marker is treated
+ * as not eligible so the announcement stays hidden until the marker arrives. An announcement released before first
+ * sign-in is never eligible.
+ */
+function isProductMarketingAnnouncementEligibleByAccountAge(announcement: ProductMarketingAnnouncement | null, firstSignInDate: OnyxEntry<string>): boolean {
+    const eligibleAt = getProductMarketingAnnouncementEligibleAt(announcement, firstSignInDate);
+    if (eligibleAt === undefined) {
+        return false;
+    }
+
+    return eligibleAt !== null && Date.now() >= eligibleAt;
+}
 
 /**
  * Whether the given announcement was already dismissed by the user.
@@ -67,5 +139,5 @@ function isProductMarketingAnnouncementDismissed(announcement: ProductMarketingA
     return isAnnouncementDismissed || isStale;
 }
 
-export {ACTIVE_PRODUCT_MARKETING_ANNOUNCEMENT, isProductMarketingAnnouncementDismissed};
+export {getActiveProductMarketingAnnouncement, getProductMarketingAnnouncementEligibleAt, isProductMarketingAnnouncementDismissed, isProductMarketingAnnouncementEligibleByAccountAge};
 export type {ProductMarketingAnnouncement};

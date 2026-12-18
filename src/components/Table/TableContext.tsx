@@ -11,7 +11,6 @@ import type {NativeScrollEvent, NativeSyntheticEvent, View} from 'react-native';
 import React, {createContext, useContext} from 'react';
 
 import type {TableListMetadata} from './buildTableListData';
-import type {ColumnResizeController} from './columnResize/useColumnResize/types';
 import type {FilterConfig} from './middlewares/filtering';
 import type {ActiveSorting, SortOrder} from './middlewares/sorting';
 import type {TableHeaderProps} from './TableHeader';
@@ -61,6 +60,15 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** Whether or not selection is enabled for the table */
     selectionEnabled?: boolean;
 
+    /** The keys of the rows the selection currently covers. */
+    selectedKeys: string[];
+
+    /**
+     * Whether the floating bulk action bar is showing for the current selection. The list reads it too, because it has
+     * to reserve the space the bar floats over or its last rows sit behind the bar once scrolled to the bottom.
+     */
+    isBulkActionBarVisible: boolean;
+
     /** Whether the selection UX should key off the real screen size instead of shouldUseNarrowLayout (for tables inside a narrow pane modal / RHP) */
     shouldEnableSelectionInNarrowPaneModal?: boolean;
 
@@ -85,9 +93,6 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** Row box width while resizable, so the row background follows a drag. `undefined` otherwise. */
     rowWidth: string | undefined;
 
-    /** Lets the header render column edge handles. `undefined` when resizing is off, which includes native and narrow layouts. */
-    columnResize: ColumnResizeController | undefined;
-
     /** Width the rows are really given, so the measured area less any vertical scrollbar. `0` until the first layout. */
     tableWidth: number;
 
@@ -104,9 +109,6 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
 
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
-
-    /** The column sorting is locked to on narrow layouts, where user sorting is ignored. */
-    narrowLayoutSortColumn: ColumnKey | undefined;
 
     activeSearchString: string;
 
@@ -141,6 +143,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     onSearchStringChange?: (searchString: string) => void;
 };
 
+const defaultActiveFilters: Record<string, string[]> = {};
+
 const defaultTableContextValue: TableContextValue<TableData, string> = {
     listRef: React.createRef(),
     measureScrollbarRef: () => {},
@@ -153,20 +157,31 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     dynamicGridTemplateColumns: undefined,
     scrollWidth: undefined,
     rowWidth: undefined,
-    columnResize: undefined,
     tableWidth: 0,
-    activeFilters: {},
+    activeFilters: defaultActiveFilters,
     activeSorting: {
         columnKey: undefined,
         order: 'asc',
     },
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
-    narrowLayoutSortColumn: undefined,
     activeSearchString: '',
-    tableMethods: {} as TableMethods<string, string>,
+    tableMethods: {
+        updateSorting: () => {},
+        toggleColumnSorting: () => {},
+        getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
+        updateFilter: () => {},
+        getActiveFilters: () => ({...defaultActiveFilters}),
+        updateSearchString: () => {},
+        getActiveSearchString: () => defaultTableContextValue.activeSearchString,
+        handleSelectAll: () => {},
+        handleMultipleRowSelection: () => {},
+        handleSingleRowSelection: () => {},
+        clearSelection: () => {},
+        highlightItems: () => {},
+    },
     filterConfig: undefined,
-    listProps: {} as SharedListProps<TableData>,
+    listProps: {renderItem: undefined},
     hasActiveFilters: false,
     hasSearchString: false,
     tableListMetadata: {
@@ -178,11 +193,14 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     },
     isEmptyResult: false,
     isDefaultViewEmpty: false,
+    selectedKeys: [],
+    isBulkActionBarVisible: false,
     shouldUseNarrowTableLayout: false,
     isMobileSelectionEnabled: false,
 };
 
 const TableContext = createContext(defaultTableContextValue);
+const TableActionsContext = createContext<{showSelectionMenu: (rowKey: string) => void}>({showSelectionMenu: () => {}});
 const TableRowSemanticIDContext = createContext<string | null | undefined>(undefined);
 
 /**
@@ -217,5 +235,5 @@ function useTableRowSemanticID() {
 }
 
 export default TableContext;
-export {TableRowSemanticIDContext, useTableContext, useTableRowSemanticID};
+export {TableActionsContext, TableRowSemanticIDContext, useTableContext, useTableRowSemanticID};
 export type {TableContextValue};

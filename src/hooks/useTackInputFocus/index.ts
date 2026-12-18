@@ -1,36 +1,38 @@
 import useDebouncedState from '@hooks/useDebouncedState';
 import useSidePanelState from '@hooks/useSidePanelState';
 
-import CONST from '@src/CONST';
+import {isTextFieldElement} from '@libs/FormElementUtils';
+import isHTMLElement from '@libs/isHTMLElement';
 
-import {useCallback, useEffect} from 'react';
+import {useEffect} from 'react';
 
 /**
  * Detects input or text area focus on browsers, to avoid scrolling on virtual viewports
  */
+
 export default function useTackInputFocus(enable = false): boolean {
     const [, isInputFocusDebounced, setIsInputFocus] = useDebouncedState(false);
     const {shouldHideSidePanel} = useSidePanelState();
 
-    const handleFocusIn = useCallback(
-        (event: FocusEvent) => {
-            const targetElement = event.target as HTMLElement;
-            if (targetElement.tagName === CONST.ELEMENT_NAME.INPUT || targetElement.tagName === CONST.ELEMENT_NAME.TEXTAREA) {
-                setIsInputFocus(true);
-            }
-        },
-        [setIsInputFocus],
-    );
+    const handleFocusIn = (event: FocusEvent) => {
+        const targetElement = event.target;
+        if (!isHTMLElement(targetElement)) {
+            return;
+        }
+        if (isTextFieldElement(targetElement)) {
+            setIsInputFocus(true);
+        }
+    };
 
-    const handleFocusOut = useCallback(
-        (event: FocusEvent) => {
-            const targetElement = event.target as HTMLElement;
-            if (targetElement.tagName === CONST.ELEMENT_NAME.INPUT || targetElement.tagName === CONST.ELEMENT_NAME.TEXTAREA) {
-                setIsInputFocus(false);
-            }
-        },
-        [setIsInputFocus],
-    );
+    const handleFocusOut = (event: FocusEvent) => {
+        const targetElement = event.target;
+        if (!isHTMLElement(targetElement)) {
+            return;
+        }
+        if (isTextFieldElement(targetElement)) {
+            setIsInputFocus(false);
+        }
+    };
 
     useEffect(() => {
         if (!enable || !shouldHideSidePanel) {

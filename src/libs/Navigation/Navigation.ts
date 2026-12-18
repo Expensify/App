@@ -1,3 +1,4 @@
+import {getRHPRouteWidth} from '@components/WideRHPContextProvider';
 import {ALL_WIDE_RIGHT_MODALS, SUPER_WIDE_RIGHT_MODALS} from '@components/WideRHPContextProvider/WIDE_RIGHT_MODALS';
 
 import SidePanelActions from '@libs/actions/SidePanel';
@@ -7,7 +8,8 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {setupHadTabNavigation} from '@libs/hadTabNavigation';
 import Log from '@libs/Log';
 import {cancelSkipNextFocusRestore, skipNextFocusRestore} from '@libs/NavigationFocusReturn';
-import {shallowCompare} from '@libs/ObjectUtils';
+import {filterObject, isRecord, shallowCompare} from '@libs/ObjectUtils';
+import {holdPendingSearchWriteFlush, releasePendingSearchWriteFlush} from '@libs/pendingSearchWrite';
 import {getSpan, startSpan} from '@libs/telemetry/activeSpans';
 
 import variables from '@styles/variables';
@@ -35,12 +37,18 @@ import Onyx from 'react-native-onyx';
 import type {LinkToOptions} from './helpers/linkTo/types';
 import type {NavigationPartialRoute, NavigationRef, NavigationRoute, NavigationStateRoute, ReportsSplitNavigatorParamList, RightModalNavigatorParamList, State} from './types';
 
-import {getPreInsertedOriginalTabRoute} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
+import {
+    clearPreInsertedOriginalTabRoute,
+    consumePreMountReplaceOutcome,
+    getFocusedRouteFromNavigatorState,
+    getPreInsertedOriginalTabRoute,
+} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
 import getInitialSplitNavigatorState from './AppNavigator/createSplitNavigator/getInitialSplitNavigatorState';
+import {clearPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import originalCloseRHPFlow from './helpers/closeRHPFlow';
 import getActiveRoute from './helpers/getActiveRoute';
 import getActiveTabName from './helpers/getActiveTabName';
-import getFocusedReportParams from './helpers/getFocusedReportParams';
+import getFocusedReportParams, {getReportParamsFromRoute} from './helpers/getFocusedReportParams';
 import getStateFromPath from './helpers/getStateFromPath';
 import getTopmostReportParams from './helpers/getTopmostReportParams';
 import hasDifferentSplitScope from './helpers/hasDifferentSplitScope';
@@ -48,6 +56,7 @@ import {isFullScreenName, isOnboardingFlowName, isSplitNavigatorName} from './he
 import isReportOpenInRHP from './helpers/isReportOpenInRHP';
 import isReportTopmostSplitNavigator from './helpers/isReportTopmostSplitNavigator';
 import isSideModalNavigator from './helpers/isSideModalNavigator';
+import {clearLastVisitedTabPaths} from './helpers/lastVisitedTabPathUtils';
 import linkTo from './helpers/linkTo';
 import getMinimalAction, {getNestedAction, isNamedActionPayload} from './helpers/linkTo/getMinimalAction';
 import {popAndRealignMfaMarker} from './helpers/mfaModalMarkerPreservation';
@@ -56,13 +65,20 @@ import {
     captureBufferTransaction,
     clearFullscreenPreInsertedFlag,
     getIsFullscreenPreInsertedUnderRHP,
+    getIsRevealingPreMountedFullscreen,
     getPreInsertedFullscreenRouteName,
+    getPreMountedFullscreenRouteKey,
     markFullscreenPreInsertedUnderRHP,
     recoverFromPreMountBuffer,
     removePreInsertedFullscreenIfNeeded,
+    setIsRevealingPreMountedFullscreen,
+    takePreMountedFullscreenForReveal,
 } from './helpers/preMountBuffer';
 import replaceWithSplitNavigator from './helpers/replaceWithSplitNavigator';
+import runAfterClosingScreenUnmount from './helpers/runAfterClosingScreenUnmount';
 import setNavigationActionToMicrotaskQueue from './helpers/setNavigationActionToMicrotaskQueue';
+import {cancelWideTabPreMount, discardWideTabPreMount, finishWideTabPreMountReveal, preMountWideDestinationInTab} from './helpers/wideTabPreMount';
+import {setRevealedWideTabPreMountModalRouteKey} from './helpers/wideTabPreMountRouteKey';
 import {config as linkingConfig} from './linkingConfig/config';
 import {SPLIT_TO_SIDEBAR} from './linkingConfig/RELATIONS';
 import navigationRef from './navigationRef';
@@ -160,16 +176,21 @@ function getDeepestFocusedScreen(route: NavigationRoute | NavigationState | Part
     }
 
     // Route with params.screen case (initial navigation before sidebar navigator mounts)
-    if ('params' in route && route.params && typeof route.params === 'object' && 'screen' in route.params) {
-        const params = route.params as {screen?: string; params?: Record<string, unknown>};
+    if ('params' in route && isRecord(route.params) && 'screen' in route.params) {
+        const params = route.params;
         if (params.screen) {
-            return getDeepestFocusedScreen({name: params.screen, params: params.params});
+            // A link that repeats `screen` parses it as an array, which names no screen, so no screen is focused.
+            if (typeof params.screen !== 'string') {
+                return undefined;
+            }
+            const nestedParams = isRecord(params.params) ? params.params : undefined;
+            return getDeepestFocusedScreen({name: params.screen, params: nestedParams});
         }
     }
 
     // Leaf route - return the route data
     if ('name' in route) {
-        const params = 'params' in route && route.params && typeof route.params === 'object' ? (route.params as Record<string, unknown>) : undefined;
+        const params = 'params' in route && isRecord(route.params) ? route.params : undefined;
         return {name: route.name, params};
     }
 
@@ -211,7 +232,7 @@ const getTopmostReportActionId = (state = navigationRef.getState()) => getTopmos
 /**
  * Re-exporting the closeRHPFlow here to fill in default value for navigationRef. The closeRHPFlow isn't defined in this file to avoid cyclic dependencies.
  */
-const closeRHPFlow = (ref = navigationRef) => originalCloseRHPFlow(ref);
+const closeRHPFlow = (screenCount?: number) => originalCloseRHPFlow(navigationRef, screenCount);
 
 /**
  * Close the side panel on narrow layout when navigating to a different screen.
@@ -355,9 +376,13 @@ const routeParamsIgnore = ['path', 'initial', 'params', 'state', 'screen', 'poli
 /**
  * @private
  * If we use destructuring, we will get an error if any of the ignored properties are not present in the object.
+ * Empty-string params are dropped because they produce the same URL as a missing param, e.g. a cleared `reportActionID`.
  */
-function getRouteParamsToCompare(routeParams: Record<string, string | undefined>) {
-    return omit(routeParams, routeParamsIgnore);
+function getRouteParamsToCompare(routeParams: unknown): Record<string, unknown> {
+    if (!isRecord(routeParams)) {
+        return {};
+    }
+    return filterObject(omit(routeParams, routeParamsIgnore), (_key, value) => value !== '');
 }
 
 /**
@@ -385,9 +410,8 @@ function doesRouteMatchToMinimalActionPayload(route: NavigationStateRoute | Navi
         return true;
     }
 
-    const routeParams = getRouteParamsToCompare(route.params as Record<string, string | undefined>);
-    const minimalActionParams =
-        'params' in minimalAction.payload ? getRouteParamsToCompare(minimalAction.payload.params as Record<string, string | undefined>) : ({} as Record<string, string | undefined>);
+    const routeParams = getRouteParamsToCompare(route.params);
+    const minimalActionParams = getRouteParamsToCompare(minimalAction.payload.params);
 
     return shallowCompare(routeParams, minimalActionParams);
 }
@@ -418,7 +442,7 @@ type GoBackOptions = {
      */
     compareParams?: boolean;
     // Callback to execute after the navigation transition animation completes.
-    afterTransition?: () => void | undefined;
+    afterTransition?: () => void | Promise<void>;
     // If true, waits for ongoing transitions to finish before going back. Defaults to false (goes back immediately).
     waitForTransition?: boolean;
     /**
@@ -567,8 +591,8 @@ function goUp(backToRoute: Route, options?: GoBackOptions): boolean {
 
     // TabRouter does not handle POP or REPLACE (BaseRouter returns null). Switch tabs with jumpTo.
     if (targetState.type === 'tab' && targetState.key) {
-        const payload = minimalAction.payload as NavigationRoute;
-        if (!payload?.name) {
+        const payload = minimalAction.payload;
+        if (!isNamedActionPayload(payload) || !payload.name) {
             Log.hmmm('[Navigation] Unable to switch tabs. Tab target missing screen name.');
             return didPopToNavigator;
         }
@@ -579,23 +603,48 @@ function goUp(backToRoute: Route, options?: GoBackOptions): boolean {
         const underlyingTabNavIndex = rootState.routes.findLastIndex(
             (route, idx) => idx < topRootIndex && route.name === NAVIGATORS.TAB_NAVIGATOR && route.state?.routes?.at(route.state?.index ?? 0)?.name === payload.name,
         );
-        const jumpParams = 'params' in payload ? payload.params : undefined;
+        const jumpParams = isRecord(payload.params) ? payload.params : undefined;
+        let destinationTabState = targetState;
         if (underlyingTabNavIndex !== -1) {
             // A prevented pop leaves the tab navigator covered, so jumping in it would change the tab under the prompt.
-            if (!dispatch(StackActions.pop(topRootIndex - underlyingTabNavIndex))) {
+            // Without a target, the deepest focused stack (e.g. Settings) would take the pop.
+            if (!dispatch({...StackActions.pop(topRootIndex - underlyingTabNavIndex), target: rootState.key})) {
                 return true;
             }
             // The uncovered tab navigator has the right tab active, but not necessarily the requested screen inside
             // it, so the jump still has to be applied there rather than to the tab navigator that was popped.
-            const underlyingTabStateKey = rootState.routes.at(underlyingTabNavIndex)?.state?.key;
-            if (underlyingTabStateKey) {
-                dispatch({...TabActions.jumpTo(payload.name, jumpParams), target: underlyingTabStateKey});
+            const underlyingTabState = rootState.routes.at(underlyingTabNavIndex)?.state;
+            if (!underlyingTabState?.key) {
+                return true;
             }
-            return true;
+            destinationTabState = underlyingTabState;
+        }
+
+        // jumpTo with params keeps the split the tab shows, so a split of another workspace or domain would keep its
+        // sidebar. Replace it inside the tab instead, keeping the routes under it.
+        const destinationTabIndex = destinationTabState.routes.findIndex((route) => route.name === payload.name);
+        const destinationTabStack = destinationTabIndex === -1 ? undefined : destinationTabState.routes.at(destinationTabIndex)?.state;
+        // Only a mounted tab has a split to replace.
+        if (destinationTabStack?.key && destinationTabStack.stale === false) {
+            const {
+                action: splitAction,
+                targetState: splitTargetState,
+                isFocusedRouteInDifferentScope,
+            } = getMinimalAction(getNestedAction(minimalAction, destinationTabStack), destinationTabStack);
+            if (isFocusedRouteInDifferentScope && splitTargetState.key === destinationTabStack.key) {
+                // A guard kept the other split, so don't show the tab with it.
+                if (!dispatch({...splitAction, type: CONST.NAVIGATION.ACTION_TYPE.REPLACE, target: destinationTabStack.key})) {
+                    return true;
+                }
+                if (destinationTabState.index !== destinationTabIndex) {
+                    dispatch({...TabActions.jumpTo(payload.name), target: destinationTabState.key});
+                }
+                return true;
+            }
         }
         dispatch({
             ...TabActions.jumpTo(payload.name, jumpParams),
-            target: targetState.key,
+            target: destinationTabState.key,
         });
         return true;
     }
@@ -710,14 +759,14 @@ function popToSidebar(options?: {shouldSkipFocusRestore?: boolean}): boolean {
     // Split navigators can be nested inside TAB_NAVIGATOR → WORKSPACE_NAVIGATOR.
     // Drill through the nesting to find the actual split navigator.
     // Drill through TAB_NAVIGATOR → WORKSPACE_NAVIGATOR to find the active split navigator.
-    let activeRoute = currentRoute as typeof currentRoute | undefined;
+    let activeRoute: NavigationRoute | undefined = currentRoute;
     if (currentRoute.name === NAVIGATORS.TAB_NAVIGATOR) {
         const tabRoutes = currentRoute.state?.routes;
         const activeTab = tabRoutes?.[currentRoute.state?.index ?? 0];
         if (activeTab?.name === NAVIGATORS.WORKSPACE_NAVIGATOR) {
-            activeRoute = activeTab.state?.routes?.at(-1) as typeof currentRoute | undefined;
+            activeRoute = activeTab.state?.routes?.at(-1);
         } else {
-            activeRoute = activeTab as typeof currentRoute | undefined;
+            activeRoute = activeTab;
         }
     }
 
@@ -759,6 +808,12 @@ function popToSidebar(options?: {shouldSkipFocusRestore?: boolean}): boolean {
  */
 function resetToAppRoot() {
     navigationRef.current?.reset({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
+}
+
+/** Called on every session boundary (sign-out, copilot switch), so add any new per-session navigation cache here. */
+function clearSessionNavigationState() {
+    clearPreservedNavigatorStates();
+    clearLastVisitedTabPaths();
 }
 
 /**
@@ -946,9 +1001,18 @@ function getReportRouteByID(reportID?: string, routes: NavigationRoute[] = navig
     return null;
 }
 
-function getTopmostSuperWideRHPReportParams(
-    state: NavigationState = navigationRef.getRootState(),
-): RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT] | RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.EXPENSE_REPORT] | undefined {
+/**
+ * A `SEARCH_REPORT` route is super wide only while it shows a report as a table, so it isn't in
+ * `SUPER_WIDE_RIGHT_MODALS`. Its screen registers its width by route key instead.
+ */
+function isSuperWideRHPRoute(route: {key?: string; name: string}): boolean {
+    return SUPER_WIDE_RIGHT_MODALS.has(route.name) || getRHPRouteWidth(route.key) === 'super-wide';
+}
+
+/**
+ * Get the report ID from the topmost Super Wide RHP modal in the navigation stack.
+ */
+function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.getRootState()): string | undefined {
     if (!state) {
         return;
     }
@@ -958,24 +1022,9 @@ function getTopmostSuperWideRHPReportParams(
         return;
     }
 
-    const topmostSuperWideRHP = topmostRightModalNavigator.state?.routes.findLast((route) => SUPER_WIDE_RIGHT_MODALS.has(route.name));
+    const topmostSuperWideRHP = topmostRightModalNavigator.state?.routes.findLast(isSuperWideRHPRoute);
 
-    if (!topmostSuperWideRHP) {
-        return;
-    }
-
-    return topmostSuperWideRHP?.params as
-        | RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT]
-        | RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.EXPENSE_REPORT]
-        | undefined;
-}
-
-/**
- * Get the report ID from the topmost Super Wide RHP modal in the navigation stack.
- */
-function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.getRootState()): string | undefined {
-    const topmostReportParams = getTopmostSuperWideRHPReportParams(state);
-    return topmostReportParams?.reportID;
+    return getReportParamsFromRoute(topmostSuperWideRHP)?.reportID;
 }
 
 /**
@@ -988,7 +1037,7 @@ function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.g
  * For detailed information about dismissing modals,
  * see the NAVIGATION.md documentation.
  */
-function dismissModal({ref = navigationRef, afterTransition, waitForTransition}: {ref?: NavigationRef; afterTransition?: () => void; waitForTransition?: boolean} = {}) {
+function dismissModal({ref = navigationRef, afterTransition, waitForTransition}: {ref?: NavigationRef; afterTransition?: () => void | Promise<void>; waitForTransition?: boolean} = {}) {
     clearSelectedTextIfComposerBlurred();
     const runImmediately = !waitForTransition;
     const performDismiss = () => {
@@ -1108,7 +1157,7 @@ function removeReportScreen(reportIDSet: Set<string>) {
         navigationRef.current?.dispatch((state) => {
             const routes = state?.routes.filter((route) => {
                 if (route.name === SCREENS.REPORT && route.params && 'reportID' in route.params) {
-                    return !reportIDSet.has(route.params?.reportID as string);
+                    return typeof route.params.reportID !== 'string' || !reportIDSet.has(route.params.reportID);
                 }
                 return true;
             });
@@ -1137,11 +1186,11 @@ function clearPreloadedRoutes() {
 }
 
 /**
- * When multiple screens are open in RHP, returns to the last modal stack specified in the parameter. If none are found, it dismisses the entire modal.
+ * When multiple screens are open in RHP, returns to the last modal stack the predicate matches. If none are found, it dismisses the entire modal.
  *
- * @param modalStackNames - names of the modal stacks we want to dismiss to
+ * @param isModalStackToDismissTo - whether a route is one of the modal stacks we want to dismiss to
  */
-function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransition?: () => void} = {}) {
+function dismissToModalStack(isModalStackToDismissTo: (route: {key?: string; name: string}) => boolean, options: {afterTransition?: () => void} = {}) {
     const rootState = navigationRef.getRootState();
     if (!rootState) {
         return;
@@ -1153,7 +1202,7 @@ function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransi
         return;
     }
 
-    const lastFoundModalStackIndex = rhpState.routes.slice(0, -1).findLastIndex((route) => modalStackNames.has(route.name));
+    const lastFoundModalStackIndex = rhpState.routes.slice(0, -1).findLastIndex(isModalStackToDismissTo);
     const routesToPop = rhpState.routes.length - lastFoundModalStackIndex - 1;
 
     if (routesToPop <= 0 || lastFoundModalStackIndex === -1) {
@@ -1169,18 +1218,62 @@ function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransi
 }
 
 /**
+ * Pops the topmost RHP back to a route below the focused screen, instead of opening that screen again.
+ *
+ * @returns whether the route was found and popped to
+ */
+function popToRHPRoute(routeKey: string): boolean {
+    const rhpState = navigationRef.getRootState()?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.state;
+    if (!rhpState?.key) {
+        return false;
+    }
+
+    const routeIndex = rhpState.routes.findIndex((route) => route.key === routeKey);
+    const routesToPop = (rhpState.index ?? rhpState.routes.length - 1) - routeIndex;
+    if (routeIndex === -1 || routesToPop <= 0) {
+        return false;
+    }
+
+    clearSelectedText();
+    navigationRef.dispatch({...StackActions.pop(routesToPop), target: rhpState.key});
+    return true;
+}
+
+/**
  * Dismiss top layer modal and go back to the Wide/Super Wide RHP.
  */
 function dismissToPreviousRHP(options: {afterTransition?: () => void} = {}) {
-    return dismissToModalStack(ALL_WIDE_RIGHT_MODALS, options);
+    return dismissToModalStack((route) => ALL_WIDE_RIGHT_MODALS.has(route.name), options);
 }
 
 function navigateBackToLastSuperWideRHPScreen(options: {afterTransition?: () => void} = {}) {
-    return dismissToModalStack(SUPER_WIDE_RIGHT_MODALS, options);
+    return dismissToModalStack(isSuperWideRHPRoute, options);
 }
 
 function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
     navigateBackToLastSuperWideRHPScreen(options);
+}
+
+/**
+ * Swaps the fullscreen route under the open RHP and leaves the RHP open.
+ *
+ * It is synchronous so it can run inside a beforeRemove listener. If the listener doesn't cancel the removal,
+ * React Navigation runs the same action again on the new state (see `getState() !== state` in useOnAction),
+ * so the back lands on this route.
+ *
+ * This is not a pre-insert, so the saved original tab route is cleared. Otherwise the next pre-insert would use it.
+ */
+function replaceFullscreenUnderRHP(route: Route) {
+    if (!canNavigate('replaceFullscreenUnderRHP', {route}) || !navigationRef.current) {
+        Log.hmmm(`[Navigation] Unable to replace fullscreen under RHP. Can't navigate.`, {route});
+        return;
+    }
+
+    navigationRef.current.dispatch({
+        type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_FULLSCREEN_UNDER_RHP,
+        payload: {route},
+    });
+    clearPreInsertedOriginalTabRoute();
 }
 
 /**
@@ -1201,37 +1294,99 @@ function revealRouteBeforeDismissingModal(route: Route, options?: {afterTransiti
         return;
     }
 
+    const preMountedRouteKey = takePreMountedFullscreenForReveal(route);
+
+    // The revealed Search re-renders its whole list when the new expense lands, which would block the RHP slide.
+    if (preMountedRouteKey) {
+        holdPendingSearchWriteFlush();
+    }
+
+    // Wrapped only when the pre-mount is revealed, so a cancelled or discarded one does not delay the caller's work.
+    let afterTransition = options?.afterTransition;
+
     requestAnimationFrame(() => {
+        // Key of the RHP covering the pre-mount, read before the replace. A history entry that still has this RHP is from before
+        // the reveal, and for a cross-tab pre-mount it is the only way to tell.
+        const modalRouteKey = navigationRef.getRootState()?.routes.at(-1)?.key;
         navigationRef.current?.dispatch({
             type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_FULLSCREEN_UNDER_RHP,
-            payload: {route},
+            payload: {route, preMountedRouteKey},
         });
+
+        // No outcome means the replace was rejected (e.g. Browser Back closed the RHP first), leaving the pre-mount hidden.
+        // Otherwise the outcome from handleReplaceFullscreenUnderRHP says whether it showed the pre-mount.
+        const preMountOutcome = preMountedRouteKey ? consumePreMountReplaceOutcome() : undefined;
+        if (preMountedRouteKey && preMountOutcome?.routeKey !== preMountedRouteKey) {
+            cancelWideTabPreMount();
+
+            // Nothing is revealed, so a Search focus before the dismiss ends must not skip its overlay or wait for the flush.
+            setIsRevealingPreMountedFullscreen(false);
+            releasePendingSearchWriteFlush();
+        } else if (preMountedRouteKey && preMountOutcome?.isRevealed) {
+            finishWideTabPreMountReveal(preMountedRouteKey);
+
+            // The revealing flag is reset once the dismiss ends. Left set, a later Search focus would skip its overlay and defer its re-arm.
+            afterTransition = () => {
+                setIsRevealingPreMountedFullscreen(false);
+
+                // Recorded only once the RHP is gone. Any state that still has this RHP loses the pre-mount, and during the dismiss
+                // that includes the current one. Until then, a Browser Back during the slide can restore an entry that keeps it.
+                if (modalRouteKey) {
+                    setRevealedWideTabPreMountModalRouteKey(preMountedRouteKey, modalRouteKey);
+                }
+
+                // The write and Search flush re-render the revealed screen, so they are deferred past the RHP removal.
+                runAfterClosingScreenUnmount(() => {
+                    releasePendingSearchWriteFlush();
+                    options?.afterTransition?.();
+                });
+            };
+        } else if (preMountedRouteKey) {
+            discardWideTabPreMount();
+
+            // The destination was built fresh, so a Search focus before the dismiss ends must not skip its overlay or wait for the flush.
+            setIsRevealingPreMountedFullscreen(false);
+            releasePendingSearchWriteFlush();
+        }
         // Nested rAF: the first frame commits the route insertion, the second
         // frame starts the dismiss. This ensures React processes the two dispatches
         // in separate renders so the dismiss animation is preserved. On narrow,
         // wait for the hidden destination transition first so the RHP slides out
         // over the final page instead of briefly revealing the previous page.
         requestAnimationFrame(() => {
-            dismissModal({afterTransition: options?.afterTransition, waitForTransition: getIsNarrowLayout()});
+            dismissModal({afterTransition, waitForTransition: getIsNarrowLayout()});
         });
     });
 }
 
 /**
- * Pre-inserts a fullscreen route (e.g. Search) underneath the currently open RHP on narrow layout.
- * The route renders behind the fullscreen RHP so that when the user later submits,
- * we can simply dismiss the RHP to reveal the already-mounted screen.
+ * Wide layout counterpart of the narrow pre-insert. The destination is visible next to the RHP on wide, so it cannot go
+ * under the RHP. Instead, the destination screen is mounted hidden inside the current TAB_NAVIGATOR (see wideTabPreMount),
+ * and revealRouteBeforeDismissingModal later shows that instance through the regular REPLACE.
+ */
+function preMountFullscreenOnWide(route: Route, outermostFullScreen: NavigationPartialRoute | undefined, targetRouteName: string | undefined) {
+    if (outermostFullScreen?.name !== NAVIGATORS.TAB_NAVIGATOR) {
+        return;
+    }
+    const focusedTargetTab = getFocusedRouteFromNavigatorState(outermostFullScreen.state);
+    const preMountedRouteKey = focusedTargetTab && preMountWideDestinationInTab(focusedTargetTab);
+    if (!preMountedRouteKey) {
+        return;
+    }
+    markFullscreenPreInsertedUnderRHP(targetRouteName, {routeKey: preMountedRouteKey, route});
+}
+
+/**
+ * Mounts the submit destination (e.g. Search) ahead of the submit, while the RHP is still open.
+ * On narrow layout the route goes underneath the fullscreen RHP, so a later submit can simply dismiss the RHP to reveal
+ * the already-mounted screen. On wide layout the destination is visible next to the RHP, so it is pre-mounted hidden
+ * instead (see preMountFullscreenOnWide).
  *
- * This is the mobile counterpart of revealRouteBeforeDismissingModal; the difference
- * is that the insert happens eagerly (on confirmation screen mount) rather than at
+ * Unlike revealRouteBeforeDismissingModal, this runs eagerly (on confirmation screen mount) rather than at
  * submission time, giving React time to mount the destination component tree while
  * the user is still filling in details.
  */
 function preInsertFullscreenUnderRHP(route: Route) {
-    if (!getIsNarrowLayout()) {
-        return;
-    }
-
     if (getIsFullscreenPreInsertedUnderRHP()) {
         return;
     }
@@ -1246,6 +1401,11 @@ function preInsertFullscreenUnderRHP(route: Route) {
     // Use the active inner tab name (e.g. REPORTS_SPLIT_NAVIGATOR) when the outermost
     // fullscreen is a TAB_NAVIGATOR wrapper, so callers comparing against specific tab names match.
     const targetRouteName = getActiveTabName(outermostFullScreen);
+
+    if (!getIsNarrowLayout()) {
+        preMountFullscreenOnWide(route, outermostFullScreen, targetRouteName);
+        return;
+    }
 
     const stateBefore = navigationRef.current.getRootState();
     const routeCountBefore = stateBefore.routes.length;
@@ -1317,6 +1477,7 @@ export default {
     waitForProtectedRoutes,
     resetToHome,
     resetToAppRoot,
+    clearSessionNavigationState,
     goBackToHome,
     closeRHPFlow,
     setNavigationActionToMicrotaskQueue,
@@ -1333,7 +1494,11 @@ export default {
     isValidateLoginFlow,
     dismissToPreviousRHP,
     dismissToSuperWideRHP,
+    popToRHPRoute,
+    replaceFullscreenUnderRHP,
     revealRouteBeforeDismissingModal,
+    getPreMountedFullscreenRouteKey,
+    getIsRevealingPreMountedFullscreen,
     preInsertFullscreenUnderRHP,
     getIsFullscreenPreInsertedUnderRHP,
     getPreInsertedFullscreenRouteName,
@@ -1341,7 +1506,6 @@ export default {
     recoverFromPreMountBuffer,
     removePreInsertedFullscreenIfNeeded,
     getTopmostSearchReportID,
-    getTopmostSuperWideRHPReportParams,
     getTopmostSuperWideRHPReportID,
     getTopmostSearchReportRouteParams,
     navigateBackToLastSuperWideRHPScreen,

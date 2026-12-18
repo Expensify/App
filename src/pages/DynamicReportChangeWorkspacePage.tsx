@@ -27,6 +27,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
+import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceList from '@hooks/useWorkspaceList';
@@ -48,7 +49,7 @@ import {
 } from '@libs/ReportUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
-import {hasAppliedCommuterExclusion, isDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest} from '@libs/TransactionUtils';
+import {isDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -62,6 +63,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {doesPersonalDetailExist, loginSelector} from '@selectors/PersonalDetails';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFound';
 
@@ -80,18 +82,14 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
     const styles = useThemeStyles();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const {translate, localeCompare} = useLocalize();
-    const {getCurrencyDecimals} = useCurrencyListActions();
+    const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const reportTransactions = useReportTransactions(reportID);
 
     const reportPreviewAction = useParentReportAction(report);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
-    const [policies, fetchStatus] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [isChangePolicyTrainingModalDismissed = false] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {selector: changePolicyTrainingModalDismissedSelector});
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-
-    // Supportal agents and copilots should not see the change-policy educational modal on behalf of another account
-    const shouldSkipChangePolicyTrainingModal = isChangePolicyTrainingModalDismissed || shouldSuppressPromotionalUI;
     const isAppLoadPending = useIsAppLoadPending();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const isReportLastVisibleArchived = useReportIsArchived(report?.parentReportID);
@@ -103,17 +101,14 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
     const shouldShowLoadingIndicator = isAppLoadPending && !isOffline;
     const {isBetaEnabled} = usePermissions();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
+    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const session = useSession();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, session?.accountID ?? CONST.DEFAULT_NUMBER_ID, session?.email ?? '');
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriods] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const navigateBackFromChangeWorkspacePath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_CHANGE_WORKSPACE.path);
-    const hasCommuterExclusionDistanceRequest = reportTransactions.some((transaction) => hasAppliedCommuterExclusion(transaction));
     const hasDistanceRequest = reportTransactions.some((transaction) => isDistanceRequest(transaction));
     const hasManualDistanceRequest = reportTransactions.some((transaction) => isManualDistanceRequest(transaction));
     const hasOdometerDistanceRequest = reportTransactions.some((transaction) => isOdometerDistanceRequest(transaction));
@@ -122,8 +117,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         isManualDistanceRequest: hasManualDistanceRequest,
         isOdometerDistanceRequest: hasOdometerDistanceRequest,
     });
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
     const shouldCalculateTotals = useSearchShouldCalculateTotals(currentSearchKey, true);
@@ -134,6 +127,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
     const initialSelection = useInitialSelection(currentSelection, {resetOnFocus: true});
 
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
+    const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
 
     // The snapshot keeps the report row after a workspace change, and only the server can tell whether it still matches the query.
     const refreshSearch = () => {
@@ -143,10 +137,11 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             shouldCalculateTotals,
             isOffline,
             isLoading: !!currentSearchResults?.search?.isLoading,
+            shouldReturnTripRooms,
         });
     };
 
-    const selectPolicy = (policyID?: string) => {
+    const selectPolicy = async (policyID?: string) => {
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
         if (!policyID || !policy) {
             return;
@@ -154,6 +149,20 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         if (blockDistanceRequestIfNeeded(policyID)) {
             return;
         }
+        const [ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, introSelected, rules, policyCategories, policyTagLists, dismissedProductTraining] = await Onyx.multiGet([
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
+        const isChangePolicyTrainingModalDismissed = changePolicyTrainingModalDismissedSelector(dismissedProductTraining);
+        // Supportal agents and copilots should not see the change-policy educational modal on behalf of another account
+        const shouldSkipChangePolicyTrainingModal = isChangePolicyTrainingModalDismissed || shouldSuppressPromotionalUI;
         if (shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, currentUserPersonalDetails.accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;
@@ -181,9 +190,20 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
         }
 
+        const expenseData = {
+            sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
+            policies,
+            policyCategories: policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
+            policyTagList: policyTagLists?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`],
+            transactionViolations,
+            reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`],
+            getCurrencySymbol,
+            isVendorMatchingBetaEnabled,
+        };
         if (isExpenseReport(report) && isPolicyAdmin(policy) && report.ownerAccountID && !isPolicyMember(policy, submitterLogin)) {
             const employeeList = policy?.employeeList;
             changeReportPolicyAndInviteSubmitter({
+                ...expenseData,
                 getCurrencyDecimals,
                 report,
                 parentReport,
@@ -214,6 +234,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         }
 
         changeReportPolicy({
+            ...expenseData,
             getCurrencyDecimals,
             report,
             parentReport,
@@ -231,6 +252,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             reportTransactions,
             rules,
             delegateAccountID,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
         refreshSearch();
     };
@@ -269,7 +291,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         isDisabled: !currentSelection || currentSelection === report.policyID,
     };
 
-    if (!isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report) || hasCommuterExclusionDistanceRequest) {
+    if (!isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report)) {
         return <NotFoundPage />;
     }
 
@@ -303,7 +325,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
                             initiallyFocusedItemKey={initialSelection}
                             shouldScrollToFocusedIndexOnMount={false}
                             shouldUpdateFocusedIndex
-                            shouldShowLoadingPlaceholder={fetchStatus.status === 'loading' || !didScreenTransitionEnd}
+                            shouldShowLoadingPlaceholder={!didScreenTransitionEnd}
                             disableMaintainingScrollPosition
                             addBottomSafeAreaPadding
                             shouldFooterBeInsideList={shouldFooterBeInsideList}

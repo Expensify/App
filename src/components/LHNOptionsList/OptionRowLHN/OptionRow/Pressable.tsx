@@ -1,11 +1,11 @@
 import Hoverable from '@components/Hoverable';
-import {useLHNTooltipContext} from '@components/LHNOptionsList/LHNTooltipContext';
-import useLHNRowProductTrainingTooltip from '@components/LHNOptionsList/OptionRowLHN/useLHNRowProductTrainingTooltip';
+import {useLHNTooltipActionsContext} from '@components/LHNOptionsList/LHNTooltipContext';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
 import getActionBadgeText from '@components/utils/getActionBadgeText';
 import getContextMenuAccessibilityHint from '@components/utils/getContextMenuAccessibilityHint';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -13,6 +13,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DomUtils from '@libs/DomUtils';
+import FS from '@libs/Fullstory';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import type {OptionData} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
@@ -24,7 +25,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactNode} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, View} from 'react-native';
+import type {GestureResponderEvent, LayoutChangeEvent, View, ViewStyle} from 'react-native';
 
 import React, {useRef, useState} from 'react';
 
@@ -34,6 +35,12 @@ type PressableProps = {
 
     /** Whether the row is the currently focused/active option. Drives the focused background and accessibility metadata. */
     isOptionFocused: boolean;
+
+    /** Background of the focused row in place of the default one, when the row takes the flat navigation bar's look */
+    selectedStyle?: ViewStyle;
+
+    /** Background of the hovered row in place of the default one, when the row takes the flat navigation bar's look */
+    hoveredStyle?: ViewStyle;
 
     onSelectRow: (optionItem: OptionData, popoverAnchor: React.RefObject<ComponentRef<typeof View> | null>) => void;
 
@@ -51,16 +58,30 @@ type PressableProps = {
 
     /** Whether to show the "Mark as Done" state for this row. */
     shouldShowMarkAsDoneCopy?: boolean;
+
+    /** Native ID of the last message preview, so the row can be described by it when the preview is masked */
+    previewNativeID?: string;
 };
 
-function Pressable({optionItem, isOptionFocused, onSelectRow, onLayout, onHoverIn, onHoverOut, children, shouldShowMarkAsDoneCopy}: PressableProps) {
+function Pressable({
+    optionItem,
+    isOptionFocused,
+    selectedStyle,
+    hoveredStyle,
+    onSelectRow,
+    onLayout,
+    onHoverIn,
+    onHoverOut,
+    children,
+    shouldShowMarkAsDoneCopy,
+    previewNativeID,
+}: PressableProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const {isScreenFocused} = useLHNTooltipContext();
+    const {getIsScreenFocused, hideProductTrainingTooltip} = useLHNTooltipActionsContext();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {hideProductTrainingTooltip} = useLHNRowProductTrainingTooltip();
 
     const popoverAnchor = useRef<ComponentRef<typeof View>>(null);
     const [isContextMenuActive, setIsContextMenuActive] = useState(false);
@@ -76,18 +97,16 @@ function Pressable({optionItem, isOptionFocused, onSelectRow, onLayout, onHoverI
         accessibilityLabelForBadge = translate('common.pinned');
     }
 
-    const accessibilityLabel = [
-        `${translate('accessibilityHints.navigatesToChat')} ${optionItem.text}`,
-        optionItem.isUnread ? translate('common.unread') : '',
-        optionItem.alternateText ?? '',
-        accessibilityLabelForBadge,
-    ]
+    // The preview is masked in FullStory for masked chats, but the row's label isn't, so on the web the preview stays out of it and
+    // the row points at the (masked) preview instead, so screen readers still read it as the row's description
+    const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
+    const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
         .filter(Boolean)
         .join('. ');
     const contextMenuHint = getContextMenuAccessibilityHint({translate});
     const {accessibilityLabel: accessibilityLabelWithContextMenuHint, accessibilityHint} = getContextMenuAccessibilityProps({
         accessibilityLabel,
-        nativeAccessibilityHint: accessibilityLabel,
+        accessibilityHint: translate('accessibilityHints.navigatesToChat'),
         contextMenuHint,
     });
 
@@ -108,7 +127,7 @@ function Pressable({optionItem, isOptionFocused, onSelectRow, onLayout, onHoverI
     };
 
     const showPopover = (event: MouseEvent | GestureResponderEvent) => {
-        if (!isScreenFocused && shouldUseNarrowLayout) {
+        if (!getIsScreenFocused() && shouldUseNarrowLayout) {
             return;
         }
         setIsContextMenuActive(true);
@@ -167,10 +186,12 @@ function Pressable({optionItem, isOptionFocused, onSelectRow, onLayout, onHoverI
                         styles.sidebarLinkInnerLHN,
                         StyleUtils.getBackgroundColorStyle(theme.sidebar),
                         isOptionFocused ? styles.sidebarLinkActive : null,
-                        (hovered || isContextMenuActive) && !isOptionFocused ? styles.sidebarLinkHover : null,
+                        isOptionFocused ? selectedStyle : null,
+                        (hovered || isContextMenuActive) && !isOptionFocused ? (hoveredStyle ?? styles.sidebarLinkHover) : null,
                     ]}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={accessibilityLabelWithContextMenuHint}
+                    aria-describedby={isPreviewMasked && !!optionItem.alternateText ? previewNativeID : undefined}
                     accessibilityHint={accessibilityHint}
                     onLayout={onLayout}
                     needsOffscreenAlphaCompositing={(optionItem?.icons?.length ?? 0) >= 2}

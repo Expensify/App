@@ -28,10 +28,11 @@ If you're not sure whether you need to reauthenticate or fix a broken connection
 
 ## How to reauthenticate a personal card
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Account > Wallet**.
-2. Under **Cards**, select the personal card showing the reauthentication message.
-3. Choose **Fix card**.
-4. Log into your bank when prompted and re-approve the connection.
+1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
+2. Select **Wallet**.
+3. Under **Cards**, select the personal card showing the reauthentication message.
+4. Choose **Fix card**.
+5. Log into your bank when prompted and re-approve the connection.
 
 <!-- SCREENSHOT:
 Suggestion: Personal card details page in Wallet with the "Fix card" action for a card that needs reauthentication.
@@ -81,5 +82,7 @@ Once you re-approve the connection:
 It varies by bank. Many banks require re-approval about once a year as their authorization expires. It's a routine security step, not a sign that anything went wrong.
 
 ## I reauthenticated but transactions still aren't importing. What now?
+
+If only some cards stopped importing, check that you chose those accounts in your bank's account selection step. Some banks only share the accounts you choose. If you missed one, reauthenticate again and choose it.
 
 If re-approving didn't restore imports, the connection may actually be broken. Try a manual refresh with **Update card**, and if that doesn't help, follow [Fix a Card Connection Error](/articles/new-expensify/connect-credit-cards/fix-card-connection-issues/Fix-a-Card-Connection-Error).

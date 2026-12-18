@@ -3,8 +3,9 @@ import usePreMountDestination from '@hooks/usePreMountDestination';
 
 import {clearPreMountedDraftReport, clearPreMountedDraftReportMarker, preMountDraftReport} from '@libs/actions/Report/PreMountedDraftReport';
 import {getReusableP2PReportID} from '@libs/IOUUtils';
+import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
-import {findSelfDMReportID, getParticipantsChatKey, isMoneyRequestReport} from '@libs/ReportUtils';
+import {findSelfDMReportID, getParticipantsChatKey, isMoneyRequestReport, isPolicyExpenseChat} from '@libs/ReportUtils';
 import {getPendingSubmitFollowUpAction} from '@libs/telemetry/submitFollowUpAction';
 
 import getSubmitExpensePreMountDestinationRoute from '@pages/iou/request/step/confirmation/getSubmitExpensePreMountDestinationRoute';
@@ -21,6 +22,8 @@ import type {RefObject} from 'react';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useEffect, useRef} from 'react';
+
+import usePrefetchSubmitSearchDestination from './usePrefetchSubmitSearchDestination';
 
 type UseSubmitDestinationPreMountParams = {
     transaction: OnyxEntry<Transaction>;
@@ -64,6 +67,10 @@ function useSubmitDestinationPreMount({
     // excluded too. Pre-inserting the Search route would leave a stale entry in the navigation stack.
     const canPreInsertSearch = iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.TRACK && !isSelfDMDestination;
 
+    // A create started inside a report stays there after submit, except a LOOKING_AROUND self-DM create, which goes to Search
+    const isLookingAroundSelfDMCreate = isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination && iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT;
+    usePrefetchSubmitSearchDestination(iouType, isLookingAroundSelfDMCreate || (canPreInsertSearch && isFromGlobalCreate && !isReportTopmostSplitNavigator()));
+
     const preMountedDraftReportIDRef = useRef<string | undefined>(undefined);
 
     /**
@@ -83,7 +90,13 @@ function useSubmitDestinationPreMount({
     const selfDMReportID = iouType === CONST.IOU.TYPE.TRACK || isSelfDMDestination ? findSelfDMReportID() : undefined;
     const isMRReport = isMoneyRequestReport(report);
     const shouldUsePerDiemChatReport = isPerDiemRequest && isMRReport && Navigation.getTopmostReportId() !== report?.reportID;
-    const routeDestinationReportID = shouldUsePerDiemChatReport ? report?.chatReportID : report?.reportID;
+    // Picking another workspace in the "To" picker moves the transaction to that workspace chat while the route still points
+    // at the previous one, so `report` resolves to undefined. Fall back to the picked workspace chat
+    // so the destination can still be pre-mounted instead of revealing the Inbox before navigating there.
+    const isUnreported = transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    const pickedParticipant = transaction?.participants?.at(0);
+    const pickedWorkspaceChatReportID = !isUnreported && isPolicyExpenseChat(pickedParticipant) ? pickedParticipant?.reportID : undefined;
+    const routeDestinationReportID = shouldUsePerDiemChatReport ? report?.chatReportID : (report?.reportID ?? pickedWorkspaceChatReportID);
     const destinationReportID = (isSelfDMDestination ? selfDMReportID : (backToReport ?? routeDestinationReportID)) ?? selfDMReportID;
 
     // The user can swap recipients here without a remount, so `report` can still lag behind the current

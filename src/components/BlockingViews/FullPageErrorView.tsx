@@ -39,11 +39,20 @@ type FullPageErrorViewProps = {
 
     containerStyle?: StyleProp<ViewStyle>;
 
+    /** Style of the view around the error */
+    style?: StyleProp<ViewStyle>;
+
     /** Translation key for an optional CTA button rendered below the subtitle */
     buttonTranslationKey?: TranslationPaths;
 
     /** Function to call when pressing the CTA button. The button only renders when this and `buttonTranslationKey` are both provided */
     onButtonPress?: () => void;
+
+    /** Translation key for an optional link rendered below the subtitle */
+    linkTranslationKey?: TranslationPaths;
+
+    /** Function to call when pressing the link. Without it the link dismisses the modal */
+    onLinkPress?: () => void;
 
     /** Illustration shown above the title */
     illustration?: FullPageErrorViewIllustration;
@@ -64,8 +73,11 @@ function FullPageErrorView({
     shouldForceFullScreen = false,
     subtitleStyle,
     containerStyle,
+    style,
     buttonTranslationKey,
     onButtonPress,
+    linkTranslationKey,
+    onLinkPress,
     illustration = 'BrokenMagnifyingGlass',
     illustrationWidth = variables.errorPageIconWidth,
     illustrationHeight = variables.errorPageIconHeight,
@@ -77,7 +89,7 @@ function FullPageErrorView({
         return (
             <ForceFullScreenView shouldForceFullScreen={shouldForceFullScreen}>
                 <View
-                    style={[styles.flex1, styles.searchBlockingErrorViewContainer]}
+                    style={[styles.flex1, styles.searchBlockingErrorViewContainer, style]}
                     testID={testID}
                 >
                     <BlockingView
@@ -91,6 +103,8 @@ function FullPageErrorView({
                         containerStyle={[styles.gap5, containerStyle]}
                         buttonTranslationKey={buttonTranslationKey}
                         onButtonPress={onButtonPress}
+                        linkTranslationKey={linkTranslationKey}
+                        onLinkPress={onLinkPress}
                     />
                 </View>
             </ForceFullScreenView>

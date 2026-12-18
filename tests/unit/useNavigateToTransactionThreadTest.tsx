@@ -19,7 +19,7 @@ jest.mock('@components/OnyxListItemProvider', () => ({
 }));
 
 jest.mock('@components/WideRHPContextProvider', () => ({
-    useWideRHPActions: () => ({markReportRHPWidth: jest.fn(), unmarkReportRHPWidth: jest.fn()}),
+    useWideRHPActions: () => ({markReportRHPWidth: jest.fn()}),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -79,5 +79,42 @@ describe('useNavigateToTransactionThread', () => {
         await waitForBatchedUpdates();
 
         expect(navigateSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens the pay action's thread for money sent with Pay someone", async () => {
+        // Given a Pay someone expense moved to a workspace report, which has only the pay action that sent it and no
+        // action that created it
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(REPORT_ROUTE);
+        const payAction: ReportAction = {
+            ...createRandomReportAction(1),
+            reportActionID: 'payAction',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            childReportID: 'payThread',
+            originalMessage: {
+                IOUTransactionID: 't1',
+                IOUReportID: IOU_REPORT_ID,
+                type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                IOUDetails: {amount: 100, currency: 'USD', comment: ''},
+                amount: 100,
+                currency: 'USD',
+            },
+        };
+        const {result} = renderHook(() => useNavigateToTransactionThread());
+
+        // When its row is pressed in the report's table
+        result.current({
+            transactionID: 't1',
+            reportActions: [payAction],
+            report: {reportID: IOU_REPORT_ID},
+            transaction: undefined,
+            siblingTransactionIDs: ['t1'],
+        });
+        await waitForBatchedUpdates();
+
+        // Then the pay action's thread opens, as it does from the expense view, instead of a new thread with no parent
+        // action that can only show "Not here"
+        expect(navigateSpy).toHaveBeenCalledTimes(1);
+        expect(navigateSpy.mock.calls.at(0)?.at(0)).toContain('payThread');
     });
 });

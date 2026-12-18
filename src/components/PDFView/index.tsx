@@ -3,6 +3,7 @@ import LoadingIndicator from '@components/LoadingIndicator';
 import MultiGestureCanvas from '@components/MultiGestureCanvas';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -12,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {isMobile} from '@libs/Browser';
+import isHTMLElement from '@libs/isHTMLElement';
 
 import variables from '@styles/variables';
 
@@ -22,10 +24,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Dimensions} from '@src/types/utils/Layout';
 
 // eslint-disable-next-line no-restricted-imports
-import type {CSSProperties, ReactNode} from 'react';
+import type {ComponentRef, CSSProperties, ReactNode} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
-import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {PDFPreviewer} from 'react-fast-pdf';
 import {View} from 'react-native';
 import {useAnimatedReaction, useSharedValue} from 'react-native-reanimated';
@@ -33,6 +35,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type {PDFViewProps} from './types';
 
+import focusPDFScrollerWhenReady from './focusPDFScrollerWhenReady';
 import PDFPasswordForm from './PDFPasswordForm';
 
 const LOADING_THUMBNAIL_HEIGHT = 250;
@@ -132,7 +135,7 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
                     canvasSize={canvasSize}
                     contentSize={canvasSize}
                     zoomRange={PDF_ZOOM_RANGE}
-                    pagerRef={state?.pagerRef}
+                    pagerGesture={state?.pagerGesture}
                     isUsedInCarousel={!!state?.pagerRef}
                     shouldDisableTransformationGestures={state?.isPagerScrolling ?? isPagerScrollingFallback}
                     isTransformGestureActive={isTransformGestureActive}
@@ -158,27 +161,27 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const prevWindowHeight = usePrevious(windowHeight);
     const {translate} = useLocalize();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
 
     const [maxCanvasArea] = useOnyx(ONYXKEYS.MAX_CANVAS_AREA);
     const [maxCanvasHeight] = useOnyx(ONYXKEYS.MAX_CANVAS_HEIGHT);
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
+    const containerRef = useRef<ComponentRef<typeof View>>(null);
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.
      *
      * @param isKBOpen True if keyboard is open
      */
-    const toggleKeyboardOnSmallScreens = useCallback(
-        (isKBOpen: boolean) => {
-            if (!shouldUseNarrowLayout) {
-                return;
-            }
-            setIsKeyboardOpen(isKBOpen);
-            onToggleKeyboard?.(isKBOpen);
-        },
-        [shouldUseNarrowLayout, onToggleKeyboard],
-    );
+    const toggleKeyboardOnSmallScreens = (isKBOpen: boolean) => {
+        if (!shouldUseNarrowLayout) {
+            return;
+        }
+        setIsKeyboardOpen(isKBOpen);
+        onToggleKeyboard?.(isKBOpen);
+    };
 
     /**
      * Verify that the canvas limits have been calculated already, if not calculate them and put them in Onyx
@@ -217,11 +220,28 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         }
     }, [isKeyboardOpen, prevWindowHeight, toggleKeyboardOnSmallScreens, windowHeight]);
 
+    // The attachment modal has no initial focus target, so focus falls back to the body and arrow keys scroll the
+    // chat behind the modal. Focus the PDF scroller once it renders so arrow keys scroll the PDF instead.
+    useEffect(() => {
+        if (!isUsedInAttachmentModal || isUsedAsChatAttachment || isFocused === false || shouldUsePDFGestureZoom) {
+            return;
+        }
+
+        const container = containerRef.current;
+        if (!isHTMLElement(container)) {
+            return;
+        }
+
+        // Using || intentionally so an empty fileName falls back to the default label
+        return focusPDFScrollerWhenReady(container, fileName || translate('attachmentView.unknownFilename'));
+    }, [fileName, isFocused, isUsedAsChatAttachment, isUsedInAttachmentModal, shouldUsePDFGestureZoom, translate]);
+
     const renderPDFView = () => {
         const outerContainerStyle = [styles.w100, styles.h100, styles.justifyContentCenter, styles.alignItemsCenter];
 
         const renderPDFPreviewer = (shouldDisablePDFScroll = false) => {
             const contentContainerStyle = {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-fast-pdf takes a DOM CSSProperties object; the React Native style passed here has no typed conversion to it
                 ...(style as CSSProperties),
                 // While zoomed we hand vertical scrolling back to the browser (`pan-y`) instead of blocking all
                 // native scroll (`none`), so a multi-page PDF can still be scrolled to its other pages. The gesture
@@ -273,6 +293,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
 
         return (
             <View
+                ref={containerRef}
                 style={outerContainerStyle}
                 tabIndex={0}
             >
@@ -290,8 +311,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
             onPress={() => onPress()}
             style={[styles.flex1, styles.flexRow, styles.alignSelfStretch]}
             accessibilityRole={CONST.ROLE.BUTTON}
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-            accessibilityLabel={fileName || translate('attachmentView.unknownFilename')}
+            accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName || translate('attachmentView.unknownFilename')}
             sentryLabel={CONST.SENTRY_LABEL.PDF_VIEW.DOCUMENT}
         >
             {renderPDFView()}
@@ -301,4 +321,4 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     );
 }
 
-export default memo(PDFView);
+export default PDFView;
