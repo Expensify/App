@@ -4,6 +4,8 @@
  */
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
+import {isCorpayCurrency} from '@libs/BankAccountFields';
+import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 
@@ -111,9 +113,18 @@ function getReimbursementChoice(policy: OnyxInputOrEntry<Policy>): ValueOf<typeo
  * Whether the server will refuse to switch this workspace to `currency` because the workspace uses Direct reimbursement.
  * Checking first lets the currency picker explain the block instead of sending a change that the server rejects.
  */
-function isCurrencyChangeBlockedByDirectReimbursement(policy: OnyxInputOrEntry<Policy>, currency: string): boolean {
+function isCurrencyChangeBlockedByDirectReimbursement(
+    policy: OnyxInputOrEntry<Policy>,
+    currency: string,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
+    bankAccountList?: OnyxEntry<BankAccountList>,
+): boolean {
     if (getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES || currency === policy?.outputCurrency) {
         return false;
+    }
+
+    if (canUseMismatchedCurrencyPolicyBankAccount(policy?.achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList)) {
+        return !isCorpayCurrency(currency);
     }
 
     const allowedCurrencies: readonly string[] = CONST.CURRENCIES_ALLOWED_ON_DIRECT_WORKSPACE_CHANGE;
