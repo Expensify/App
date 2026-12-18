@@ -21,11 +21,12 @@ import Tooltip from '@components/Tooltip';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMarkdownStyle from '@hooks/useMarkdownStyle';
+import useSafariTextInputReflow from '@hooks/useSafariTextInputReflow';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isMobileChrome, isMobileSafari, isSafari} from '@libs/Browser';
+import {isMobileChrome} from '@libs/Browser';
 import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import {scrollToRight} from '@libs/InputUtils';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
@@ -319,31 +320,7 @@ function BaseTextInput({
         }
     };
 
-    /**
-     * Forces Safari to recalculate text layout when input height changes.
-     * Safari's Shadow DOM doesn't reflow text automatically when container height
-     * changes, causing text to remain stuck on the previous number of lines.
-     * @see https://github.com/Expensify/App/issues/76785
-     */
-    useEffect(() => {
-        if (!input.current || !(isSafari() || isMobileSafari()) || textInputHeight === 0) {
-            return;
-        }
-
-        const {style} = input.current;
-        const original = style.whiteSpace || '';
-
-        style.whiteSpace = 'nowrap';
-        const id = requestAnimationFrame(() => {
-            style.whiteSpace = original;
-        });
-
-        // Prevent whiteSpace from getting stuck on 'nowrap' if component unmounts or re-renders
-        return () => {
-            cancelAnimationFrame(id);
-            style.whiteSpace = original;
-        };
-    }, [textInputHeight]);
+    useSafariTextInputReflow(input, textInputHeight);
 
     const togglePasswordVisibility = useCallback(() => {
         setPasswordHidden((prevPasswordHidden: boolean | undefined) => !prevPasswordHidden);
@@ -491,7 +468,7 @@ function BaseTextInput({
                                     </View>
                                 )}
                                 {!!prefixCharacter && (
-                                    <View style={[styles.textInputPrefixWrapper, prefixContainerStyle]}>
+                                    <View style={[styles.textInputPrefixWrapper, isMultiline && styles.textInputPrefixWrapperMultiline, prefixContainerStyle]}>
                                         <Text
                                             onLayout={(event) => {
                                                 if (event.nativeEvent.layout.width === 0 && event.nativeEvent.layout.height === 0) {

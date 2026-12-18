@@ -5,7 +5,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {isMobileChrome, isMobileSafari, isSafari} from '@libs/Browser';
 
 import React from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import type TextInputMeasurementProps from './types';
 
@@ -27,6 +27,12 @@ function TextInputMeasurement({
 }: TextInputMeasurementProps) {
     const styles = useThemeStyles();
 
+    // A prefix character takes its space from the input as left padding, so the input wraps its text in a narrower box.
+    // The hidden text that measures the height has to wrap at that same width, otherwise it wraps later than the input
+    // and the input's last line is cut off.
+    const prefixPadding = StyleSheet.flatten(inputPaddingLeft)?.paddingLeft;
+    const measurementWidth = width !== null && typeof prefixPadding === 'number' ? width - prefixPadding : width;
+
     return (
         <>
             {!!contentWidth && isPrefixCharacterPaddingCalculated && (
@@ -47,7 +53,7 @@ function TextInputMeasurement({
                     <Text
                         style={[
                             inputStyle,
-                            autoGrowHeight && styles.autoGrowHeightHiddenInput(width ?? 0, typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : undefined),
+                            autoGrowHeight && styles.autoGrowHeightHiddenInput(width, typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : undefined),
                             {width: contentWidth},
                         ]}
                         // Match the input's line breaking on Android.
@@ -77,7 +83,7 @@ function TextInputMeasurement({
                     style={[
                         inputStyle,
                         autoGrowMeasurementStyles,
-                        autoGrowHeight && styles.autoGrowHeightHiddenInput(width ?? 0, typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : undefined),
+                        autoGrowHeight && styles.autoGrowHeightHiddenInput(measurementWidth, typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : undefined),
                         styles.hiddenElementOutsideOfWindow,
                         styles.visibilityHidden,
                     ]}
