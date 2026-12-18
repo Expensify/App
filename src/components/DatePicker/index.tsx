@@ -356,7 +356,9 @@ function DatePicker({
         segmentInput.onDateSelected(newDate);
         closeDatePicker();
         // Defer until after the popover close is committed so consumers are not suppressed by modal state.
-        requestAnimationFrame(() => onInputChange?.(newDate));
+        requestAnimationFrame(() => {
+            onInputChange?.(newDate);
+        });
     };
 
     // Only the typing calendar stays open while the page scrolls. Every other one is dismissed instead, so it never
