@@ -30,15 +30,13 @@ Before you begin:
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name] > Members**.
 2. Select the current workspace owner from the member list.
-3. Select **Transfer owner**.
+3. Select **More > Transfer owner**.
 4. If **Take over workspaces** appears, select **Yes, all [count]** to take over those workspaces or **No, just this one** to take over only the current workspace. The count shows how many workspaces you'll take over.
 5. Confirm the transfer.
 
 When the transfer is complete, you'll see a confirmation message that you're now the workspace owner.
 
 ![The workspace members page with the Owner highlighted]({{site.url}}/assets/images/ExpensiHelp-Transfer-Workspace-Ownership-1.png){:width="100%"}
-
-![The member detail panel for the current Workspace owner (opened from Workspaces > [workspace name] > Members) with the "Transfer owner" button visible]({{site.url}}/assets/images/ExpensiHelp-Transfer-Workspace-Ownership-2.png){:width="100%"}
 
 ---
 
