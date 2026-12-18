@@ -1,6 +1,5 @@
-import type NetworkState = require('@libs/NetworkState');
-import type ComputeReportAttributesModule = require('@libs/computeReportAttributes');
-import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@libs/computeReportAttributes';
+import computeReportAttributes, {getOldestPreviewActionID, hasPolicyRelevantFieldChanged, resetReportAttributesComputeState} from '@libs/computeReportAttributes';
+import {setHasRadio} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -14,7 +13,7 @@ import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
-type ReportAttributesConfig = {compute: typeof ComputeReportAttributesModule.default; onReset: typeof ComputeReportAttributesModule.resetReportAttributesComputeState};
+type ReportAttributesConfig = {compute: typeof computeReportAttributes; onReset: typeof resetReportAttributesComputeState};
 
 jest.mock('@libs/ReportUtils', () => ({
     generateReportAttributes: jest.fn(() => ({
@@ -301,10 +300,8 @@ describe('reportAttributes compute — policy change code flow', () => {
     };
 
     beforeEach(() => {
-        jest.resetModules();
-
-        const {default: compute, resetReportAttributesComputeState} = jest.requireActual<typeof ComputeReportAttributesModule>('@libs/computeReportAttributes');
-        config = {compute, onReset: resetReportAttributesComputeState};
+        resetReportAttributesComputeState();
+        config = {compute: computeReportAttributes, onReset: resetReportAttributesComputeState};
     });
 
     const buildArgs = (overridePolicies?: OnyxCollection<Policy>, overrideReports?: OnyxCollection<Report>, transactionsUpdate?: OnyxCollection<Transaction>) => {
@@ -552,7 +549,7 @@ describe('reportAttributes compute — policy change code flow', () => {
         };
 
         const computeReportNameMock = jest.requireMock<{default: jest.Mock}>('@libs/computeReportName').default;
-        computeReportNameMock.mockReturnValue('New Name');
+        computeReportNameMock.mockReturnValueOnce('New Name');
 
         const result = config.compute(buildArgs(updatedPolicies), {
             currentValue: existingValue,
@@ -1156,9 +1153,8 @@ describe('reportAttributes compute — policy change code flow', () => {
             ['online', true, false],
             ['offline', false, true],
         ])('forwards the current network state to generateReportAttributes when %s', (_, hasRadio, expectedIsOffline) => {
-            // Given the device network state. NetworkState is required here rather than imported because beforeEach resets the module
-            // registry, so only this instance is the one the freshly required reportAttributes config reads from.
-            jest.requireActual<typeof NetworkState>('@libs/NetworkState').setHasRadio(hasRadio);
+            // Given the device network state
+            setHasRadio(hasRadio);
             const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock}>('@libs/ReportUtils');
             generateReportAttributes.mockClear();
 
