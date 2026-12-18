@@ -121,8 +121,8 @@ function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
 }
 
 /** A paragraph rather than a single font, because only a paragraph falls back to a system font for scripts Expensify Neue lacks. */
-function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: LabelParagraphParams, scale: number): SkParagraph {
-    const paragraph = Skia.ParagraphBuilder.Make({maxLines: 1, ellipsis: '…', textAlign: TextAlign.Left})
+function makeLabelParagraph({text, color, isBold, fontSize}: Omit<LabelParagraphParams, 'maxWidth'>, scale: number): SkParagraph {
+    const paragraph = Skia.ParagraphBuilder.Make({maxLines: 1, textAlign: TextAlign.Left})
         .pushStyle({
             ...(color && {color: Skia.Color(color)}),
             fontFamilies: [FontUtils.fontFamily.single.EXP_NEUE.fontFamily],
@@ -131,14 +131,49 @@ function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: LabelPara
         })
         .addText(text)
         .build();
-    paragraph.layout(maxWidth === undefined ? Number.MAX_SAFE_INTEGER : maxWidth * scale);
+    paragraph.layout(Number.MAX_SAFE_INTEGER);
     return paragraph;
+}
+
+const ELLIPSIS = '…';
+
+/**
+ * The longest start of the label that fits its max width in bold, followed by an ellipsis. Cut in the wider weight and
+ * shared by both, so the label reads the same whether its tab is selected or not.
+ */
+function truncateLabelText({text, fontSize, maxWidth}: LabelParagraphParams, scale: number): string {
+    if (maxWidth === undefined) {
+        return text;
+    }
+    const fits = (candidate: string) => {
+        const paragraph = makeLabelParagraph({text: candidate, isBold: true, fontSize}, scale);
+        const width = paragraph.getLongestLine();
+        paragraph.dispose();
+        return width <= maxWidth * scale;
+    };
+    if (fits(text)) {
+        return text;
+    }
+    // Code points, so a cut never splits a surrogate pair.
+    const characters = Array.from(text);
+    let fittingLength = 0;
+    let tooLongLength = characters.length;
+    while (tooLongLength - fittingLength > 1) {
+        const length = Math.floor((fittingLength + tooLongLength) / 2);
+        if (fits(`${characters.slice(0, length).join('')}${ELLIPSIS}`)) {
+            fittingLength = length;
+        } else {
+            tooLongLength = length;
+        }
+    }
+    return `${characters.slice(0, fittingLength).join('')}${ELLIPSIS}`;
 }
 
 /** The label is bold only when selected, so it is sized for the wider weight and the glyph stays put. */
 function measureLabel(label: LabelParagraphParams, scale: number): MeasuredLabel {
-    const paragraph = makeLabelParagraph(label, scale);
-    const otherWeightParagraph = makeLabelParagraph({...label, isBold: !label.isBold}, scale);
+    const text = truncateLabelText(label, scale);
+    const paragraph = makeLabelParagraph({...label, text}, scale);
+    const otherWeightParagraph = makeLabelParagraph({...label, text, isBold: !label.isBold}, scale);
     const width = Math.max(paragraph.getLongestLine(), otherWeightParagraph.getLongestLine());
     const height = Math.max(paragraph.getHeight(), otherWeightParagraph.getHeight());
     otherWeightParagraph.dispose();
