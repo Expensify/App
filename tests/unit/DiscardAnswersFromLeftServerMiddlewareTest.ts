@@ -2,10 +2,14 @@ import {READ_COMMANDS} from '@libs/API/types';
 import type * as ApiUtils from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
 import DiscardAnswersFromLeftServer from '@libs/Middleware/DiscardAnswersFromLeftServer';
+import Reauthentication, {resetReauthentication} from '@libs/Middleware/Reauthentication';
+import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
+import reauthenticate from '@libs/Reauthentication';
 
 import CONST from '@src/CONST';
 import HttpUtils from '@src/libs/HttpUtils';
 import * as NetworkStore from '@src/libs/Network/NetworkStore';
+import {setHasRadio} from '@src/libs/NetworkState';
 import * as Request from '@src/libs/Request';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxRequest from '@src/types/onyx/Request';
@@ -20,11 +24,10 @@ let mockActiveServer: Server = CONST.SERVER.PRODUCTION;
 // Only the active server is mocked: the middleware and Request read it, while doServersShareDatabase stays real
 jest.mock('@libs/ApiUtils', () => {
     const actual = jest.requireActual<typeof ApiUtils>('@libs/ApiUtils');
-    return {
-        ...actual,
-        getCurrentActiveServerState: () => ({activeServer: mockActiveServer, isPinnedByEnvironment: false, isStagingIgnored: false, isQASelectable: true}),
-    };
+    return {...actual, getCurrentActiveServerState: () => ({...actual.getCurrentActiveServerState(), activeServer: mockActiveServer})};
 });
+
+jest.mock('@libs/Reauthentication');
 
 const BEGIN_SIGN_IN_RESPONSE: Response<typeof ONYXKEYS.ACCOUNT> = {
     jsonCode: CONST.JSON_CODE.SUCCESS,
@@ -35,9 +38,15 @@ const BEGIN_SIGN_IN_RESPONSE: Response<typeof ONYXKEYS.ACCOUNT> = {
 function buildBeginSignInRequest(): OnyxRequest<typeof ONYXKEYS.ACCOUNT> {
     return {
         command: READ_COMMANDS.BEGIN_SIGNIN,
-        data: {email: 'tester@expensify.com'},
+        data: {email: 'tester@expensify.com', apiRequestType: CONST.API_REQUEST_TYPE.READ},
         successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {isLoading: false}}],
-        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {isLoading: false, errors: {cannotGetAccountDetails: "Couldn't retrieve account details"}}}],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.ACCOUNT,
+                value: {isLoading: false, errors: {cannotGetAccountDetails: "Couldn't retrieve account details"}},
+            },
+        ],
         finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {loadingForm: null}}],
     };
 }
@@ -86,8 +95,7 @@ describe('DiscardAnswersFromLeftServer', () => {
         // Then the request fails as cancelled, so the queue would drop it rather than retry it on QA
         await expect(result).rejects.toMatchObject({name: CONST.ERROR.REQUEST_CANCELLED});
 
-        // And the request has no Onyx data left. Reauthentication resolves the error for a read, so SaveResponseInOnyx
-        // still runs after it, and without this the QA sign-in page would show the read's failureData error
+        // And its own Onyx data is cleared, so no later middleware can apply it
         expect(request).toMatchObject({successData: undefined, failureData: undefined, finallyData: undefined});
     });
 
@@ -119,5 +127,45 @@ describe('DiscardAnswersFromLeftServer', () => {
         // Then it passes on, because only a switch between databases makes an answer stale
         await expect(result).resolves.toEqual(BEGIN_SIGN_IN_RESPONSE);
         expect(request).toEqual(buildBeginSignInRequest());
+    });
+
+    // These cases depend on what Reauthentication and SaveResponseInOnyx do with the dropped answer, so they run in the real order
+    describe('in the middleware chain', () => {
+        beforeEach(() => {
+            setHasRadio(true);
+            resetReauthentication();
+            Request.addMiddleware(Reauthentication);
+            Request.addMiddleware(SaveResponseInOnyx);
+        });
+
+        it('keeps a dropped read out of Onyx after Reauthentication resolves its error', async () => {
+            // Given a BeginSignIn sent to production that hasn't been answered yet
+            const {result, answer} = sendWithDelayedAnswer(buildBeginSignInRequest());
+            await waitForBatchedUpdates();
+
+            // When the app switches to QA and only then the answer arrives
+            mockActiveServer = CONST.SERVER.QA;
+            answer(BEGIN_SIGN_IN_RESPONSE);
+            await result;
+            await waitForBatchedUpdates();
+
+            // Then nothing from the answer or the read's own Onyx data reaches Onyx
+            expect(await Onyx.get(ONYXKEYS.ACCOUNT)).toBeUndefined();
+        });
+
+        it("doesn't re-authenticate for a 407 from production that arrives after the switch to QA", async () => {
+            // Given a BeginSignIn sent to production that hasn't been answered yet
+            const {result, answer} = sendWithDelayedAnswer(buildBeginSignInRequest());
+            await waitForBatchedUpdates();
+
+            // When the app switches to QA and only then production answers that the session expired
+            mockActiveServer = CONST.SERVER.QA;
+            answer({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            await result;
+            await waitForBatchedUpdates();
+
+            // Then the expired production session isn't renewed against QA
+            expect(reauthenticate).not.toHaveBeenCalled();
+        });
     });
 });
