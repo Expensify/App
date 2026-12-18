@@ -4,7 +4,8 @@ import {getOutstandingReportsForUser, getOwnerReportsManagerIDs, isSelfDM} from 
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OutstandingReportsByPolicyIDDerivedValue, Policy, Report} from '@src/types/onyx';
+import type {Policy, Report} from '@src/types/onyx';
+import type {OutstandingReportsByPolicyID} from '@src/types/onyx/Report';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -13,6 +14,7 @@ import {loginListSelector} from '@selectors/PersonalDetails';
 
 import useMappedPolicies from './useMappedPolicies';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 /** Maps a policy to its ID when the report owner can create expenses on it, and to null when they cannot. */
@@ -21,7 +23,7 @@ const createEligiblePolicyIdMapper = (reportOwnerLogin: string | undefined) => (
 
 export {createEligiblePolicyIdMapper};
 
-function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>, ownerAccountID: number | undefined) {
+function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyID>, ownerAccountID: number | undefined) {
     return usePersonalDetailsByIDs(
         policyIDs.flatMap((policyID) => getOwnerReportsManagerIDs(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID], ownerAccountID)),
         loginListSelector,
@@ -40,7 +42,7 @@ export default function useOutstandingReports(
     isEditing: boolean,
     reportOwnerLogin?: string,
 ) {
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const [eligiblePoliciesID] = useMappedPolicies(createEligiblePolicyIdMapper(reportOwnerLogin));
     const [selectedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`);
