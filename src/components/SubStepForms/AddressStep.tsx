@@ -132,7 +132,7 @@ function AddressStepImpl({
 
         const zipCode = getStringFormValue(values, inputFieldsIDs.zipCode);
         const countryValue = inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country;
-        const selectedCountry = countryValue && Object.hasOwn(CONST.ALL_COUNTRIES, countryValue) && isCountryCode(countryValue) ? countryValue : '';
+        const selectedCountry = countryValue && isCountryCode(countryValue) ? countryValue : '';
         const shouldValidateSelectedCountryZip = shouldDisplayCountrySelector && !!inputFieldsIDs.country;
 
         if (zipCode && shouldValidateSelectedCountryZip && !isValidZipCodeForCountry(zipCode, selectedCountry)) {

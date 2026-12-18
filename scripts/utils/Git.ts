@@ -87,7 +87,7 @@ type DiffResult = {
 
 type ChangedFile = {
     filename: string;
-    status: 'added' | 'modified' | 'removed' | 'renamed';
+    status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged';
     previousFilename?: string;
 };
 
@@ -520,7 +520,7 @@ class Git {
 
             return files.map((file) => ({
                 filename: file.filename,
-                status: file.status as 'added' | 'modified' | 'removed' | 'renamed',
+                status: file.status,
                 previousFilename: file.previous_filename,
             }));
         }
