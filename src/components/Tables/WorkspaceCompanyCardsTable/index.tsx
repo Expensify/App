@@ -11,11 +11,11 @@ import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddi
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCompanyCardNumberSearch, {normalizeCardNumber} from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
+import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -138,10 +138,10 @@ function WorkspaceCompanyCardsTable({
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    const otherFeeds = useOtherFeedsForFeedSelector(policyID);
+    const hasOtherFeeds = useHasOtherCompanyCardFeeds(policyID, companyCards.companyCardFeeds);
     // Account-less workspaces can still link domain feeds. Keep genuine failures and the retry path when there is nothing to link.
     const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
-    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || (hasNoWorkspaceAccount && otherFeeds.length === 0));
+    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || (hasNoWorkspaceAccount && !hasOtherFeeds));
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
               [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),

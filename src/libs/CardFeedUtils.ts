@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import type {CombinedCardFeeds} from '@src/hooks/useCardFeeds';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, Domain, ExpensifyCardSettings, PersonalDetailsList, Policy, WorkspaceCardsList} from '@src/types/onyx';
-import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CompanyCardFeedWithNumber, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
+import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CompanyCardFeedWithNumber, CompanyFeeds, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -503,24 +503,14 @@ function getVisibleCompanyCardFeedsForSelector(
     return visibleFeeds;
 }
 
-/**
- * Finds a feed by id in the card feeds grouped by policy.
- *
- * @param feedId - The feed id (e.g. `${fundID}_${feed}`) to look up
- * @param cardFeedsByPolicy - Card feeds per policy from getCardFeedsForDisplayPerPolicy
- * @returns The matching CardFeedForDisplay or undefined
- */
-function getFeedInfo(feedId: string, cardFeedsByPolicy?: Record<string, CardFeedForDisplay[]>): CardFeedForDisplay | undefined {
-    if (!feedId || !cardFeedsByPolicy) {
-        return undefined;
+/** Keeps the selector and its availability check consistent without constructing selector rows. */
+function isOtherCompanyCardFeed(feed: CardFeedForDisplay<CompanyCardFeedWithNumber>, upperPolicyID: string, companyCardFeeds: CompanyFeeds | undefined): boolean {
+    if (feed.linkedPolicyIDs?.filter(Boolean).some((linkedPolicyID) => linkedPolicyID.toUpperCase() === upperPolicyID)) {
+        return false;
     }
-    for (const cardFeeds of Object.values(cardFeedsByPolicy)) {
-        const found = cardFeeds.find((item) => item.id === feedId);
-        if (found) {
-            return found;
-        }
-    }
-    return undefined;
+    const fundID = Number(feed.fundID);
+    const feedValue = fundID ? getCardFeedWithDomainID(feed.feed, fundID) : undefined;
+    return !feedValue || !companyCardFeeds || !(feedValue in companyCardFeeds);
 }
 
 function getCardFeedStatus(feed: CardFeeds | undefined): CardFeedsStatus {
@@ -700,7 +690,7 @@ function areCardsCustomExportInErrorFields(
 export type {CardFilterItem, CardFeedForDisplay};
 export {
     buildCardsData,
-    getFeedInfo,
+    isOtherCompanyCardFeed,
     getLinkedPolicyName,
     getCardFeedsForDisplay,
     getExpensifyCardFeedsForDisplay,

@@ -51,6 +51,7 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 
 jest.mock('@libs/CardFeedUtils', () => ({
+    ...jest.requireActual<typeof import('@libs/CardFeedUtils')>('@libs/CardFeedUtils'),
     __esModule: true,
     getVisibleCompanyCardFeedsForSelector: jest.fn(),
 }));

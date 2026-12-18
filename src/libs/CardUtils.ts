@@ -976,7 +976,8 @@ function feedHasCards(feedName: string, domainID: number, feedKeysWithCards: Fee
  * Feed visibility rules (when feedKeysWithCards is provided):
  * - Commercial feeds (isCustomFeed): always shown
  * - Direct feeds (isDirectFeed): shown if they have oAuthAccountDetails OR assigned cards
- * - Gray zone feeds (everything else): shown only if they have assigned cards
+ * - CSV feeds: also shown without assigned cards when includeCSVFeedsWithoutCards is true (selector only; defaults to false)
+ * - Remaining gray zone feeds: shown only if they have assigned cards
  */
 function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number, includeCSVFeedsWithoutCards = false): CompanyFeeds {
     const oAuthAccountDetails = cardFeeds?.settings?.oAuthAccountDetails;

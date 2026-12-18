@@ -7,7 +7,7 @@ import WorkspaceCompanyCardsTable from '@components/Tables/WorkspaceCompanyCards
 
 import * as CompanyCardNumberSearch from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
-import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
+import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -39,7 +39,7 @@ jest.mock('@hooks/useCardFeedErrors', () => ({
     default: () => ({cardFeedErrors: {}}),
 }));
 
-jest.mock('@hooks/useOtherFeedsForFeedSelector', () => jest.fn(() => []));
+jest.mock('@hooks/useHasOtherCompanyCardFeeds', () => jest.fn(() => false));
 
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
@@ -294,7 +294,7 @@ describe('WorkspaceCompanyCardsTable pending page fetch', () => {
 
 describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
     beforeEach(async () => {
-        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([]);
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(false);
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {});
         await waitForBatchedUpdates();
@@ -304,7 +304,7 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
         // Given an account-less workspace with a settled request and a domain feed to link
         const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
         await Onyx.merge(pageKey, {hasOnceLoadedPage: true});
-        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([{value: '123_visa', keyForList: '123_visa', feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}]);
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(true);
         const companyCards = buildCompanyCards({workspaceCardFeedsStatus: {}});
         const overrides = {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID};
 
@@ -318,7 +318,7 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
         expect(screen.queryByText(errorTitle)).toBeNull();
         await act(async () => Onyx.merge(pageKey, {hasLoadingError: true}));
         expect(screen.getByText(errorTitle)).toBeTruthy();
-        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([]);
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(false);
         await act(async () => Onyx.merge(pageKey, {hasLoadingError: false}));
         expect(screen.getByText(errorTitle)).toBeTruthy();
         expect(screen.getByText(TestHelper.translateLocal('common.tryAgain'))).toBeTruthy();
@@ -327,7 +327,7 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
     it.each([true, false])('settles a page request after the last linked feed is removed with another feed available: success=%s', async (isSuccess) => {
         // Given an account-less workspace with another linkable feed and no completed page request
         const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
-        jest.mocked(useOtherFeedsForFeedSelector).mockReturnValue([{value: '123_visa', keyForList: '123_visa', feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}]);
+        jest.mocked(useHasOtherCompanyCardFeeds).mockReturnValue(true);
         renderTable(buildCompanyCards({workspaceCardFeedsStatus: {}}), false, {domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID, isPageFetchPending: true});
         await waitForBatchedUpdates();
         expect(screen.getByTestId('WorkspaceCompanyCardsTableLoadingIndicator')).toBeTruthy();

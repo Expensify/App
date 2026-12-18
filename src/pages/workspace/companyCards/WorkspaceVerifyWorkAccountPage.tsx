@@ -2,6 +2,7 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
+import useIsFocusedRef from '@hooks/useIsFocusedRef';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOnyxState from '@hooks/useOnyxState';
@@ -41,6 +42,7 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
     const {translate} = useLocalize();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const workEmail = usePrimaryContactMethod();
+    const isFocusedRef = useIsFocusedRef();
 
     const [getAccessiblePoliciesAction] = useOnyx(ONYXKEYS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES);
     const {accountID} = useCurrentUserPersonalDetails();
@@ -78,6 +80,8 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
 
     useEffect(() => {
         if (!fundID || !feedName || !isWorkEmailValidated) {
+            // A dependency can disappear while the previous request is still pending.
+            setLoading(false);
             return;
         }
         let isCancelled = false;
@@ -85,14 +89,14 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         const feedValue = getCardFeedWithDomainID(feedName, fundID);
         linkCardFeedToPolicy(Number(fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, country, feedName)
             .then(() => {
-                if (isCancelled) {
+                if (isCancelled || !isFocusedRef.current) {
                     return;
                 }
                 updateSelectedFeed(feedValue, policyID);
                 Navigation.closeRHPFlow();
             })
             .catch((error: TranslationPaths) => {
-                if (isCancelled) {
+                if (isCancelled || !isFocusedRef.current) {
                     return;
                 }
                 setFeedWithError({
@@ -108,7 +112,7 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         return () => {
             isCancelled = true;
         };
-    }, [feed, fundID, feedName, country, isWorkEmailValidated, policyID]);
+    }, [fundID, feedName, country, isWorkEmailValidated, policyID, isFocusedRef]);
 
     return (
         <ValidateCodeActionContent
