@@ -358,6 +358,7 @@ function ExpenseReportListItemRowWide({
             <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.alignSelfStretch, styles.gap3]}>
                 <PinnedGroup
                     edgeInset={rowPaddingHorizontal}
+                    isSelected={isSelectAllChecked}
                     style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                 >
                     {!!canSelectMultiple && (

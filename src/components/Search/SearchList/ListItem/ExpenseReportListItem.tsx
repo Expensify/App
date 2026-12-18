@@ -126,8 +126,6 @@ function ExpenseReportListItemInner({
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const StyleUtils = useStyleUtils();
-    // The row's `ph3` padding, which the pinned group covers and the error line starts after.
-    const pinnedLineStyle = usePinnedLineStyle(styles.ph3.paddingHorizontal);
     const theme = useTheme();
     /*
      * Selection for a non-empty expense report is keyed by child transaction ID, never by the report row key,
@@ -139,6 +137,8 @@ function ExpenseReportListItemInner({
         groupTransactions: reportItem.transactions ?? [],
         groupCount: undefined,
     });
+    // The row's `ph3` padding, which the pinned group covers and the error line starts after.
+    const pinnedLineStyle = usePinnedLineStyle(styles.ph3.paddingHorizontal, isSelected);
     const {translate, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const {isLargeScreenWidth} = useResponsiveLayout();
