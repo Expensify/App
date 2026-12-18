@@ -101,6 +101,8 @@ describe('getSharedRoutes.sh', () => {
         ['the download fails', {FAKE_DISPATCH: 'download'}],
         ['the started run has no ID', {FAKE_RUN_ID: ''}],
         ['the run fails', {FAKE_CONCLUSION: 'failure'}],
+        ['the attempt limit is invalid', {MAX_ATTEMPTS: 'invalid'}],
+        ['the polling interval is invalid', {SECONDS_BETWEEN_ATTEMPTS: 'invalid'}],
         ['the run does not finish in time', {FAKE_CONCLUSION: ''}],
         ['the artifact contains two JSON values', {FAKE_ARTIFACT: `{} ${GENERATED_ROUTES}`}],
         ['the artifact starts with a byte order mark', {FAKE_ARTIFACT: `\uFEFF${GENERATED_ROUTES}`}],

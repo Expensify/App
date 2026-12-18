@@ -40,6 +40,11 @@ function isSharedRoutesList {
 
 function generateSharedRoutes {
   local runID conclusion
+  if [[ ! "$MAX_ATTEMPTS" =~ ^[0-9]+$ || ! "$SECONDS_BETWEEN_ATTEMPTS" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "Expected a numeric attempt limit and polling interval." >&2
+    return 1
+  fi
+
   if ! runID="$(gh api --method POST "repos/$CLASSIC_REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
     --header "X-GitHub-Api-Version: $GITHUB_API_VERSION" \
     --raw-field ref="$CLASSIC_REF" \
@@ -51,7 +56,8 @@ function generateSharedRoutes {
   echo "Started run $runID of $WORKFLOW in $CLASSIC_REPOSITORY."
 
   conclusion=""
-  for ((attempt = 0; attempt < MAX_ATTEMPTS; attempt++)); do
+  # Bash otherwise treats a limit with a leading zero as octal
+  for ((attempt = 0; attempt < 10#$MAX_ATTEMPTS; attempt++)); do
     if ! conclusion="$(gh run view "$runID" --repo "$CLASSIC_REPOSITORY" --json status,conclusion --jq 'select(.status == "completed") | .conclusion')"; then
       echo "Could not read the status of run $runID." >&2
       return 1
