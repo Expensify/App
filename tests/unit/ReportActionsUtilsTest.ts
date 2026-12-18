@@ -1770,6 +1770,23 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says an export that created no record found the existing one', () => {
+            // Given a NetSuite export whose expense report already existed, so NetSuite kept the earlier record
+            const reimbursableUrl = 'https://system.netsuite.com/app/accounting/transactions/exprept.nl?id=5512';
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], [reimbursableUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), didReuseExistingRecords: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it links the existing record and does not say a record was created
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}`, url: ''},
+                {text: 'and found the existing record for', url: ''},
+                {text: 'out-of-pocket expenses.', url: reimbursableUrl},
+            ]);
+        });
+
         it('keeps URL-based company card export records linked', () => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(
                 translateLocal,

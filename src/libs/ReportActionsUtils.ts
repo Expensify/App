@@ -3809,7 +3809,7 @@ function getExportIntegrationActionFragments(
 
     const isPending = reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
     const originalMessage = getOriginalMessage(reportAction);
-    const {label, markedManually, automaticAction} = originalMessage ?? {};
+    const {label, markedManually, automaticAction, didReuseExistingRecords} = originalMessage ?? {};
     const displayLabel = integrationName ?? label ?? '';
     const reimbursableUrls = originalMessage?.reimbursableUrls ?? [];
     const nonReimbursableUrls = originalMessage?.nonReimbursableUrls ?? [];
@@ -3848,7 +3848,9 @@ function getExportIntegrationActionFragments(
     }
     if (reimbursableUrls.length || nonReimbursableUrls.length || travelBillingUrls.length) {
         result.push({
-            text: translate('report.actions.type.exportedToIntegration.automaticActionThree'),
+            text: translate(
+                didReuseExistingRecords ? 'report.actions.type.exportedToIntegration.automaticActionThreeExistingRecord' : 'report.actions.type.exportedToIntegration.automaticActionThree',
+            ),
             url: '',
         });
     }
