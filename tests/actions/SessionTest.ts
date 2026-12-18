@@ -30,7 +30,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import openExternalLink from '@libs/openExternalLink';
 import reauthenticate from '@libs/Reauthentication';
 
-import type * as CloudflareSessionModule from '@userActions/CloudflareSession.web';
+import type * as ClearCloudflareSessionModule from '@userActions/clearCloudflareSession/index.web';
 import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.web.ts';
 
 import CONFIG from '@src/CONFIG';
@@ -91,7 +91,7 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.web.ts'));
 
 // The sign-out code imports the bare path, which Jest resolves to the native stub that clears nothing
-jest.mock('@userActions/CloudflareSession', () => jest.requireActual<typeof CloudflareSessionModule>('@userActions/CloudflareSession.web'));
+jest.mock('@userActions/clearCloudflareSession', () => jest.requireActual<typeof ClearCloudflareSessionModule>('@userActions/clearCloudflareSession/index.web'));
 
 // Mocked to check that the sign in redirect clears the experience cookie, and to choose the host the sign out runs on
 jest.mock('@libs/ExperienceCookie', () => ({
