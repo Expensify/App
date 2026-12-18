@@ -36,7 +36,7 @@ jest.mock('@libs/clearWorkboxRecoveryCaches', () => ({
 // the web-specific reload path that was changed. The web file's own imports (including
 // clearWorkboxRecoveryCaches) still go through the normal mock registry.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- jest.requireActual returns an untyped module; the unsafe return is unavoidable here
-jest.mock('@hooks/usePageRefresh', () => jest.requireActual('../../src/hooks/usePageRefresh/index.ts'));
+jest.mock('@hooks/usePageRefresh', () => jest.requireActual('../../src/hooks/usePageRefresh/index.web.ts'));
 
 jest.mock('react-error-boundary', () => ({
     useErrorBoundary: () => ({resetBoundary: jest.fn()}),
