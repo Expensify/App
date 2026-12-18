@@ -1,13 +1,15 @@
 /** Lets an admin record a vendor's invoice as a bill for the technical contact of their email domain, as Classic does. */
 import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
+import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
+import MenuItem from '@components/MenuItem';
 import ScreenWrapper from '@components/ScreenWrapper';
+import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
@@ -39,22 +41,35 @@ function CreateBillPage() {
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const receiverEmail = useBillReceiverEmail();
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
+    const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
+    const receiverTitle = receiverDisplayName || receiverEmail || '';
+    const receiverDescription = receiverEmail && receiverEmail !== receiverTitle ? receiverEmail : undefined;
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM> = {};
-        if (!(convertToBackendAmount(Number(values.amount)) > 0)) {
+        if (!values.amount.trim()) {
+            errors.amount = translate('common.error.fieldRequired');
+        } else if (!(convertToBackendAmount(Number(values.amount)) > 0)) {
             errors.amount = translate('common.error.invalidAmount');
         }
-        if (!isValidEmailWithTLD(values.vendorEmail.trim())) {
+
+        const vendorEmail = values.vendorEmail.trim();
+        if (!vendorEmail) {
+            errors.vendorEmail = translate('common.error.fieldRequired');
+        } else if (!isValidEmailWithTLD(vendorEmail)) {
             errors.vendorEmail = translate('common.error.email');
         }
+
         if (!values.merchant.trim()) {
             errors.merchant = translate('common.error.fieldRequired');
         }
-        if (!isValidDate(values.date)) {
+
+        if (!values.date.trim()) {
+            errors.date = translate('common.error.fieldRequired');
+        } else if (!isValidDate(values.date)) {
             errors.date = translate('common.error.dateInvalid');
         }
         return errors;
@@ -93,16 +108,27 @@ function CreateBillPage() {
                     enabledWhenOffline
                 >
                     <View style={styles.mhn5}>
-                        <MenuItemField
-                            name={translate('common.to')}
-                            value={receiverEmail}
-                        />
+                        <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>
+                        <MenuItem.Root accessibilityLabel={[translate('common.to'), receiverTitle, receiverDescription].filter(Boolean).join(', ')}>
+                            <MenuItem.Row>
+                                <MenuItem.Leading>
+                                    <AccountAvatar
+                                        accountID={receiverAccountID ?? CONST.DEFAULT_NUMBER_ID}
+                                        accountEmail={receiverEmail}
+                                        fallbackDisplayName={receiverTitle}
+                                    />
+                                </MenuItem.Leading>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{receiverTitle}</MenuItem.Title>
+                                    {!!receiverDescription && <MenuItem.Description>{receiverDescription}</MenuItem.Description>}
+                                </MenuItem.Content>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
                     </View>
                     <View style={[styles.gap4, styles.pv5]}>
                         <InputWrapper
                             InputComponent={AmountFormInline}
                             inputID={INPUT_IDS.AMOUNT}
-                            valueType="string"
                             label={translate('iou.amount')}
                             currency={currency}
                             shouldShowCurrencyButton

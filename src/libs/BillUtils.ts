@@ -6,8 +6,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 
 import {isPolicyAdmin} from './PolicyUtils/permissions';
-// eslint-disable-next-line no-restricted-imports -- Classic lets only admins of a Collect or Control policy create bills, so Submit policies are excluded on purpose.
-import {isArchivedPolicy, isPaidGroupPolicy} from './PolicyUtils/policyType';
+import {isArchivedOrPendingDeletePolicy, isPaidGroupPolicy} from './PolicyUtils/policyType';
 
 type BillReceiverEmailParams = {
     /** Email of the current user */
@@ -40,9 +39,7 @@ function getBillReceiverEmail({email, isFromPublicDomain, policies, domains}: Bi
     if (!email || isFromPublicDomain) {
         return undefined;
     }
-    const isPaidPolicyAdmin = Object.values(policies ?? {}).some(
-        (policy) => isPolicyAdmin(policy) && isPaidGroupPolicy(policy) && !isArchivedPolicy(policy) && policy?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-    );
+    const isPaidPolicyAdmin = Object.values(policies ?? {}).some((policy) => isPolicyAdmin(policy) && isPaidGroupPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy));
     if (!isPaidPolicyAdmin) {
         return undefined;
     }

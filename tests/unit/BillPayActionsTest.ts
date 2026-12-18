@@ -68,7 +68,7 @@ describe('Bill Pay actions', () => {
 
         // And the bill shows right away as a submitted bill for the technical contact, with the amount owed as a negative total
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
-        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportKey, Onyx.METHOD.SET, true).value).toEqual(
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual(
             expect.objectContaining({
                 reportID,
                 type: CONST.REPORT.TYPE.BILL,

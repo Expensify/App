@@ -62,7 +62,7 @@ function createBill({receiverAccountID, ...params}: CreateBillInput): string {
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
         optimisticData: [
             {
-                onyxMethod: Onyx.METHOD.SET,
+                onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
                 value: {
                     reportID,
