@@ -8,8 +8,9 @@ import ScrollView from '@components/ScrollView';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -26,7 +27,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 
-import type {ForwardedRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
@@ -46,10 +46,12 @@ type SearchNLFilterContentProps = {
     /** Size of the submit button */
     size?: Exclude<ValueOf<typeof CONST.BUTTON_SIZE>, typeof CONST.BUTTON_SIZE.SMALL>;
 
-    ref?: ForwardedRef<BaseTextInputRef>;
+    /** The full-screen filter requests focus after navigation. The popup leaves focus unchanged. */
+    autoFocus?: boolean;
 };
 
-function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle, size = CONST.BUTTON_SIZE.MEDIUM, ref}: SearchNLFilterContentProps) {
+function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle, size = CONST.BUTTON_SIZE.MEDIUM, autoFocus}: SearchNLFilterContentProps) {
+    const {inputCallbackRef} = useAutoFocusInput();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -135,7 +137,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
                         e.preventDefault();
                         handleSubmit();
                     }}
-                    ref={ref}
+                    ref={autoFocus ? (ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null) : undefined}
                     autoGrowHeight
                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                 />
