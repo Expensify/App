@@ -8,8 +8,8 @@ import type * as OnyxCommon from './OnyxCommon';
 
 /** Company card feed name */
 type CompanyCardFeed = ValueOf<typeof CONST.COMPANY_CARD.FEED_BANK_NAME>;
-/** Company card feed name with a number */
-type CompanyCardFeedWithNumber = CompanyCardFeed | `${CompanyCardFeed}${number}`;
+/** Company card feed name with a number, or a Plaid feed name made from the bank's institution ID (e.g. plaid.ins_123) */
+type CompanyCardFeedWithNumber = CompanyCardFeed | `${CompanyCardFeed}${number}` | `${typeof CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID}.${string}`;
 
 /** Company card feed name with domain ID */
 type CompanyCardFeedWithDomainID = `${CompanyCardFeedWithNumber}${typeof CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${string}`;
@@ -22,7 +22,7 @@ type CardFeed = CompanyCardFeed | typeof CONST.EXPENSIFY_CARD.BANK;
 /**
  * Either a company card feed name or the Expensify card bank name with a number.
  */
-type CardFeedWithNumber = CardFeed | `${CardFeed}${number}`;
+type CardFeedWithNumber = CompanyCardFeedWithNumber | typeof CONST.EXPENSIFY_CARD.BANK | `${typeof CONST.EXPENSIFY_CARD.BANK}${number}`;
 
 /**
  * Card feed name with domain ID
@@ -339,6 +339,9 @@ type CombinedCardFeed = CustomCardFeedData &
 /** Card feeds combined by domain ID into one object */
 type CombinedCardFeeds = Record<CardFeedWithDomainID, CombinedCardFeed>;
 
+/** Company card feeds combined by domain ID into one object, with the Expensify Card feeds left out */
+type CompanyCombinedCardFeeds = Record<CompanyCardFeedWithDomainID, CombinedCardFeed>;
+
 export default CardFeeds;
 export type {
     AddNewCardFeedStep,
@@ -368,5 +371,6 @@ export type {
     DomainSettings,
     CombinedCardFeed,
     CombinedCardFeeds,
+    CompanyCombinedCardFeeds,
     TravelBillingProvisioningErrors,
 };
