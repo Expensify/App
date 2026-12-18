@@ -3,10 +3,12 @@ import MoneyReportView from '@components/ReportActionItem/MoneyReportView';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
+import useNetwork from '@hooks/useNetwork';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isSingleTransactionReport} from '@libs/MoneyRequestReportUtils';
+import {shouldApplyPendingOpacity, shouldReportApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {getCurrency} from '@libs/TransactionUtils';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -40,6 +42,7 @@ type MoneyReportContentCreatedProps = {
 
 function MoneyReportContentCreated({report, policy, transaction, transactionThreadReport, action, shouldHideThreadDividerLine, threadDivider}: MoneyReportContentCreatedProps) {
     const styles = useThemeStyles();
+    const {isOffline} = useNetwork();
     const reportTransactions = useReportTransactions(report?.reportID);
     const contextMenuStateValue = useShowContextMenuState();
     const contextMenuActionsValue = useShowContextMenuActions();
@@ -54,9 +57,14 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
     const isPendingSingleExpenseThread = isSingleTransactionReport(report, reportTransactions) && !transactionThreadReport?.reportID;
 
     const hasThread = !!transactionThreadReport?.reportID;
+    const expensePendingAction = action?.pendingAction;
+    const hasReportPendingAction = shouldReportApplyPendingOpacity(report, isOffline);
 
     return (
-        <OfflineWithFeedback pendingAction={action?.pendingAction}>
+        <OfflineWithFeedback
+            pendingAction={expensePendingAction}
+            shouldDisableOpacity={hasReportPendingAction}
+        >
             {hasThread ? (
                 <View style={[styles.pRelative, styles.moneyRequestView]}>
                     <MoneyReportView
@@ -76,6 +84,7 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
                                     transactionThreadReport={transactionThreadReport}
                                     parentReportID={transactionThreadReport?.parentReportID}
                                     expensePolicy={policy}
+                                    hasParentPendingAction={hasReportPendingAction || shouldApplyPendingOpacity(isOffline, expensePendingAction, false)}
                                 />
                                 {threadDivider}
                             </View>

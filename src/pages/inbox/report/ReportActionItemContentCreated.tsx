@@ -9,11 +9,13 @@ import Text from '@components/Text';
 import UnreadActionIndicator from '@components/UnreadActionIndicator';
 
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {shouldApplyPendingOpacity, shouldReportApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {isMessageDeleted, isReversedTransaction as isReversedTransactionReportActionsUtils, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isCanceledTaskReport, isExpenseOrBillReport, isInvoiceReport, isIOUReport, isSupportTicket, isTaskReport} from '@libs/ReportUtils';
 
@@ -44,6 +46,7 @@ type ReportActionItemContentCreatedProps = {
 
 function ReportActionItemContentCreated({parentReportAction, transactionID, draftMessage, shouldHideThreadDividerLine, hasActionsAfterCreated}: ReportActionItemContentCreatedProps) {
     const styles = useThemeStyles();
+    const {isOffline} = useNetwork();
     const {translate} = useLocalize();
     const contextMenuStateValue = useShowContextMenuState();
     const contextMenuActionsValue = useShowContextMenuActions();
@@ -118,8 +121,14 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
             );
         }
 
+        const expensePendingAction = action?.pendingAction;
+        const hasReportPendingAction = shouldReportApplyPendingOpacity(report, isOffline);
+
         return (
-            <OfflineWithFeedback pendingAction={action?.pendingAction}>
+            <OfflineWithFeedback
+                pendingAction={expensePendingAction}
+                shouldDisableOpacity={hasReportPendingAction}
+            >
                 <ShowContextMenuStateContext.Provider value={disabledStateValue}>
                     <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
                         <View>
@@ -128,6 +137,7 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
                                 transactionThreadReport={report}
                                 parentReportID={report?.parentReportID}
                                 expensePolicy={policy}
+                                hasParentPendingAction={hasReportPendingAction || shouldApplyPendingOpacity(isOffline, expensePendingAction, false)}
                             />
                             {expenseThreadDivider}
                         </View>

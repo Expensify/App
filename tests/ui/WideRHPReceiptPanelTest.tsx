@@ -2,7 +2,9 @@ import {act, render} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 import useRHPWidth from '@components/WideRHPContextProvider/useRHPWidth';
 
 import WideRHPReceiptPanel from '@pages/inbox/WideRHPReceiptPanel';
@@ -25,6 +27,7 @@ const REPORT_ID = '7001';
 const mockRoute = {key: 'SearchReport-key', name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, params: {reportID: REPORT_ID}};
 
 jest.mock('@components/WideRHPContextProvider/useRHPWidth', () => jest.fn());
+jest.mock('@components/ReportActionItem/MoneyRequestReceiptView', () => () => null);
 // The wide panel only exists on wide screens
 jest.mock('@hooks/useResponsiveLayout');
 jest.mock('@react-navigation/native', () => ({
@@ -32,10 +35,15 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => mockRoute,
 }));
 
-function renderPanel() {
+function renderPanel(report?: Report) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-            <WideRHPReceiptPanel />
+            <OfflineWithFeedback
+                pendingAction={report?.pendingFields?.createReport ?? report?.pendingFields?.reportName}
+                errors={report?.errorFields?.createReport ?? report?.errors}
+            >
+                <WideRHPReceiptPanel />
+            </OfflineWithFeedback>
         </ComposeProviders>,
     );
 }
@@ -55,6 +63,31 @@ describe('WideRHPReceiptPanel', () => {
             await Onyx.clear();
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, hasErrors: true, expected: false},
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, hasErrors: false, expected: true},
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, hasErrors: true, expected: true},
+    ])('forwards actual report opacity for $pendingAction with errors=$hasErrors', async ({pendingAction, hasErrors, expected}) => {
+        // Given a wide report whose pending action may have an error that is still visible
+        const report: Report = {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            pendingFields: pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ? {createReport: pendingAction} : {reportName: pendingAction},
+            errors: hasErrors ? {submit: 'Submit failed'} : undefined,
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        });
+
+        // When the wide receipt renders beneath the same feedback used by ReportScreen
+        const view = renderPanel(report);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then local receipt feedback is suppressed only if the ancestor really dims it
+        expect(view.UNSAFE_getByType(MoneyRequestReceiptView).props.hasParentPendingAction).toBe(expected);
     });
 
     it('opens a trip room in a wide panel', async () => {

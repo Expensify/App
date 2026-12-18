@@ -2,6 +2,7 @@ import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import mapChildrenFlat from '@libs/mapChildrenFlat';
+import {shouldApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import shouldRenderOffscreen from '@libs/shouldRenderOffscreen';
 
 import type {AllStyles} from '@styles/utils/types';
@@ -91,10 +92,7 @@ function OfflineWithFeedback({
 
     const hasErrors = !isEmptyValueObject(errors ?? {});
 
-    const isOfflinePendingAction = !!isOffline && !!pendingAction;
-    const isUpdateOrDeleteError = hasErrors && (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-    const isAddError = hasErrors && pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
-    const needsOpacity = (!shouldDisableOpacity && ((isOfflinePendingAction && !isUpdateOrDeleteError) || isAddError)) || shouldForceOpacity;
+    const needsOpacity = (!shouldDisableOpacity && shouldApplyPendingOpacity(isOffline, pendingAction, hasErrors)) || shouldForceOpacity;
     const needsStrikeThrough = !shouldDisableStrikeThrough && isOffline && pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const hideChildren = shouldHideOnDelete && !isOffline && pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !hasErrors;
     let children = restProps.children;

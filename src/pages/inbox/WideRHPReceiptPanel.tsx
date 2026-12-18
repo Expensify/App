@@ -14,6 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
+import {shouldReportApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isInvoiceReport, isMoneyRequestReport, isOneTransactionReport, isTripRoom} from '@libs/ReportUtils';
 
@@ -102,6 +103,7 @@ function WideRHPReceiptPanelGate() {
                     report={transactionThreadReport ?? report}
                     fillSpace
                     isDisplayedInWideRHP
+                    hasParentPendingAction={shouldReportApplyPendingOpacity(report, isOffline)}
                 />
             </ScrollView>
         </Animated.View>
