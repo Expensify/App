@@ -12,12 +12,16 @@ import INPUT_IDS from '@src/types/form/RequireFieldsRuleForm';
 import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
+import type {RequireFieldAction, RequireFieldActionField} from '@src/types/onyx/RequireFieldRules';
+import type Rule from '@src/types/onyx/Rule';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {OnboardingTaskCompletionOnyxData} from './actions/Task';
 import type {RequireFieldsPendingFieldKey} from './PolicyRulesUtils';
+import type {RequireFieldRuleWithID} from './RequireFieldRuleUtils';
 
 import {
     removePolicyCategoryItemizedReceiptsRequired,
@@ -28,7 +32,6 @@ import {
     setPolicyCategoryReceiptsAndItemizedReceiptRequired,
     setPolicyCategoryReceiptsRequired,
 } from './actions/Policy/Category';
-import {setDraftRequireFieldsRule} from './actions/User';
 import {getDecodedCategoryName} from './CategoryUtils';
 import {
     isPendingDeleteOrUpdate,
@@ -42,6 +45,13 @@ import {
     isItemizedReceiptWaivedForCategory,
     categoryHasAnyRequireFieldsRule,
 } from './PolicyRulesUtils';
+import {
+    getCategoryRequireFieldRules,
+    getRequireFieldRuleActions,
+    getRequireFieldRuleAmountThreshold,
+    getRequireFieldRuleCategoryGroups,
+    getRequireFieldRuleFields,
+} from './RequireFieldRuleUtils';
 
 const REQUIRE_FIELDS_SETTING_FIELD_KEYS = [INPUT_IDS.DESCRIPTION_SETTING, INPUT_IDS.ATTENDEES_SETTING, INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING] as const;
 
@@ -58,18 +68,6 @@ type RequireFieldsTableItem = TableData & {
     pendingAction?: PendingAction;
     action: () => void;
 };
-
-function getRequireFieldsRuleKey(categoryName: string): string {
-    return categoryName;
-}
-
-function parseRequireFieldsRuleKey(ruleKey: string): {categoryName: string} {
-    return {categoryName: ruleKey};
-}
-
-function getRequireFieldsRuleNavigationRoute(policyID: string, categoryName: string): Route {
-    return ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName);
-}
 
 function getDescriptionSettingFromCategory(category: PolicyCategory | undefined): FieldRequirementsDirection {
     if (!category) {
@@ -268,6 +266,7 @@ function applyRequireFieldsReceiptSettings(
     touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const receiptSetting = effectiveForm[INPUT_IDS.RECEIPT_SETTING];
     const itemizedReceiptSetting = effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING];
@@ -292,7 +291,7 @@ function applyRequireFieldsReceiptSettings(
     }
 
     if (isReceiptOverrideValue(receiptTarget) && isReceiptOverrideValue(itemizedTarget)) {
-        setPolicyCategoryReceiptsAndItemizedReceiptRequired(policyData, categoryName, receiptTarget, itemizedTarget, isVendorMatchingBetaEnabled, reviewWorkspaceSettingsTaskData);
+        setPolicyCategoryReceiptsAndItemizedReceiptRequired(policyData, categoryName, receiptTarget, itemizedTarget, isVendorMatchingBetaEnabled, reviewWorkspaceSettingsTaskData, rules);
         return;
     }
 
@@ -300,12 +299,12 @@ function applyRequireFieldsReceiptSettings(
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
     if (isReceiptOverrideValue(receiptTarget)) {
-        setPolicyCategoryReceiptsRequired(policyData, categoryName, receiptTarget, isVendorMatchingBetaEnabled, remainingTaskData);
+        setPolicyCategoryReceiptsRequired(policyData, categoryName, receiptTarget, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (isReceiptOverrideValue(itemizedTarget)) {
-        setPolicyCategoryItemizedReceiptsRequired(policyData, categoryName, itemizedTarget, isVendorMatchingBetaEnabled, remainingTaskData);
+        setPolicyCategoryItemizedReceiptsRequired(policyData, categoryName, itemizedTarget, isVendorMatchingBetaEnabled, remainingTaskData, rules);
     }
 }
 
@@ -316,6 +315,7 @@ function saveRequireFieldsRule(
     touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const categoryName = form[INPUT_IDS.CATEGORY];
     if (!categoryName || !policyData.policy?.id) {
@@ -330,7 +330,7 @@ function saveRequireFieldsRule(
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.DESCRIPTION_SETTING, clearedFields)) {
-        setPolicyCategoryDescriptionRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData);
+        setPolicyCategoryDescriptionRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     } else if (!clearedFields?.has(INPUT_IDS.DESCRIPTION_SETTING) && effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] !== initialForm[INPUT_IDS.DESCRIPTION_SETTING]) {
         setPolicyCategoryDescriptionRequired(
@@ -339,12 +339,13 @@ function saveRequireFieldsRule(
             effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
             policyCategories,
             remainingTaskData,
+            rules,
         );
         remainingTaskData = {};
     }
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.ATTENDEES_SETTING, clearedFields)) {
-        setPolicyCategoryAttendeesRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData);
+        setPolicyCategoryAttendeesRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     } else if (!clearedFields?.has(INPUT_IDS.ATTENDEES_SETTING) && effectiveForm[INPUT_IDS.ATTENDEES_SETTING] !== initialForm[INPUT_IDS.ATTENDEES_SETTING]) {
         setPolicyCategoryAttendeesRequired(
@@ -353,32 +354,44 @@ function saveRequireFieldsRule(
             effectiveForm[INPUT_IDS.ATTENDEES_SETTING] === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
             policyCategories,
             remainingTaskData,
+            rules,
         );
         remainingTaskData = {};
     }
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.RECEIPT_SETTING, clearedFields)) {
-        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.ITEMIZED_RECEIPT_SETTING, clearedFields)) {
-        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (hasReceiptSettingsChanged(category, effectiveForm, initialForm, touchedFields, clearedFields)) {
-        applyRequireFieldsReceiptSettings(policyData, categoryName, category, effectiveForm, initialForm, isVendorMatchingBetaEnabled, touchedFields, clearedFields, remainingTaskData);
+        applyRequireFieldsReceiptSettings(
+            policyData,
+            categoryName,
+            category,
+            effectiveForm,
+            initialForm,
+            isVendorMatchingBetaEnabled,
+            touchedFields,
+            clearedFields,
+            remainingTaskData,
+            rules,
+        );
     }
 }
 
 function deleteRequireFieldsRule(
     policyData: PolicyData,
-    ruleKey: string,
+    categoryName: string,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
-    const {categoryName} = parseRequireFieldsRuleKey(ruleKey);
     if (!categoryName || !policyData.policy?.id) {
         return;
     }
@@ -391,26 +404,30 @@ function deleteRequireFieldsRule(
         return;
     }
 
+    // The row is built from the rules, so a requirement the category object no longer carries still shows and still
+    // has to go. Reading both means the delete covers what the row listed, whichever of the two it came from.
+    const ruleFields = new Set(getCategoryRequireFieldRules(rules, policyID, categoryName, true, policyCategories).flatMap(({rule}) => getRequireFieldRuleFields(rule)));
+
     // Drained to {} after the first write so this delete's optimistic task tick fires exactly once, even though it can trigger up to four API.write calls below.
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
-    if (isDescriptionRequiredForCategory(category)) {
-        setPolicyCategoryDescriptionRequired(policyID, categoryName, false, policyCategories, remainingTaskData);
+    if (isDescriptionRequiredForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT)) {
+        setPolicyCategoryDescriptionRequired(policyID, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
-    if (isAttendeesRequiredForCategory(category)) {
-        setPolicyCategoryAttendeesRequired(policyID, categoryName, false, policyCategories, remainingTaskData);
+    if (isAttendeesRequiredForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES)) {
+        setPolicyCategoryAttendeesRequired(policyID, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
-    if (isReceiptRequireOverrideForCategory(category) || isReceiptWaivedForCategory(category)) {
-        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+    if (isReceiptRequireOverrideForCategory(category) || isReceiptWaivedForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT)) {
+        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
-    if (isItemizedReceiptRequireOverrideForCategory(category) || isItemizedReceiptWaivedForCategory(category)) {
-        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+    if (isItemizedReceiptRequireOverrideForCategory(category) || isItemizedReceiptWaivedForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT)) {
+        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
     }
 }
 
@@ -539,100 +556,81 @@ function formatRequireFieldsRuleDescriptions(descriptions: string[]): string {
     return [capitalizedFirst, ...lowercasedRest].join(', ');
 }
 
-function getRequireFieldsRuleDescriptionsForCategory(
-    category: PolicyCategory,
+/** The rule type each `RequireField` action maps onto, which is what names the row's description. */
+const RULE_TYPE_BY_REQUIRE_FIELD = {
+    [CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_DESCRIPTION,
+    [CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ATTENDEES,
+    [CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER,
+    [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
+} as const satisfies Record<RequireFieldActionField, RequireFieldsRuleType>;
+
+/** The order a category's requirements read in, so a row stays the same however the collection hands its rules back. */
+const REQUIRE_FIELD_DESCRIPTION_ORDER: RequireFieldActionField[] = [
+    CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT,
+    CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT,
+    CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT,
+    CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES,
+];
+
+/** The requirements a category's rules spell out, one description per field they name. */
+function getRequireFieldsRuleDescriptionsForRules(
+    rules: RequireFieldRuleWithID[],
     translate: LocaleContextProps['translate'],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     policyCurrency: string,
-    shouldIncludePendingDeleteFields = false,
 ): string[] {
-    const descriptions: string[] = [];
+    const requirementsByField = new Map<RequireFieldActionField, {action: RequireFieldAction; rule: Rule}>();
+    // A row whose every rule is going describes what is leaving, so the strikethrough has something to strike out.
+    // Otherwise a requirement on its way out is not what the category requires, so it describes nothing.
+    const isEveryRuleLeaving = getRequireFieldsRulesPendingAction(rules) === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-    if (isDescriptionRequiredForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_DESCRIPTION,
-                undefined,
-                convertToDisplayString,
-                policyCurrency,
-                CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
-            ),
-        );
+    for (const {rule} of rules) {
+        if (!isEveryRuleLeaving && rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+
+        for (const action of getRequireFieldRuleActions(rule)) {
+            if (requirementsByField.has(action.field)) {
+                continue;
+            }
+            requirementsByField.set(action.field, {action, rule});
+        }
     }
 
-    if (isReceiptRequireOverrideForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER,
-                category.maxAmountNoReceipt ?? undefined,
-                convertToDisplayString,
-                policyCurrency,
-                CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
-            ),
-        );
+    return [...requirementsByField.values()]
+        .sort((first, second) => REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(first.action.field) - REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(second.action.field))
+        .flatMap(({action, rule}) => {
+            const direction = action.value === false ? CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
+            // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
+            const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
+            const description = getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[action.field], amountThreshold, convertToDisplayString, policyCurrency, direction);
+
+            // Only the receipt fields have a workspace-wide requirement to opt out of, so a waive on anything else
+            // describes nothing.
+            return description ? [description] : [];
+        });
+}
+
+/**
+ * The pending state a category's row shows.
+ *
+ * A delete only counts once every rule behind the row is going, since one requirement leaving still leaves the row
+ * with the rest of them.
+ */
+function getRequireFieldsRulesPendingAction(rules: RequireFieldRuleWithID[]): PendingAction | undefined {
+    const pendingActions = rules.map(({rule}) => rule.pendingAction);
+
+    if (pendingActions.length > 0 && pendingActions.every((pendingAction) => pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)) {
+        return CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     }
 
-    if (isItemizedReceiptRequireOverrideForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
-                category.maxAmountNoItemizedReceipt ?? undefined,
-                convertToDisplayString,
-                policyCurrency,
-                CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
-            ),
-        );
-    }
-
-    if (isAttendeesRequiredForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ATTENDEES,
-                undefined,
-                convertToDisplayString,
-                policyCurrency,
-                CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
-            ),
-        );
-    }
-
-    if (isReceiptWaivedForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER,
-                category.maxAmountNoReceipt ?? undefined,
-                convertToDisplayString,
-                policyCurrency,
-                CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE,
-            ),
-        );
-    }
-
-    if (isItemizedReceiptWaivedForCategory(category, shouldIncludePendingDeleteFields)) {
-        descriptions.push(
-            getRequireFieldsRuleDescription(
-                translate,
-                CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
-                category.maxAmountNoItemizedReceipt ?? undefined,
-                convertToDisplayString,
-                policyCurrency,
-                CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE,
-            ),
-        );
-    }
-
-    return descriptions;
+    return pendingActions.find((pendingAction) => !!pendingAction && pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 }
 
 function createRequireFieldsTableItem({
     policyID,
     categoryName,
-    category,
+    rules,
     translate,
     convertToDisplayString,
     policyCurrency,
@@ -640,24 +638,25 @@ function createRequireFieldsTableItem({
 }: {
     policyID: string;
     categoryName: string;
-    category: PolicyCategory;
+    rules: RequireFieldRuleWithID[];
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     policyCurrency: string;
     onNavigate: (route: Route) => void;
 }): RequireFieldsTableItem {
-    const ruleKey = getRequireFieldsRuleKey(categoryName);
-    const pendingAction = getRequireFieldsPendingActionForCategory(category);
-    const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const decodedCategoryName = getDecodedCategoryName(categoryName);
-    const conditionText = translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryName);
     const typeLabel = translate('workspace.rules.requireFieldsTable.typeLabel');
-    const ruleDescriptions = getRequireFieldsRuleDescriptionsForCategory(category, translate, convertToDisplayString, policyCurrency, isPendingDelete);
+    const conditionText = translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryName);
+
+    const pendingAction = getRequireFieldsRulesPendingAction(rules);
+    const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+
+    const ruleDescriptions = getRequireFieldsRuleDescriptionsForRules(rules, translate, convertToDisplayString, policyCurrency);
     const ruleDescription = formatRequireFieldsRuleDescriptions(ruleDescriptions);
 
     return {
-        keyForList: ruleKey,
-        ruleID: ruleKey,
+        keyForList: categoryName,
+        ruleID: categoryName,
         categoryName,
         typeLabel,
         conditionText,
@@ -667,19 +666,14 @@ function createRequireFieldsTableItem({
         searchTokens: [decodedCategoryName, ruleDescription, typeLabel, translate('workspace.rules.requireFieldsRule.title'), ...ruleDescriptions],
         pendingAction,
         disabled: isPendingDelete,
-        action: () => {
-            setDraftRequireFieldsRule({
-                [INPUT_IDS.CATEGORY]: categoryName,
-                ...getRequireFieldsFormFromCategory(category),
-            });
-            onNavigate(getRequireFieldsRuleNavigationRoute(policyID, categoryName));
-        },
+        action: () => onNavigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName)),
     };
 }
 
 function getRequireFieldsTableData({
     policy,
     policyCategories,
+    rules,
     translate,
     convertToDisplayString,
     localeCompare,
@@ -688,6 +682,7 @@ function getRequireFieldsTableData({
 }: {
     policy: Policy | undefined;
     policyCategories: PolicyCategories | undefined;
+    rules: OnyxCollection<Rule> | undefined;
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     localeCompare: LocaleContextProps['localeCompare'];
@@ -700,40 +695,31 @@ function getRequireFieldsTableData({
 
     const policyID = policy.id;
     const policyCurrency = policy.outputCurrency ?? CONST.CURRENCY.USD;
-    const rules: RequireFieldsTableItem[] = [];
 
-    for (const [categoryName, category] of Object.entries(policyCategories)) {
-        if (!category?.enabled) {
-            continue;
-        }
-
-        const pendingAction = getRequireFieldsPendingActionForCategory(category);
-        const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-
-        if (!isOffline && isPendingDelete) {
-            continue;
-        }
-
-        if (!categoryHasAnyRequireFieldsRule(category) && !isPendingDelete) {
-            continue;
-        }
-
-        const tableItem = createRequireFieldsTableItem({
-            policyID,
-            categoryName,
-            category,
-            translate,
-            convertToDisplayString,
-            policyCurrency,
-            onNavigate,
-        });
-
-        if (tableItem.ruleDescription) {
-            rules.push(tableItem);
-        }
-    }
-
-    return rules.sort((a, b) => localeCompare(a.conditionText, b.conditionText));
+    return (
+        getRequireFieldRuleCategoryGroups(rules, policyID, policyCategories)
+            // A rule naming no category, or one naming a category that is gone or turned off, has no row to sit in
+            // while the per-category commands are what writes these settings back.
+            .filter(({categoryName}) => !!policyCategories[categoryName]?.enabled)
+            .map(({categoryName, rules: categoryRules}) => ({
+                categoryName,
+                rules: isOffline ? categoryRules : categoryRules.filter(({rule}) => rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+            }))
+            .filter(({rules: categoryRules}) => categoryRules.length > 0)
+            .map(({categoryName, rules: categoryRules}) =>
+                createRequireFieldsTableItem({
+                    policyID,
+                    categoryName,
+                    rules: categoryRules,
+                    translate,
+                    convertToDisplayString,
+                    policyCurrency,
+                    onNavigate,
+                }),
+            )
+            .filter((item) => !!item.ruleDescription)
+            .sort((first, second) => localeCompare(first.conditionText, second.conditionText))
+    );
 }
 
 type RequireFieldsRuleBackToRouteParams = {
@@ -995,8 +981,8 @@ export {
     getRequireFieldsFormFromCategory,
     getRequireFieldsPendingActionForCategory,
     getRequireFieldsRuleBackToRoute,
-    getRequireFieldsRuleDescriptionsForCategory,
-    getRequireFieldsRuleKey,
+    getRequireFieldsRuleDescriptionsForRules,
+    getRequireFieldsRulesPendingAction,
     getRequireFieldsRuleValidationError,
     getRequireFieldsTableData,
     hasRequireFieldsRuleChanges,

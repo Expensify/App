@@ -9,7 +9,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import CONST from '@src/CONST';
 import type {DynamicRouteSuffix} from '@src/ROUTES';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, PolicyCategory, Rule} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory, Rule} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -21,12 +21,8 @@ import {getRuleDeletionPendingAction} from './CategoryTaxRulesUtils';
 import {getCategoryExpenseDefaultRules, getExpenseDefaultTaxID, isEditableExpenseDefaultRule} from './ExpenseDefaultRuleUtils';
 import {hasExplicitFlagAmount} from './FlagForReviewRulesUtils';
 import {getExpenseDefaultConditionText, getExpenseDefaultRuleDescription, getVisibleExpenseDefaultRuleSummaryFields} from './MerchantTypeRulesUtils';
-import {
-    categoryHasAnyRequireFieldsRule,
-    formatRequireFieldsRuleDescriptions,
-    getRequireFieldsPendingActionForCategory,
-    getRequireFieldsRuleDescriptionsForCategory,
-} from './RequireFieldsRulesUtils';
+import {getCategoryRequireFieldRules} from './RequireFieldRuleUtils';
+import {formatRequireFieldsRuleDescriptions, getRequireFieldsRuleDescriptionsForRules, getRequireFieldsRulesPendingAction} from './RequireFieldsRulesUtils';
 
 type CategoryContextualRule = {
     key: string;
@@ -71,6 +67,7 @@ function getCategoryContextualRules({
     policyRules,
     category,
     categoryName,
+    policyCategories,
     translate,
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
@@ -83,6 +80,9 @@ function getCategoryContextualRules({
     policyRules?: OnyxCollection<Rule>;
     category: PolicyCategory | undefined;
     categoryName: string;
+
+    /** Read so a category the admin just renamed still finds the rules that name what it was called. */
+    policyCategories?: PolicyCategories;
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
@@ -112,25 +112,24 @@ function getCategoryContextualRules({
         });
     }
 
-    // Mirrors getRequireFieldsTableData: a pending delete keeps the rule listed, and its description has to
-    // include the fields being removed, otherwise the summary comes back empty and the row disappears.
-    const requireFieldsPendingAction = getRequireFieldsPendingActionForCategory(category);
-    const isRequireFieldsPendingDelete = requireFieldsPendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-    const hasRequireFieldsRule = categoryHasAnyRequireFieldsRule(category) || isRequireFieldsPendingDelete;
+    // A category holds a rule per requirement, which read as one setting, so they share a row. The summary is the
+    // table's, so a category reads the same in both places.
+    const categoryRequireFieldRules = getCategoryRequireFieldRules(policyRules, policy.id, categoryName, false, policyCategories).filter(
+        ({rule}) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+    );
+    const requireFieldsSummary = formatRequireFieldsRuleDescriptions(getRequireFieldsRuleDescriptionsForRules(categoryRequireFieldRules, translate, convertToDisplayString, policyCurrency));
 
-    if (hasRequireFieldsRule && (isOffline || !isRequireFieldsPendingDelete)) {
-        const descriptions = getRequireFieldsRuleDescriptionsForCategory(category, translate, convertToDisplayString, policyCurrency, isRequireFieldsPendingDelete);
-        const summary = formatRequireFieldsRuleDescriptions(descriptions);
-        if (summary) {
-            rules.push({
-                key: `require-fields-${categoryName}`,
-                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RULE_ROW.REQUIRE_FIELDS,
-                summary,
-                dynamicRoutePath: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path,
-                pendingAction: requireFieldsPendingAction,
-                isDisabled: isRequireFieldsPendingDelete,
-            });
-        }
+    if (requireFieldsSummary) {
+        const requireFieldsPendingAction = getRequireFieldsRulesPendingAction(categoryRequireFieldRules);
+
+        rules.push({
+            key: `require-fields-${categoryName}`,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RULE_ROW.REQUIRE_FIELDS,
+            summary: requireFieldsSummary,
+            dynamicRoutePath: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path,
+            pendingAction: requireFieldsPendingAction,
+            isDisabled: requireFieldsPendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+        });
     }
 
     // An expense default is an ordinary rule rather than something stored on the category, so it is looked up by

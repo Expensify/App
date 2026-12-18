@@ -166,6 +166,7 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
     const requireFieldsTableData = getRequireFieldsTableData({
         policy,
         policyCategories: arePolicyCategoriesLoading ? undefined : policyData.categories,
+        rules,
         translate,
         convertToDisplayString,
         localeCompare,
@@ -235,7 +236,7 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
             // Drained to {} after the first write so this bulk delete's optimistic task tick fires exactly once.
             let remainingTaskData = getReviewWorkspaceSettingsTaskCompletion();
             for (const ruleKey of filteredSelectedRequireFieldsRuleKeys) {
-                deleteRequireFieldsRule(policyData, ruleKey, isVendorMatchingBetaEnabled, remainingTaskData);
+                deleteRequireFieldsRule(policyData, ruleKey, isVendorMatchingBetaEnabled, remainingTaskData, rules);
                 remainingTaskData = {};
             }
             clearTableSelection();
