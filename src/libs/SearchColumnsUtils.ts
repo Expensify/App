@@ -80,6 +80,14 @@ function getRequiredSearchColumns(shouldRequireViolationsColumn: boolean): Set<S
     return requiredColumns;
 }
 
+/**
+ * Whether a column can be saved and shown for a search. The Violations column only applies to a search that filters by violations, since
+ * only those searches return violation data, so it's left out of every other search.
+ */
+function isColumnAvailableForViolationFilter(column: string, hasViolationFilter: boolean): boolean {
+    return hasViolationFilter || column !== CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS;
+}
+
 const NON_EXPORTABLE_COLUMNS = new Set<SearchColumnType>([CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
 
 function getExportableColumns(columns: SearchColumnType[]): SearchColumnType[] {
@@ -106,4 +114,4 @@ function getSortByForColumn(column: SearchColumnType): SearchSortBy {
     return column;
 }
 
-export {groupByRequiredColumns, getCustomColumns, getExportableColumns, getRequiredSearchColumns, getSortByForColumn};
+export {groupByRequiredColumns, getCustomColumns, getExportableColumns, getRequiredSearchColumns, getSortByForColumn, isColumnAvailableForViolationFilter};

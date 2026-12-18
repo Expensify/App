@@ -1,4 +1,4 @@
-import getPaidWisePaymentAmounts, {getLatestPaidWisePaymentAmounts} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
+import getPaidWisePaymentAmounts, {getLatestPaidWisePaymentAmounts, isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
 import CONST from '@src/CONST';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
@@ -34,6 +34,15 @@ describe('getPaidWisePaymentAmounts', () => {
 
         // Then the payment details get every amount Wise reported, in the shape the summary card takes, with the employee's currency as the payment currency
         expect(amounts).toEqual({fee: 129, rate: 0.7743, debitedAmount: 13044, creditedAmount: 10000, currency: CONST.CURRENCY.USD, paymentCurrency: CONST.CURRENCY.GBP, tax: 25});
+    });
+
+    it('says the employee amount is an estimate when Wise did not guarantee the rate', () => {
+        // Given a pay action for a transfer at a rate Wise doesn't guarantee, where the employee can end up with another amount than the one recorded
+        const action = buildPayAction('1', '2026-11-05 10:00:00.000', {...wisePayment, creditedCurrency: 'KES', isFloatingRate: true});
+
+        // When its amounts are read
+        // Then Payment details gets the flag, so it can say the amount received is an estimate
+        expect(getPaidWisePaymentAmounts(action)).toMatchObject({paymentCurrency: 'KES', isFloatingRate: true});
     });
 
     it('returns nothing until the backend adds the Wise amounts', () => {
@@ -79,6 +88,28 @@ describe('getPaidWisePaymentAmounts', () => {
 
             // Then they show the later payment
             expect(amounts?.rate).toBe(0.75);
+        });
+    });
+
+    describe('isLatestWiseReceiptAvailable', () => {
+        it('follows the flag on the payment that stands', () => {
+            // Given a cancelled payment whose receipt was available and a later payment Wise has not sent yet
+            const cancelledPayment = buildPayAction('1', '2026-11-05 10:00:00.000', {...wisePayment, isWiseReceiptAvailable: true});
+            const laterPayment = buildPayAction('2', '2026-11-06 10:00:00.000', wisePayment);
+            const reportActions: ReportActions = {[cancelledPayment.reportActionID]: cancelledPayment, [laterPayment.reportActionID]: laterPayment};
+
+            // When the payment details check for a receipt
+            // Then there is none, because the cancelled transfer's receipt is not for the payment that stands
+            expect(isLatestWiseReceiptAvailable(reportActions)).toBe(false);
+        });
+
+        it('is available once the backend flags the latest payment', () => {
+            // Given a Wise payment whose transfer has left Wise
+            const payment = buildPayAction('1', '2026-11-05 10:00:00.000', {...wisePayment, isWiseReceiptAvailable: true});
+
+            // When the payment details check for a receipt
+            // Then Download receipt can show
+            expect(isLatestWiseReceiptAvailable({[payment.reportActionID]: payment})).toBe(true);
         });
     });
 });

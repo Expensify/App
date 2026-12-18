@@ -15,7 +15,7 @@ import {getDeleteConfirmationPrompt, getDeleteExpenseTitle} from '@libs/Transact
 import type {CaseID, ReportDetailsRequestData} from '@pages/DynamicReportDetailsPage/types';
 import {CASES} from '@pages/DynamicReportDetailsPage/types';
 
-import {getNavigationUrlOnMoneyRequestDelete} from '@userActions/IOU/DeleteMoneyRequest';
+import {getNavigationUrlOnMoneyRequestDelete, navigateAwayFromDeletedLastExpenseReport} from '@userActions/IOU/DeleteMoneyRequest';
 import {getNavigationUrlAfterTrackExpenseDelete} from '@userActions/IOU/TrackExpense';
 import {setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
@@ -49,6 +49,7 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
             moneyRequestReport,
             iouTransactionID,
             iouReport,
+            iouReportTransactions = [],
             chatIOUReport,
             isChatIOUReportArchived,
             isSingleTransactionView,
@@ -59,6 +60,12 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
         let urlToNavigateBack: Route | undefined;
         // Only proceed with navigation logic if transaction was actually deleted
         if (!isEmptyObject(requestParentReportAction)) {
+            // Deleting the last expense also deletes its report, so going back to the screen under this expense
+            // would show the "Not here" page.
+            if (navigateAwayFromDeletedLastExpenseReport(iouReport, iouReportTransactions)) {
+                return;
+            }
+
             const rootState = navigationRef.getRootState();
             const rhp = rootState.routes.at(-1);
             const rhpRoutes = rhp?.state?.routes ?? [];
@@ -87,31 +94,34 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
 
             const isTrackExpense = isTrackExpenseAction(requestParentReportAction);
             if (isTrackExpense) {
-                urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete(
-                    moneyRequestReport?.reportID,
-                    moneyRequestReport,
-                    iouTransactionID,
-                    requestParentReportAction,
+                urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete({
+                    chatReportID: moneyRequestReport?.reportID,
+                    chatReport: moneyRequestReport,
+                    transactionID: iouTransactionID,
+                    reportAction: requestParentReportAction,
+                    transactionThreadReport: requestParentReportActionChildReport,
                     iouReport,
+                    iouReportTransactions,
                     chatIOUReport,
-                    isChatIOUReportArchived,
+                    isChatReportArchived: isChatIOUReportArchived,
                     getCurrencyDecimals,
                     isSingleTransactionView,
                     currentUserAccountID,
-                );
+                });
             } else {
-                urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete(
-                    iouTransactionID,
-                    requestParentReportAction,
-                    requestParentReportActionChildReport,
+                urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
+                    transactionID: iouTransactionID,
+                    reportAction: requestParentReportAction,
+                    transactionThreadReport: requestParentReportActionChildReport,
                     iouReport,
-                    chatIOUReport,
-                    isChatIOUReportArchived,
+                    iouReportTransactions,
+                    chatReport: chatIOUReport,
+                    isChatReportArchived: isChatIOUReportArchived,
                     getCurrencyDecimals,
                     currentUserAccountID,
                     isSingleTransactionView,
-                    chatIOUReportActions,
-                );
+                    chatReportActions: chatIOUReportActions,
+                });
             }
         }
 

@@ -14,7 +14,7 @@ type TextPoint = {
     offset: number;
 };
 
-type CaretPositionFromPoint = (x: number, y: number) => {offsetNode: Node; offset: number} | null;
+type CaretPositionFromPoint = (x: number, y: number) => {offsetNode: Node | null; offset: number} | null;
 
 let primaryPointerDown = false;
 let selectionAnchor: TextPoint | null = null;
@@ -24,7 +24,7 @@ function isTextNode(node: Node | null | undefined): node is Text {
     return !!node && node.nodeType === Node.TEXT_NODE;
 }
 
-function getCaretRange(x: number, y: number): Range | null {
+function getReportTextPoint(x: number, y: number): TextPoint | null {
     const caretPositionFromPoint = (document as Document & {caretPositionFromPoint?: CaretPositionFromPoint}).caretPositionFromPoint;
     if (typeof caretPositionFromPoint !== 'function') {
         return null;
@@ -35,16 +35,13 @@ function getCaretRange(x: number, y: number): Range | null {
         return null;
     }
 
-    const range = document.createRange();
-    range.setStart(position.offsetNode, position.offset);
-    range.collapse(true);
-    return range;
-}
-
-function getReportTextPoint(x: number, y: number): TextPoint | null {
-    const range = getCaretRange(x, y);
-    const node = range?.startContainer;
+    // Text controls can return an element with a character offset, which is not a valid Range boundary.
+    const {offsetNode: node, offset} = position;
     if (!isTextNode(node)) {
+        return null;
+    }
+
+    if (!Number.isInteger(offset) || offset < 0 || offset > node.length) {
         return null;
     }
 
@@ -56,7 +53,7 @@ function getReportTextPoint(x: number, y: number): TextPoint | null {
         return null;
     }
 
-    return {node, offset: range?.startOffset ?? 0};
+    return {node, offset};
 }
 
 function shouldRescueDrag(target: EventTarget | null): boolean {

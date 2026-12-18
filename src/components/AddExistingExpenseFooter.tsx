@@ -1,3 +1,4 @@
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsReportReports';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -73,6 +74,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     const [transactions] = useTransactionsByID(selectedIds);
+    const accountIDToName = useMentionedAccountIDToNameMap(transactions.map((t) => t.comment?.comment ?? '').join(' '));
     const reports = useChangeTransactionsReportReports(transactions, reportToConfirm?.reportID);
 
     const handleConfirm = () => {
@@ -104,6 +106,8 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         formatPhoneNumber,
                         rules,
                         chatReportActions,
+                        accountIDToName,
+                        currentUserPersonalDetails,
                     });
                 } else {
                     changeTransactionsReport({

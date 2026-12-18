@@ -52,11 +52,11 @@ function getViolationSections(queryJSON: SearchQueryJSON): TransactionViolationG
         translate: translateLocal,
         formatPhoneNumber,
         bankAccountList: {},
-        rules: undefined,
+        approvalRulesByPolicyID: undefined,
         groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
         conciergeReportID: undefined,
         convertToDisplayString,
-        reportAttributesDerivedValue: {},
+        reportAttributes: {},
         queryJSON,
     });
     return sections.filter(SearchUIUtils.isTransactionViolationGroupListItemType);

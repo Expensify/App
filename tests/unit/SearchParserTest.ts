@@ -859,6 +859,56 @@ const tests = [
         },
     },
     {
+        query: 'type:expense-report export-failed>=2026-11-08',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                right: '2026-11-08',
+            },
+        },
+    },
+    {
+        query: 'type:expense-report -exportFailed:never',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                right: CONST.SEARCH.DATE_PRESETS.NEVER,
+            },
+        },
+    },
+    {
+        query: 'type:expense-report policyID:ABC123 export-failed>=2026-11-08',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+                    right: 'ABC123',
+                },
+                right: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                    right: '2026-11-08',
+                },
+            },
+        },
+    },
+    {
         query: 'type:expense group-by:from',
         expected: {
             type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -1515,6 +1565,20 @@ const keywordTests = [
         },
     },
     {
+        query: 'declinedUnresolved:yes',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {
+                operator: 'eq',
+                left: 'declinedUnresolved',
+                right: 'yes',
+            },
+        },
+    },
+    {
         query: 'declined:yes',
         expected: {
             type: 'expense',
@@ -1578,9 +1642,9 @@ const keywordTests = [
             sortOrder: 'desc',
             view: 'table',
             columns: [
-                'perDiem',
+                'per-diem',
                 'drafts',
-                'drafts',
+                'draft',
                 CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
                 CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME,
                 CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID,
@@ -2209,5 +2273,22 @@ describe('search parser - Spend footer selections', () => {
 describe('search parser - compare root key', () => {
     test.each(compareTests)('$description: $query', ({query, expected}) => {
         expect(parseSearchQueryWithoutRawFilters(query)).toEqual(expected);
+    });
+});
+
+describe('search parser - keyword values', () => {
+    test.each([
+        {query: 'expense-type:Per-Diem,cash', expected: {filters: {operator: 'eq', left: 'expenseType', right: ['perDiem', 'cash']}}},
+        {query: 'status:Draft', expected: {filters: {operator: 'eq', left: 'status', right: 'drafts'}}},
+        {query: 'category:Per-Diem', expected: {filters: {operator: 'eq', left: 'category', right: 'Per-Diem'}}},
+        {query: 'merchant=Draft', expected: {filters: {operator: 'eq', left: 'merchant', right: 'Draft'}}},
+        {query: 'tag:A tagLevel:2 tagParent:Per-Diem', expected: {tagParent: 'Per-Diem'}},
+    ])('parses $query', ({query, expected}) => {
+        // Given a value spelled like the per diem or drafts keyword
+        // When the query is parsed
+        const result: unknown = parse(`type:expense ${query}`);
+
+        // Then only expense type and status read the value as the keyword, so every other key keeps the exact name
+        expect(result).toMatchObject(expected);
     });
 });

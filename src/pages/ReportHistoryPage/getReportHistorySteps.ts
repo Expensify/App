@@ -102,7 +102,7 @@ function getCompletedStep(
     }
     if (isExportedToIntegrationAction(reportAction)) {
         const {label, markedManually, type} = getOriginalMessage(reportAction) ?? {};
-        // A manual mark is already done when it is made, so it skips the pending wording the chat shows until the server confirms it
+        // A manual mark is already done when it is made, so it counts as a step even while it is still pending, like in the chat
         if (markedManually) {
             return {...step, icon: 'Export', label: translate('reportHistoryPage.markedAsManuallyExported', label ?? '')};
         }

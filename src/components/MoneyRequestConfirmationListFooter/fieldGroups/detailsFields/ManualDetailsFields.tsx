@@ -54,6 +54,7 @@ function ManualDetailsFields({policy, amountDisplay, requiredFlags, errorState}:
             )}
 
             <DescriptionField
+                fieldError={errorState.fieldErrors.description}
                 isDescriptionRequired={requiredFlags.isDescriptionRequired}
                 descriptionHint={requiredFlags.descriptionHint}
                 policy={policy}

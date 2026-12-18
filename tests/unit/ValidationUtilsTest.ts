@@ -4,7 +4,9 @@ import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import {
     containsHtmlTag,
+    getAddressFieldErrors,
     getCountryZipRegexDetails,
+    getDateRangeError,
     getDisplayNameErrors,
     getFieldRequiredErrors,
     isValidZipCodeForCountry,
@@ -352,6 +354,59 @@ describe('ValidationUtils', () => {
             const invalidDate = '2023-07-32'; // Invalid date
             const error = getAgeRequirementError(translateLocal, invalidDate, 18, 150);
             expect(error).toBe(translateLocal('common.error.dateInvalid'));
+        });
+    });
+
+    describe('getDateRangeError', () => {
+        const minimumDate = new Date(2008, 0, 10);
+        const maximumDate = new Date(2008, 9, 16);
+
+        test('Should return an empty string for a date inside the range', () => {
+            // Given a date the calendar would have offered
+            // When it is validated against that calendar's bounds
+            // Then nothing is reported, since there is no problem to tell the user about
+            expect(getDateRangeError(translateLocal, '2008-05-20', minimumDate, maximumDate)).toBe('');
+        });
+
+        test('Should accept the bounds themselves', () => {
+            // Given a date on either bound
+            // When it is validated
+            // Then it passes, because a calendar offers the first and last dates it shows
+            expect(getDateRangeError(translateLocal, '2008-01-10', minimumDate, maximumDate)).toBe('');
+            expect(getDateRangeError(translateLocal, '2008-10-16', minimumDate, maximumDate)).toBe('');
+        });
+
+        test('Should return an error message for a date after the maximum', () => {
+            // Given a date past the newest the calendar offers, which only typing can reach
+            // When it is validated
+            // Then the error names the bound, so the user knows what to correct it to
+            expect(getDateRangeError(translateLocal, '2008-12-25', minimumDate, maximumDate)).toBe(
+                translateLocal('privatePersonalDetails.error.dateShouldBeBefore', format(maximumDate, CONST.DATE.FNS_FORMAT_STRING)),
+            );
+        });
+
+        test('Should return an error message for a date before the minimum', () => {
+            // Given a date before the oldest the calendar offers
+            // When it is validated
+            // Then the error names the bound it fell short of
+            expect(getDateRangeError(translateLocal, '2007-12-31', minimumDate, maximumDate)).toBe(
+                translateLocal('privatePersonalDetails.error.dateShouldBeAfter', format(minimumDate, CONST.DATE.FNS_FORMAT_STRING)),
+            );
+        });
+
+        test('Should ignore the time of day on the bounds', () => {
+            // Given bounds carrying a time, which a date field never shows
+            // When a date on the same day as the maximum is validated
+            // Then it passes, since the comparison is by day and not by the hour the bound happens to hold
+            expect(getDateRangeError(translateLocal, '2008-10-16', new Date(2008, 0, 10, 23, 59), new Date(2008, 9, 16, 1, 0))).toBe('');
+        });
+
+        test('Should return an error message for a date that does not exist', () => {
+            // Given digits that read as a date but name a day the month does not have
+            // When they are validated
+            // Then they are reported as invalid rather than as out of range, since there is no range to place them in
+            expect(getDateRangeError(translateLocal, '2008-02-31', minimumDate, maximumDate)).toBe(translateLocal('common.error.dateInvalid'));
+            expect(getDateRangeError(translateLocal, '', minimumDate, maximumDate)).toBe(translateLocal('common.error.dateInvalid'));
         });
     });
 
@@ -1080,6 +1135,64 @@ describe('ValidationUtils', () => {
         test('strict mode flags non-standard angle-bracket content', () => {
             expect(containsHtmlTag('<\u2713>')).toBe(false);
             expect(containsHtmlTag('<\u2713>', true)).toBe(true);
+        });
+    });
+
+    describe('getAddressFieldErrors', () => {
+        const validAddress = {addressLine1: '123 Main Street', addressLine2: 'Apt 4', city: 'Austin', state: 'TX', zipPostCode: '78701', country: CONST.COUNTRY.US};
+
+        it('returns no errors for a valid address', () => {
+            // Given an address within every limit and with a zip that matches its country
+            // When it is validated
+            const errors = getAddressFieldErrors(validAddress, translateLocal);
+
+            // Then no field has an error
+            expect(errors).toEqual({});
+        });
+
+        it('flags address lines and a city over the character limit', () => {
+            // Given address lines and a city one character over the limit
+            const tooLong = 'a'.repeat(CONST.FORM_CHARACTER_LIMIT + 1);
+
+            // When the address is validated
+            const errors = getAddressFieldErrors({...validAddress, addressLine1: tooLong, addressLine2: tooLong, city: tooLong}, translateLocal);
+
+            // Then each of them gets the character limit error
+            const limitError = translateLocal('common.error.characterLimitExceedCounter', tooLong.length, CONST.FORM_CHARACTER_LIMIT);
+            expect(errors).toEqual({addressLine1: limitError, addressLine2: limitError, city: limitError});
+        });
+
+        it('flags a street with only emojis but accepts a PO box', () => {
+            // Given a street made only of emojis, and a PO box, which cards can ship to
+            // When they are validated
+            const emojiErrors = getAddressFieldErrors({...validAddress, addressLine1: '🏠🏠🏠'}, translateLocal);
+            const poBoxErrors = getAddressFieldErrors({...validAddress, addressLine1: 'PO Box 123'}, translateLocal);
+
+            // Then only the emoji street gets the street error
+            expect(emojiErrors).toEqual({addressLine1: translateLocal('bankAccount.error.addressStreet')});
+            expect(poBoxErrors).toEqual({});
+        });
+
+        it('flags a long state or province only outside the US', () => {
+            // Given a state or province over the limit, which only a free text field can hold
+            const tooLong = 'a'.repeat(CONST.STATE_CHARACTER_LIMIT + 1);
+
+            // When it is validated for Canada and for the US
+            const canadaErrors = getAddressFieldErrors({...validAddress, state: tooLong, country: 'CA', zipPostCode: 'M5H 2N2'}, translateLocal);
+            const usErrors = getAddressFieldErrors({...validAddress, state: tooLong}, translateLocal);
+
+            // Then only Canada gets the error, since the US state comes from the state list
+            expect(canadaErrors).toEqual({state: translateLocal('common.error.characterLimitExceedCounter', tooLong.length, CONST.STATE_CHARACTER_LIMIT)});
+            expect(usErrors).toEqual({});
+        });
+
+        it('flags a zip that does not match the country', () => {
+            // Given a Canadian postal code on a US address
+            // When it is validated
+            const errors = getAddressFieldErrors({...validAddress, zipPostCode: 'M5H 2N2'}, translateLocal);
+
+            // Then the zip gets the format error with the US samples
+            expect(errors.zipPostCode).toBe(translateLocal('privatePersonalDetails.error.incorrectZipFormat', '12345, 12345-1234, 12345 1234'));
         });
     });
 });
