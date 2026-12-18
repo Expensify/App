@@ -397,41 +397,50 @@ describe('canEditFieldOfMoneyRequest', () => {
             });
 
             it.each([
-                {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT, expected: false},
-                {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW, expected: true},
-            ])('should return $expected for a card expense on a report when its liability type is $liabilityType', async ({liabilityType, expected}) => {
-                // Given the same expense the submitter could move, but paid with a company card whose feed sets this liability type
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
-                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [currentUserAccountID]: {
-                        accountID: currentUserAccountID,
-                        login: currentUserEmail,
-                    },
-                });
-                await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
-                const cardTransaction = {
-                    ...moneyRequestTransaction,
-                    managedCard: true,
-                    comment: {...moneyRequestTransaction.comment, liabilityType},
-                };
+                {isCardStatementReport: true, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT, expected: false},
+                {isCardStatementReport: true, liabilityType: undefined, expected: false},
+                {isCardStatementReport: true, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW, expected: true},
+                {isCardStatementReport: false, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT, expected: true},
+            ])(
+                'should return $expected for a card expense with liability type $liabilityType when the report is a card statement: $isCardStatementReport',
+                async ({isCardStatementReport, liabilityType, expected}) => {
+                    // Given the same expense the submitter could move, but paid with a company card whose feed sets this liability type
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
+                    await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                        [currentUserAccountID]: {
+                            accountID: currentUserAccountID,
+                            login: currentUserEmail,
+                        },
+                    });
+                    await waitForBatchedUpdates();
+                    const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                    const cardTransaction = {
+                        ...moneyRequestTransaction,
+                        managedCard: true,
+                        comment: {...moneyRequestTransaction.comment, liabilityType},
+                    };
+                    // And the expense's report is either a card statement report from Automatic Statement Reporting or a regular report
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+                    const cardStatementReportNameValuePairs = {expensify_statementCardID: 12345};
+                    const reportNameValuePairs = isCardStatementReport ? {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${IOUReportID}`]: cardStatementReportNameValuePairs} : undefined;
 
-                // When the submitter tries to move it to another report
-                const canEditReportField = canEditFieldOfMoneyRequest({
-                    rules: undefined,
-                    reportAction,
-                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
-                    transaction: cardTransaction,
-                    reportNameValuePairs: undefined,
-                });
+                    // When the submitter tries to move it to another report
+                    const canEditReportField = canEditFieldOfMoneyRequest({
+                        rules: undefined,
+                        reportAction,
+                        fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                        outstandingReportsByPolicyID,
+                        transaction: cardTransaction,
+                        reportNameValuePairs,
+                    });
 
-                // Then a corporate liability expense can't move, because the server rejects that move, while a personal liability expense still can
-                expect(canEditReportField).toBe(expected);
-            });
+                    // Then only a corporate liability expense on a card statement report is locked, because that is the only move Auth rejects
+                    expect(canEditReportField).toBe(expected);
+                },
+            );
 
             it('should return true for an unreported corporate liability card expense', () => {
                 // Given a corporate liability card expense that is not on any report yet
@@ -451,7 +460,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportNameValuePairs: undefined,
                 });
 
-                // Then it is allowed, because the server only blocks moving these expenses between reports
+                // Then it is allowed, because Auth only blocks moving these expenses off a card statement report
                 expect(canEditReportField).toBe(true);
             });
 
