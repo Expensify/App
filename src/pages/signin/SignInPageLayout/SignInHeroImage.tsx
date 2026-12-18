@@ -1,9 +1,10 @@
+import Hands from '@assets/images/product-illustrations/home-illustration-hands.svg';
+
 import ImageSVG from '@components/ImageSVG';
 import Lottie from '@components/Lottie';
 import LottieAnimations from '@components/LottieAnimations';
 import {useSession} from '@components/OnyxListItemProvider';
 
-import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,7 +19,6 @@ function SignInHeroImage() {
     const styles = useThemeStyles();
     const session = useSession();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
-    const illustrations = useMemoizedLazyIllustrations(['Hands']);
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     let imageSize;
     if (shouldUseNarrowLayout) {
@@ -36,7 +36,7 @@ function SignInHeroImage() {
     if (isReduceMotionEnabled) {
         return (
             <ImageSVG
-                src={illustrations.Hands}
+                src={Hands}
                 style={{...styles.alignSelfCenter, ...imageSize}}
             />
         );
