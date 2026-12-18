@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chunk: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        chunk: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     name: test (job ${{ fromJSON(matrix.chunk) }})
     steps:
       - name: Checkout
@@ -76,7 +76,7 @@ jobs:
         run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ steps.shards.outputs.total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
 
       - name: Jest tests that read files instead of importing them
-        if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 16 }}
+        if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 17 }}
         run: git grep -lE "['\"](node:)?(fs|fs/promises|child_process)['\"]" -- tests/unit tests/ui tests/actions tests/navigation | xargs -r npm test -- --silent
 
       - name: Upload coverage to Codecov (PRs - tokenless)
