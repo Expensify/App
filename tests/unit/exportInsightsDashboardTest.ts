@@ -10,7 +10,6 @@ import type {View} from 'react-native';
 
 import {domToCanvas} from 'modern-screenshot';
 import {PixelRatio, Platform} from 'react-native';
-import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
 import {Skia} from 'react-native-skia';
 import {captureRef, releaseCapture} from 'react-native-view-shot';
@@ -28,7 +27,15 @@ jest.mock('@libs/fileDownload/createDownloadLink', () => jest.fn());
 jest.mock('modern-screenshot', () => ({domToCanvas: jest.fn()}));
 jest.mock('react-native-view-shot', () => ({captureRef: jest.fn(), releaseCapture: jest.fn()}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
-jest.mock('react-native-fs', () => ({CachesDirectoryPath: '/cache', writeFile: jest.fn(), unlink: jest.fn()}));
+const mockWriteFile = jest.fn<Promise<number>, [string, string, string]>();
+const mockUnlink = jest.fn<Promise<void>, [string]>();
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        dirs: {CacheDir: '/cache'},
+        writeFile: (...args: [string, string, string]) => mockWriteFile(...args),
+        unlink: (path: string) => mockUnlink(path),
+    },
+}));
 jest.mock('react-native-skia', () => ({
     Skia: {
         Surface: {
@@ -180,8 +187,8 @@ describe('exportInsightsDashboard on native', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(captureRef).mockResolvedValueOnce('file:///header.png').mockResolvedValueOnce('file:///controls.png').mockResolvedValueOnce('file:///content.png');
-        jest.mocked(RNFS.writeFile).mockResolvedValue(undefined);
-        jest.mocked(RNFS.unlink).mockResolvedValue(undefined);
+        mockWriteFile.mockResolvedValue(0);
+        mockUnlink.mockResolvedValue(undefined);
         jest.mocked(Share.open).mockResolvedValue({success: false, message: ''});
     });
 
@@ -216,9 +223,9 @@ describe('exportInsightsDashboard on native', () => {
         expect(mockClear).toHaveBeenCalledWith(backgroundColor);
         expect(mockDrawImage).toHaveBeenNthCalledWith(2, expect.anything(), 200, 168, expect.anything());
         expect(mockDrawImage).toHaveBeenNthCalledWith(3, expect.anything(), 40, 268, expect.anything());
-        expect(RNFS.writeFile).toHaveBeenCalledWith(`/cache/${fileName}`, 'png-base64', 'base64');
+        expect(mockWriteFile).toHaveBeenCalledWith(`/cache/${fileName}`, 'png-base64', 'base64');
         expect(Share.open).toHaveBeenCalledWith({url: `file:///cache/${fileName}`, type: 'image/png', failOnCancel: false});
-        expect(RNFS.unlink).toHaveBeenCalledWith(`/cache/${fileName}`);
+        expect(mockUnlink).toHaveBeenCalledWith(`/cache/${fileName}`);
         expect(releaseCapture).toHaveBeenCalledTimes(3);
         expect(releaseCapture).toHaveBeenNthCalledWith(1, `${prefix}/header.png`);
         expect(releaseCapture).toHaveBeenNthCalledWith(2, `${prefix}/controls.png`);

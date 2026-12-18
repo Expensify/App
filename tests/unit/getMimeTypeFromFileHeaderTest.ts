@@ -1,33 +1,17 @@
 import getMimeTypeFromHeaderBytes from '@libs/getMimeTypeFromFileHeader/getMimeTypeFromHeaderBytes';
-import getMimeTypeFromFileHeaderAndroid from '@libs/getMimeTypeFromFileHeader/index.android';
-import getMimeTypeFromFileHeaderIOS from '@libs/getMimeTypeFromFileHeader/index.ios';
-
-import type ReactNativeBlobUtil from 'react-native-blob-util';
+import getMimeTypeFromFileHeaderNative from '@libs/getMimeTypeFromFileHeader/index.native';
 
 import {Buffer} from 'buffer';
-import RNFS from 'react-native-fs';
 
 // cspell:ignore ftyp isom WEBPVP WAVEfmt
 
-jest.mock('react-native-fs', () => ({
-    read: jest.fn(),
-}));
-
-type BlobUtilFs = typeof ReactNativeBlobUtil.fs;
-const mockSlice = jest.fn<ReturnType<BlobUtilFs['slice']>, Parameters<BlobUtilFs['slice']>>();
-const mockReadFile = jest.fn<Promise<string>, [string, string]>();
-const mockUnlink = jest.fn<ReturnType<BlobUtilFs['unlink']>, Parameters<BlobUtilFs['unlink']>>();
+const mockRead = jest.fn<Promise<string>, [string, {position?: number; length?: number; encoding?: string}]>();
 
 jest.mock('react-native-blob-util', () => ({
     fs: {
-        dirs: {CacheDir: '/cache'},
-        slice: (...args: Parameters<BlobUtilFs['slice']>) => mockSlice(...args),
-        readFile: (...args: [string, string]) => mockReadFile(...args),
-        unlink: (...args: Parameters<BlobUtilFs['unlink']>) => mockUnlink(...args),
+        read: (...args: [string, {position?: number; length?: number; encoding?: string}]) => mockRead(...args),
     },
 }));
-
-const mockRead = jest.mocked(RNFS.read);
 
 /** Builds a header whose bytes 4-11 are an ISO base media `ftyp` box with the given brand. */
 function ftypHeader(brand: string): Uint8Array {
@@ -86,7 +70,7 @@ describe('getMimeTypeFromHeaderBytes', () => {
     });
 });
 
-describe('getMimeTypeFromFileHeader (Android)', () => {
+describe('getMimeTypeFromFileHeader (native)', () => {
     beforeEach(() => {
         mockRead.mockReset();
     });
@@ -96,10 +80,10 @@ describe('getMimeTypeFromFileHeader (Android)', () => {
         mockRead.mockResolvedValue(Buffer.from(ftypHeader('isom')).toString('base64'));
 
         // When its type is detected
-        const mimeType = await getMimeTypeFromFileHeaderAndroid({name: 'recording', uri: 'file:///data/user/0/recording'});
+        const mimeType = await getMimeTypeFromFileHeaderNative({name: 'recording', uri: 'file:///data/user/0/recording'});
 
         // Then only a small byte range is read from the decoded path, and the type is identified
-        expect(mockRead).toHaveBeenCalledWith('/data/user/0/recording', 32, 0, 'base64');
+        expect(mockRead).toHaveBeenCalledWith('/data/user/0/recording', {position: 0, length: 32, encoding: 'base64'});
         expect(mimeType).toBe('video/mp4');
     });
 
@@ -108,7 +92,7 @@ describe('getMimeTypeFromFileHeader (Android)', () => {
         mockRead.mockRejectedValue(new Error('ENOENT'));
 
         // When its type is detected
-        const mimeType = await getMimeTypeFromFileHeaderAndroid({name: 'recording', uri: 'content://missing/1'});
+        const mimeType = await getMimeTypeFromFileHeaderNative({name: 'recording', uri: 'content://missing/1'});
 
         // Then detection fails quietly so validation can continue with the original type
         expect(mimeType).toBeUndefined();
@@ -117,57 +101,10 @@ describe('getMimeTypeFromFileHeader (Android)', () => {
     it('returns undefined when the file has no uri', async () => {
         // Given a file object without a uri
         // When its type is detected
-        const mimeType = await getMimeTypeFromFileHeaderAndroid({name: 'recording'});
+        const mimeType = await getMimeTypeFromFileHeaderNative({name: 'recording'});
 
         // Then nothing is read
         expect(mockRead).not.toHaveBeenCalled();
-        expect(mimeType).toBeUndefined();
-    });
-});
-
-describe('getMimeTypeFromFileHeader (iOS)', () => {
-    beforeEach(() => {
-        mockSlice.mockReset();
-        mockReadFile.mockReset();
-        mockUnlink.mockReset();
-        mockUnlink.mockResolvedValue();
-    });
-
-    it('copies the first bytes into a temp file, reads them back, and removes the temp file', async () => {
-        // Given an extensionless QuickTime movie picked from a file:// uri
-        mockSlice.mockResolvedValue();
-        mockReadFile.mockResolvedValue(Buffer.from(ftypHeader('qt  ')).toString('base64'));
-
-        // When its type is detected
-        const mimeType = await getMimeTypeFromFileHeaderIOS({name: 'recording', uri: 'file:///var/mobile/recording'});
-
-        // Then only a small byte range is copied from the decoded path into the cache, read back, and cleaned up
-        expect(mockSlice).toHaveBeenCalledWith('/var/mobile/recording', expect.stringMatching(/^\/cache\/mime-sniff-head-/), 0, 32);
-        const tempPath = mockSlice.mock.calls.at(0)?.at(1);
-        expect(mockReadFile).toHaveBeenCalledWith(tempPath, 'base64');
-        expect(mockUnlink).toHaveBeenCalledWith(tempPath);
-        expect(mimeType).toBe('video/quicktime');
-    });
-
-    it('returns undefined when the file cannot be read', async () => {
-        // Given a uri the file system can't copy from
-        mockSlice.mockRejectedValue(new Error('ENOENT'));
-
-        // When its type is detected
-        const mimeType = await getMimeTypeFromFileHeaderIOS({name: 'recording', uri: 'file:///var/mobile/missing'});
-
-        // Then detection fails quietly so validation can continue with the original type
-        expect(mockReadFile).not.toHaveBeenCalled();
-        expect(mimeType).toBeUndefined();
-    });
-
-    it('returns undefined when the file has no uri', async () => {
-        // Given a file object without a uri
-        // When its type is detected
-        const mimeType = await getMimeTypeFromFileHeaderIOS({name: 'recording'});
-
-        // Then nothing is copied
-        expect(mockSlice).not.toHaveBeenCalled();
         expect(mimeType).toBeUndefined();
     });
 });

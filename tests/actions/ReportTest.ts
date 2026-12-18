@@ -196,13 +196,6 @@ jest.mock('@libs/actions/Welcome', () => ({
     onServerDataReady: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('react-native-fs', () => ({
-    DocumentDirectoryPath: '/mock/documents',
-    copyFile: jest.fn(() => Promise.resolve()),
-    exists: jest.fn(() => Promise.resolve(true)),
-    unlink: jest.fn(() => Promise.resolve()),
-}));
-
 jest.mock('react-native-blob-util', () => ({
     config: jest.fn((data: {path?: string} | undefined) => {
         const filePath: string = data?.path ?? '/mock/documents/file';
@@ -218,6 +211,9 @@ jest.mock('react-native-blob-util', () => ({
         dirs: {
             DocumentDir: '/mock/documents',
         },
+        cp: jest.fn(() => Promise.resolve()),
+        exists: jest.fn(() => Promise.resolve(true)),
+        unlink: jest.fn(() => Promise.resolve()),
     },
     fetch: jest.fn(() =>
         Promise.resolve({

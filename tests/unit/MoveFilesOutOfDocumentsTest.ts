@@ -17,21 +17,24 @@ jest.mock('@libs/Log', () => ({
     default: {info: jest.fn(), warn: jest.fn(), alert: jest.fn()},
 }));
 
-jest.mock('react-native-fs', () => ({
-    DocumentDirectoryPath: '/mock/documents',
-    CachesDirectoryPath: '/mock/caches',
-    exists: jest.fn(() => Promise.resolve(false)),
-    unlink: jest.fn(() => Promise.resolve()),
-    moveFile: jest.fn(() => Promise.resolve()),
-    readDir: jest.fn(() => Promise.resolve([])),
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        dirs: {DocumentDir: '/mock/documents', CacheDir: '/mock/caches'},
+        exists: jest.fn(() => Promise.resolve(false)),
+        unlink: jest.fn(() => Promise.resolve()),
+        mv: jest.fn(() => Promise.resolve()),
+        ls: jest.fn(() => Promise.resolve([])),
+    },
 }));
 
-const mockRNFS: {
+type MockFs = {
     exists: jest.Mock;
     unlink: jest.Mock;
-    moveFile: jest.Mock;
-    readDir: jest.Mock;
-} = jest.requireMock('react-native-fs');
+    mv: jest.Mock;
+    ls: jest.Mock;
+};
+
+const mockFs: MockFs = jest.requireMock<{fs: MockFs}>('react-native-blob-util').fs;
 
 // Jest resolves the module to its iOS implementation, so the no-op used on other platforms is loaded by its full file name
 const removeStaleExportStagingDirShim = jest.requireActual<{default: () => Promise<void>}>('@libs/migrations/MoveFilesOutOfDocuments/removeStaleExportStagingDir/index.ts').default;
@@ -48,10 +51,10 @@ describe('MoveFilesOutOfDocuments migration (native)', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        mockRNFS.exists.mockImplementation(() => Promise.resolve(false));
-        mockRNFS.unlink.mockImplementation(() => Promise.resolve());
-        mockRNFS.moveFile.mockImplementation(() => Promise.resolve());
-        mockRNFS.readDir.mockImplementation(() => Promise.resolve([]));
+        mockFs.exists.mockImplementation(() => Promise.resolve(false));
+        mockFs.unlink.mockImplementation(() => Promise.resolve());
+        mockFs.mv.mockImplementation(() => Promise.resolve());
+        mockFs.ls.mockImplementation(() => Promise.resolve([]));
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -59,39 +62,48 @@ describe('MoveFilesOutOfDocuments migration (native)', () => {
     it('does nothing when no internal files are left in the document directory', async () => {
         await MoveFilesOutOfDocuments();
 
-        expect(mockRNFS.unlink).not.toHaveBeenCalled();
-        expect(mockRNFS.moveFile).not.toHaveBeenCalled();
+        expect(mockFs.unlink).not.toHaveBeenCalled();
+        expect(mockFs.mv).not.toHaveBeenCalled();
     });
 
     it('moves the old attachment cache directory when the new one does not exist yet', async () => {
-        mockRNFS.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR));
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR));
 
         await MoveFilesOutOfDocuments();
 
-        expect(mockRNFS.moveFile).toHaveBeenCalledWith(OLD_ATTACHMENT_DIR, NEW_ATTACHMENT_DIR);
-        expect(mockRNFS.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
+        expect(mockFs.mv).toHaveBeenCalledWith(OLD_ATTACHMENT_DIR, NEW_ATTACHMENT_DIR);
+        expect(mockFs.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
     });
 
     it('merges old attachment files into an existing new directory, keeping newer copies on collision', async () => {
-        mockRNFS.exists.mockImplementation((existsPath: string) =>
+        mockFs.exists.mockImplementation((existsPath: string) =>
             Promise.resolve(existsPath === OLD_ATTACHMENT_DIR || existsPath === NEW_ATTACHMENT_DIR || existsPath === `${NEW_ATTACHMENT_DIR}/2.jpg`),
         );
-        mockRNFS.readDir.mockImplementation(() =>
-            Promise.resolve([
-                {name: '1.jpg', path: `${OLD_ATTACHMENT_DIR}/1.jpg`},
-                {name: '2.jpg', path: `${OLD_ATTACHMENT_DIR}/2.jpg`},
-            ]),
-        );
+        mockFs.ls.mockImplementation(() => Promise.resolve(['1.jpg', '2.jpg']));
 
         await MoveFilesOutOfDocuments();
 
-        expect(mockRNFS.moveFile).toHaveBeenCalledWith(`${OLD_ATTACHMENT_DIR}/1.jpg`, `${NEW_ATTACHMENT_DIR}/1.jpg`);
-        expect(mockRNFS.moveFile).not.toHaveBeenCalledWith(`${OLD_ATTACHMENT_DIR}/2.jpg`, `${NEW_ATTACHMENT_DIR}/2.jpg`);
-        expect(mockRNFS.unlink).toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
+        expect(mockFs.mv).toHaveBeenCalledWith(`${OLD_ATTACHMENT_DIR}/1.jpg`, `${NEW_ATTACHMENT_DIR}/1.jpg`);
+        expect(mockFs.mv).not.toHaveBeenCalledWith(`${OLD_ATTACHMENT_DIR}/2.jpg`, `${NEW_ATTACHMENT_DIR}/2.jpg`);
+        expect(mockFs.unlink).toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
+    });
+
+    it('keeps the old attachment directory when one of its files could not be moved', async () => {
+        // Given an old directory whose file has no copy in the new directory yet, as an attachment composed offline has none
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR || existsPath === NEW_ATTACHMENT_DIR));
+        mockFs.ls.mockImplementation(() => Promise.resolve(['offline.jpg']));
+        mockFs.mv.mockImplementation(() => Promise.reject(new Error('move failed')));
+
+        // When the migration runs
+        await MoveFilesOutOfDocuments();
+
+        // Then the old directory is left in place, because it still holds the only copy of that attachment, and the next launch retries the move
+        expect(mockFs.mv).toHaveBeenCalledWith(`${OLD_ATTACHMENT_DIR}/offline.jpg`, `${NEW_ATTACHMENT_DIR}/offline.jpg`);
+        expect(mockFs.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
     });
 
     it('rewrites attachment record paths to the new cache directory and preserves their other fields', async () => {
-        mockRNFS.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR));
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR));
         await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}source1`, {attachmentID: 'source1', source: `${OLD_ATTACHMENT_DIR}/file.jpg`, remoteSource: 'https://example.com/file.jpg'});
         await waitForBatchedUpdates();
 
@@ -144,37 +156,37 @@ describe('MoveFilesOutOfDocuments migration (native)', () => {
     });
 
     it('removes a stale Onyx state dump left by older app versions', async () => {
-        mockRNFS.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === STALE_ONYX_DUMP));
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === STALE_ONYX_DUMP));
 
         await MoveFilesOutOfDocuments();
 
-        expect(mockRNFS.unlink).toHaveBeenCalledWith(STALE_ONYX_DUMP);
-        expect(mockRNFS.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
+        expect(mockFs.unlink).toHaveBeenCalledWith(STALE_ONYX_DUMP);
+        expect(mockFs.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
     });
 
     it('removes the old export staging directory left by older app versions', async () => {
-        mockRNFS.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_EXPORT_STAGING_DIR));
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_EXPORT_STAGING_DIR));
 
         await MoveFilesOutOfDocuments();
 
-        expect(mockRNFS.unlink).toHaveBeenCalledWith(OLD_EXPORT_STAGING_DIR);
+        expect(mockFs.unlink).toHaveBeenCalledWith(OLD_EXPORT_STAGING_DIR);
     });
 
     it('keeps the Android share staging directory, which uses the same path as the old iOS export staging directory', async () => {
         // Given an Android device with a file staged by the share intent handler, which lives at the same path the iOS export staging folder used
-        mockRNFS.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_EXPORT_STAGING_DIR));
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_EXPORT_STAGING_DIR));
 
         // When the export staging cleanup runs on app launch with the non-iOS implementation, possibly before the share screen has read the staged file
         await removeStaleExportStagingDirShim();
 
         // Then the directory is kept, because deleting it would lose the file the user is sharing into the app
-        expect(mockRNFS.unlink).not.toHaveBeenCalledWith(OLD_EXPORT_STAGING_DIR);
+        expect(mockFs.unlink).not.toHaveBeenCalledWith(OLD_EXPORT_STAGING_DIR);
     });
 
     it('does not block startup when the cleanup fails', async () => {
-        mockRNFS.exists.mockImplementation(() => Promise.resolve(true));
-        mockRNFS.moveFile.mockImplementation(() => Promise.reject(new Error('move failed')));
-        mockRNFS.unlink.mockImplementation(() => Promise.reject(new Error('unlink failed')));
+        mockFs.exists.mockImplementation(() => Promise.resolve(true));
+        mockFs.mv.mockImplementation(() => Promise.reject(new Error('move failed')));
+        mockFs.unlink.mockImplementation(() => Promise.reject(new Error('unlink failed')));
 
         await expect(MoveFilesOutOfDocuments()).resolves.toBeUndefined();
     });

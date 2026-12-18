@@ -2,7 +2,7 @@
 import getPhotoSource from '@libs/fileDownload/getPhotoSource';
 
 import {PixelRatio, Platform} from 'react-native';
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import Share from 'react-native-share';
 import {Skia} from 'react-native-skia';
 import {captureRef, releaseCapture} from 'react-native-view-shot';
@@ -41,7 +41,7 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
     const controlsHeight = Math.ceil(controlsBounds.height * INSIGHTS_EXPORT_SCALE);
     const contentHeight = Math.ceil(contentBounds.height * INSIGHTS_EXPORT_SCALE);
     const padding = INSIGHTS_EXPORT_PADDING * INSIGHTS_EXPORT_SCALE;
-    const path = `${RNFS.CachesDirectoryPath}/${fileName}`;
+    const path = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${fileName}`;
     const uris: string[] = [];
     const images = [];
     const surface = Skia.Surface.MakeOffscreen(width, headerHeight + controlsHeight + contentHeight + padding * 3);
@@ -86,7 +86,7 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
         const encoded = result.encodeToBase64();
         result.dispose();
         paint.dispose();
-        await RNFS.writeFile(path, encoded, 'base64');
+        await ReactNativeBlobUtil.fs.writeFile(path, encoded, 'base64');
         await Share.open({url: `file://${path}`, type: 'image/png', failOnCancel: false});
     } finally {
         for (const image of images) {
@@ -96,7 +96,7 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
         for (const uri of uris) {
             releaseCapture(uri);
         }
-        await RNFS.unlink(path).catch(() => {
+        await ReactNativeBlobUtil.fs.unlink(path).catch(() => {
             // The OS can reclaim a cache file if it could not be removed after sharing.
         });
     }

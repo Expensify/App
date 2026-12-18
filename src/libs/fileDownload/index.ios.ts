@@ -1,12 +1,13 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import ensureDirectory from '@libs/ensureDirectory';
+
 import CONST from '@src/CONST';
 
 import type {PhotoIdentifier} from '@react-native-camera-roll/camera-roll';
 
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import RNFetchBlob from 'react-native-blob-util';
-import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
 
 import type {FileDownload} from './types';
@@ -52,49 +53,44 @@ function downloadFile(fileUrl: string, fileName: string, directory: string) {
     }).fetch('GET', fileUrl);
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
+const postDownloadFile = async (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
     };
 
-    return fetch(url, fetchOptions)
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error('Failed to download file');
-            }
-            const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob().then(readBlobAsBase64);
-        })
-        .then((fileData) => {
-            const resolvedFileName = fileName ?? 'Expensify';
-            const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-            // The file only exists to be handed to the share sheet, so it is written to the
-            // cache directory, which the iOS Files app never shows to the user
-            const expensifyDir = `${RNFS.CachesDirectoryPath}/Expensify`;
-            const localPath = `${expensifyDir}/${finalFileName}`;
-            return RNFS.mkdir(expensifyDir).then(() => {
-                return (
-                    RNFS.writeFile(localPath, fileData, 'base64')
-                        // The share sheet lets the user save the file to the Files app. The staged copy is removed afterwards.
-                        .then(() => Share.open({url: localPath, failOnCancel: false, saveToFiles: true}))
-                        .then(() => RNFS.unlink(localPath))
-                );
-            });
-        })
-        .catch((error) => {
-            // If the user cancels the iOS share/save dialog, we exit silently without showing an error
-            if (isUserCancelled(error)) {
-                return;
-            }
-            if (!onDownloadFailed) {
-                showGeneralErrorAlert(translate);
-            }
-            onDownloadFailed?.();
-        });
+    try {
+        const response = await fetch(url, fetchOptions);
+        if (!response.ok) {
+            throw new Error('Failed to download file');
+        }
+        const contentType = response.headers.get('content-type');
+        if (isErrorResponseForFileDownload(contentType, fileName)) {
+            throw new Error();
+        }
+        const fileData = await readBlobAsBase64(await response.blob());
+
+        const resolvedFileName = fileName ?? 'Expensify';
+        const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+        // The file only exists to be handed to the share sheet, so it is written to the
+        // cache directory, which the iOS Files app never shows to the user
+        const expensifyDir = `${RNFetchBlob.fs.dirs.CacheDir}/Expensify`;
+        const localPath = `${expensifyDir}/${finalFileName}`;
+        await ensureDirectory(expensifyDir);
+        await RNFetchBlob.fs.writeFile(localPath, fileData, 'base64');
+        // The share sheet lets the user save the file to the Files app. The staged copy is removed afterwards.
+        await Share.open({url: localPath, failOnCancel: false, saveToFiles: true});
+        await RNFetchBlob.fs.unlink(localPath);
+    } catch (error) {
+        // If the user cancels the iOS share/save dialog, we exit silently without showing an error
+        if (isUserCancelled(error)) {
+            return;
+        }
+        if (!onDownloadFailed) {
+            showGeneralErrorAlert(translate);
+        }
+        onDownloadFailed?.();
+    }
 };
 
 /**

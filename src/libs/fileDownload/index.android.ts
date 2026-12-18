@@ -7,7 +7,6 @@ import CONST from '@src/CONST';
 import type {FetchBlobResponse} from 'react-native-blob-util';
 
 import RNFetchBlob from 'react-native-blob-util';
-import RNFS from 'react-native-fs';
 
 import type {FileDownload} from './types';
 
@@ -101,40 +100,37 @@ function handleDownload(
     });
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {
+const postDownloadFile = async (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
     };
 
-    return fetch(url, fetchOptions)
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error('Failed to download file');
-            }
-            const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob().then(readBlobAsBase64);
-        })
-        .then((fileData) => {
-            const resolvedFileName = fileName ?? 'Expensify';
-            const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-            const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-            return RNFS.writeFile(downloadPath, fileData, 'base64').then(() => downloadPath);
-        })
-        .then((downloadPath) => saveLocalFileToGallery(downloadPath, getFileName(downloadPath)).then(() => downloadPath))
-        .then((downloadPath) => {
-            RNFetchBlob.fs.unlink(downloadPath);
-            showSuccessAlert(translate);
-        })
-        .catch(() => {
-            if (!onDownloadFailed) {
-                showGeneralErrorAlert(translate);
-            }
-            onDownloadFailed?.();
-        });
+    try {
+        const response = await fetch(url, fetchOptions);
+        if (!response.ok) {
+            throw new Error('Failed to download file');
+        }
+        const contentType = response.headers.get('content-type');
+        if (isErrorResponseForFileDownload(contentType, fileName)) {
+            throw new Error();
+        }
+        const fileData = await readBlobAsBase64(await response.blob());
+
+        const resolvedFileName = fileName ?? 'Expensify';
+        const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+        // The public Downloads folder, where users look for their downloads. `DownloadDir` is the app's own folder on Android.
+        const downloadPath = `${RNFetchBlob.fs.dirs.LegacyDownloadDir}/${finalFileName}`;
+        await RNFetchBlob.fs.writeFile(downloadPath, fileData, 'base64');
+        await saveLocalFileToGallery(downloadPath, getFileName(downloadPath));
+        RNFetchBlob.fs.unlink(downloadPath);
+        showSuccessAlert(translate);
+    } catch {
+        if (!onDownloadFailed) {
+            showGeneralErrorAlert(translate);
+        }
+        onDownloadFailed?.();
+    }
 };
 
 /**

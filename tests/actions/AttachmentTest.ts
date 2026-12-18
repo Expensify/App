@@ -14,17 +14,6 @@ import ONYXKEYS from '../../src/ONYXKEYS';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-jest.mock('react-native-fs', () => ({
-    DocumentDirectoryPath: '/mock/documents',
-    CachesDirectoryPath: '/mock/caches',
-    copyFile: jest.fn(() => Promise.resolve()),
-    exists: jest.fn(() => Promise.resolve(true)),
-    unlink: jest.fn(() => Promise.resolve()),
-    mkdir: jest.fn(() => Promise.resolve()),
-}));
-
-const mockRNFS: {copyFile: jest.Mock; exists: jest.Mock} = jest.requireMock('react-native-fs');
-
 jest.mock('react-native-blob-util', () => ({
     config: jest.fn((data: {path?: string} | undefined) => {
         const filePath: string = data?.path ?? '/mock/documents/file';
@@ -39,7 +28,13 @@ jest.mock('react-native-blob-util', () => ({
     fs: {
         dirs: {
             DocumentDir: '/mock/documents',
+            CacheDir: '/mock/caches',
         },
+        cp: jest.fn(() => Promise.resolve()),
+        exists: jest.fn(() => Promise.resolve(true)),
+        isDir: jest.fn(() => Promise.resolve(true)),
+        unlink: jest.fn(() => Promise.resolve()),
+        mkdir: jest.fn(() => Promise.resolve()),
     },
     fetch: jest.fn(() =>
         Promise.resolve({
@@ -47,6 +42,8 @@ jest.mock('react-native-blob-util', () => ({
         }),
     ),
 }));
+
+const mockFs: {cp: jest.Mock; exists: jest.Mock} = jest.requireMock<{fs: {cp: jest.Mock; exists: jest.Mock}}>('react-native-blob-util').fs;
 
 describe('AttachmentStorage', () => {
     const reportID = rand64();
@@ -120,11 +117,11 @@ describe('AttachmentStorage', () => {
             mimeType: 'image/jpeg',
         });
 
-        expect(mockRNFS.copyFile).toHaveBeenCalledWith('/mock/sharedFiles/test image #1.jpg', `/mock/caches/attachments/${attachmentID}.jpg`);
+        expect(mockFs.cp).toHaveBeenCalledWith('/mock/sharedFiles/test image #1.jpg', `/mock/caches/attachments/${attachmentID}.jpg`);
     });
     it('should fall back to the raw file URI path for legacy filenames', async () => {
         const attachmentID = 'legacy-attachment';
-        mockRNFS.exists.mockResolvedValueOnce(false);
+        mockFs.exists.mockResolvedValueOnce(false);
 
         await cacheAttachment({
             attachmentID,
@@ -132,14 +129,14 @@ describe('AttachmentStorage', () => {
             mimeType: 'image/jpeg',
         });
 
-        expect(mockRNFS.copyFile).toHaveBeenCalledWith('/mock/sharedFiles/report%23.jpg', `/mock/caches/attachments/${attachmentID}.jpg`);
+        expect(mockFs.cp).toHaveBeenCalledWith('/mock/sharedFiles/report%23.jpg', `/mock/caches/attachments/${attachmentID}.jpg`);
     });
     it('should fall back to the current source when the cached file was purged from disk', async () => {
         // Given a cached attachment whose file no longer exists (the OS can purge Caches)
         const attachmentID = 'purged-attachment';
         const sourceURL = 'https://images.unsplash.com/photo-1726066012751-2adfb5485977?w=500';
         const attachment = {attachmentID, source: `/mock/caches/attachments/${attachmentID}.jpg`, remoteSource: sourceURL};
-        mockRNFS.exists.mockResolvedValueOnce(false);
+        mockFs.exists.mockResolvedValueOnce(false);
 
         // When reading it from the cache
         const resolvedSource = await getCachedAttachment({attachmentID, attachment, currentSource: sourceURL});
@@ -153,7 +150,7 @@ describe('AttachmentStorage', () => {
         const sourceURL = 'https://images.unsplash.com/photo-1726066012751-2adfb5485977?w=500';
         const localSource = `/mock/caches/attachments/${attachmentID}.jpg`;
         const attachment = {attachmentID, source: localSource, remoteSource: sourceURL};
-        mockRNFS.exists.mockResolvedValueOnce(true);
+        mockFs.exists.mockResolvedValueOnce(true);
 
         // When reading it from the cache
         const resolvedSource = await getCachedAttachment({attachmentID, attachment, currentSource: sourceURL});
