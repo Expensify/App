@@ -2,12 +2,34 @@
  * Typed wrapper and runtime validator for the generated autocomplete search parser.
  * Kept separate from SearchAutocompleteUtils so SearchRouter substitution helpers can parse queries without an import cycle.
  */
-import type {SearchAutocompleteQueryRange} from '@components/Search/types';
+import type {SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
+
+import CONST from '@src/CONST';
 
 import {parse} from './autocompleteParser';
 
 type AutocompleteParserRange = Pick<SearchAutocompleteQueryRange, 'value' | 'start' | 'length' | 'negated'> & {key: string};
 type AutocompleteParserResult = {autocomplete: AutocompleteParserRange | null; ranges: AutocompleteParserRange[]};
+
+const SEARCH_FILTER_KEYS: readonly SearchFilterKey[] = [
+    ...Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS),
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL,
+    CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT,
+];
+const SEARCH_FILTER_KEY_SET = new Set<string>(SEARCH_FILTER_KEYS);
+
+/** Proves a parsed key belongs to SearchFilterKey before passing it to typed substitution helpers. */
+function isSearchFilterKey(key: string): key is SearchFilterKey {
+    return SEARCH_FILTER_KEY_SET.has(key) || key.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX);
+}
 
 /** Proves the fields read by ordinary query consumers, including optional boolean negation. */
 function isAutocompleteParserRange(range: unknown): range is AutocompleteParserRange {
@@ -65,20 +87,25 @@ function parseForAutocomplete(text: string) {
     }
 }
 
+/** Proves a range has both valid autocomplete shape and a SearchFilterKey key. */
+function isSearchAutocompleteQueryRange(range: unknown): range is SearchAutocompleteQueryRange {
+    return isAutocompleteParserRange(range) && isSearchFilterKey(range.key);
+}
+
 /**
- * Parses a query and returns its validated filter ranges without requiring the trailing autocomplete entry to be complete.
+ * Parses a query and returns its validated SearchFilterKey ranges without requiring the trailing autocomplete entry to be complete.
  * Trailing Unicode whitespace (such as an em space) can yield an incomplete autocomplete object alongside valid earlier ranges.
  */
-function parseAutocompleteRanges(text: string): AutocompleteParserRange[] {
+function parseAutocompleteRanges(text: string): SearchAutocompleteQueryRange[] {
     const parsed: unknown = parse(text);
     if (typeof parsed !== 'object' || parsed === null || !('ranges' in parsed) || !Array.isArray(parsed.ranges)) {
         return [];
     }
 
     const parsedRanges: unknown[] = parsed.ranges;
-    const validRanges: AutocompleteParserRange[] = [];
+    const validRanges: SearchAutocompleteQueryRange[] = [];
     for (const range of parsedRanges) {
-        if (isAutocompleteParserRange(range)) {
+        if (isSearchAutocompleteQueryRange(range)) {
             validRanges.push(range);
         }
     }

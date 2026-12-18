@@ -87,6 +87,22 @@ describe('getUpdatedSubstitutionsMap should return updated and cleaned substitut
         expect(updatedSubstitutions).toStrictEqual(substitutionsMock);
         expect(submittedQuery).toBe('from:123,456 to:bob');
     });
+
+    test('preserves canonical filter substitutions alongside non-SearchFilterKey tokens and drops non-SearchFilterKey entries', () => {
+        // Given a query mixing a non-canonical uppercase key with a valid selected filter
+        const substitutionsMock = {
+            'TAXRATE:20': 'tax_id_20',
+            'from:alice': '123',
+        };
+
+        // When updating and applying substitutions at the SearchFilterKey boundary
+        const updatedSubstitutions = getUpdatedSubstitutionsMap('TAXRATE:20 from:alice', substitutionsMock);
+        const submittedQuery = getQueryWithSubstitutions('TAXRATE:20 from:alice', updatedSubstitutions);
+
+        // Then the valid filter substitution survives and substitutes while the non-SearchFilterKey entry is ignored
+        expect(updatedSubstitutions).toStrictEqual({'from:alice': '123'});
+        expect(submittedQuery).toBe('TAXRATE:20 from:123');
+    });
 });
 
 describe('template export queries', () => {
