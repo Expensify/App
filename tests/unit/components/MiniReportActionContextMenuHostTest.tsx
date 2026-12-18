@@ -1,70 +1,143 @@
-import {render} from '@testing-library/react-native';
+import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import type * as MiniReportActionContextMenuWebModule from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.web.tsx';
-import MiniReportActionContextMenuHostContext from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost/MiniReportActionContextMenuHostContext';
+import {MiniReportActionContextMenuHostStateContext} from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost/MiniReportActionContextMenuHostContext';
 
+import type {ReactNode} from 'react';
+import type ReactNative from 'react-native';
+
+import {PortalHost, PortalProvider} from '@gorhom/portal';
 import React from 'react';
+import {View} from 'react-native';
 
-const mockCreatePortal = jest.fn<React.ReactNode, [React.ReactNode, Element | DocumentFragment]>((children) => children);
+jest.mock('@pages/inbox/report/ContextMenu/BaseReportActionContextMenu', () => {
+    const {Text: MockText} = jest.requireActual<typeof ReactNative>('react-native');
+    return () => <MockText>menu</MockText>;
+});
 
-jest.mock('react-dom', () => ({
-    createPortal: (children: React.ReactNode, container: Element | DocumentFragment) => mockCreatePortal(children, container),
-}));
-
-jest.mock('@pages/inbox/report/ContextMenu/BaseReportActionContextMenu', () => () => null);
+// The native Hoverable never reports hover, so a press stands in for the pointer entering and leaving the menu
+jest.mock('@components/Hoverable', () => {
+    const {Pressable: MockPressable} = jest.requireActual<typeof ReactNative>('react-native');
+    return ({children, onHoverIn, onHoverOut}: {children: ReactNode; onHoverIn: () => void; onHoverOut: () => void}) => (
+        <MockPressable
+            testID="menu-hover-area"
+            onPressIn={onHoverIn}
+            onPressOut={onHoverOut}
+        >
+            {children}
+        </MockPressable>
+    );
+});
 
 // Jest does not resolve .web files, so the web variant is loaded explicitly by file name
 const MiniReportActionContextMenu = jest.requireActual<typeof MiniReportActionContextMenuWebModule>('@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.web.tsx').default;
 
+const HOST_NAME = 'chat-list-host';
 const anchor = {current: document.createElement('div')};
+const hostState = {hostName: HOST_NAME, hostElement: document.createElement('div')};
 
-describe('MiniReportActionContextMenu host', () => {
-    beforeEach(() => {
-        jest.clearAllMocks();
-    });
+type ChatListProps = {
+    hasHost: boolean;
+    isMenuShown?: boolean;
+    onHoverChange?: (isHovered: boolean) => void;
+};
 
-    it('renders the menu inside the row when no host is mounted', () => {
-        // Given a row outside the chat list, like a search result, where nothing provides a host
-        // When the row shows its menu
-        render(
-            <MiniReportActionContextMenu
-                reportID="1"
-                originalReportID="1"
-                reportActionID="1"
-                anchor={anchor}
-                isVisible
-            />,
-        );
-
-        // Then the menu stays inline, as it was before the host existed
-        expect(mockCreatePortal).not.toHaveBeenCalled();
-    });
-
-    it('portals the menu into the host while it shows and stops following the row once it hides', () => {
-        // Given a chat list that provides a host element
-        const hostElement = document.createElement('div');
-        const cancelAnimationFrameSpy = jest.spyOn(window, 'cancelAnimationFrame');
-
-        // When a hovered row shows its menu
-        const {unmount} = render(
-            <MiniReportActionContextMenuHostContext.Provider value={hostElement}>
+/** A chat row with its menu, plus the list's host when the list has one */
+function ChatList({hasHost, isMenuShown = true, onHoverChange}: ChatListProps) {
+    const row = (
+        <View testID="row">
+            {isMenuShown && (
                 <MiniReportActionContextMenu
                     reportID="1"
                     originalReportID="1"
                     reportActionID="1"
                     anchor={anchor}
                     isVisible
+                    onHoverChange={onHoverChange}
                 />
-            </MiniReportActionContextMenuHostContext.Provider>,
+            )}
+        </View>
+    );
+
+    return (
+        <PortalProvider>
+            {hasHost ? <MiniReportActionContextMenuHostStateContext.Provider value={hostState}>{row}</MiniReportActionContextMenuHostStateContext.Provider> : row}
+            <View testID="host">
+                <PortalHost name={HOST_NAME} />
+            </View>
+        </PortalProvider>
+    );
+}
+
+describe('MiniReportActionContextMenu host', () => {
+    it('renders the menu inside the row when no host is mounted', () => {
+        // Given a row outside the chat list, like a search result, where nothing provides a host
+        // When the row shows its menu
+        render(<ChatList hasHost={false} />);
+
+        // Then the menu stays inline, as it was before the host existed
+        expect(within(screen.getByTestId('row')).getByText('menu')).toBeOnTheScreen();
+        expect(within(screen.getByTestId('host')).queryByText('menu')).toBeNull();
+    });
+
+    it('renders the menu into the host when the chat list has one', () => {
+        // Given a chat list that provides a host
+        // When a hovered row shows its menu
+        render(<ChatList hasHost />);
+
+        // Then the menu renders in the host instead of the row, so the row never paints outside its own box
+        expect(within(screen.getByTestId('host')).getByText('menu')).toBeOnTheScreen();
+        expect(within(screen.getByTestId('row')).queryByText('menu')).toBeNull();
+    });
+
+    it('reports the hover of the floating menu to its row and resets it when the menu unmounts', () => {
+        // Given a menu rendered into the host, outside the row's tree, so the row loses its own hover when the pointer moves onto the menu
+        const onHoverChange = jest.fn();
+        const {rerender} = render(
+            <ChatList
+                hasHost
+                onHoverChange={onHoverChange}
+            />,
         );
 
-        // Then the menu is rendered into the host instead of the row, so the row never has to overflow its cell
-        expect(mockCreatePortal).toHaveBeenCalledWith(expect.anything(), hostElement);
+        // When the pointer enters the menu
+        fireEvent(screen.getByTestId('menu-hover-area'), 'pressIn');
 
-        // When the row stops showing the menu
-        unmount();
+        // Then the row learns about it and stays hovered
+        expect(onHoverChange).toHaveBeenLastCalledWith(true);
 
-        // Then the per-frame position update stops with it, so a hidden menu costs nothing
-        expect(cancelAnimationFrameSpy).toHaveBeenCalled();
+        // When the menu unmounts under the pointer, which fires no pointer leave, for example when the row starts editing
+        rerender(
+            <ChatList
+                hasHost
+                isMenuShown={false}
+                onHoverChange={onHoverChange}
+            />,
+        );
+
+        // Then the row stops counting the menu as hovered, or it would keep showing a menu nobody points at
+        expect(onHoverChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('stops following the row every frame once the menu hides', () => {
+        // Given a menu in the host, which copies its row's position on every animation frame
+        let lastFrameID = 0;
+        const requestAnimationFrameSpy = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(() => ++lastFrameID);
+        const cancelAnimationFrameSpy = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+        const {rerender} = render(<ChatList hasHost />);
+        expect(requestAnimationFrameSpy).toHaveBeenCalled();
+
+        // When the row hides its menu
+        rerender(
+            <ChatList
+                hasHost
+                isMenuShown={false}
+            />,
+        );
+
+        // Then the pending frame is cancelled, so a hidden menu costs nothing
+        expect(cancelAnimationFrameSpy).toHaveBeenLastCalledWith(lastFrameID);
+        requestAnimationFrameSpy.mockRestore();
+        cancelAnimationFrameSpy.mockRestore();
     });
 });

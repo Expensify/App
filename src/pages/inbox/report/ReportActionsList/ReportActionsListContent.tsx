@@ -32,6 +32,7 @@ import AskConciergeWelcome from '@pages/inbox/report/AskConciergeWelcome';
 import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistoryToggle';
 import MiniReportActionContextMenuHost from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost';
+import MiniReportActionContextMenuHostTarget from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHostTarget';
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
@@ -193,13 +194,14 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     // actions replace it. Removing it on reconnect would shrink the list and move the messages the user is reading.
     const shouldShowHistorySkeleton = isMissingOldestAction && (isOffline || (!!hasShownOfflineHistorySkeleton && isWaitingForOlderActions));
 
-    const listFooterComponent =
-        isMobilePhoneWeb || shouldShowHistorySkeleton ? (
-            <>
-                <CollapsedReportHeaderSpacer />
-                {shouldShowHistorySkeleton && <ReportActionsSkeletonView shouldAnimate={false} />}
-            </>
-        ) : undefined;
+    const listFooterComponent = (
+        <>
+            {(isMobilePhoneWeb || shouldShowHistorySkeleton) && <CollapsedReportHeaderSpacer />}
+            {shouldShowHistorySkeleton && <ReportActionsSkeletonView shouldAnimate={false} />}
+            {/* The list renders its footer after the rows, so the hover menus paint above the rows and scroll with them */}
+            <MiniReportActionContextMenuHostTarget />
+        </>
+    );
 
     // The guard only mounts this content when the report is loaded, so this is effectively unreachable.
     // It narrows `report` to non-undefined for the render below and stays a safe fallback if the report
