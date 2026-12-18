@@ -3,6 +3,10 @@ const name = 'no-screen-autofocus';
 
 const meta = {
     type: 'problem',
+    docs: {
+        description: 'Disallow immediate autofocus on text and address fields when a screen opens.',
+        recommended: 'error',
+    },
     schema: [],
     messages: {
         immediateFocus: 'Use useAutoFocusInput to focus this field after the screen transition finishes.',
