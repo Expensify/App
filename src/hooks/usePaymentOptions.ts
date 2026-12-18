@@ -148,7 +148,7 @@ function usePaymentOptions({
         if (canUseWallet) {
             buttonOptions.push(paymentMethods[CONST.IOU.PAYMENT_TYPE.EXPENSIFY]);
         }
-        const shouldShowPayViaABAOption = isExpenseReport && !shouldHidePaymentOptions && canPayViaABA(policy, isPayViaABABetaEnabled);
+        const shouldShowPayViaABAOption = isExpenseReport && !shouldHidePaymentOptions && canPayViaABA(policy, isPayViaABABetaEnabled, bankAccountList);
 
         // An ABA account is also a business account, so only need to show the pay via business account option if there
         // is another business account to pay with, e.g. one set up through Corpay

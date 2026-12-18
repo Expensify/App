@@ -5443,10 +5443,13 @@ describe('PolicyUtils', () => {
         });
 
         describe('canPayViaABA', () => {
-            const AUWithdrawalAccount = {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const AUWithdrawalAccount = {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN};
+            const bankAccountList: BankAccountList = {
+                1: createMock<BankAccount>({accountData: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}),
+            };
 
             it('should return true for an admin of an AUD workspace with an open AU withdrawal account', () => {
-                // Given an AUD workspace with an open AU withdrawal account, viewed by an admin
+                // Given an AUD workspace's open AU withdrawal account that is shared with the admin
                 const policy = createMock<Policy>({
                     id: '1',
                     role: CONST.POLICY.ROLE.ADMIN,
@@ -5454,8 +5457,8 @@ describe('PolicyUtils', () => {
                     reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
                 });
 
-                // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can, since the ABA file debits that withdrawal account
                 expect(result).toBe(true);
@@ -5481,9 +5484,25 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking whether its reports can be paid via ABA
-                const result = canPayViaABA(policy, true);
+                const result = canPayViaABA(policy, true, bankAccountList);
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
+                expect(result).toBe(false);
+            });
+
+            it("should return false when the AU withdrawal account isn't shared with the admin", () => {
+                // Given an AUD workspace's open AU withdrawal account that isn't shared with the admin
+                const policy = createMock<Policy>({
+                    id: '1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    outputCurrency: CONST.CURRENCY.AUD,
+                    reimbursement: {countries: {[CONST.COUNTRY.AU]: AUWithdrawalAccount}},
+                });
+
+                // When checking whether the admin can pay the workspace's reports via ABA
+                const result = canPayViaABA(policy, true, {});
+
+                // Then the admin can't pay, since they can only pay from an account shared with them
                 expect(result).toBe(false);
             });
         });

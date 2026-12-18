@@ -175,13 +175,20 @@ function isPolicyPayingViaABA(policy: OnyxInputOrEntry<Policy>): boolean {
 /**
  * Whether the current user can pay the workspace's reports via ABA
  */
-function canPayViaABA(policy: OnyxInputOrEntry<Policy>, isPayViaABABetaEnabled: boolean): boolean {
+function canPayViaABA(policy: OnyxInputOrEntry<Policy>, isPayViaABABetaEnabled: boolean, bankAccountList: OnyxEntry<BankAccountList>): boolean {
     const withdrawalAccount = getABAWithdrawalAccount(policy);
 
     // Accounts set up through Corpay don't have the bank user ID and company name that the ABA file needs
     const isCorpayAccount = !!withdrawalAccount?.additionalData?.verifications?.corpay;
 
-    return isPayViaABABetaEnabled && isPolicyAdmin(policy) && policy?.outputCurrency === CONST.CURRENCY.AUD && withdrawalAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN && !isCorpayAccount;
+    return (
+        isPayViaABABetaEnabled &&
+        isPolicyAdmin(policy) &&
+        policy?.outputCurrency === CONST.CURRENCY.AUD &&
+        withdrawalAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
+        !isCorpayAccount &&
+        !!getAccessibleABAWithdrawalAccount(policy, bankAccountList)
+    );
 }
 
 /** Get the ISO codes of the workspace's reimbursement countries, leaving out countries waiting to be deleted */
