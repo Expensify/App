@@ -1626,10 +1626,6 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
         getRoute: (cardID: string) => `card-details/${cardID}` as const,
     },
-    WORKSPACE_EXPENSIFY_CARD_DEACTIVATED: {
-        path: 'card-deactivated',
-        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
-    },
     WORKSPACE_MEMBER_DISPLAY_NAME: {
         path: 'display-name',
         entryScreens: [SCREENS.WORKSPACE.MEMBER_DETAILS],
@@ -1722,12 +1718,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW: {
         path: 'issue-new',
-        entryScreens: [
-            SCREENS.WORKSPACE.EXPENSIFY_CARD,
-            SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT,
-            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED,
-            SCREENS.WORKSPACE.MEMBER_DETAILS,
-        ],
+        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED],
     },
     KEYBOARD_SHORTCUTS: {
         path: 'keyboard-shortcuts',
@@ -2632,7 +2623,8 @@ const ROUTES = {
     SEARCH_ADVANCED_FILTERS_CONTENT: {
         route: 'search/filters/:filterKey',
         getRoute: (filterKey: SearchFilterKey | UserFriendlyKey, applyDirectly?: boolean) => {
-            const baseRoute = `search/filters/${filterKey}` as const;
+            // One template for every filter key, because a member per key pushes the Route union past the compiler's size limit (TS2590)
+            const baseRoute: `search/filters/${string}` = `search/filters/${filterKey}`;
             return applyDirectly ? (`${baseRoute}?applyDirectly=true` as const) : baseRoute;
         },
     },
@@ -4286,6 +4278,10 @@ const ROUTES = {
     WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY: {
         route: 'workspaces/:policyID/members/:accountID/category-visibility',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/category-visibility` as const,
+    },
+    WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY: {
+        route: 'workspaces/:policyID/members/:accountID/tag-visibility/:orderWeight',
+        getRoute: (policyID: string, accountID: number, orderWeight: number) => `workspaces/${policyID}/members/${accountID}/tag-visibility/${orderWeight}` as const,
     },
     WORKSPACE_MEMBER_WORK_ARRANGEMENT: {
         route: 'workspaces/:policyID/members/:accountID/work-arrangement',

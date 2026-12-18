@@ -174,6 +174,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Διαγραφή',
         archived: 'αρχειοθετημένο',
         contacts: 'Επαφές',
+        external: 'Εξωτερικοί',
         recents: 'Πρόσφατα',
         close: 'Κλείσιμο',
         comment: 'Σχόλιο',
@@ -1500,6 +1501,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Επιλέξτε υποβάλλοντες προς εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Επιλέξτε εγκρίνοντες προς εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Επιλέξτε πληρωτές για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Επιλέξτε τύπους παραβάσεων για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 δαπανών', other: `Εξαιρούνται ${count} δαπανώντες`}),
@@ -1509,6 +1511,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 αποστολέας', other: `Εξαιρούνται ${count} αποστολείς`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 εγκρίνων', other: `Εξαιρούνται ${count} εγκρίνοντες`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 πληρωτής', other: `Εξαιρούνται ${count} πληρωτές`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 τύπος παράβασης', other: `Εξαιρούνται ${count} τύποι παραβάσεων`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Όλοι οι δαπανώντες εξαιρούνται',
@@ -1518,6 +1521,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Όλοι οι αποστολείς έχουν αποκλειστεί',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Όλοι οι εγκρίνοντες έχουν εξαιρεθεί',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Όλοι οι πληρωτές είναι εξαιρούμενοι',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Όλοι οι τύποι παραβάσεων εξαιρούνται',
             },
             removeAnExclusion: 'Αφαιρέστε έναν αποκλεισμό για να τους δείτε εδώ.',
             editExclusions: 'Επεξεργασία εξαιρέσεων',
@@ -2217,7 +2221,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Δεν μπορέσαμε να ρυθμίσουμε αυτήν την πληρωμή. Ο συνεργάτης μας πληρωμών δεν μπορεί προς το παρόν να στείλει χρήματα σε τραπεζικό λογαριασμό σε ${currency}, και έχουμε ενημερωθεί σχετικά. Για να πληρώσετε τώρα, χρησιμοποιήστε άλλον τρόπο πληρωμής και σημειώστε την αναφορά ως πληρωμένη.`,
             downloadReceipt: 'Λήψη απόδειξης',
-            paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
+            paymentServicesProvidedByWise: 'Οι υπηρεσίες πληρωμών παρέχονται από τη Wise',
             companyPaid: 'Πληρωμή από την εταιρεία',
             vet: 'VET (πραγματική ισοτιμία)',
             floatingRateNote: ({currency}: {currency: string}) => `Η ισοτιμία ${currency} δεν είναι εγγυημένη, επομένως το ποσό που θα λάβει ο εργαζόμενος είναι εκτίμηση.`,
@@ -3368,7 +3372,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Ας ελέγξουμε ότι όλα είναι σωστά',
             representative: {
                 title: 'Χρειαζόμαστε μερικά στοιχεία σας',
-                description: 'Είμαστε υποχρεωμένοι να συλλέξουμε αυτές τις πληροφορίες για την επεξεργασία πληρωμών.',
+                description: 'Συλλέγουμε αυτές τις πληροφορίες ώστε ο πάροχος πληρωμών μας να μπορεί να επεξεργάζεται τις διεθνείς πληρωμές σας.',
                 legalFirstName: 'Επίσημο μικρό όνομα',
                 legalLastName: 'Νόμιμο επώνυμο',
                 ssn: 'Αριθμός κοινωνικής ασφάλισης ή ITIN',
@@ -3629,13 +3633,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Αποδοχή όρων',
-                subtitle: 'Αποδεχτείτε τους παρακάτω όρους.',
+                subtitle: 'Για να επεξεργαστούμε τις παγκόσμιες αποζημιώσεις σας, η Expensify συνεργάζεται με τη Wise. Παρακαλούμε αποδεχτείτε τους παρακάτω όρους.',
                 certify: 'Βεβαιώνω ότι οι πληροφορίες που έδωσα είναι αληθείς και ακριβείς.',
                 expensifyTerms: `Αποδέχομαι τους <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">όρους και προϋποθέσεις</a> και την <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">πολιτική απορρήτου</a> της Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Αποδέχομαι τους όρους και προϋποθέσεις και την πολιτική απορρήτου της Expensify.',
-                wiseTerms: `Κάνοντας κλικ στο Επιβεβαιώστε, αποδέχομαι τους <a href="${CONST.WISE.TERMS_URL}">Όρους χρήσης</a> της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Πολιτική ηλεκτρονικών επικοινωνιών</a> της Wise, και αποδέχομαι την <a href="${CONST.WISE.PRIVACY_URL}">Πολιτική απορρήτου</a>.`,
+                wiseTerms: `<strong>Κάνοντας κλικ στο Επιβεβαιώστε</strong>, εξουσιοδοτώ τη Wise να επεξεργαστεί τις μεταφορές μου και αποδέχομαι τους <a href="${CONST.WISE.TERMS_URL}">Όρους Χρήσης</a> της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Πολιτική Ηλεκτρονικών Επικοινωνιών</a> της Wise και στην <a href="${CONST.WISE.PRIVACY_URL}">Πολιτική Απορρήτου</a> της.`,
                 wiseTermsAccessibilityLabel:
-                    'Κάνοντας κλικ στο Επιβεβαιώστε, αποδέχομαι τους Όρους χρήσης της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην Πολιτική ηλεκτρονικών επικοινωνιών της Wise, και αποδέχομαι την Πολιτική απορρήτου.',
+                    'Κάνοντας κλικ στο Επιβεβαιώστε, εξουσιοδοτώ τη Wise να επεξεργαστεί τις μεταφορές μου και αποδέχομαι τους Όρους Χρήσης της Wise, συναινώ να λαμβάνω ηλεκτρονικά αρχεία όπως περιγράφεται στην Πολιτική Ηλεκτρονικών Επικοινωνιών της Wise και στην Πολιτική Απορρήτου της.',
                 error: 'Αποδεχτείτε όλους τους όρους για να συνεχίσετε.',
             },
             moreInfoNeeded: {
@@ -3655,6 +3659,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
                 description: 'Συνομιλήστε με το Concierge για περισσότερες πληροφορίες.',
             },
+            kycReviewError: {title: 'Πρόβλημα επαλήθευσης', description: 'Κάτι πήγε στραβά στην πλευρά του συνεργάτη μας πληρωμών. Παρακαλούμε προσπαθήστε ξανά.'},
             directDebitRequired: {
                 headerTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
                 title: 'Εξουσιοδοτήστε άμεση χρέωση',
@@ -6088,7 +6093,6 @@ ${amount} για ${merchant} - ${date}`,
             deleteTravelBillingError: 'Η εταιρεία σας έχει ακόμα ενεργοποιημένη τη συγκεντρωτική χρέωση ταξιδιών.',
             vendors: 'Προμηθευτές',
             noVendorsFound: 'Δεν βρέθηκαν προμηθευτές',
-            noVendorsFoundDescription: 'Προσθέστε προμηθευτές στο λογιστικό σας λογισμικό και συγχρονίστε ξανά τη σύνδεση.',
             noAccessActionPrompt: 'Ο ρόλος σας σε αυτόν τον χώρο εργασίας δεν έχει πρόσβαση σε αυτές τις ρυθμίσεις. Ζητήστε από έναν διαχειριστή να σας δώσει πρόσβαση, αν τη χρειάζεστε.',
             connections: 'Συνδέσεις',
             newRoles: 'Νέοι ρόλοι',
@@ -8634,6 +8638,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία κατηγορία',
                 description: 'Επιλέξτε τουλάχιστον μία κατηγορία που μπορεί να χρησιμοποιεί αυτό το μέλος.',
             },
+            tagVisibility: (tagListName: string) => `Ορατότητα ${tagListName}`,
+            allTags: 'Όλες οι ετικέτες',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 ετικέτα',
+                other: `${count} ετικέτες`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Τα μέλη πρέπει να έχουν τουλάχιστον μία ετικέτα',
+                description: (tagListName: string) => `Επιλέξτε τουλάχιστον μία ετικέτα ${tagListName} που μπορεί να χρησιμοποιεί αυτό το μέλος.`,
+            },
             changeOfficeLocation: 'Αλλαγή τοποθεσίας γραφείου',
             changeWorkArrangement: 'Αλλαγή ρύθμισης εργασίας',
             editCategoryVisibility: 'Επεξεργασία ορατότητας κατηγορίας',
@@ -8719,11 +8733,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 deactivate: 'Απενεργοποίηση',
                 deactivateCard: 'Απενεργοποίηση κάρτας',
                 deactivateConfirmation: 'Απενεργοποιώντας αυτήν την κάρτα, όλες οι μελλοντικές συναλλαγές θα απορρίπτονται και η ενέργεια δεν μπορεί να αναιρεθεί.',
-            },
-            deactivatedCard: {
-                title: 'Η κάρτα απενεργοποιήθηκε',
-                heading: 'Η κάρτα απενεργοποιήθηκε. Θέλετε να εκδώσετε νέα;',
-                description: 'Η κάρτα απενεργοποιήθηκε με επιτυχία. Θέλετε να εκδώσετε νέα κάρτα για αυτό το μέλος;',
             },
         },
         accounting: {
@@ -12301,6 +12310,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: 'Απαιτείται με φίλτρο παραβάσεων',
             notAvailableWithViolationFilter: 'Δεν είναι διαθέσιμο με φίλτρο παραβάσεων',
+            excludedViolations: 'Εξαίρεση παραβάσεων',
             date: {
                 before: (date?: string) => `Πριν από ${date ?? ''}`,
                 after: (date?: string) => `Μετά από ${date ?? ''}`,

@@ -1,4 +1,4 @@
-import type {LiveSizeVariable} from '@libs/Navigation/helpers/createLiveSizeVariable';
+import type LiveSizeVariable from '@src/types/utils/LiveSizeVariable';
 
 import type {DimensionValue} from 'react-native';
 

@@ -488,6 +488,11 @@ type WorkspaceSettingsParamList = {
         policyID: string;
         accountID: string;
     };
+    [SCREENS.WORKSPACE.MEMBER_DETAILS_TAG_VISIBILITY]: {
+        policyID: string;
+        accountID: string;
+        orderWeight: string;
+    };
     [SCREENS.WORKSPACE.MEMBERS_ROLE]: {
         policyID: string;
     };
@@ -1711,9 +1716,6 @@ type WorkspaceSettingsParamList = {
     [SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DETAILS]: {
         policyID: string;
         cardID: string;
-    };
-    [SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DEACTIVATED]: {
-        policyID: string;
     };
     [SCREENS.EXPENSIFY_CARD.DYNAMIC_EXPENSIFY_CARD_DETAILS]: {
         policyID: string;

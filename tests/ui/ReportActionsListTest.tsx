@@ -103,6 +103,7 @@ jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
     useConciergeChatHistoryActions: jest.fn(),
 }));
 jest.mock('@pages/inbox/ConciergeDraftContext', () => ({
+    ConciergeDraftProvider: ({children}: {children: React.ReactNode}) => children,
     useConciergeDraft: jest.fn(),
     useConciergeDraftActions: jest.fn(),
 }));
