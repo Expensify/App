@@ -629,8 +629,9 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     supportalNoAccess: {
         title: 'Niet zo snel',
-        descriptionWithCommand: (command?: string) =>
-            `Je bent niet gemachtigd om deze actie uit te voeren wanneer support is ingelogd (opdracht: ${command ?? ''}). Als je denkt dat Success deze actie zou moeten kunnen uitvoeren, start dan een gesprek in Slack.`,
+        description: 'Deze actie is niet beschikbaar met je huidige supporttoken. Log uit bij Supportal om je normale login te herstellen als je als jezelf wilde handelen.',
+        descriptionWithRefresh:
+            'Deze actie is niet beschikbaar met je huidige supporttoken. Log uit bij Supportal om je normale login te herstellen als je als jezelf wilde handelen. De app wordt vernieuwd om niet-opgeslagen wijzigingen terug te zetten.',
     },
     lockedAccount: {
         title: 'Geblokkeerde account',

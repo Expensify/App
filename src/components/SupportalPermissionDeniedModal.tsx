@@ -14,14 +14,14 @@ function SupportalPermissionDeniedModal() {
     const {showConfirmModal} = useConfirmModal();
     const isSupportalModalOpenRef = useRef(false);
 
-    const showSupportalPermissionDeniedModal = useEffectEvent((command: string | undefined) => {
+    const showSupportalPermissionDeniedModal = useEffectEvent((isRefreshing: boolean | undefined) => {
         if (isSupportalModalOpenRef.current) {
             return;
         }
         isSupportalModalOpenRef.current = true;
         showConfirmModal({
             title: translate('supportalNoAccess.title'),
-            prompt: translate('supportalNoAccess.descriptionWithCommand', command),
+            prompt: translate(isRefreshing ? 'supportalNoAccess.descriptionWithRefresh' : 'supportalNoAccess.description'),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
             settleOnSessionChange: true,
@@ -35,7 +35,7 @@ function SupportalPermissionDeniedModal() {
         if (!supportalPermissionDeniedPayload) {
             return;
         }
-        showSupportalPermissionDeniedModal(supportalPermissionDeniedPayload.command);
+        showSupportalPermissionDeniedModal(supportalPermissionDeniedPayload.isRefreshing);
     }, [supportalPermissionDeniedPayload]);
 
     return null;

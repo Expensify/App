@@ -630,8 +630,10 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     supportalNoAccess: {
         title: 'Pas si vite',
-        descriptionWithCommand: (command?: string) =>
-            `Vous n’êtes pas autorisé à effectuer cette action lorsque le support est connecté (commande : ${command ?? ''}). Si vous pensez que Success devrait pouvoir effectuer cette action, veuillez démarrer une conversation dans Slack.`,
+        description:
+            'Cette action n’est pas disponible avec votre jeton de support actuel. Déconnectez-vous de Supportal pour restaurer votre connexion habituelle si vous souhaitiez agir en votre propre nom.',
+        descriptionWithRefresh:
+            'Cette action n’est pas disponible avec votre jeton de support actuel. Déconnectez-vous de Supportal pour restaurer votre connexion habituelle si vous souhaitiez agir en votre propre nom. L’application s’actualise pour réinitialiser les modifications non enregistrées.',
     },
     lockedAccount: {
         title: 'Compte verrouillé',

@@ -631,8 +631,9 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     supportalNoAccess: {
         title: 'ちょっと待ってください',
-        descriptionWithCommand: (command?: string) =>
-            `サポートとしてログインしている場合、この操作を行う権限がありません（コマンド: ${command ?? ''}）。Success がこの操作を行えるようにすべきだと思われる場合は、Slack で会話を開始してください。`,
+        description: 'この操作は現在のサポートトークンでは利用できません。ご自身のアカウントとして操作するつもりだった場合は、Supportal からサインアウトして通常のログインに戻してください。',
+        descriptionWithRefresh:
+            'この操作は現在のサポートトークンでは利用できません。ご自身のアカウントとして操作するつもりだった場合は、Supportal からサインアウトして通常のログインに戻してください。未保存の変更をリセットするため、アプリを更新しています。',
     },
     lockedAccount: {
         title: 'ロックされたアカウント',
