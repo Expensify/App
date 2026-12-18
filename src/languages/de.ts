@@ -1463,6 +1463,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wählen Sie Einreichende aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wählen Sie Genehmigende aus, die ausgeschlossen werden sollen. Summen in anderen Grafiken ändern sich nicht.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wählen Sie Zahler aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Wählen Sie Verstoßtypen aus, die ausgeschlossen werden sollen. Summen in anderen Diagrammen ändern sich nicht.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 Ausgebender ausgeschlossen', other: `${count} Ausgebende ausgeschlossen`}),
@@ -1472,6 +1473,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 Einreichender ausgeschlossen', other: `${count} Einreichende ausgeschlossen`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 Genehmigender ausgeschlossen', other: `${count} Genehmigende ausgeschlossen`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 Zahlender ausgeschlossen', other: `${count} Zahlende ausgeschlossen`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 Verstoßtyp ausgeschlossen', other: `${count} Verstoßtypen ausgeschlossen`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Alle Ausgebenden sind ausgeschlossen',
@@ -1481,6 +1483,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Alle Einreichenden sind ausgeschlossen',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Alle Genehmigenden sind ausgeschlossen',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Alle Zahlenden sind ausgeschlossen',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Alle Verstoßtypen sind ausgeschlossen',
             },
             removeAnExclusion: 'Entfernen Sie einen Ausschluss, um sie hier zu sehen.',
             editExclusions: 'Ausschlüsse bearbeiten',
@@ -1670,6 +1673,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Beleg-Optimierungen aktiviert',
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
+        autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
@@ -2173,7 +2177,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Wir konnten diese Zahlung nicht einrichten. Unser Zahlungspartner kann derzeit kein Geld auf ein ${currency}-Bankkonto senden und wurde darüber informiert. Um jetzt zu bezahlen, wählen Sie eine andere Zahlungsmethode und markieren Sie den Bericht als bezahlt.`,
             downloadReceipt: 'Beleg herunterladen',
-            paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
+            paymentServicesProvidedByWise: 'Zahlungsdienste werden von Wise bereitgestellt',
             companyPaid: 'Vom Unternehmen bezahlt',
             vet: 'VET (effektiver Kurs)',
             floatingRateNote: ({currency}: {currency: string}) =>
@@ -3323,7 +3327,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Lassen Sie uns prüfen, ob alles stimmt',
             representative: {
                 title: 'Wir benötigen einige Angaben von Ihnen',
-                description: 'Wir sind verpflichtet, diese Informationen zur Zahlungsabwicklung zu erheben.',
+                description: 'Wir erfassen diese Informationen, damit unser Zahlungsanbieter Ihre internationalen Zahlungen verarbeiten kann.',
                 legalFirstName: 'Rechtlicher Vorname',
                 legalLastName: 'Rechtlicher Nachname',
                 ssn: 'Sozialversicherungsnummer oder ITIN',
@@ -3585,13 +3589,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Bedingungen akzeptieren',
-                subtitle: 'Bitte akzeptieren Sie die folgenden Bedingungen.',
+                subtitle: 'Um Ihre globalen Rückerstattungen zu verarbeiten, arbeitet Expensify mit Wise zusammen. Bitte akzeptieren Sie die folgenden Bedingungen.',
                 certify: 'Ich bestätige, dass meine Angaben wahr und korrekt sind.',
                 expensifyTerms: `Ich stimme den <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Allgemeinen Geschäftsbedingungen</a> und der <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Datenschutzerklärung</a> von Expensify zu.`,
                 expensifyTermsAccessibilityLabel: 'Ich stimme den Allgemeinen Geschäftsbedingungen und der Datenschutzerklärung von Expensify zu.',
-                wiseTerms: `Mit dem Klick auf Bestätigen akzeptiere ich die <a href="${CONST.WISE.TERMS_URL}">Nutzungsbedingungen</a> von Wise, willige ein, elektronische Unterlagen gemäß der <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Richtlinie zur elektronischen Kommunikation</a> von Wise zu erhalten, und akzeptiere die <a href="${CONST.WISE.PRIVACY_URL}">Datenschutzerklärung</a>.`,
+                wiseTerms: `<strong>Durch Klicken auf „Bestätigen“</strong> ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den <a href="${CONST.WISE.TERMS_URL}">Nutzungsbedingungen</a> von Wise zu, erkläre mich mit dem Erhalt elektronischer Unterlagen gemäß der <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Richtlinie für elektronische Kommunikation</a> von Wise einverstanden und nehme die <a href="${CONST.WISE.PRIVACY_URL}">Datenschutzrichtlinie</a> zur Kenntnis.`,
                 wiseTermsAccessibilityLabel:
-                    'Mit dem Klick auf Bestätigen akzeptiere ich die Nutzungsbedingungen von Wise, willige ein, elektronische Unterlagen gemäß der Richtlinie zur elektronischen Kommunikation von Wise zu erhalten, und akzeptiere die Datenschutzerklärung.',
+                    'Durch Klicken auf „Bestätigen“ ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den Nutzungsbedingungen von Wise zu, erkläre mich mit dem Erhalt elektronischer Unterlagen gemäß der Richtlinie für elektronische Kommunikation von Wise einverstanden und nehme die Datenschutzrichtlinie zur Kenntnis.',
                 error: 'Bitte akzeptieren Sie alle Bedingungen, um fortzufahren.',
             },
             moreInfoNeeded: {
@@ -3607,6 +3611,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
+            kycReviewError: {title: 'Verifizierungsproblem', description: 'Bei unserem Zahlungspartner ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'},
             directDebitRequired: {
                 headerTitle: 'Lastschrift einrichten',
                 title: 'Lastschrift einrichten',
@@ -5852,7 +5857,6 @@ ${amount} für ${merchant} – ${date}`,
             categories: 'Kategorien',
             vendors: 'Anbietende',
             noVendorsFound: 'Keine Anbieter gefunden',
-            noVendorsFoundDescription: 'Füge Anbieter in deiner Buchhaltungssoftware hinzu und synchronisiere die Verbindung erneut.',
             tags: 'Tags',
             customField1: 'Benutzerdefiniertes Feld 1',
             customField2: 'Benutzerdefiniertes Feld 2',
@@ -5968,6 +5972,8 @@ ${amount} für ${merchant} – ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Kartenverwaltung';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integrationsadministrator';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Personenverwaltung';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8500,6 +8506,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             cardAdmins: 'Karten-Admins',
             peopleAdmins: 'Personaladministratoren',
             paymentsAdmins: 'Zahlungsadmins',
+            integrationAdmins: 'Integrationsadmins',
             members: 'Mitglieder',
             workArrangement: 'Arbeitsvereinbarung',
             officeBased: 'Bürobasiert',
@@ -8533,13 +8540,6 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 title: 'Neue Rollen verfügbar',
                 subtitle:
                     '<label-text>Geben Sie Mitgliedern genau den Zugriff, den sie benötigen – mit den neuen Rollen <strong>Nur genehmigen</strong> und <strong>Gast</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Mitgliederdetails',
-                workflow: 'Workflow',
-                expenseDetails: 'Ausgabendetails',
-                addAName: 'Fügen Sie einen Namen hinzu',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Endet auf ${lastFour}`,
             },
         },
         card: {
@@ -8616,11 +8616,6 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 deactivateConfirmation: 'Wenn du diese Karte deaktivierst, werden alle zukünftigen Transaktionen abgelehnt und dies kann nicht rückgängig gemacht werden.',
             },
             searchRules: 'Ausgaberegel finden',
-            deactivatedCard: {
-                title: 'Karte deaktiviert',
-                heading: 'Karte deaktiviert. Neue Karte ausstellen?',
-                description: 'Die Karte wurde erfolgreich deaktiviert. Möchten Sie diesem Mitglied eine neue Karte ausstellen?',
-            },
         },
         accounting: {
             settings: 'Einstellungen',
@@ -8670,6 +8665,9 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Bei einer in Expensify Classic eingerichteten Verbindung ist ein Fehler aufgetreten. [Wechsle zu Expensify Classic, um dieses Problem zu beheben.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Wechsle zu Expensify Classic, um deine Einstellungen zu verwalten.',
+            errorODIntegrationNonAdmin:
+                'Bei einer in Expensify Classic eingerichteten Verbindung ist ein Fehler aufgetreten. Wende dich an einen Workspace-Admin, um das Problem zu beheben.',
+            goToODToSettingsNonAdmin: 'Diese Verbindung wird in Expensify Classic verwaltet. Wende dich an einen Workspace-Admin, um die Einstellungen zu verwalten.',
             integrationWaitlist: {
                 comingSoon: 'Demnächst verfügbar',
                 joinWaitlist: 'Warteliste beitreten',
@@ -12091,6 +12089,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         filters: {
             requiredWithViolationFilter: 'Bei Verstoßfilter erforderlich',
             notAvailableWithViolationFilter: 'Mit Verstoßfilter nicht verfügbar',
+            excludedViolations: 'Verstöße ausschließen',
             date: {
                 before: (date?: string) => `Vor ${date ?? ''}`,
                 after: (date?: string) => `Nach ${date ?? ''}`,
@@ -12402,6 +12401,18 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             updateExisting: 'Vorhandene aktualisieren',
         },
         chartValueUnavailable: 'Nicht verfügbar',
+        mergeReportsSuggestion: {
+            title: 'Stattdessen diese Berichte zusammenführen?',
+            description: 'Sie verschieben alle Ausgaben aus diesem Bericht in einen anderen. Durch Zusammenführen geschieht dies in einem Schritt.',
+            findMergeReports: 'Gehen Sie das nächste Mal zu Ausgaben > Berichte, wählen Sie beide Berichte aus und wählen Sie Berichte zusammenführen.',
+            deletesEmptyReport: 'Beim Zusammenführen wird der leere Bericht ebenfalls gelöscht.',
+            justMove: 'Einfach verschieben',
+            mergeReports: 'Berichte zusammenführen',
+            destinationUnavailableTitle: 'Bericht nicht verfügbar',
+            destinationUnavailableDescription: 'Der ausgewählte Bericht ist nicht mehr verfügbar. Wählen Sie einen anderen Bericht aus, um Ihre Ausgaben zu verschieben.',
+            mergeBlockedTitle: 'Berichte konnten nicht zusammengeführt werden',
+            mergeBlockedDescription: 'Die Berichte oder die ausgewählten Ausgaben haben sich geändert. Daher können die Berichte nicht mehr zusammengeführt werden.',
+        },
     },
     genericErrorPage: {
         title: 'Ups, da ist etwas schiefgelaufen!',
