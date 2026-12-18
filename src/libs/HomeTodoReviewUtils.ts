@@ -5,7 +5,7 @@ import type {HomeTodoSearchKey, Report, ReportAction, ReportActions} from '@src/
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {isApprovedAction, isExportIntegrationAction, isForwardedAction, isPayAction, isSubmittedAction, isSubmittedAndClosedAction} from './ReportActionsUtils';
+import {isApprovedAction, isExportIntegrationAction, isForwardedAction, isPayAction, isRejectedAction, isSubmittedAction, isSubmittedAndClosedAction} from './ReportActionsUtils';
 import {isExported} from './ReportUtils';
 
 /**
@@ -14,8 +14,9 @@ import {isExported} from './ReportUtils';
  */
 
 /**
- * Whether the open report shows that the row's own action was taken on it. Other ways a report leaves a to-do row,
- * such as rejecting, deleting or holding it, return false so the user stays on the report.
+ * Whether the open report shows that the row's own action was taken on it. On the approve row, rejecting the report
+ * counts too, because it finishes the approver's review of it. Other ways a report leaves a to-do row, such as deleting
+ * it, return false so the user stays on the report.
  */
 function isHomeTodoActionComplete(searchKey: HomeTodoSearchKey, report: OnyxEntry<Report>, reportActions: OnyxEntry<ReportActions>, currentUserAccountID: number): boolean {
     if (!report?.reportID || report.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -28,8 +29,13 @@ function isHomeTodoActionComplete(searchKey: HomeTodoSearchKey, report: OnyxEntr
             return stateNum !== CONST.REPORT.STATE_NUM.OPEN;
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
             // An approval either finishes the workflow or forwards the report to the next approver, which takes it
-            // off the current user's list while it stays submitted.
-            return stateNum >= CONST.REPORT.STATE_NUM.APPROVED || (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report.managerID !== currentUserAccountID);
+            // off the current user's list while it stays submitted. A rejection either sends it back to the submitter,
+            // reopening it, or to the previous approver, which also takes it off the list.
+            return (
+                stateNum === CONST.REPORT.STATE_NUM.OPEN ||
+                stateNum >= CONST.REPORT.STATE_NUM.APPROVED ||
+                (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report.managerID !== currentUserAccountID)
+            );
         case CONST.SEARCH.SEARCH_KEYS.PAY:
             // A payment waiting on the payee's bank account is still a payment the current user made.
             return report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED || !!report.isWaitingOnBankAccount;
@@ -46,7 +52,7 @@ function isHomeTodoReportAction(searchKey: HomeTodoSearchKey, reportAction: Repo
         case CONST.SEARCH.SEARCH_KEYS.SUBMIT:
             return isSubmittedAction(reportAction) || isSubmittedAndClosedAction(reportAction);
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
-            return isApprovedAction(reportAction) || isForwardedAction(reportAction);
+            return isApprovedAction(reportAction) || isForwardedAction(reportAction) || isRejectedAction(reportAction);
         case CONST.SEARCH.SEARCH_KEYS.PAY:
             return isPayAction(reportAction);
         case CONST.SEARCH.SEARCH_KEYS.EXPORT:
