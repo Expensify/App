@@ -163,6 +163,7 @@ const SCREENS = {
 
         CONNECTIONS: {
             ROOT: 'Settings_Connections',
+            CONNECT_GMAIL: 'Settings_Connections_Connect_Gmail',
         },
 
         RULES: {
