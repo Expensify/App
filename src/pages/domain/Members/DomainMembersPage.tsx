@@ -161,6 +161,16 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         }
     }, [mergeRequestDenySuccess, domainAccountID, translate, icons]);
 
+    const accountMergeRequestErrors = domainErrors?.accountMergeRequestErrors;
+    useEffect(() => {
+        for (const requestID of submittedDenials.current) {
+            if (!getLatestError(accountMergeRequestErrors?.[requestID]?.errors)) {
+                continue;
+            }
+            submittedDenials.current.delete(requestID);
+        }
+    }, [accountMergeRequestErrors]);
+
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
     const isLoadingMergeRequests = canUseMergeDomainAccounts && isLoadingMembers && hasRequestMissingDetails;
