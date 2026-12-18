@@ -20,4 +20,52 @@ const transactionDraftReceiptSelector = (draft: OnyxEntry<Transaction>) => draft
 /** Counts the draft expenses that carry a receipt, e.g. the photos of a rapid fire session. */
 const transactionDraftReceiptCountSelector = (drafts: OnyxCollection<Transaction>): number => Object.values(drafts ?? {}).filter((draft) => !!draft?.receipt?.source).length;
 
-export {validTransactionDraftsSelector, validTransactionDraftIDsSelector, transactionDraftReceiptCountSelector, transactionDraftReceiptSelector};
+/** The draft fields the Scan step renders from. A captured receipt changes none of them. */
+type ScanStepDraft = Pick<Transaction, 'iouRequestType' | 'amount' | 'isFromGlobalCreate'>;
+
+/**
+ * Picks the draft fields the Scan step renders from. The Scan page stays mounted under the confirmation page, and the receipt
+ * is written to the draft in the same update that opens the confirmation, so subscribing to the whole draft would re-render
+ * the hidden Scan page while the confirmation mounts.
+ */
+const scanStepDraftSelector = (draft: OnyxEntry<Transaction>): ScanStepDraft | undefined => {
+    if (!draft) {
+        return undefined;
+    }
+    return {
+        iouRequestType: draft.iouRequestType,
+        amount: draft.amount,
+        isFromGlobalCreate: draft.isFromGlobalCreate,
+    };
+};
+
+/** The draft fields the create expense page renders from and resets the draft with when the tab changes. */
+type IOURequestStartDraft = Pick<Transaction, 'transactionID' | 'reportID' | 'iouRequestType' | 'isFromGlobalCreate' | 'isFromFloatingActionButton' | 'comment'>;
+
+/**
+ * Picks the draft fields the create expense page needs. It leaves out the receipt and the participants, which a scan writes in
+ * the same update that opens the confirmation page on top of this one.
+ */
+const iouRequestStartDraftSelector = (draft: OnyxEntry<Transaction>): IOURequestStartDraft | undefined => {
+    if (!draft) {
+        return undefined;
+    }
+    return {
+        transactionID: draft.transactionID,
+        reportID: draft.reportID,
+        iouRequestType: draft.iouRequestType,
+        isFromGlobalCreate: draft.isFromGlobalCreate,
+        isFromFloatingActionButton: draft.isFromFloatingActionButton,
+        comment: draft.comment,
+    };
+};
+
+export {
+    validTransactionDraftsSelector,
+    validTransactionDraftIDsSelector,
+    transactionDraftReceiptCountSelector,
+    transactionDraftReceiptSelector,
+    scanStepDraftSelector,
+    iouRequestStartDraftSelector,
+};
+export type {ScanStepDraft, IOURequestStartDraft};
