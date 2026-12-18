@@ -424,7 +424,6 @@ export {
     getWorkspaceTaxesSettingsName,
     hasTaxRateValueChanged,
     hasTaxRateWithMatchingValue,
-    hasTransactionTaxData,
     shouldShowTaxDisabledAlert,
     shouldShowTaxRemovalAlert,
     transformedTaxRates,
