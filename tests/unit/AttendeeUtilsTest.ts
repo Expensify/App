@@ -198,8 +198,7 @@ describe('AttendeeUtils', () => {
             // When building their pill data from live personal details
             const result = enrichAndSortAttendees(
                 attendees,
-                {[memberEmail]: memberAccountID},
-                {[memberAccountID]: {accountID: memberAccountID, displayName: 'Jordan Kim', avatar: 'updated-member.png'}},
+                [{accountID: memberAccountID, displayName: 'Jordan Kim', avatar: 'updated-member.png'}, undefined],
                 localeCompare,
             );
 
