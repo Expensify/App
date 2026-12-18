@@ -50,17 +50,6 @@ function useDiscardChangesConfirmation({
     const isDiscardModalOpen = useRef(false);
     const restoreState = useRef<RestoreState>({phase: 'idle'});
 
-    // Signing out closes the prompt without an answer, so code that waits for one has to be released here
-    useEffect(
-        () => () => {
-            if (!isDiscardModalOpen.current) {
-                return;
-            }
-            settleDiscardPrompt(false);
-        },
-        [],
-    );
-
     const navigateBack = () => {
         const blockedAction = blockedNavigationAction.current;
         if (!blockedAction) {

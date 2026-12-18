@@ -68,7 +68,7 @@ describe.each([
     }
 
     function renderFlow(stepComponents: Parameters<typeof renderMoneyRequestNavigation>[0]['stepComponents'] = {}) {
-        return renderMoneyRequestNavigation({
+        renderMoneyRequestNavigation({
             openSteps: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT],
             stepComponents: {[SCREENS.MONEY_REQUEST.CREATE]: DirtyFlowRoot, ...stepComponents},
             stepParams: STEP_PARAMS,
@@ -222,26 +222,6 @@ describe.each([
         // Then the request still runs, because the user agreed to lose the changes, even though going back closes only one step
         expect(openNextFlow).toHaveBeenCalledTimes(1);
         expect(rootRouteNamesWhenRun).toEqual([NAVIGATORS.TAB_NAVIGATOR]);
-    });
-
-    it('stops waiting for an answer when the form is gone, such as after signing out', async () => {
-        // Given a request that waits for the answer to a form's prompt
-        const {unmount} = renderFlow();
-        const openNextFlow = jest.fn();
-        const result = runAfterClosingTopmostModal(openNextFlow);
-        await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
-        await act(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, CONST.MAX_TRANSITION_START_WAIT_MS + CONST.MAX_TRANSITION_DURATION_MS);
-            });
-        });
-
-        // When signing out unmounts the form, which closes the prompt without an answer
-        unmount();
-
-        // Then the request is dropped instead of opening a form on the sign-in page or holding up the next requests
-        await result;
-        expect(openNextFlow).not.toHaveBeenCalled();
     });
 
     it('closes the flow without asking while code that closes it on purpose has muted the prompt', () => {

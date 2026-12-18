@@ -10,7 +10,7 @@ import {useRegisterTabSwitchGuard} from '@libs/Navigation/TabSwitchGuardContext'
 import type {NavigationAction} from '@react-navigation/native';
 
 import {useFocusEffect, usePreventRemove} from '@react-navigation/native';
-import {useEffect, useRef} from 'react';
+import {useRef} from 'react';
 import {BackHandler} from 'react-native';
 
 import type {DiscardChangesConfirmation} from './types';
@@ -44,17 +44,6 @@ function useDiscardChangesConfirmation({
     const shouldPreventRemove = (shouldPromptWhenUnfocused || isFocused) && getHasUnsavedChanges();
 
     useRegisterTabSwitchGuard(routeName, hasUnsavedChanges, onTabSwitchDiscard, onCancel);
-
-    // Signing out closes the prompt without an answer, so code that waits for one has to be released here
-    useEffect(
-        () => () => {
-            if (!isDiscardModalOpen.current) {
-                return;
-            }
-            settleDiscardPrompt(false);
-        },
-        [],
-    );
 
     const showDiscardModal = (blockedAction?: NavigationAction) => {
         blockedNavigationAction.current = blockedAction;
