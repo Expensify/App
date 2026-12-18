@@ -6811,8 +6811,9 @@ function resolveCanEditFieldOfMoneyRequest({
     const isUnreportedExpense = !transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
 
     // Legacy/imported unreported transactions may not have an IOU report action, so bypass the action guard and allow moving them to a report.
+    // Moving an unreported managed card expense is open to card admins even when only the cardholder may edit its details, so it skips the edit check below.
     const isUnreportedLegacyTransaction = !reportAction && isUnreportedExpense;
-    if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedLegacyTransaction) {
+    if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedExpense && (isUnreportedLegacyTransaction || isManagedCardTransaction(transaction))) {
         return canUnreportedBeMoved(transaction, allPolicies);
     }
 
@@ -6822,11 +6823,6 @@ function resolveCanEditFieldOfMoneyRequest({
 
     if (!moneyRequestAction && !isActionlessReportedExpense) {
         return false;
-    }
-
-    // Moving an unreported managed card expense to a report is open to card admins even when only the cardholder may edit its details, so it skips the edit check below.
-    if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedExpense && isManagedCardTransaction(transaction)) {
-        return canUnreportedBeMoved(transaction, allPolicies);
     }
 
     const canEditRequest = resolveCanEditMoneyRequest(
