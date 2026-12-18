@@ -72,8 +72,8 @@ type CreatePolicyTagParams = {
     reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
-function getEnabledPolicyTagsCount(policyTagList: PolicyTagList | undefined) {
-    return Object.values(policyTagList?.tags ?? {}).filter((tag) => tag.enabled && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
+function getEnabledPolicyTagsCount(policyTagList: PolicyTagList) {
+    return Object.values(policyTagList.tags ?? {}).filter((tag) => tag.enabled && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
 }
 
 function openPolicyTagsPage(policyID: string) {
@@ -159,7 +159,7 @@ function createPolicyTag({
     const policyTagListName = String(policyTag?.name);
     const newTagName = PolicyUtils.escapeTagName(tagName);
     // Restore the required toggle only for the first tag created after the switch-level cleanup.
-    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && getEnabledPolicyTagsCount(policyTag) === 0;
+    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && (!policyTag || getEnabledPolicyTagsCount(policyTag) === 0);
     const policyRequiresTagOptimisticData: Partial<Policy> = shouldRestoreRequiresTag ? {requiresTag: true} : {};
     const tagListsOptimisticData = {
         [policyTagListName]: {
