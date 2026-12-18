@@ -56,7 +56,7 @@ Use groups when multiple users need the same access.
 
 1. Go to **Program > Company > People > Groups and roles**.
 2. Select the **Groups** tab.
-3. Click **Add group**.
+3. Select **Create group**.
 4. Enter a group name and description.
 5. Click **Create**.
 
@@ -91,9 +91,9 @@ For example, if one selected role supports Organization and Trip Template but an
 2. Select the **Groups** tab.
 3. Select the group you want to manage.
 4. Select the **Members** tab.
-5. Click **Add members**.
-6. Select the users you want to add.
-7. Confirm your changes.
+5. Select **Add members**, then select **Add manually**.
+6. Search for and select the users you want to add.
+7. Select **Add**.
 
 Members receive the roles and scopes assigned to the group.
 
@@ -108,9 +108,22 @@ Users must already be provisioned to Expensify Travel before they'll appear as a
 3. Select the group you want to manage.
 4. Select the **Members** tab.
 5. Click the delete icon next to the user you want to remove.
-6. Confirm the change.
+6. Select **Remove** to confirm.
 
 Removing a user from a group removes the access they received through that group. If the user receives the same or overlapping access from another group or a directly assigned role, that access remains.
+
+---
+
+## How to remove a role from a group
+
+1. Go to **Program > Company > People > Groups and roles**.
+2. Select the **Groups** tab.
+3. Select the group you want to manage.
+4. Select the **Roles and scopes** tab.
+5. Select the delete icon next to the role you want to remove.
+6. Select **Remove** to confirm.
+
+Members lose the access they received through that role in this group. If a member receives the same role from another group or a direct role assignment, that access remains.
 
 ---
 
