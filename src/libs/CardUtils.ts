@@ -10,6 +10,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -1480,7 +1481,7 @@ function getIssueNewCardDataFromCard(
     card: Card,
     assigneeEmail: string,
     currency: string,
-    spendRuleID: string | undefined,
+    spendRule: SpendRuleForm | undefined,
     assigneeTimeZone: SelectedTimezone | undefined,
 ): Partial<IssueNewCardData> {
     const isVirtual = !!card.nameValuePairs?.isVirtual;
@@ -1494,9 +1495,19 @@ function getIssueNewCardDataFromCard(
         cardTitle: card.nameValuePairs?.cardTitle,
         validFrom: isVirtual && card.nameValuePairs?.validFrom ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validFrom, assigneeTimeZone) : undefined,
         validThru: isVirtual && card.nameValuePairs?.validThru ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validThru, assigneeTimeZone) : undefined,
-        spendRuleEnabled: !!spendRuleID,
-        spendRuleOption: spendRuleID ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING : undefined,
-        spendRuleID,
+        spendRuleEnabled: !!spendRule,
+        // A rule drops out of Copy existing once its last card is deactivated, so it's copied as a new rule
+        spendRuleOption: spendRule ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW : undefined,
+        spendRuleValue: spendRule
+            ? {
+                  restrictionAction: spendRule.restrictionAction,
+                  merchantNames: spendRule.merchantNames,
+                  merchantMatchTypes: spendRule.merchantMatchTypes,
+                  categories: spendRule.categories,
+                  currencies: spendRule.currencies,
+                  maxAmount: spendRule.maxAmount,
+              }
+            : undefined,
     };
 }
 
