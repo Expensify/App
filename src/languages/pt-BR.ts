@@ -12595,6 +12595,9 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 reimbursementHeld: 'Pagamento em espera enquanto nosso parceiro conclui uma análise. Aguarde outra atualização. Converse com o <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento liberado; os fundos devem chegar até ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento liberado.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Uma transação${merchant ? ` em ${merchant}` : ''}${amount ? ` (${amount})` : ''} foi recusada por suspeita de fraude.`;
+                },
             },
             error: {
                 invalidCredentials: 'Credenciais inválidas, verifique a configuração da sua conexão.',

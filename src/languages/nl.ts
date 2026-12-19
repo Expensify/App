@@ -12591,6 +12591,9 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 reimbursementHeld: 'Betaling in de wacht terwijl onze partner een beoordeling afrondt. Wacht op een volgende update. Chat met <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Betaling vrijgegeven, het geld wordt verwacht uiterlijk ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Betaling vrijgegeven.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Een transactie${merchant ? ` bij ${merchant}` : ''}${amount ? ` (${amount})` : ''} is geweigerd wegens een vermoeden van fraude.`;
+                },
             },
             error: {
                 invalidCredentials: 'Ongeldige inloggegevens, controleer de configuratie van je verbinding.',

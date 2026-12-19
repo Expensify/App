@@ -12423,6 +12423,9 @@ ${reportName}`,
                     'パートナーによる審査が完了するまで支払いを保留しています。続報をお待ちください。<concierge-link>Concierge</concierge-link>にチャットでお問い合わせください。',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `支払いは送金されました。資金は${expectedDate}までに到着する見込みです。`,
                 reimbursementReleasedWithoutDate: '支払いが実行されました。',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `取引${merchant ? `（加盟店：${merchant}）` : ''}${amount ? `（${amount}）` : ''}は不正利用の疑いがあるため、承認が拒否されました。`;
+                },
             },
             error: {
                 invalidCredentials: '認証情報が無効です。接続の設定を確認してください。',
