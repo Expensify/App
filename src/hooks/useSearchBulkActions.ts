@@ -3043,6 +3043,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     return;
                 }
 
+                const updatedReports = new Map<string, Report>();
                 for (const transactionID of selectedTransactionsKeys) {
                     const childReportID = selectedTransactions[transactionID].reportAction?.childReportID;
                     if (!childReportID) {
@@ -3051,11 +3052,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     }
                     const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
                     const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransactions[transactionID].transaction;
-                    unholdRequest({
+                    const updatedReport = unholdRequest({
                         transactionID,
                         reportID: childReportID,
                         transaction,
-                        transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                        transactionReport: updatedReports.get(transaction?.reportID ?? '') ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
                         report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
                         policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedTransactions[transactionID].policyID}`],
                         isOffline,
@@ -3066,6 +3067,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         delegateAccountID,
                         rules,
                     });
+                    if (updatedReport) {
+                        updatedReports.set(updatedReport.reportID, updatedReport);
+                    }
                 }
                 clearSelectedTransactions();
             },

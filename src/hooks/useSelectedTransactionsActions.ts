@@ -399,6 +399,7 @@ function useSelectedTransactionsActions({
                         return;
                     }
 
+                    const updatedReports = new Map<string, Report>();
                     for (const transactionID of selectedTransactionIDs) {
                         const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
                         const action = getTransactionIOUAction(transaction, transactionID);
@@ -406,11 +407,11 @@ function useSelectedTransactionsActions({
                             continue;
                         }
                         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
-                        unholdRequest({
+                        const updatedReport = unholdRequest({
                             transactionID,
                             transaction,
                             reportID: action.childReportID,
-                            transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                            transactionReport: updatedReports.get(transaction?.reportID ?? '') ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
                             report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`],
                             policy,
                             isOffline,
@@ -421,6 +422,9 @@ function useSelectedTransactionsActions({
                             delegateAccountID,
                             rules,
                         });
+                        if (updatedReport) {
+                            updatedReports.set(updatedReport.reportID, updatedReport);
+                        }
                     }
                     clearSelectedTransactions(true);
                 },
