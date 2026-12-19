@@ -43,6 +43,7 @@ exports[`Column availability single source of truth the derived picker lists mat
   "paid",
   "posted",
   "exported",
+  "exportFailed",
   "merchant",
   "vendor",
   "description",

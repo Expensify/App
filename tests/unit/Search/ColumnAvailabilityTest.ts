@@ -149,6 +149,7 @@ describe('Column availability single source of truth', () => {
             TABLE_COLUMNS.APPROVED,
             TABLE_COLUMNS.PAID,
             TABLE_COLUMNS.EXPORTED,
+            TABLE_COLUMNS.EXPORT_FAILED,
             TABLE_COLUMNS.EXPORTED_TO,
             TABLE_COLUMNS.FROM,
             TABLE_COLUMNS.TO,

@@ -384,6 +384,7 @@ const transactionColumnNamesToSortingProperty: TransactionSorting = {
     [CONST.SEARCH.TABLE_COLUMNS.PAID]: 'paid' as const,
     [CONST.SEARCH.TABLE_COLUMNS.POSTED]: 'posted' as const,
     [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: 'exported' as const,
+    [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: 'exportFailed' as const,
     [CONST.SEARCH.TABLE_COLUMNS.TAG]: 'tag' as const,
     [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: 'formattedMerchant' as const,
     [CONST.SEARCH.TABLE_COLUMNS.VENDOR]: null,
@@ -433,6 +434,7 @@ const expenseReportColumnNamesToSortingProperty: ExpenseReportSorting = {
     [CONST.SEARCH.TABLE_COLUMNS.PAID]: 'paid' as const,
     [CONST.SEARCH.TABLE_COLUMNS.PAID_BY]: 'formattedPaidBy' as const,
     [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: 'exported' as const,
+    [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: 'exportFailed' as const,
     [CONST.SEARCH.TABLE_COLUMNS.STATUS]: 'formattedStatus' as const,
     [CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS]: 'formattedPaidStatus' as const,
     [CONST.SEARCH.TABLE_COLUMNS.TITLE]: 'reportName' as const,
@@ -2199,6 +2201,7 @@ function getTransactionsSections({
                 paid,
                 posted,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
+                exportFailed: getExportFailedDate(data, transactionItem.reportID),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated,
@@ -2332,6 +2335,20 @@ function getPolicyFromKey(data: OnyxTypes.SearchResults['data'], report: OnyxTyp
  */
 function getReportNameValuePairsFromKey(data: OnyxTypes.SearchResults['data'], report: OnyxTypes.Report) {
     return data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`] ?? undefined;
+}
+
+/**
+ * Returns the UTC time of the current failed export of the report in the database format, or an empty string.
+ */
+function getExportFailedDate(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): string {
+    if (!reportID) {
+        return '';
+    }
+    const exportFailedTime = Number(data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.exportFailedTime);
+    if (!exportFailedTime) {
+        return '';
+    }
+    return DateUtils.getDBTime(exportFailedTime / CONST.MICROSECONDS_PER_MS);
 }
 
 /**
@@ -3309,6 +3326,7 @@ function getReportSections({
                     from: fromDetails,
                     to: (toDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     exported: lastExportedActionByReportID.get(reportItem.reportID)?.created ?? '',
+                    exportFailed: getExportFailedDate(data, reportItem.reportID),
                     submitted: getSubmittedDate(reportItem, actions),
                     approved: getApprovedDate(reportItem, actions),
                     exportedTo: getExportedToSortValue(exportedToNamesByReportID, reportItem.reportID),
@@ -3410,6 +3428,7 @@ function getReportSections({
                 approved: report ? getApprovedDate(report, actions) : undefined,
                 paid: report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
+                exportFailed: getExportFailedDate(data, transactionItem.reportID),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated || shouldShowYearCreatedReport,
@@ -5379,6 +5398,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.posted';
         case CONST.SEARCH.TABLE_COLUMNS.EXPORTED:
             return 'search.filters.exported';
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            return 'search.filters.exportFailed';
         case CONST.SEARCH.TABLE_COLUMNS.MERCHANT:
             return 'common.merchant';
         case CONST.SEARCH.TABLE_COLUMNS.VENDOR:
@@ -8085,6 +8106,7 @@ function getColumnsToShow({
               [CONST.SEARCH.TABLE_COLUMNS.STATUS]: true,
               [CONST.SEARCH.TABLE_COLUMNS.POSTED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: false,
+              [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.SUBMITTED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.APPROVED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: false,

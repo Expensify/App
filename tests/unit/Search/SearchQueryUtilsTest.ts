@@ -5845,6 +5845,22 @@ describe('SearchQueryUtils', () => {
         });
     });
 
+    describe('export-failed column parser round trip', () => {
+        test('reads the user-friendly export-failed column as the Export failed column, and keeps it through a round trip', () => {
+            // Given a report query that shows the Export failed column by its user-friendly name and sorts by it
+            const query = `type:expense-report columns:date,export-failed sort-by:${CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED}`;
+
+            // When it is parsed and then rebuilt into a query string and parsed again
+            const parsed = buildSearchQueryJSON(query);
+            const roundTripped = buildSearchQueryJSON(buildSearchQueryString(parsed));
+
+            // Then both parses send the column key that the backend reads, and keep the sort on it
+            expect(parsed?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED);
+        });
+    });
+
     describe('shouldResetSort', () => {
         test('returns true when groupBy changes', () => {
             expect(shouldResetSort({newGroupBy: 'week', oldGroupBy: 'month'})).toBe(true);
