@@ -14721,6 +14721,7 @@ const translations = {
         domainMembers: 'Domain members',
         members: {
             title: 'Members',
+            accountMergeRequestDenied: 'Account merge denied.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {

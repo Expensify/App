@@ -13867,6 +13867,7 @@ ${reportName}`,
         domainMembers: 'ドメインメンバー',
         members: {
             title: 'メンバー',
+            accountMergeRequestDenied: 'アカウントの統合は拒否されました。',
             findMember: 'メンバーを検索',
             addMember: 'メンバーを追加',
             allMembers: 'すべてのメンバー',

@@ -14077,6 +14077,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         domainMembers: 'Membri del dominio',
         members: {
             title: 'Membri',
+            accountMergeRequestDenied: 'Unione dell’account negata.',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',
             allMembers: 'Tutti i membri',
