@@ -1294,9 +1294,14 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
         },
         yourSpend: {
-            title: 'Ihre Ausgaben',
             awaitingApproval: 'Ausstehende Genehmigung',
             repaidLast30Days: 'Letzte 30 Tage zurückgezahlt',
+            reimbursementsTitle: 'Erstattungen',
+            companySpendTitle: 'Unternehmensausgaben',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Karte • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Karte • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Verbleibendes Limit: ${amount}`,
+            viewAll: 'Alle anzeigen',
         },
         seeMore: ({count}: {count: number}) => `${count} weitere anzeigen`,
         recentlyAddedSection: {

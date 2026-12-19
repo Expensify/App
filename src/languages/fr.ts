@@ -1293,9 +1293,14 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadAppSubText: 'Scannez des reçus, soumettez des dépenses et approuvez des notes de frais où que vous soyez.',
         },
         yourSpend: {
-            title: 'Vos dépenses',
             awaitingApproval: 'En attente d’approbation',
             repaidLast30Days: 'Remboursé 30 derniers jours',
+            reimbursementsTitle: 'Remboursements',
+            companySpendTitle: 'Dépenses de l’entreprise',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Carte Expensify • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Carte • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Plafond restant : ${amount}`,
+            viewAll: 'Tout afficher',
         },
         seeMore: ({count}: {count: number}) => `Voir ${count} de plus`,
         recentlyAddedSection: {

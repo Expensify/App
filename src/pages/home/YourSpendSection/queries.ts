@@ -33,22 +33,34 @@ function buildRepaidLast30DaysQuery(accountID: number): string {
     });
 }
 
-function buildRecentCardTransactionsQuery(accountID: number, cardID: number): string {
+// Personal cards sit under "Reimbursements", so they count only the spend the member gets paid back for.
+function getReimbursableFilter(isReimbursableOnly: boolean) {
+    return isReimbursableOnly ? {reimbursable: CONST.SEARCH.BOOLEAN.YES} : {};
+}
+
+// Same filters as each card's own stat, so "View all" covers the spend of the cards Home leaves out.
+function buildCardsViewAllQuery(accountID: number, cardIDs: number[], isReimbursableOnly: boolean): string {
     return buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
         from: [String(accountID)],
-        cardID: [String(cardID)],
+        cardID: cardIDs.map(String),
+        ...getReimbursableFilter(isReimbursableOnly),
         [FILTER_KEYS.DATE_AFTER]: get30DaysAgoDateString(),
     });
 }
 
-function buildCardGroupQuery(accountID: number): string {
+function buildRecentCardTransactionsQuery(accountID: number, cardID: number, isReimbursableOnly: boolean): string {
+    return buildCardsViewAllQuery(accountID, [cardID], isReimbursableOnly);
+}
+
+function buildCardGroupQuery(accountID: number, isReimbursableOnly: boolean): string {
     return buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
         from: [String(accountID)],
+        ...getReimbursableFilter(isReimbursableOnly),
         [FILTER_KEYS.DATE_AFTER]: get30DaysAgoDateString(),
         groupBy: CONST.SEARCH.GROUP_BY.CARD,
     });
 }
 
-export {buildAwaitingApprovalQuery, buildRepaidLast30DaysQuery, buildRecentCardTransactionsQuery, buildCardGroupQuery};
+export {buildAwaitingApprovalQuery, buildRepaidLast30DaysQuery, buildRecentCardTransactionsQuery, buildCardsViewAllQuery, buildCardGroupQuery};

@@ -1,13 +1,16 @@
+import type {SearchQueryJSON} from '@components/Search/types';
+
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getDisplayableExpensifyCards, getDisplayableThirdPartyCards, isPersonalCard, lastFourNumbersFromCardName} from '@libs/CardUtils';
+import {getCardOrFeedCurrency, getDisplayableExpensifyCards, getDisplayableThirdPartyCards, isPersonalCard, lastFourNumbersFromCardName} from '@libs/CardUtils';
 import {arePaymentsEnabled, isPaidGroupPolicy} from '@libs/PolicyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSnapshotFooterTotal, isGroupEntry} from '@libs/SearchUIUtils';
@@ -15,7 +18,7 @@ import {getSnapshotFooterTotal, isGroupEntry} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Card, Policy, Report} from '@src/types/onyx';
+import type {Card, ExpensifyCardSettings, Policy, Report} from '@src/types/onyx';
 import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {AnyRequest} from '@src/types/onyx/Request';
 import type SearchResults from '@src/types/onyx/SearchResults';
@@ -48,6 +51,12 @@ type YourSpendCardRow = {
     // limit is configured or for third-party rows. Suppresses the limit indicator.
     spentFraction: number | undefined;
 
+    // Unspent part of the Expensify Card's limit, never below 0. Set whenever `spentFraction` is.
+    remainingLimit: number | undefined;
+
+    // The card's own currency, which the limit is in. The spend `currency` above comes from the search group instead.
+    limitCurrency: string;
+
     kind: YourSpendCardKind;
     bank: CardFeedWithNumber;
 
@@ -57,9 +66,12 @@ type YourSpendCardRow = {
     // `isPersonalCard` semantics (no `fundID`, `fundID === '0'`, or CSV bank). Personal
     // cards render the bare bank artwork. Employer-feed cards key the icon by `feed|domainID`.
     isPersonal: boolean;
+
+    // Personal third-party cards the member pays off themselves. They render under "Reimbursements" and count only reimbursable spend.
+    isReimbursement: boolean;
 };
 
-type TaggedCard = {card: Card; kind: YourSpendCardKind};
+type TaggedCard = {card: Card; kind: YourSpendCardKind; isReimbursement: boolean};
 
 type YourSpendApplicability = {
     isApprovalApplicable: boolean;
@@ -374,6 +386,62 @@ function isUnconfirmedTotal(searchResults: OnyxEntry<SearchResults>): boolean {
     return !!searchResults && getSnapshotFooterTotal(searchResults.search) !== CONST.SEARCH.FOOTER_TOTAL.TOTAL;
 }
 
+type BuildCardRowsParams = {
+    displayableCards: TaggedCard[];
+    companyCardTotalsByCardID: Record<number, YourSpendRowTotals> | undefined;
+    reimbursableCardTotalsByCardID: Record<number, YourSpendRowTotals> | undefined;
+    accountID: number;
+    getCardSettings: (fundID: string) => OnyxEntry<ExpensifyCardSettings>;
+};
+
+function buildCardRows({displayableCards, companyCardTotalsByCardID, reimbursableCardTotalsByCardID, accountID, getCardSettings}: BuildCardRowsParams): YourSpendCardRow[] {
+    const cardRows = displayableCards.reduce<YourSpendCardRow[]>((acc, {card, kind, isReimbursement}) => {
+        const totals = (isReimbursement ? reimbursableCardTotalsByCardID : companyCardTotalsByCardID)?.[card.cardID];
+        if (!totals) {
+            return acc;
+        }
+
+        // Fallback for third-party cards with empty `lastFourPAN` and digits in `cardName`
+        // (e.g. "CREDIT CARD...1234". No-space names fall through to ""). Ternary so
+        // empty-string `lastFourPAN` also falls through.
+        const lastFour = card.lastFourPAN ? card.lastFourPAN : lastFourNumbersFromCardName(card.cardName);
+        if (!lastFour) {
+            return acc;
+        }
+
+        let spentFraction: number | undefined;
+        let remainingLimit: number | undefined;
+        if (kind === YOUR_SPEND_CARD_KIND.EXPENSIFY) {
+            const unapprovedExpenseLimit = card.nameValuePairs?.unapprovedExpenseLimit;
+            // Without `availableSpend` we can't tell how much is left, so the bar stays hidden rather than reading as fully spent.
+            if (unapprovedExpenseLimit && card.availableSpend !== undefined) {
+                remainingLimit = Math.max(card.availableSpend, 0);
+                spentFraction = 1 - card.availableSpend / unapprovedExpenseLimit;
+            }
+        }
+        acc.push({
+            cardID: card.cardID,
+            lastFour,
+            query: buildRecentCardTransactionsQuery(accountID, card.cardID, isReimbursement),
+            total: totals.total,
+            currency: totals.currency,
+            spentFraction,
+            remainingLimit,
+            // A UK/EU card may carry no currency of its own, so its program settings decide the limit's currency, as on the card's Wallet page.
+            limitCurrency: getCardOrFeedCurrency(card, kind === YOUR_SPEND_CARD_KIND.EXPENSIFY && card.fundID ? getCardSettings(card.fundID) : undefined),
+            kind,
+            bank: card.bank,
+            fundID: card.fundID,
+            isPersonal: isPersonalCard(card),
+            isReimbursement,
+        });
+        return acc;
+    }, []);
+    // `sort` is stable, so cards with equal spend keep the order above.
+    cardRows.sort((first, second) => (second.total ?? 0) - (first.total ?? 0));
+    return cardRows;
+}
+
 function getYourSpendRowState({isApplicable, isOffline, searchResults}: GetYourSpendRowStateParams): YourSpendRowState {
     if (!isApplicable) {
         return YOUR_SPEND_ROW_STATE.HIDDEN;
@@ -450,49 +518,33 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const expensifyCards = getDisplayableExpensifyCards(cardList);
     const thirdPartyCards = getDisplayableThirdPartyCards(cardList, {cardsWithBrokenFeedConnection, personalCardsWithBrokenConnection});
 
-    // Ordering invariant: Expensify Card rows first, then third-party rows.
+    // Expensify Card rows come first so cards with equal spend keep that order after the spend sort below.
     const displayableCards: TaggedCard[] = [
-        ...expensifyCards.map((card): TaggedCard => ({card, kind: YOUR_SPEND_CARD_KIND.EXPENSIFY})),
-        ...thirdPartyCards.map((card): TaggedCard => ({card, kind: YOUR_SPEND_CARD_KIND.THIRD_PARTY})),
+        ...expensifyCards.map((card): TaggedCard => ({card, kind: YOUR_SPEND_CARD_KIND.EXPENSIFY, isReimbursement: false})),
+        ...thirdPartyCards.map((card): TaggedCard => ({card, kind: YOUR_SPEND_CARD_KIND.THIRD_PARTY, isReimbursement: isPersonalCard(card)})),
     ];
+    const hasCompanyCards = displayableCards.some(({isReimbursement}) => !isReimbursement);
+    const hasReimbursementCards = displayableCards.some(({isReimbursement}) => isReimbursement);
 
-    const cardGroupQueryJSON = displayableCards.length > 0 ? buildSearchQueryJSON(buildCardGroupQuery(accountID)) : undefined;
-    const [cardTotalsByCardID] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${cardGroupQueryJSON?.hash}`, {selector: getCardTotalsByCardID});
-    useShowSearchSnapshots([approvalQueryJSON?.hash, paymentQueryJSON?.hash, cardGroupQueryJSON?.hash].filter((hash): hash is number => hash !== undefined));
+    const companyCardGroupQueryJSON = hasCompanyCards ? buildSearchQueryJSON(buildCardGroupQuery(accountID, false)) : undefined;
+    const reimbursableCardGroupQueryJSON = hasReimbursementCards ? buildSearchQueryJSON(buildCardGroupQuery(accountID, true)) : undefined;
+    const companyCardGroupSnapshotKey = companyCardGroupQueryJSON ? (`${ONYXKEYS.COLLECTION.SNAPSHOT}${companyCardGroupQueryJSON.hash}` as const) : undefined;
+    const reimbursableCardGroupSnapshotKey = reimbursableCardGroupQueryJSON ? (`${ONYXKEYS.COLLECTION.SNAPSHOT}${reimbursableCardGroupQueryJSON.hash}` as const) : undefined;
+    useShowSearchSnapshots(
+        [approvalQueryJSON?.hash, paymentQueryJSON?.hash, companyCardGroupQueryJSON?.hash, reimbursableCardGroupQueryJSON?.hash].filter((hash): hash is number => hash !== undefined),
+    );
 
-    const cardRows: YourSpendCardRow[] = displayableCards.reduce<YourSpendCardRow[]>((acc, {card, kind}) => {
-        const totals = cardTotalsByCardID?.[card.cardID];
-        if (!totals) {
-            return acc;
-        }
-
-        // Fallback for third-party cards with empty `lastFourPAN` and digits in `cardName`
-        // (e.g. "CREDIT CARD...1234". No-space names fall through to ""). Ternary so
-        // empty-string `lastFourPAN` also falls through.
-        const lastFour = card.lastFourPAN ? card.lastFourPAN : lastFourNumbersFromCardName(card.cardName);
-        if (!lastFour) {
-            return acc;
-        }
-
-        let spentFraction: number | undefined;
-        if (kind === YOUR_SPEND_CARD_KIND.EXPENSIFY) {
-            const unapprovedExpenseLimit = card.nameValuePairs?.unapprovedExpenseLimit;
-            spentFraction = unapprovedExpenseLimit ? 1 - (card.availableSpend ?? 0) / unapprovedExpenseLimit : undefined;
-        }
-        acc.push({
-            cardID: card.cardID,
-            lastFour,
-            query: buildRecentCardTransactionsQuery(accountID, card.cardID),
-            total: totals.total,
-            currency: totals.currency,
-            spentFraction,
-            kind,
-            bank: card.bank,
-            fundID: card.fundID,
-            isPersonal: isPersonalCard(card),
-        });
-        return acc;
-    }, []);
+    // One selector reads the card-group snapshots and only the shown Expensify Cards' program settings, so an unrelated
+    // card-program update doesn't rerender Home.
+    const cardRows = useOnyxState((state) =>
+        buildCardRows({
+            displayableCards,
+            companyCardTotalsByCardID: getCardTotalsByCardID(companyCardGroupSnapshotKey ? state[companyCardGroupSnapshotKey] : undefined),
+            reimbursableCardTotalsByCardID: getCardTotalsByCardID(reimbursableCardGroupSnapshotKey ? state[reimbursableCardGroupSnapshotKey] : undefined),
+            accountID,
+            getCardSettings: (fundID) => state[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`],
+        }),
+    );
 
     const approvalRowStateRaw = getYourSpendRowState({isApplicable: isApprovalApplicable, isOffline, searchResults: approvalSearchResults});
     const paymentRowStateRaw = getYourSpendRowState({isApplicable: isPaymentApplicable, isOffline, searchResults: paymentSearchResults});
@@ -566,12 +618,12 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const {state: paymentRowState, totals: paymentTotals} = useOfflineFrozenSpendRow(isOffline, isPaymentApplicable, paymentRowStateLive, paymentTotalsLive, paymentQueryJSON?.hash);
 
     // One key per search, so a card charge does not also refetch the approval and payment totals.
-    const fireCardSearch = () => {
-        if (isOffline || !cardGroupQueryJSON) {
+    const fireCardGroupSearch = (queryJSON: SearchQueryJSON | undefined) => {
+        if (isOffline || !queryJSON) {
             return;
         }
         search({
-            queryJSON: cardGroupQueryJSON,
+            queryJSON,
             searchKey: undefined,
             offset: 0,
             isLoading: false,
@@ -608,7 +660,12 @@ function useYourSpendData(): UseYourSpendDataReturn {
         });
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature?.cardExpenses ?? 0].join('|'), fireCardSearch);
+    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, companyCardGroupQueryJSON?.hash, spendDataSignature?.cardExpenses ?? 0].join('|'), () =>
+        fireCardGroupSearch(companyCardGroupQueryJSON),
+    );
+    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, reimbursableCardGroupQueryJSON?.hash, spendDataSignature?.cardExpenses ?? 0].join('|'), () =>
+        fireCardGroupSearch(reimbursableCardGroupQueryJSON),
+    );
     useTabFocusedRefresh(
         SCREENS.HOME,
         // The expense counter catches edits on a report that is already outstanding, which leave the report list unchanged.
@@ -631,3 +688,4 @@ function useYourSpendData(): UseYourSpendDataReturn {
 }
 
 export {YOUR_SPEND_CARD_KIND, YOUR_SPEND_ROW_STATE, getYourSpendApplicability, getYourSpendReportsSignature, getYourSpendRowState, useYourSpendData};
+export type {YourSpendCardRow, YourSpendRowState, YourSpendRowTotals};

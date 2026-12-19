@@ -1279,9 +1279,14 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadAppSubText: '領収書をスキャンして経費を提出し、外出先でもレポートを承認できます。',
         },
         yourSpend: {
-            title: 'あなたの支出',
             awaitingApproval: '承認待ち',
             repaidLast30Days: '過去30日間の返済',
+            reimbursementsTitle: '精算',
+            companySpendTitle: '会社の支出',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify カード・${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `カード・${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `残りの上限額：${amount}`,
+            viewAll: 'すべて表示',
         },
         seeMore: ({count}: {count: number}) => `さらに${count}件表示`,
         recentlyAddedSection: {

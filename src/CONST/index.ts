@@ -11546,7 +11546,7 @@ const CONST = {
     },
 
     HOME: {
-        // Maximum number of items in TimeSensitiveSection and YourSpendSection. Any extra items are revealed via the expand toggle button.
+        // Maximum number of items in TimeSensitiveSection. Any extra items are revealed via the expand toggle button.
         SECTION_VISIBLE_LIMIT: 5,
 
         // Cutoff for the "For You" new-vs-old segment: users whose free trial started on/after this date have the empty section hidden.
