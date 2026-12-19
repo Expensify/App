@@ -73,7 +73,10 @@ type Exhaustive<Actual, Declared> = [Actual] extends [Declared]
     : {returnsButIsNotDeclared: Exclude<Actual, Declared>};
 
 const RETURNING_EXPORTS_BY_MODULE = {
-    Split: true satisfies Exhaustive<ReturningExports<typeof SplitActions>, 'createSplitsAndOnyxData' | 'planDistanceRequest' | 'resolveOptimisticSplitChatReportID'>,
+    Split: true satisfies Exhaustive<
+        ReturningExports<typeof SplitActions>,
+        'createSplitsAndOnyxData' | 'getExistingSplitChatReportID' | 'planDistanceRequest' | 'resolveOptimisticSplitChatReportID'
+    >,
     SplitTransactionUpdate: true satisfies Exhaustive<
         ReturningExports<typeof SplitTransactionUpdateActions>,
         'getExpenseReportIDsEmptiedBySplitUpdate' | 'hasEditableSplitExpenseLeft' | 'willSplitUpdateEmptyExpenseReport'
