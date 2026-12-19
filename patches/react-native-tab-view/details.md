@@ -62,3 +62,19 @@
 - Upstream PR/issue: 🛑
 - E/App issue: https://github.com/Expensify/App/issues/91610
 - PR Introducing Patch: [#97754](https://github.com/Expensify/App/pull/97754)
+
+### [react-native-tab-view+4.3.2+006+end-web-tab-spring-at-rest.patch](react-native-tab-view+4.3.2+006+end-web-tab-spring-at-rest.patch)
+
+- Reason:
+    ```
+    On web, the pager (PanResponderAdapter) slides with a spring that has no rest thresholds, so React Native's
+    0.001 defaults apply. The slide looks finished after about 0.5s, but the spring keeps moving in sub-pixel steps
+    for about another 0.5s before it reports `finished`, and only then is `onTabSelect` called. Start chat focuses
+    the Chat/Room input from `onTabSelect`, so the field got focus about 1s after a tab click and keys typed before
+    that were lost. This patch adds the rest thresholds that @react-navigation/stack's TransitionIOSSpec uses for
+    the same spring (restDisplacementThreshold: 10, restSpeedThreshold: 10), so the spring ends once the slide is
+    visually settled. Native uses PagerViewAdapter and is not affected.
+    ```
+- Upstream PR/issue: 🛑
+- E/App issue: https://github.com/Expensify/App/issues/110667
+- PR Introducing Patch: 🛑
