@@ -14,6 +14,7 @@ const mockConfig = {
     IS_USING_WEB_PROXY: false,
     EXPENSIFY: {
         DEFAULT_API_ROOT: 'https://www.expensify.com/',
+        SAML_URL: 'https://www.expensify.com/authentication/saml',
         DEFAULT_SECURE_API_ROOT: 'https://secure.expensify.com/',
         STAGING_API_ROOT: 'https://staging.expensify.com/',
         STAGING_SECURE_API_ROOT: 'https://staging-secure.expensify.com/',
@@ -143,6 +144,17 @@ describe('ApiUtils', () => {
     });
 
     describe('getCommandURL', () => {
+        it('redeems a SAML code on its issuing host', async () => {
+            // Given a staging app configured to use production SAML
+            await setActiveServer(CONST.SERVER.STAGING);
+
+            // When routing the code exchange
+            const url = ApiUtils.getCommandURL({command: 'SignInWithSAMLCode'});
+
+            // Then it goes to the production SAML host instead of the active app server
+            expect(url).toBe('https://www.expensify.com/api/SignInWithSAMLCode?');
+        });
+
         it('staging Ping → {root}api/Ping?', async () => {
             await setActiveServer(CONST.SERVER.STAGING);
             expect(ApiUtils.getCommandURL({command: 'Ping'} as CommandRequest)).toBe('https://staging.expensify.com/api/Ping?');
@@ -208,6 +220,22 @@ describe('ApiUtils', () => {
 
             expect(ApiUtils.isQAServerActive()).toBe(true);
             expect(ApiUtils.getApiRoot()).toBe('https://qa.exops.io/');
+        });
+    });
+
+    describe('doServersShareDatabase', () => {
+        it.each([
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING, true],
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.QA, false],
+            [CONST.SERVER.QA, CONST.SERVER.STAGING, false],
+            [CONST.SERVER.QA, CONST.SERVER.QA, true],
+        ])('%s and %s share a database: %s', (serverA, serverB, expected) => {
+            // Given two servers, where QA is the only one with its own database
+            // When checking whether a session carries over between them
+            const shareDatabase = ApiUtils.doServersShareDatabase(serverA, serverB);
+
+            // Then only production and staging, or the same server twice, share one
+            expect(shareDatabase).toBe(expected);
         });
     });
 });

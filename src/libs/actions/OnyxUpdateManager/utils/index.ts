@@ -2,7 +2,7 @@ import {getMissingOnyxUpdates} from '@libs/actions/App';
 import Log from '@libs/Log';
 
 import type {AnyDeferredUpdatesDictionary, AnyDetectGapAndSplitResult} from '@userActions/OnyxUpdateManager/types';
-import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
+import {getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData} from '@userActions/OnyxUpdates';
 
 import CONST from '@src/CONST';
 
@@ -104,6 +104,22 @@ function detectGapsAndSplit(lastUpdateIDFromClient: number): AnyDetectGapAndSpli
     return {applicableUpdates, updatesAfterGaps, latestMissingUpdateID};
 }
 
+/**
+ * Returns the deferred HTTPS responses that the client already covers and whose requests carry local Onyx data.
+ * A catch-up can cover a deferred response before it is replayed. The response's server data is then redundant, but its
+ * request's successData, failureData and finallyData never reached Onyx, so OnyxUpdates.apply still has to apply them.
+ */
+function getCoveredUpdatesWithRequestData(lastUpdateIDFromClient: number): AnyDeferredUpdatesDictionary {
+    const coveredUpdates: AnyDeferredUpdatesDictionary = {};
+    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
+        if (Number(lastUpdateID) > lastUpdateIDFromClient || update.type !== CONST.ONYX_UPDATE_TYPES.HTTPS || !hasRequestOnyxData(update.request)) {
+            continue;
+        }
+        coveredUpdates[Number(lastUpdateID)] = update;
+    }
+    return coveredUpdates;
+}
+
 // A catch-up queued behind staged WRITE updates lands only when the SequentialQueue flushes, which waits for the
 // OnyxUpdateManager to finish. It made progress, but deferred updates applied now would land before it and get rewound by it.
 function isFetchQueuedBehindStagedWrites(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
@@ -128,7 +144,10 @@ function validateAndApplyDeferredUpdates(
 
     Log.info('[DeferredUpdates] Processing deferred updates', false, {lastUpdateIDFromClient, previousParams});
 
-    const {applicableUpdates, updatesAfterGaps, latestMissingUpdateID} = detectGapsAndSplit(lastUpdateIDFromClient);
+    const {applicableUpdates: newUpdates, updatesAfterGaps, latestMissingUpdateID} = detectGapsAndSplit(lastUpdateIDFromClient);
+
+    // The covered updates have lower IDs than the new ones, so applyUpdates still dispatches them in update order
+    const applicableUpdates = {...getCoveredUpdatesWithRequestData(lastUpdateIDFromClient), ...newUpdates};
 
     // If there are no applicably deferred updates and no missing deferred updates,
     // we don't need to apply or re-fetch any updates. We can just unpause the queue by resolving.

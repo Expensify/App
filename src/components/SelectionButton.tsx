@@ -3,6 +3,9 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
+import type {Color, ThemeColors} from '@styles/theme/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -23,7 +26,8 @@ import PressableWithFeedback from './Pressable/PressableWithFeedback';
 
 // `onPress` is required, so every selection button needs a label. `RadioButton` passes a default one.
 type BaseSelectionButtonProps = Partial<ChildrenProps> &
-    WithRequiredSentryLabel & {
+    WithRequiredSentryLabel &
+    ForwardedFSClassProps & {
         /** A function that is called when the button is pressed */
         onPress: (event?: GestureResponderEvent | KeyboardEvent) => void;
 
@@ -41,17 +45,23 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         onMouseDown?: MouseEventHandler;
 
-        /** The size of the indicator container */
+        /** The size of the indicator container. Defaults to the size for the button's role */
         containerSize?: number;
 
         /** Override for the border radius of the indicator container (auto-derived from role by default) */
         containerBorderRadius?: number;
 
-        /** The size of the caret (checkmark) */
+        /** The size of the caret (checkmark). Defaults to the size for the button's role */
         caretSize?: number;
 
         accessibilityLabel: string;
         accessibilityHint?: string;
+
+        /** Native ID of the element that names the button, in place of its label. Not supported on iOS */
+        accessibilityLabelledBy?: string;
+
+        /** Native ID of the element that describes the button, read after its label. Web only */
+        accessibilityDescribedBy?: string;
 
         /** stop propagation of the mouse down event */
         shouldStopMouseDownPropagation?: boolean;
@@ -97,6 +107,33 @@ type SelectionButtonProps =
           role: typeof CONST.ROLE.RADIO;
       } & RadioButtonProps);
 
+type SelectionIndicator = {
+    size: number;
+    caretSize: number;
+    borderRadius: number;
+    getIconFill: (theme: ThemeColors) => Color;
+
+    /** Whether the indicator has the thin border that turns green on hover */
+    hasHoverBorder: boolean;
+};
+
+const INDICATOR_BY_ROLE = {
+    [CONST.ROLE.CHECKBOX]: {
+        size: variables.checkboxSize,
+        caretSize: variables.checkboxCaretSize,
+        borderRadius: variables.componentBorderRadiusSmall,
+        getIconFill: (theme) => theme.buttonSuccessText,
+        hasHoverBorder: true,
+    },
+    [CONST.ROLE.RADIO]: {
+        size: variables.radioButtonSize,
+        caretSize: variables.radioButtonCaretSize,
+        borderRadius: variables.componentBorderRadiusCircle,
+        getIconFill: (theme) => theme.textLight,
+        hasHoverBorder: false,
+    },
+} satisfies Record<SelectionButtonProps['role'], SelectionIndicator>;
+
 /**
  * Selection button that renders as either a checkbox (square) or radio button (circular)
  * based on the role prop. Border radius is automatically derived from role.
@@ -111,12 +148,15 @@ function SelectionButton({
     containerStyle,
     children = null,
     onMouseDown,
-    containerSize = 20,
+    containerSize,
     containerBorderRadius,
-    caretSize = 14,
+    caretSize,
     onPress,
     accessibilityLabel,
     accessibilityHint,
+    accessibilityLabelledBy,
+    accessibilityDescribedBy,
+    forwardedFSClass,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter,
     wrapperStyle,
@@ -131,7 +171,11 @@ function SelectionButton({
     const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Minus']);
 
-    const borderRadius = containerBorderRadius ?? (role === CONST.ROLE.RADIO ? variables.componentBorderRadiusCircle : variables.componentBorderRadiusSmall);
+    const indicator: SelectionIndicator = INDICATOR_BY_ROLE[role];
+    const borderRadius = containerBorderRadius ?? indicator.borderRadius;
+    const indicatorSize = containerSize ?? indicator.size;
+    const indicatorCaretSize = caretSize ?? indicator.caretSize;
+    const isSelected = isChecked || isIndeterminate;
 
     const handleSpaceOrEnterKey = (event: ViewKeyDownEvent) => {
         if (event.nativeEvent.code !== 'Space' && event.nativeEvent.code !== 'Enter') {
@@ -188,40 +232,51 @@ function SelectionButton({
             onKeyDown={handleSpaceOrEnterKey}
             tabIndex={tabIndex}
             role={role}
+            // Paint above the opaque indicator without applying the foreground ring's overflow clipping to custom children.
+            dataSet={role === CONST.ROLE.CHECKBOX && children == null ? {[CONST.INNER_BOX_SHADOW_ELEMENT]: true} : undefined}
             accessibilityState={{
                 checked: isIndeterminate ? 'mixed' : isChecked,
             }}
             aria-checked={isIndeterminate ? 'mixed' : isChecked}
             accessibilityLabel={accessibilityLabel}
             accessibilityHint={accessibilityHint}
+            accessibilityLabelledBy={accessibilityLabelledBy}
+            aria-describedby={accessibilityDescribedBy}
+            forwardedFSClass={forwardedFSClass}
             accessible={accessible}
             pressDimmingValue={1}
             wrapperStyle={wrapperStyle}
             sentryLabel={sentryLabel}
             shouldUseAutoHitSlop
         >
-            {children ?? (
-                <View
-                    style={[
-                        StyleUtils.getSelectionButtonContainerStyle(containerSize, borderRadius),
-                        containerStyle,
-                        (isChecked || isIndeterminate) && styles.checkedContainer,
-                        hasError && styles.borderColorDanger,
-                        disabled && styles.cursorDisabled,
-                        disabled && styles.buttonOpacityDisabled,
-                        (isChecked || isIndeterminate) && styles.borderColorFocus,
-                    ]}
-                >
-                    {(isChecked || isIndeterminate) && (
-                        <Icon
-                            src={isChecked ? icons.Checkmark : icons.Minus}
-                            fill={theme.textLight}
-                            height={caretSize}
-                            width={caretSize}
-                        />
-                    )}
-                </View>
-            )}
+            {({hovered}) =>
+                children ?? (
+                    <View
+                        style={[
+                            StyleUtils.getSelectionButtonContainerStyle(indicatorSize, borderRadius),
+                            indicator.hasHoverBorder && styles.checkboxBorder,
+                            indicator.hasHoverBorder && hovered && !disabled && StyleUtils.getBorderColorStyle(theme.success),
+                            containerStyle,
+                            isSelected && styles.checkedContainer,
+                            hasError && styles.borderColorDanger,
+                            disabled && styles.cursorDisabled,
+                            disabled && styles.buttonOpacityDisabled,
+                            isSelected && styles.borderColorFocus,
+                        ]}
+                    >
+                        {/* RN-web ignores hitSlop, so this child is what gives the pointer a minimum target on web */}
+                        <View style={styles.selectionButtonMinimumHitArea} />
+                        {isSelected && (
+                            <Icon
+                                src={isChecked ? icons.Checkmark : icons.Minus}
+                                fill={indicator.getIconFill(theme)}
+                                height={indicatorCaretSize}
+                                width={indicatorCaretSize}
+                            />
+                        )}
+                    </View>
+                )
+            }
         </PressableWithFeedback>
     );
 }

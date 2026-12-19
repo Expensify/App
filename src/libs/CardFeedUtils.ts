@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import type {CombinedCardFeeds} from '@src/hooks/useCardFeeds';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, Domain, ExpensifyCardSettings, PersonalDetailsList, Policy, WorkspaceCardsList} from '@src/types/onyx';
-import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
+import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CompanyCardFeedWithNumber, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -47,9 +47,9 @@ import {canMemberWrite, getPolicyForAssignedCard, isPolicyAdmin} from './PolicyU
 type AssignedCardForFeedAccess = Pick<Card, 'bank' | 'domainName' | 'fundID'>;
 
 type CardFilterItem = Partial<OptionData> & AdditionalCardProps & {isCardFeed?: boolean; correspondingCards?: string[]; cardFeedKey: string; plaidUrl?: string; keyForList: string};
-type CardFeedForDisplay = {
+type CardFeedForDisplay<TFeed extends CardFeedWithNumber = CardFeedWithNumber> = {
     id: string;
-    feed: CardFeedWithNumber;
+    feed: TFeed;
     fundID: string;
     name: string;
     country?: string;
@@ -443,8 +443,8 @@ function getVisibleCompanyCardFeedsForSelector(
     policies: OnyxCollection<Policy>,
     domains: OnyxCollection<Domain>,
     currentUserAccountID: number,
-): CardFeedForDisplay[] {
-    const visibleFeeds: CardFeedForDisplay[] = [];
+): Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> {
+    const visibleFeeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> = [];
     const seenFeedIDs = new Set<string>();
 
     // Precompute the fundIDs (policyAccountIDs) backed by non-deleted policies the user can administer.

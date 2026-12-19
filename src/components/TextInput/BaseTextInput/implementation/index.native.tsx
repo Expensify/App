@@ -15,6 +15,7 @@ import TextInputClearButton from '@components/TextInput/TextInputClearButton';
 import TextInputLabel from '@components/TextInput/TextInputLabel';
 import TextInputMeasurement from '@components/TextInput/TextInputMeasurement';
 
+import useInputFSClass from '@hooks/useInputFSClass';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -53,6 +54,9 @@ function BaseTextInput({
     errorText = '',
     iconLeft = null,
     icon = null,
+    onIconPress,
+    iconAccessibilityLabel,
+    iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     textInputContainerStyles,
     shouldApplyPaddingToContainer = true,
     touchableInputWrapperStyle,
@@ -316,8 +320,19 @@ function BaseTextInput({
     // Height fix is needed only for Text single line inputs
     const shouldApplyHeight = !shouldUseFullInputHeight && !isMultiline && !isMarkdownEnabled;
     const accessibilityLabel = [label, hint].filter(Boolean).join(', ');
+
+    const isIconPressable = !!onIconPress && !isReadOnly;
+    const iconContainerStyles = [
+        StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff),
+        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
+        iconContainerStyle,
+    ];
     const resolvedAccessibilityLabel = inputProps.accessibilityLabel ?? accessibilityLabel;
-    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel);
+    const inputFSClass = useInputFSClass(getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry), inputProps);
+    // A masked or secret input's value stays out of its accessibility value, which FullStory can record and which would make
+    // VoiceOver read a password instead of its dots. VoiceOver then falls back to the field's own value handling.
+    const shouldHideAccessibilityValue = inputFSClass === CONST.FULLSTORY.CLASS.MASK || !!inputProps.secureTextEntry;
+    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel, shouldHideAccessibilityValue);
     const isKeyboardType = props.keyboardType ? undefined : props.inputMode;
 
     return (
@@ -456,7 +471,7 @@ function BaseTextInput({
                                 onBlur={onBlur}
                                 onChangeText={onChangeText}
                                 secureTextEntry={passwordHidden}
-                                forwardedFSClass={getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry)}
+                                forwardedFSClass={inputFSClass}
                                 onPressOut={inputProps.onPress}
                                 showSoftInputOnFocus={!disableKeyboard}
                                 keyboardType={inputProps.keyboardType}
@@ -517,19 +532,33 @@ function BaseTextInput({
                                     />
                                 </Checkbox>
                             )}
-                            {!inputProps.secureTextEntry && !!icon && (
-                                <View
-                                    style={[
-                                        StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff),
-                                        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
-                                        iconContainerStyle,
-                                    ]}
-                                >
+                            {!inputProps.secureTextEntry && !!icon && !isIconPressable && (
+                                <View style={iconContainerStyles}>
                                     <Icon
                                         src={icon}
                                         fill={theme.icon}
                                     />
                                 </View>
+                            )}
+                            {!inputProps.secureTextEntry && !!icon && isIconPressable && (
+                                <PressableWithoutFeedback
+                                    style={iconContainerStyles}
+                                    role={CONST.ROLE.BUTTON}
+                                    accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
+                                    // The field around it answers a press by focusing the input, which is the opposite of what a
+                                    // button in the field is for, so the press is kept from reaching it.
+                                    onMouseDown={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                    }}
+                                    onPress={onIconPress}
+                                    sentryLabel={iconSentryLabel}
+                                >
+                                    <Icon
+                                        src={icon}
+                                        fill={theme.icon}
+                                    />
+                                </PressableWithoutFeedback>
                             )}
                         </View>
                     </View>

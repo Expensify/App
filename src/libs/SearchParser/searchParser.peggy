@@ -44,6 +44,7 @@
     violation: "groupViolation",
     "paid-by": null,
     "workflow-stage": null,
+    "handled-by": null,
   };
 
   const GROUP_BY_DEFAULT_SORT_ORDER = {
@@ -78,7 +79,7 @@
 
   // List fields where you cannot prefix it with "-" to negate it
   const nonNegatableKeys = new Set([
-    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent"
+    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent", "excludedViolations"
   ]);
 
   function isDefaultSortValue(sortBy) {
@@ -339,6 +340,8 @@ key "key"
       / exporter
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -353,6 +356,7 @@ key "key"
       / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / posted
       / withdrawn
       / workflowStage
@@ -366,6 +370,7 @@ key "key"
       / createdBy
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / action
@@ -388,7 +393,7 @@ filterKey
       return k;
     }
     
-defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent)
+defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent / excludedViolations)
 
 identifier
   = (","+)? parts:(values / quotedString / alphanumeric)|1.., ","+| empty:(","+)? {

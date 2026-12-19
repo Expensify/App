@@ -4,6 +4,7 @@ import KeyboardAvoidingView from '@components/KeyboardAvoidingView';
 import ModalContext from '@components/Modal/ModalContext';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
+import useFollowKeyboardAfterBlur from '@hooks/useFollowKeyboardAfterBlur';
 import useHeightWithoutKeyboard from '@hooks/useHeightWithoutKeyboard';
 import useIsLandscapeKeyboardOpen from '@hooks/useIsLandscapeKeyboardOpen';
 import useRevealFocusedInputOnResize from '@hooks/useRevealFocusedInputOnResize';
@@ -167,6 +168,10 @@ function ScreenWrapperContainer({
 
     const testToolsTapResponder = useTestToolsTapResponder();
 
+    // Only the focused screen follows the keyboard, so hidden screens are not laid out again on every frame while the keyboard moves.
+    // A screen that loses focus while the keyboard is open keeps following it until the keyboard closes.
+    const isFollowingKeyboardAfterBlur = useFollowKeyboardAfterBlur(isFocused);
+
     const [keyboardDismissPanResponder] = useState(
         () =>
             PanResponder.create({
@@ -176,7 +181,7 @@ function ScreenWrapperContainer({
 
                     return isHorizontalSwipe && shouldDismissKeyboard;
                 },
-                onPanResponderGrant: Keyboard.dismiss,
+                onPanResponderGrant: () => Keyboard.dismiss(),
             }).panHandlers,
     );
 
@@ -225,7 +230,7 @@ function ScreenWrapperContainer({
                 <KeyboardAvoidingView
                     style={[styles.w100, styles.h100, !isBlurred ? {maxHeight} : undefined, isAvoidingViewportScroll ? [styles.overflowAuto, styles.overscrollBehaviorContain] : {}]}
                     behavior={keyboardAvoidingViewBehavior}
-                    enabled={shouldEnableKeyboardAvoidingView}
+                    enabled={shouldEnableKeyboardAvoidingView && (isFocused || isFollowingKeyboardAfterBlur)}
                     // Whether the mobile offline indicator or the content in general
                     // should be offset by the bottom safe area padding when the keyboard is open.
                     shouldOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding}

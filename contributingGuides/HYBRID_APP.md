@@ -1,5 +1,5 @@
 # What is HybridApp?
-Every React Native mobile application needs native codebase with an entry point, known as `ReactRootView`. Depending on the platform the implementation differs. Nevertheless as a rule of thumb we can say that React Native just needs a **native** screen where JavaScript runtime can manipulate components and views. 
+Every React Native mobile application needs a native codebase with an entry point, known as `ReactRootView`. Depending on the platform the implementation differs. Nevertheless as a rule of thumb we can say that React Native just needs a **native** screen where JavaScript runtime can manipulate components and views.
 
 It means that whenever we create a React Native application from scratch we instantiate it on a (very basic, bare) native codebase. However, we can always use a different, already existing codebase to run React Native. This is how we've built HybridApp - we've created a new `ReactRootView`, and taken all JavaScript code to run it within the existing mobile application (OldDot).
 
@@ -202,8 +202,8 @@ If you'd like to list all available `.apk`s to install them on your device you c
 - **NewDot:** `find android/app/build/outputs -name "*.apk` 
 ### Build HybridApp in the `release` configuration
 If you'd like to build HybridApp in `release` configuration you need to adjust one thing in the code, and run the build manually from the terminal. 
-1. open `./Mobile-Expensify/Android/build.gradle` file
-2. change `signingConfig signingConfigs.release` line to `signingConfig signingConfigs.debug`
+1. open `./Mobile-Expensify/Android/build.gradle.kts` file
+2. change `signingConfig = signingConfigs.getByName("release")` line to `signingConfig = signingConfigs.getByName("debug")`
 3. cd  to `Mobile-Expensify/Android`
 4. run `./gradlew installRelease`
 ### How to see native logs in Android Studio?
