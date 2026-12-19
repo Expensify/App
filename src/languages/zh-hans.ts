@@ -5834,6 +5834,9 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             grok: {
                 title: 'Grok',
             },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
+            },
         },
         connections: {
             activeConnections: '活跃连接',
