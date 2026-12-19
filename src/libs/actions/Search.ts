@@ -110,6 +110,7 @@ import type {
     ExportTemplate,
     InsightsExclusionsSearchKey,
     InsightsSearchKey,
+    InsightsViolationStageSearchKey,
     IntroSelected,
     LastPaymentMethod,
     LastPaymentMethodType,
@@ -119,6 +120,7 @@ import type {
     ReportAction,
     ReportActions,
     ReportNameValuePairs,
+    ReportTransactionsAndViolationsByReportID,
     Rule,
     SaveSearch,
     SearchResults,
@@ -127,7 +129,6 @@ import type {
     Transaction,
     TransactionViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
@@ -1141,7 +1142,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
-function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey, query: SearchQueryString) {
+function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsViolationStageSearchKey, query: SearchQueryString) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SEARCH_FILTERS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2450,7 +2451,7 @@ function rejectMoneyRequestsOnSearch({
     isASAPSubmitBetaEnabled: boolean;
     delegateAccountID: number | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined;
+    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined;
     rules: OnyxCollection<Rule>;
 }) {
     const transactionIDs = Object.keys(selectedTransactions);
@@ -2649,7 +2650,7 @@ function exportSearchItemsToCSV(
     }: ExportSearchItemsToCSVParams,
     onDownloadFailed: () => void,
     translate: LocalizedTranslate,
-    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined,
+    allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined,
 ) {
     const reportIDSet = new Set<string>();
     const transactionIDSet = new Set(transactionIDList);
