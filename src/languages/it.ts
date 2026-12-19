@@ -11053,6 +11053,37 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             noAccountsFoundDescription: 'Aggiungi conti bancari o carte di credito in COUNT e sincronizza di nuovo la connessione',
             cardFeedsWithBankFeed:
                 'Attiva i flussi di carte aziendali che hanno già un flusso bancario in COUNT. Le loro spese vengono esportate come ricevute di spesa, le altre come transazioni.',
+            autoSyncDescription: 'Sincronizza COUNT ed Expensify automaticamente, ogni giorno. I report si sincronizzano in tempo reale.',
+            accountingMethods: {
+                label: 'Metodo di esportazione',
+                description: 'Scegli quando esportare le spese.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Competenza',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contanti',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Le spese anticipate verranno esportate una volta approvate definitivamente',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
+                },
+            },
+            syncReimbursedReports: 'Sincronizza i report rimborsati',
+            syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH o contrassegnato come pagato, verrà generato un pagamento fattura in questo conto.',
+            billPaymentAccount: {label: 'Conto pagamento fatture', description: 'Scegli da dove pagare le fatture e creeremo il pagamento in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Ha un flusso bancario in COUNT',
+                description:
+                    'Attiva questa opzione se il conto per il pagamento delle fatture ha già un flusso bancario in COUNT. I pagamenti arriveranno tramite questo flusso, quindi non li creeremo.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizza le liquidazioni della Carta Expensify',
+            settlementAccount: {label: 'Conto di regolamento Carta Expensify', description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in COUNT.'},
+            syncTravelBillingSettlements: 'Sincronizza le liquidazioni della fatturazione di viaggio consolidata',
+            travelBillingSettlementAccount: {
+                label: 'Conto di regolamento per fatturazione viaggi consolidata',
+                description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Conto debiti per fatturazione viaggi consolidata'},
+            noBankAccountsFoundDescription: 'Aggiungi i conti bancari in COUNT e sincronizza di nuovo la connessione',
+            noPayableAccountsFoundDescription: 'Aggiungi conti di carte di credito o passività correnti in COUNT e sincronizza di nuovo la connessione',
         },
     },
     getAssistancePage: {

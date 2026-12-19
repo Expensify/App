@@ -924,9 +924,19 @@ function getAccountingIntegrationData(
                         settingName.startsWith(CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX),
                     ),
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.COUNT_CONFIG.ACCOUNTING_METHOD,
+                    CONST.COUNT_CONFIG.AUTO_SYNC,
+                    CONST.COUNT_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                    CONST.COUNT_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                    CONST.COUNT_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.count?.config?.pendingFields,
                 errorFields: policy?.connections?.count?.config?.errorFields,
             };

@@ -239,6 +239,8 @@ function getIntegrationAccountingMethod(policy: Policy | undefined, connectedInt
             return connections?.dualEntry?.config?.export?.accountingMethod ?? accrual;
         case CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE:
             return connections?.campfire?.config?.export?.accountingMethod ?? accrual;
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            return connections?.count?.config?.export?.accountingMethod ?? accrual;
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
             return connections?.businessCentral?.config?.export?.accountingMethod ?? accrual;
         default:
