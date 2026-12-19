@@ -269,6 +269,7 @@ function useSplitSubmission({
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 existingTransactionDraft,
+                policyDraft: splitChatPolicyDraft,
             });
             if (shouldHandleNavigation) {
                 cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
