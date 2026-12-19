@@ -7,6 +7,8 @@ import type * as ReportModule from '@libs/actions/Report';
 import {addAttachmentWithComment, addComment, setIsComposerFullSize} from '@libs/actions/Report';
 import {createTaskFromMarkdown} from '@libs/actions/Task';
 import type * as ActiveSpansModule from '@libs/telemetry/activeSpans';
+import getSendMessageListWeight from '@libs/telemetry/getSendMessageListWeight';
+import type * as SendMessageSpansModule from '@libs/telemetry/sendMessageSpans';
 
 import type * as ComposerContextModule from '@pages/inbox/report/ReportActionCompose/ComposerContext';
 import useComposerSubmit from '@pages/inbox/report/ReportActionCompose/useComposerSubmit';
@@ -20,6 +22,7 @@ import createMock from '../utils/createMock';
 
 const mockPublishDraft = jest.fn<void, [string]>();
 const mockClearComposer = jest.fn<void, []>();
+const mockScrollOffsetRef = {current: 100000};
 const mockMeta = createMock<ReturnType<typeof ComposerContextModule.useComposerMeta>>({composerRef: {current: null}, attachmentFileRef: {current: null}, textRef: {current: ''}});
 const mockEditState = createMock<ReturnType<typeof ComposerContextModule.useComposerEditState>>({
     isEditingInComposer: false,
@@ -41,7 +44,7 @@ jest.mock('@hooks/useSidePanelActions', () => () => ({
     >(),
 }));
 jest.mock('@react-navigation/native', () => ({useRoute: () => ({name: 'Report'})}));
-jest.mock('@pages/inbox/ActionListContext', () => ({useActionListContext: () => ({scrollOffsetRef: {current: 100000}})}));
+jest.mock('@pages/inbox/ActionListContext', () => ({useActionListContext: () => ({scrollOffsetRef: mockScrollOffsetRef})}));
 jest.mock('@pages/inbox/report/ReportActionCompose/ComposerContext', () => ({
     useComposerMeta: () => mockMeta,
     useComposerActions: () => ({clearComposer: mockClearComposer}),
@@ -70,9 +73,12 @@ jest.mock('@libs/NumberUtils', () => ({rand64: () => '3'}));
 jest.mock('@libs/telemetry/activeSpans', () => ({
     startSpan: jest.fn<ReturnType<typeof ActiveSpansModule.startSpan>, Parameters<typeof ActiveSpansModule.startSpan>>(),
 }));
-jest.mock('@libs/telemetry/getSendMessageListWeight', () => () => ({reportActionCount: 0, moneyRequestPreviewCount: 0}));
+jest.mock('@libs/telemetry/getSendMessageListWeight', () => jest.fn(() => ({reportActionCount: 0, moneyRequestPreviewCount: 0})));
 jest.mock('@libs/telemetry/getSendMessageSource', () => () => 'report');
-jest.mock('@libs/telemetry/sendMessageSpans', () => ({getSendMessageVisibleSpanID: () => 'span'}));
+jest.mock('@libs/telemetry/sendMessageSpans', () => ({
+    getSendMessageVisibleSpanID: () => 'span',
+    startSendMessageVisibleSpan: jest.fn<ReturnType<typeof SendMessageSpansModule.startSendMessageVisibleSpan>, Parameters<typeof SendMessageSpansModule.startSendMessageVisibleSpan>>(),
+}));
 
 describe('useComposerSubmit clear values', () => {
     beforeEach(async () => {
@@ -80,6 +86,7 @@ describe('useComposerSubmit clear values', () => {
         jest.clearAllMocks();
         mockMeta.attachmentFileRef.current = null;
         mockEditState.isEditingInComposer = false;
+        mockScrollOffsetRef.current = 100000;
     });
 
     it.each(['comment', 'edit', 'attachment'] as const)('handles normalized empty input in the %s branch', async (submission) => {
@@ -173,6 +180,20 @@ describe('useComposerSubmit clear values', () => {
 
         // Then the attachment action gets the same stored ID and thread
         expect(addAttachmentWithComment).toHaveBeenCalledWith(expect.objectContaining({conciergeReportID: '1', conciergeThreadReportID: '2'}));
+    });
+
+    it('measures the list weight for the signed-in account when a comment is sent while scrolled to the bottom', async () => {
+        // Given the chat is scrolled to the bottom
+        mockScrollOffsetRef.current = 0;
+        const {result} = renderHook(() => useComposerSubmit('1'));
+
+        // When a comment is submitted
+        await act(async () => {
+            await result.current.validateAndSubmitDraft('hello');
+        });
+
+        // Then the report's actions are counted for the signed-in account, so actions whispered to others are left out
+        expect(getSendMessageListWeight).toHaveBeenCalledWith([], 1, '1', true);
     });
 
     it('resets a stored full size composer when the draft is submitted', async () => {

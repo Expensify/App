@@ -2040,6 +2040,54 @@ describe('actions/Task', () => {
             // When somebody the whisper does not target deletes it, the older comment is tracked instead
             expect(await deleteAsAndReadParentUpdate(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(olderComment.created);
         });
+
+        it('deletes the task row only for an account that cannot see the expense whispered in the task', async () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const taskReportID = 'task_report_whispered_expense';
+            const parentReportID = 'parent_report_whispered_expense';
+            const parentReportActionID = 'parent_action_whispered_expense';
+            const taskReport = {
+                reportID: taskReportID,
+                type: CONST.REPORT.TYPE.TASK,
+                reportName: 'Task with a whispered expense',
+                parentReportID,
+                parentReportActionID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                ownerAccountID: mockCurrentUserAccountID,
+            };
+            const parentReport = {reportID: parentReportID, type: CONST.REPORT.TYPE.CHAT};
+            const parentReportAction = createMock<OnyxEntry<ReportAction>>({reportActionID: parentReportActionID, reportID: parentReportID, childReportID: taskReportID});
+            const whisperedExpense: ReportAction = {
+                reportActionID: 'whispered_expense',
+                reportID: taskReportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2027-03-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a task whose only action is an expense whispered to one account
+            const taskReportActions = {[whisperedExpense.reportActionID]: whisperedExpense};
+
+            const deleteAsAndReadTaskRowPendingAction = async (currentUserAccountID: number) => {
+                mockWrite.mockClear();
+                deleteTask(taskReport, parentReport, false, currentUserAccountID, false, parentReportAction, 'concierge_123', undefined, taskReportActions, {shouldNavigateBack: false});
+                await waitForBatchedUpdatesWithAct();
+
+                const update = getRequiredOnyxUpdate(getRequiredWriteOnyxData(), 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}` as const);
+                if (!('value' in update) || !update.value || typeof update.value !== 'object') {
+                    return undefined;
+                }
+                const taskRow = Object.entries(update.value).find(([reportActionID]) => reportActionID === parentReportActionID)?.[1];
+                return taskRow && typeof taskRow === 'object' && 'pendingAction' in taskRow ? taskRow.pendingAction : undefined;
+            };
+
+            // When the whisper's target deletes the task, the task still has an action they can see, so its row is kept and updated
+            expect(await deleteAsAndReadTaskRowPendingAction(WHISPER_TARGET_ACCOUNT_ID)).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When anyone else deletes it, the task has no action they can see, so its row is deleted
+            expect(await deleteAsAndReadTaskRowPendingAction(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        });
     });
 
     describe('getShareDestination', () => {
