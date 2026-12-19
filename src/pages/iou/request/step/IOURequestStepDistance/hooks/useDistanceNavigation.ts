@@ -5,10 +5,10 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestParticipantsPolicyTags from '@hooks/useMoneyRequestParticipantsPolicyTags';
 import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTagsForReport';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import useShouldOpenSelfDMExpenseInSpend from '@hooks/useShouldOpenSelfDMExpenseInSpend';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {rand64} from '@libs/NumberUtils';
@@ -143,7 +143,7 @@ function useDistanceNavigation({
     recentWaypoints,
     introSelected,
 }: UseDistanceNavigationParams): () => void {
-    const {isOffline} = useNetwork();
+    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -219,7 +219,7 @@ function useDistanceNavigation({
             quickAction,
             policyRecentlyUsedCurrencies,
             introSelected,
-            isOffline,
+            isLookingAroundUser,
             selfDMReport,
             policyForMovingExpenses,
             recentWaypoints,

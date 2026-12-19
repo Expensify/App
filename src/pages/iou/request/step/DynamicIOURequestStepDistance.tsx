@@ -27,6 +27,7 @@ import usePrevious from '@hooks/usePrevious';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSelfDMReport from '@hooks/useSelfDMReport';
+import useShouldOpenSelfDMExpenseInSpend from '@hooks/useShouldOpenSelfDMExpenseInSpend';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useWaypointItems from '@hooks/useWaypointItems';
 
@@ -39,7 +40,7 @@ import {removeBackupTransaction} from '@libs/actions/TransactionEdit';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isLookingAroundSearchRoutingActive, isSelfDMSoleDestination, shouldUseTransactionDraft} from '@libs/IOUUtils';
+import {isSelfDMSoleDestination, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getWaypointsHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -331,7 +332,7 @@ function DynamicIOURequestStepDistance({
     const skipConfirmationPreMountRoute = getSkipConfirmationPreMountDestinationRoute(
         shouldSkipConfirmation,
         report?.reportID,
-        isLookingAroundSearchRoutingActive(introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND, isOffline),
+        useShouldOpenSelfDMExpenseInSpend(),
         // Same self-DM predicate as the navigate half (handleMoneyRequestStepDistanceNavigation) so the guard suppresses in
         // exactly the cases navigation forces Search. Kept inline to stay under this component's React Compiler memo limit.
         // Both self-DM signals are ORed: on a quick-action flow participants are not populated yet when this runs, so the

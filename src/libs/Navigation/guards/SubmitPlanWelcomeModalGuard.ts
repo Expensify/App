@@ -3,7 +3,7 @@ import createScheduleOnce from '@libs/Navigation/helpers/createScheduleOnce';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getValidDynamicRouteBasePath from '@libs/Navigation/helpers/getValidDynamicRouteBasePath';
 import Navigation from '@libs/Navigation/Navigation';
-import {getGroupPoliciesWhereReportCanBeCreated} from '@libs/PolicyUtils';
+import {getGroupPoliciesWhereReportCanBeCreated, hasPendingJoinRequest} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -73,20 +73,16 @@ function resetSessionFlag() {
 }
 
 /**
- * Returns true when the current user matches the "existing Get paid back intent" audience:
- * they picked the EMPLOYER onboarding intent, completed onboarding, haven't seen the modal yet,
- * and don't already belong to any workspace where they can submit reports.
- *
- * The last check uses `getGroupPoliciesWhereReportCanBeCreated` (paid Team/Corporate AND free Submit
- * workspaces) rather than only paid policies. This intentionally excludes users who just created a
- * Submit workspace through the EMPLOYER onboarding flow, so the modal never collides with (or duplicates)
- * that flow.
+ * Returns true for users who completed onboarding with the EMPLOYER intent, haven't seen the modal, and have no workspace to submit reports to.
+ * Free Submit workspaces and pending join requests count as having one.
  */
 function shouldShowSubmitPlanWelcomeModal(): boolean {
     const hasEmployerIntent = introSelected?.choice === CONST.ONBOARDING_CHOICES.EMPLOYER;
     const groupPolicies = getGroupPoliciesWhereReportCanBeCreated(policies, session?.email);
 
-    return hasEmployerIntent && !!hasCompletedGuidedSetupFlow && groupPolicies.length === 0 && !isPolicyCreationRestricted() && !hasShownSubmitMigrationModal;
+    return (
+        hasEmployerIntent && !!hasCompletedGuidedSetupFlow && groupPolicies.length === 0 && !isPolicyCreationRestricted() && !hasShownSubmitMigrationModal && !hasPendingJoinRequest(policies)
+    );
 }
 
 /**

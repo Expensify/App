@@ -72,10 +72,7 @@ type SubmitExpenseOrchestratorProps = {
      */
     isSelfDMDestination: boolean;
 
-    /**
-     * Whether the user onboarded as "Something else" (LOOKING_AROUND). Such users have no workspace, so a global-create
-     * expense is routed to Spend > Expenses (Search) instead of dismissing into their self-DM report.
-     */
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
     isLookingAroundUser: boolean;
 
     /** Request sub-type (manual, scan, distance). Used for telemetry scenario derivation. */

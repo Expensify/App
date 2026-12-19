@@ -33,6 +33,7 @@ import {
     canRoleWriteAccounting,
     getDefaultApprover,
     getOwnerChangePayerSuccessData,
+    getPolicyRole,
     hasDynamicExternalWorkflow,
     isControlPolicy,
     isSubmitPolicy,
@@ -1510,10 +1511,11 @@ function joinAccessiblePolicy(
 /**
  * Ask the policy admin to add member to the selected private domain workspace based on policyID
  */
-function askToJoinPolicy(policyID: string) {
+function askToJoinPolicy(policyID: string, currentPolicy: OnyxEntry<Policy>, currentUserLogin: string | undefined) {
     const memberJoinKey = `${ONYXKEYS.COLLECTION.POLICY_JOIN_MEMBER}${policyID}` as const;
+    const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
 
-    const optimisticData: Array<OnyxUpdate<typeof memberJoinKey>> = [
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_JOIN_MEMBER | typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: memberJoinKey,
@@ -1521,13 +1523,27 @@ function askToJoinPolicy(policyID: string) {
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof memberJoinKey>> = [
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_JOIN_MEMBER | typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: memberJoinKey,
             value: {policyID, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericAdd')},
         },
     ];
+
+    // An outdated list can offer a workspace the user already asked to join or belongs to, and asking again must not change its state.
+    if (!currentPolicy?.isJoinRequestPending && !getPolicyRole(currentPolicy, currentUserLogin)) {
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: policyKey,
+            value: {isJoinRequestPending: true},
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: policyKey,
+            value: currentPolicy ? {isJoinRequestPending: null} : null,
+        });
+    }
 
     API.write(WRITE_COMMANDS.ASK_TO_JOIN_POLICY, {policyID}, {optimisticData, failureData});
 }

@@ -206,6 +206,12 @@ function buildOnboardingMessages(onboardingData: OnyxEntry<Onboarding>, locale?:
         tasks: [testDriveEmployeeTask, adminSubmitExpenseTask],
     };
 
+    // The test drive promises free months of Expensify, which doesn't fit users who asked to join a company that already uses it.
+    const onboardingJoinWorkspaceRequestedMessage: OnboardingMessage = {
+        ...onboardingEmployerOrSubmitMessage,
+        tasks: [adminSubmitExpenseTask],
+    };
+
     const combinedTrackSubmitOnboardingEmployerOrSubmitMessage: OnboardingMessage = {
         ...onboardingEmployerOrSubmitMessage,
         tasks: [testDriveEmployeeTask, combinedTrackSubmitExpenseTask],
@@ -308,6 +314,7 @@ function buildOnboardingMessages(onboardingData: OnyxEntry<Onboarding>, locale?:
             addWorkEmail: onboardingJoinWorkspaceAddWorkEmailMessage,
             validateEmail: onboardingJoinWorkspaceValidateEmailMessage,
             joinWorkspace: onboardingJoinWorkspaceMessage,
+            requested: onboardingJoinWorkspaceRequestedMessage,
             empty: onboardingJoinWorkspaceEmptyMessage,
         },
     };

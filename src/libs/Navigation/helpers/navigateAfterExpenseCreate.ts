@@ -39,11 +39,7 @@ type NavigateAfterExpenseCreateParams = {
     /** Whether to perform navigation, or only run the side effects */
     shouldNavigate?: boolean;
 
-    /**
-     * Whether the current user selected the "Looking around / Something else" (LOOKING_AROUND) onboarding choice.
-     * The caller reads the onboarding choice from Onyx in render context (via `useOnyx`) and passes the result in,
-     * so this helper stays a pure function instead of subscribing to Onyx itself.
-     */
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
     isLookingAroundUser?: boolean;
 
     /**

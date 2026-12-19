@@ -31,7 +31,7 @@ type SubmitNavigationSnapshot = {
     isSearchTopmostFullScreen: boolean;
     /** Whether the destination report is already loaded in Onyx. */
     isDestinationReportLoaded: boolean;
-    /** Whether the user onboarded as "Something else" (LOOKING_AROUND) - they have no workspace. */
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
     isLookingAroundUser: boolean;
     /** Whether the sole destination for this expense is the current user's self-DM (Personal Space). */
     isSelfDMDestination: boolean;
@@ -84,11 +84,7 @@ function getSubmitHandler(snapshot: SubmitNavigationSnapshot): SubmitHandler {
     if (snapshot.isReportPreInserted) {
         return SUBMIT_HANDLER.REPORT_PRE_INSERT;
     }
-    // "Something else" (LOOKING_AROUND) users have no workspace, so a global-create expense that lands in their self-DM
-    // would otherwise dismiss into that self-DM report (the Inbox). Route them to Spend > Expenses (Search) instead. This
-    // must run before canUseDismissModalFastPath, which would pick DISMISS_MODAL when a report split is topmost (e.g. Home).
-    // Scoped to isSelfDMDestination so a LOOKING_AROUND user who later has a workspace and submits to a real report/friend
-    // (e.g. their workspace chat, or a PAY/SPLIT recipient) still dismisses to that report rather than being sent to Search.
+    // This must run before canUseDismissModalFastPath, which would open the self-DM instead of Spend > Expenses.
     if (snapshot.isFromGlobalCreate && snapshot.isLookingAroundUser && snapshot.isSelfDMDestination && snapshot.canDismissFromSearch) {
         return SUBMIT_HANDLER.SEARCH_DISMISS;
     }
