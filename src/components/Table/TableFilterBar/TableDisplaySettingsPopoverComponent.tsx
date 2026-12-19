@@ -175,9 +175,10 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 closeOverlay={closeSettingsOverlay}
                 onChange={(item) => {
                     const order = item?.value ?? defaultSorting.order;
-                    setPendingSorting((previousSorting) => ({...previousSorting, order}));
-                    // Only commit the order — a column picked in the Sort by list but never applied must stay pending
-                    updateSorting({columnKey: activeSorting.columnKey ?? defaultSorting.columnKey, order});
+                    const newSorting = {...pendingSorting, order};
+                    setPendingSorting(newSorting);
+                    // Apply closes the whole overlay, so the pending column must be committed too.
+                    updateSorting(newSorting);
                 }}
                 applySentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_APPLY.SORT_ORDER}
                 resetSentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_RESET.SORT_ORDER}
