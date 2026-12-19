@@ -52,6 +52,22 @@ function write<TCommand extends WriteCommand, TKey extends OnyxKey>(
     return baseWrite(command, apiCommandParameters, onyxData, conflictResolver);
 }
 
+type BatchedWriteRequest<TCommand extends WriteCommand, TKey extends OnyxKey> = {
+    apiCommandParameters: ApiRequestCommandParameters[TCommand];
+    onyxData: OnyxData<TKey>;
+};
+
+/**
+ * Sends one write request per item, but applies the optimistic data of all of them in a single Onyx update, because every separate update makes the app recalculate its derived data.
+ * Build all the requests before calling this. A request can't depend on local changes made by another request in the batch.
+ */
+function writeBatch<TCommand extends WriteCommand, TKey extends OnyxKey>(command: TCommand, requests: Array<BatchedWriteRequest<TCommand, TKey>>) {
+    const optimisticData = requests.flatMap(({onyxData}) => onyxData.optimisticData ?? []);
+    for (const [index, {apiCommandParameters, onyxData}] of requests.entries()) {
+        write(command, apiCommandParameters, {...onyxData, optimisticData: index === 0 ? optimisticData : undefined});
+    }
+}
+
 /** `API.writeWhenReady()` - like `write()` but deferred until a readiness barrier settles; re-declared here for the same spyOn reason as `write` above. */
 function writeWhenReady<TCommand extends WriteCommand>(command: TCommand, apiCommandParameters: ApiRequestCommandParameters[TCommand]): Promise<void | Response<never>>;
 
@@ -249,6 +265,7 @@ function paginate<TRequestType extends ApiRequestType, TCommand extends CommandO
 
 export {
     write,
+    writeBatch,
     writeWhenReady,
     createTransitionBarrier,
     armTransitionBarrier,

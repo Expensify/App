@@ -49,26 +49,7 @@ import Onyx from 'react-native-onyx';
 
 import {getAllTransactions} from '.';
 
-/**
- * Put expense on HOLD
- */
-function putOnHold({
-    transactionID,
-    transaction,
-    comment,
-    initialReportID,
-    initialReport,
-    transactionReport,
-    transactionReportActions,
-    isOffline,
-    currentUserLogin,
-    currentUserAccountID,
-    transactionViolations,
-    isTrackIntentUser,
-    delegateAccountID,
-    rules,
-    ancestors = [],
-}: {
+type PutOnHoldParams = {
     transactionID: string;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     comment: string;
@@ -84,7 +65,24 @@ function putOnHold({
     delegateAccountID: number | undefined;
     rules: OnyxCollection<OnyxTypes.Rule>;
     ancestors?: Ancestor[];
-}) {
+};
+
+/** Builds the request that puts one expense on hold, without sending it or changing any local data. */
+function buildHoldRequest({
+    transactionID,
+    transaction,
+    comment,
+    initialReportID,
+    initialReport,
+    transactionReport,
+    currentUserLogin,
+    currentUserAccountID,
+    transactionViolations,
+    isTrackIntentUser,
+    delegateAccountID,
+    rules,
+    ancestors = [],
+}: Omit<PutOnHoldParams, 'transactionReportActions' | 'isOffline'>) {
     const currentTime = DateUtils.getDBTime();
     const reportID = initialReportID ?? generateReportID();
     const createdReportAction = buildOptimisticHoldReportAction(delegateAccountID, currentTime);
@@ -365,10 +363,19 @@ function putOnHold({
         params.createdReportActionIDForThread = optimisticCreatedAction.reportActionID;
     }
 
+    return {params, optimisticData, successData, failureData, threadReportID: reportID};
+}
+
+/**
+ * Put expense on HOLD
+ */
+function putOnHold({transactionReportActions, isOffline, ...holdParams}: PutOnHoldParams) {
+    const {params, optimisticData, successData, failureData, threadReportID} = buildHoldRequest(holdParams);
+
     API.write(WRITE_COMMANDS.HOLD_MONEY_REQUEST, params, {optimisticData, successData, failureData});
 
-    const currentReportID = getDisplayedReportID(reportID, isOffline, transactionReportActions);
-    Navigation.setNavigationActionToMicrotaskQueue(() => notifyNewAction(currentReportID, undefined, true));
+    const displayedReportID = getDisplayedReportID(threadReportID, isOffline, transactionReportActions);
+    Navigation.setNavigationActionToMicrotaskQueue(() => notifyNewAction(displayedReportID, undefined, true));
 }
 
 function putTransactionsOnHold({
@@ -405,20 +412,18 @@ function putTransactionsOnHold({
     const transactionsByID = new Map(transactions.map((t) => [t.transactionID, t]));
     const iouActionsByTransactionID = reportID ? getIOUActionsByTransactionID(getAllReportActions(reportID)) : undefined;
 
-    for (const transactionID of transactionsID) {
+    const holdRequests = transactionsID.map((transactionID) => {
         const {childReportID} = iouActionsByTransactionID?.get(transactionID) ?? {};
         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
         const transaction = transactionsByID.get(transactionID);
 
-        putOnHold({
+        return buildHoldRequest({
             transactionID,
             transaction,
             comment,
             initialReportID: childReportID,
             initialReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
             transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
-            transactionReportActions: reportActions,
-            isOffline,
             currentUserLogin,
             currentUserAccountID,
             transactionViolations,
@@ -427,6 +432,16 @@ function putTransactionsOnHold({
             rules,
             ancestors,
         });
+    });
+
+    API.writeBatch(
+        WRITE_COMMANDS.HOLD_MONEY_REQUEST,
+        holdRequests.map(({params, optimisticData, successData, failureData}) => ({apiCommandParameters: params, onyxData: {optimisticData, successData, failureData}})),
+    );
+
+    for (const {threadReportID} of holdRequests) {
+        const displayedReportID = getDisplayedReportID(threadReportID, isOffline, reportActions);
+        Navigation.setNavigationActionToMicrotaskQueue(() => notifyNewAction(displayedReportID, undefined, true));
     }
 }
 
