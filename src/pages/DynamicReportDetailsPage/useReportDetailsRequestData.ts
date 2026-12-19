@@ -94,7 +94,7 @@ function useReportDetailsRequestData(reportID: string): ReportDetailsRequestData
     });
     const canDeleteRequest =
         (isActionOwner || (isPolicyAdmin && isManagedCardTransaction(iouTransaction))) &&
-        (canDeleteTransaction(moneyRequestReport, rules, isMoneyRequestReportArchived) || isSelfDMTrackExpenseReport) &&
+        (canDeleteTransaction(moneyRequestReport, rules, moneyRequestReportActions, isMoneyRequestReportArchived) || isSelfDMTrackExpenseReport) &&
         !isDeletedParentAction;
     const shouldShowDeleteButton = (canDeleteRequest && canDeleteCardTransaction(iouTransaction, policy, cardList)) || isDemoTransaction(iouTransaction);
     const shouldShowEditSplitOnDeleteAction = iouTransactionID ? shouldOpenSplitExpenseEditFlowOnDelete([iouTransactionID]) : false;

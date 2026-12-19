@@ -1156,7 +1156,7 @@ describe('useSelectedTransactionsActions', () => {
         const canEditFieldSpy = jest.spyOn(ReportUtils, 'canEditFieldOfMoneyRequest').mockReturnValue(true);
         const canHoldSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValue({canHoldRequest: true, canUnholdRequest: false});
         jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(true);
-        jest.spyOn(ReportUtils, 'canDeleteTransaction').mockReturnValue(true);
+        const canDeleteTransactionSpy = jest.spyOn(ReportUtils, 'canDeleteTransaction').mockReturnValue(true);
         jest.spyOn(ReportUtils, 'isMoneyRequestReport').mockReturnValue(true);
 
         // When the bulk actions are built
@@ -1176,6 +1176,7 @@ describe('useSelectedTransactionsActions', () => {
             expect(optionValues).toEqual(expect.arrayContaining([MOVE, HOLD, CONST.REPORT.SECONDARY_ACTIONS.DELETE]));
         });
         expect(canEditFieldSpy).toHaveBeenLastCalledWith(expect.objectContaining({reportAction: expect.objectContaining({reportActionID: 'action1'})}));
+        expect(canDeleteTransactionSpy).toHaveBeenLastCalledWith(report, expect.anything(), [expect.objectContaining({reportActionID: 'action1'})], expect.anything());
         expect(canHoldSpy).toHaveBeenLastCalledWith(
             report,
             expect.objectContaining({reportActionID: 'action1'}),

@@ -331,7 +331,7 @@ function setClipboardMessageWithCleanedMentions(value: string, reportIDToName?: 
 type ShouldShow = (args: {
     type: string;
     reportAction: OnyxEntry<ReportAction>;
-    childReportActions: OnyxCollection<ReportAction>;
+    childReportActions: OnyxEntry<ReportActions>;
     /** Actions of the report the context-menu action belongs to (`reportAction` is read from this collection) */
     originalReportActions: OnyxEntry<ReportActions>;
     /** Actions of the money request report that `moneyRequestAction` belongs to */
@@ -1967,6 +1967,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             rules,
             personalDetails,
             cardList,
+            moneyRequestReportActions,
             isMoneyRequestReportArchived,
         }) => {
             // A single-expense report preview also exposes its embedded money request action.
@@ -1976,9 +1977,11 @@ const ContextMenuActions: ContextMenuAction[] = [
 
             // Until deleting parent threads is supported in FE, we will prevent the user from deleting a thread parent
             let reportID = reportIDParam;
+            let reportActions = childReportActions;
 
             if (isMoneyRequestAction(actionToDelete)) {
                 reportID = actionToDelete?.reportID;
+                reportActions = moneyRequestReportActions;
             } else if (isReportPreviewActionReportActionsUtils(actionToDelete)) {
                 reportID = actionToDelete?.childReportID;
             }
@@ -2001,7 +2004,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     reportID,
                     iouTransaction,
                     transactions,
-                    childReportActions,
+                    reportActions,
                     currentUserAccountID,
                     rules,
                     personalDetails,
