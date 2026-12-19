@@ -7,6 +7,7 @@ import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
 import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getReusableP2PReportID, resolveOptimisticChatReportID} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
@@ -23,7 +24,13 @@ import {
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
 import {getIsFromGlobalCreate} from '@libs/TransactionUtils';
 
-import {getPerDiemExpensePolicyID, hasCompletePerDiemCustomUnit, submitPerDiemExpenseForSelfDM, submitPerDiemExpense as submitPerDiemExpenseIOUActions} from '@userActions/IOU/PerDiem';
+import {
+    getPerDiemExpenseChatReport,
+    getPerDiemExpensePolicyID,
+    hasCompletePerDiemCustomUnit,
+    submitPerDiemExpenseForSelfDM,
+    submitPerDiemExpense as submitPerDiemExpenseIOUActions,
+} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -95,14 +102,29 @@ function usePerDiemSubmission({
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserPersonalDetails.accountID, currentUserPersonalDetails.login ?? '');
 
     const perDiemParticipant = selectedParticipants.at(0);
-    const earlyPerDiemExpensePolicyID = perDiemParticipant
+    const perDiemParticipantParams = perDiemParticipant
+        ? {
+              payeeEmail: currentUserPersonalDetails.login,
+              payeeAccountID: currentUserPersonalDetails.accountID,
+              participant: perDiemParticipant,
+          }
+        : undefined;
+    const [perDiemPolicyExpenseChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(perDiemParticipant?.reportID)}`);
+    const perDiemChatReport = perDiemParticipantParams
+        ? getPerDiemExpenseChatReport({
+              report,
+              participantParams: perDiemParticipantParams,
+              policyExpenseChat: perDiemPolicyExpenseChat,
+              currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+          })
+        : undefined;
+    const [perDiemChatIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(perDiemChatReport?.iouReportID)}`);
+    const earlyPerDiemExpensePolicyID = perDiemParticipantParams
         ? getPerDiemExpensePolicyID({
               report,
-              participantParams: {
-                  payeeEmail: currentUserPersonalDetails.login,
-                  payeeAccountID: currentUserPersonalDetails.accountID,
-                  participant: perDiemParticipant,
-              },
+              participantParams: perDiemParticipantParams,
+              policyExpenseChat: perDiemPolicyExpenseChat,
+              chatIOUReport: perDiemChatIOUReport,
               existingIOUReport: undefined,
               isASAPSubmitBetaEnabled,
               rules,
