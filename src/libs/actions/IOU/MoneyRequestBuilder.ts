@@ -233,6 +233,14 @@ type RequestMoneyInformation = {
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     isVendorMatchingBetaEnabled: boolean | undefined;
 
+    // Optional only because createTransaction (MoneyRequest.ts), IOUAmountSubmission, SubmitDetailsPage, Duplicate.ts and the receipt retry
+    // don't pass them yet. They are migrated in https://github.com/Expensify/App/issues/66522, after which these become required.
+    /** Report actions of the chat report of `report` */
+    parentChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Report actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
+    participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
