@@ -5371,6 +5371,7 @@ function buildOptimisticCancelPaymentReportAction(expenseReportID: string, amoun
  * @param [actionsToMerge] - the optimistic merge actions that needs to be considered while fetching last visible message
  * @param [currentUserAccountID] - the account whose whisper visibility decides which action is the last visible one
  * @param [reportIDToName] - names for the rooms the message mentions by reportID, so they aren't shown as #Hidden
+ * @param [reports] - see ReportActionsUtils.getLastVisibleMessage
  */
 function getLastVisibleMessage(
     reportID: string | undefined,
@@ -5379,6 +5380,7 @@ function getLastVisibleMessage(
     // Optional while some callers (e.g. generateIsEmptyReport) still omit currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportIDToName?: Record<string, string>,
+    reports?: OnyxCollection<Report>,
 ): LastVisibleMessage {
     const report = getReportOrDraftReport({reportID});
     const lastVisibleAction = getLastVisibleActionReportActionsUtils(
@@ -5399,7 +5401,16 @@ function getLastVisibleMessage(
     }
 
     // Fetch the last visible message for report represented by reportID and based on actions to merge.
-    return getLastVisibleMessageReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID, reportIDToName);
+    return getLastVisibleMessageReportActionsUtils(
+        reportID,
+        canUserPerformWriteAction(report, isReportArchived),
+        actionsToMerge,
+        undefined,
+        undefined,
+        currentUserAccountID,
+        reportIDToName,
+        reports,
+    );
 }
 
 /**
@@ -15535,6 +15546,7 @@ function findPolicyExpenseChatByPolicyID(policyID: string): OnyxEntry<Report> {
  * @param actionsToMerge - the optimistic actions to consider on top of the stored ones
  * @param currentUserAccountID - the account whose whisper visibility decides which action is the last visible one
  * @param reportIDToName - names for the rooms the last message mentions by reportID, so they aren't shown as #Hidden
+ * @param reports - see ReportActionsUtils.getLastVisibleMessage
  * @returns containing the calculated message preview data of the report
  */
 function getReportLastMessage(
@@ -15543,13 +15555,14 @@ function getReportLastMessage(
     actionsToMerge: Record<string, NullishDeep<ReportAction> | null> | undefined,
     currentUserAccountID: number,
     reportIDToName?: Record<string, string>,
+    reports?: OnyxCollection<Report>,
 ) {
     let result: Partial<Report> = {
         lastMessageText: '',
         lastVisibleActionCreated: '',
     };
 
-    const {lastMessageText = ''} = getLastVisibleMessage(reportID, isReportArchived, actionsToMerge, currentUserAccountID, reportIDToName);
+    const {lastMessageText = ''} = getLastVisibleMessage(reportID, isReportArchived, actionsToMerge, currentUserAccountID, reportIDToName, reports);
 
     if (lastMessageText) {
         const report = getReport(reportID, deprecatedAllReports);
