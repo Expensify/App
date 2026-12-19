@@ -99,6 +99,7 @@ describe('getControlOnlyCopyReasons', () => {
         ['tags.multiLevel', makeSource({connections: {exactOnline: {config: {credentialOwnerID: ''}}}}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
         ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
         ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
+        ['accounting.controlConnection', makeSource({connections: {rillet: {config: {subsidiaryID: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}}})],
     ])('returns %s when the source uses it', (reason, source) => {
         // Given a Control source that holds a value Collect has no way to set
         // When the Control-only reasons are collected for every part
