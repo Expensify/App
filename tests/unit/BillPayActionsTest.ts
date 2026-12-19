@@ -33,7 +33,7 @@ describe('Bill Pay actions', () => {
         jest.clearAllMocks();
     });
 
-    it('creates a bill with Bill_Create and shows it right away', () => {
+    it('creates a bill with Bill_Create and shows it in full right away', () => {
         // Given the details of a vendor's invoice for the technical contact of the user's domain
         const billInput = {
             domain: 'receiver.com',
@@ -43,6 +43,9 @@ describe('Bill Pay actions', () => {
             currency: CONST.CURRENCY.USD,
             date: '2026-12-01',
             receiverAccountID: 99,
+            receiverEmail: 'receiver@receiver.com',
+            currentUserAccountID: 42,
+            getCurrencyDecimals,
         };
 
         // When the user creates the bill
@@ -50,9 +53,17 @@ describe('Bill Pay actions', () => {
         const reportID = createBill(billInput);
         getMicrosecondsSpy.mockRestore();
 
-        // Then Bill_Create gets the invoice details and both optimistic report IDs, so a retry reuses the same bill and invoice
+        // Then Bill_Create gets the invoice details and every client ID for the bill, its actions, its transaction, and its thread
         const [, params, onyxData] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
         expect(jest.mocked(write).mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_BILL);
+        const createdReportActionID = 'createdReportActionID' in params ? String(params.createdReportActionID) : '';
+        const submittedReportActionID = 'submittedReportActionID' in params ? String(params.submittedReportActionID) : '';
+        const transactionID = 'transactionID' in params ? String(params.transactionID) : '';
+        const reportActionID = 'reportActionID' in params ? String(params.reportActionID) : '';
+        const transactionThreadReportID = 'transactionThreadReportID' in params ? String(params.transactionThreadReportID) : '';
+        const createdReportActionIDForThread = 'createdReportActionIDForThread' in params ? String(params.createdReportActionIDForThread) : '';
+        const invoiceReportID = 'invoiceReportID' in params ? String(params.invoiceReportID) : '';
+
         expect(params).toEqual({
             domain: 'receiver.com',
             submitterEmail: 'vendor@vendor.com',
@@ -61,13 +72,27 @@ describe('Bill Pay actions', () => {
             currency: CONST.CURRENCY.USD,
             date: '2026-12-01',
             reportID,
-            invoiceReportID: params.invoiceReportID,
+            invoiceReportID,
+            createdReportActionID,
+            submittedReportActionID,
+            transactionID,
+            reportActionID,
+            transactionThreadReportID,
+            createdReportActionIDForThread,
         });
-        expect(typeof params.invoiceReportID).toBe('string');
-        expect(params.invoiceReportID).not.toBe(reportID);
+        expect(new Set([reportID, invoiceReportID, transactionThreadReportID]).size).toBe(3);
+        expect(new Set([createdReportActionID, reportActionID, submittedReportActionID, createdReportActionIDForThread]).size).toBe(4);
+        expect(transactionID).not.toBe('');
 
-        // And the bill shows right away as a submitted bill for the technical contact, with the amount owed as a negative total
+        // And the bill shows right away as a submitted single-expense bill for the technical contact, with optimistic metadata
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+        const reportMetadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+        const threadReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}` as const;
+        const threadMetadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionThreadReportID}` as const;
+        const threadActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}` as const;
+
         expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual(
             expect.objectContaining({
                 reportID,
@@ -78,18 +103,94 @@ describe('Bill Pay actions', () => {
                 currency: CONST.CURRENCY.USD,
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                transactionCount: 1,
                 pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
             }),
         );
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            isOptimisticReport: true,
+        });
 
-        // And the pending state clears when the request succeeds
+        // And the bill's CREATED, expense, and SUBMITTED actions are written with the IDs sent to Bill_Create
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            [createdReportActionID]: expect.objectContaining({
+                reportActionID: createdReportActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                actorAccountID: 99,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            }),
+            [reportActionID]: expect.objectContaining({
+                reportActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 99,
+                childReportID: transactionThreadReportID,
+                originalMessage: expect.objectContaining({
+                    IOUTransactionID: transactionID,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                }),
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            }),
+            [submittedReportActionID]: expect.objectContaining({
+                reportActionID: submittedReportActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                actorAccountID: 99,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            }),
+        });
+
+        // And the bill's transaction and its transaction thread are written so the expense renders inline right away
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', transactionKey, Onyx.METHOD.SET, true).value).toEqual(
+            expect.objectContaining({
+                transactionID,
+                reportID,
+                amount: -12500,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Office chairs',
+                created: '2026-12-01',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            }),
+        );
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual(
+            expect.objectContaining({
+                reportID: transactionThreadReportID,
+                parentReportID: reportID,
+                parentReportActionID: reportActionID,
+                pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+            }),
+        );
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', threadMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            isOptimisticReport: true,
+        });
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', threadActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            [createdReportActionIDForThread]: expect.objectContaining({
+                reportActionID: createdReportActionIDForThread,
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                actorAccountID: 99,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            }),
+        });
+
+        // And the pending state and optimistic metadata clear when the request succeeds
         expect(getRequiredOnyxUpdate(onyxData, 'successData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: {createReport: null}});
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', reportMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({isOptimisticReport: false});
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', reportActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            [createdReportActionID]: {pendingAction: null},
+            [reportActionID]: {pendingAction: null},
+            [submittedReportActionID]: {pendingAction: null},
+        });
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', transactionKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingAction: null});
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: null, errorFields: null});
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', threadMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({isOptimisticReport: false});
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', threadActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            [createdReportActionIDForThread]: {pendingAction: null},
+        });
 
-        // And a failed request leaves an error on the bill, so the user knows that it was not created
+        // And a failed request leaves an error on the bill and clears pending states, so the user knows that it was not created
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({
             pendingFields: {createReport: null},
             errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
         });
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', transactionKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingAction: null});
     });
 
     it('marks a bill as paid with PayMoneyRequest and shows the pay action right away', () => {

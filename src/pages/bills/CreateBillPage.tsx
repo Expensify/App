@@ -13,6 +13,7 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
@@ -29,7 +30,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
-import {emailSelector} from '@selectors/Session';
+import {accountIDSelector, emailSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
@@ -38,7 +39,9 @@ import {View} from 'react-native';
 function CreateBillPage() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [currentUserAccountID = CONST.DEFAULT_NUMBER_ID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const receiverEmail = useBillReceiverEmail();
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
     const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
@@ -85,6 +88,9 @@ function CreateBillPage() {
             currency,
             date: values.date,
             receiverAccountID,
+            receiverEmail: receiverEmail ?? '',
+            currentUserAccountID,
+            getCurrencyDecimals,
         });
         Navigation.dismissModalWithReport({reportID});
     };
