@@ -1,0 +1,99 @@
+diff --git a/node_modules/@react-native-community/netinfo/Package.swift b/node_modules/@react-native-community/netinfo/Package.swift
+new file mode 100644
+index 0000000..ce41cae
+--- /dev/null
++++ b/node_modules/@react-native-community/netinfo/Package.swift
+@@ -0,0 +1,55 @@
++// swift-tools-version: 6.0
++// Built through React Native's SwiftPM autolinker, which links this package at
++// <app>/ios/build/generated/autolinking/libs/react-native-netinfo. The relative
++// package paths resolve from there to the app's React Native xcframeworks and
++// codegen output.
++// This file has no scaffolder marker, so `react-native spm scaffold` leaves it alone.
++
++import Foundation
++import PackageDescription
++
++// The target path is the package root, and SwiftPM scans all of it for implicit
++// resources: anything in example/ or node_modules/ would demand a
++// defaultLocalization. So exclude every root entry the target does not use.
++// Listing the entries, not naming them, works in a repo checkout and in an npm
++// install alike; excluding a missing path makes SwiftPM warn.
++// SwiftPM caches this manifest's result and does not see the listing change.
++// When a root entry appears or disappears after the first resolve (for
++// example node_modules/ from `yarn install` or `rm -rf`), reset the package
++// cache: in Xcode, File > Packages > Reset Package Caches; for `swift build`,
++// delete ~/Library/Caches/org.swift.swiftpm/manifests.
++let usedRootEntries: Set<String> = ["ios", "include", "spm-headers", "Package.swift"]
++let unusedRootEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory)
++    .filter { !usedRootEntries.contains($0) }
++    .sorted()
++
++let package = Package(
++    name: "react-native-netinfo",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(name: "react-native-netinfo", targets: ["react-native-netinfo"]),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "react-native-netinfo",
++            dependencies: [.product(name: "ReactHeaders", package: "ReactNative"), .product(name: "ReactNativeHeaders", package: "ReactNative"), .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"), .product(name: "ReactAppHeaders", package: "React-GeneratedCode")],
++            path: ".",
++            exclude: ["ios/RNCNetInfo.xcodeproj"] + unusedRootEntries,
++            sources: ["ios"],
++            // Not "ios": SwiftPM rejects its headers as public headers while
++            // RNCNetInfo.xcodeproj sits next to them. The shim also gives
++            // dependents the CocoaPods spelling <react-native-netinfo/RNCNetInfo.h>.
++            publicHeadersPath: "include",
++            // CocoaPods gets RCT_NEW_ARCH_ENABLED from install_modules_dependencies;
++            // without it RNCNetInfo compiles as a legacy bridge module.
++            cSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1"), .headerSearchPath("spm-headers")],
++            cxxSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1"), .headerSearchPath("spm-headers"), .define("DEBUG", .when(configuration: .debug)), .define("NDEBUG", .when(configuration: .release))],
++            linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("NetworkExtension"), .linkedFramework("CoreTelephony"), .linkedFramework("SystemConfiguration")]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/@react-native-community/netinfo/include/react-native-netinfo/RNCNetInfo.h b/node_modules/@react-native-community/netinfo/include/react-native-netinfo/RNCNetInfo.h
+new file mode 100644
+index 0000000..296df6e
+--- /dev/null
++++ b/node_modules/@react-native-community/netinfo/include/react-native-netinfo/RNCNetInfo.h
+@@ -0,0 +1 @@
++#import "../../ios/RNCNetInfo.h"
+diff --git a/node_modules/@react-native-community/netinfo/package.json b/node_modules/@react-native-community/netinfo/package.json
+index 7488ee5..35d9b2d 100644
+--- a/node_modules/@react-native-community/netinfo/package.json
++++ b/node_modules/@react-native-community/netinfo/package.json
+@@ -15,6 +15,9 @@
+     "/src",
+     "/lib",
+     "/*.podspec",
++    "/Package.swift",
++    "/include",
++    "/spm-headers",
+     "/jest"
+   ],
+   "author": "Matt Oakes <hello@mattoakes.net>",
+@@ -129,5 +132,8 @@
+       "yarn eslint --fix",
+       "git add"
+     ]
++  },
++  "swiftpmConfig": {
++    "name": "react-native-netinfo"
+   }
+ }
+diff --git a/node_modules/@react-native-community/netinfo/spm-headers/RNCNetInfoSpec.h b/node_modules/@react-native-community/netinfo/spm-headers/RNCNetInfoSpec.h
+new file mode 100644
+index 0000000..e7b9adc
+--- /dev/null
++++ b/node_modules/@react-native-community/netinfo/spm-headers/RNCNetInfoSpec.h
+@@ -0,0 +1,2 @@
++// RNCNetInfo.mm imports the codegen header without its folder, as CocoaPods allows.
++#import <RNCNetInfoSpec/RNCNetInfoSpec.h>
