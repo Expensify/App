@@ -2,8 +2,8 @@
 //  SentryNativeSDKManager.m
 //  NewExpensify
 //
-//  Initializes the Sentry native SDK before JS loads so native code (e.g. certificate pinning
-//  monitor reports) can capture events reliably. Uses the same initialization path as
+//  Initializes the Sentry native SDK before JS loads so native code (e.g. app hang reports)
+//  can capture events reliably. Uses the same initialization path as
 //  @sentry/react-native (RNSentryStart) so JS Sentry.init() can attach with autoInitializeNativeSdk: false.
 //
 

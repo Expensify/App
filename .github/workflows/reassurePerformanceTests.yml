@@ -24,7 +24,6 @@ on:
       - '!.storybook/**'
       - '!config/rsbuild/**'
       - '!config/repack/**'
-      - '!config/certificatePinning/**'
       # Lint, format and repo tooling config.
       - '!eslint-plugin-local-rules/**'
       - '!config/oxlint/**'

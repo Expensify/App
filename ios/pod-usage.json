@@ -20,9 +20,5 @@
         "usage": "exempt",
         "reason": "Never imported. PusherSwift depends on NWWebSocket (~> 0.5.7); this declaration only holds the floor at ~> 0.5.10.",
         "reviewed": "2026-08-28"
-    },
-    "TrustKit": {
-        "usage": "module",
-        "module": "TrustKit"
     }
 }
