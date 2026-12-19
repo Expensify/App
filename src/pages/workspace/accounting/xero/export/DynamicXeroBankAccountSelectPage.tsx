@@ -3,6 +3,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -56,6 +57,8 @@ function DynamicXeroBankAccountSelectPage({policy}: WithPolicyConnectionsProps) 
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(xeroSelectorOptions, updateBankAccount);
+
     const listEmptyContent = (
         <BlockingView
             icon={illustrations.Telescope}
@@ -73,8 +76,9 @@ function DynamicXeroBankAccountSelectPage({policy}: WithPolicyConnectionsProps) 
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="XeroBankAccountSelectPage"
-            data={xeroSelectorOptions}
-            onSelectRow={updateBankAccount}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             headerContent={listHeaderComponent}
             onBackButtonPress={goBack}

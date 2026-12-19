@@ -1,6 +1,7 @@
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -68,10 +69,10 @@ function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTracki
                     ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID),
                 );
                 Navigation.navigate(`${backToRoute}&categoryId=${categoryId}`);
-                return;
+                return false;
             }
             if (!policyID) {
-                return;
+                return false;
             }
             updateXeroMappings(
                 policyID,
@@ -88,14 +89,17 @@ function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTracki
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID));
     };
 
+    const draft = useAccountingSelectionDraft(optionsList, updateMapping);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="XeroMapTrackingCategoryConfigurationPage"
-            data={optionsList}
-            onSelectRow={updateMapping}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={optionsList.find((option) => option.isSelected)?.keyForList}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID))}
@@ -105,7 +109,6 @@ function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTracki
             errors={getLatestErrorField(config ?? {}, `${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`)}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearXeroErrorField(policyID, `${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`)}
-            shouldSingleExecuteRowSelect
         />
     );
 }
