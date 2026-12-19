@@ -368,10 +368,10 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // The opening screen previews the enforced chain, without editing the shared source workflow.
         setApprovalWorkflow({
             ...INITIAL_APPROVAL_WORKFLOW,
+            policyID,
             action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
             approvers: memberApprovalWorkflow?.approvers ?? [],
             originalApprovers: memberApprovalWorkflow?.approvers ?? [],
-            isInitialFlow: false,
             members: [workflowMember],
             availableMembers,
             usedApproverEmails,

@@ -246,15 +246,15 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
 
     // User should be allowed to add new Approval Workflow only if he's upgraded to Control Plan, otherwise redirected to the Upgrade Page
     const addApprovalAction = () => {
-        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
+        initializeApprovalCreationDraft({policyID, availableMembers, usedApproverEmails});
 
-        const expensesFromRoute = createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path);
+        const newWorkflowRoute = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
         if (!isControlPolicy(policy)) {
-            Navigation.navigate(getApprovalsUpgradeRoute(policy, expensesFromRoute));
+            Navigation.navigate(getApprovalsUpgradeRoute(policy, newWorkflowRoute));
             return;
         }
 
-        Navigation.navigate(expensesFromRoute);
+        Navigation.navigate(newWorkflowRoute);
     };
 
     const isHRAdvancedModeEnabled = isHRAdvancedMode(policy);
