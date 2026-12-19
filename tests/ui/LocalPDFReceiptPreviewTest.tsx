@@ -6,9 +6,12 @@ import {act, render} from '@testing-library/react-native';
 import type {PDFDocumentProxy} from '@components/PDFThumbnail';
 import type * as LocalPDFReceiptPreviewModule from '@components/ReportActionItem/LocalPDFReceiptPreview/index';
 
+import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
+
 import React from 'react';
 
 type DocumentProps = {
+    children?: React.ReactNode;
     onPassword?: () => void;
     onLoadSuccess?: (pdf: PDFDocumentProxy) => void;
 };
@@ -19,15 +22,16 @@ jest.mock('@components/PDFThumbnail', () => ({
     __esModule: true,
     Document: (props: DocumentProps) => {
         latestDocumentProps = props;
-        return null;
+        return props.children;
     },
     Thumbnail: () => null,
 }));
 
 jest.mock('@components/LoadingIndicator', () => ({__esModule: true, default: () => null}));
+jest.mock('@hooks/usePDFCanvasLimits', () => jest.fn());
 
 // Jest resolves the native variant by default; this test covers the web one, which renders react-pdf.
-const LocalPDFReceiptPreview = jest.requireActual<typeof LocalPDFReceiptPreviewModule>('@components/ReportActionItem/LocalPDFReceiptPreview/index.web.tsx').default;
+const {default: LocalPDFReceiptPreview, PreparePDFViewer} = jest.requireActual<typeof LocalPDFReceiptPreviewModule>('@components/ReportActionItem/LocalPDFReceiptPreview/index.web.tsx');
 
 const PDF_URI = 'blob:https://dev.new.expensify.com/receipt.pdf';
 const LETTER_PAGE_VIEWPORT = {width: 612, height: 792};
@@ -48,6 +52,32 @@ function createDeferredPage() {
 describe('LocalPDFReceiptPreview (web)', () => {
     beforeEach(() => {
         latestDocumentProps = undefined;
+    });
+
+    it.each([
+        {worker: true, canvas: true, expected: true},
+        {worker: false, canvas: true, expected: false},
+        {worker: true, canvas: false, expected: false},
+    ])('guards early PDF preparation with Worker=$worker and OffscreenCanvas=$canvas', ({worker, canvas, expected}) => {
+        // Given a browser that may lack one of the APIs required to measure canvas limits off the main thread
+        const originalWorker = globalThis.Worker;
+        const originalCanvas = globalThis.OffscreenCanvas;
+        jest.mocked(usePDFCanvasLimits).mockClear();
+        try {
+            Object.assign(globalThis, {Worker: worker ? jest.fn() : undefined, OffscreenCanvas: canvas ? jest.fn() : undefined});
+
+            // When the receipt document renders its children
+            render(
+                <LocalPDFReceiptPreview sourceURL={PDF_URI}>
+                    <PreparePDFViewer />
+                </LocalPDFReceiptPreview>,
+            );
+
+            // Then only a browser with both APIs prepares the viewer before it opens
+            expect(jest.mocked(usePDFCanvasLimits).mock.calls.length > 0).toBe(expected);
+        } finally {
+            Object.assign(globalThis, {Worker: originalWorker, OffscreenCanvas: originalCanvas});
+        }
     });
 
     it('reports the page count once the first page is measured', async () => {

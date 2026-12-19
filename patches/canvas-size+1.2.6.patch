@@ -1,0 +1,273 @@
+diff --git a/node_modules/canvas-size/dist/canvas-size.esm.js b/node_modules/canvas-size/dist/canvas-size.esm.js
+--- a/node_modules/canvas-size/dist/canvas-size.esm.js
++++ b/node_modules/canvas-size/dist/canvas-size.esm.js
+@@ -224,7 +224,8 @@
+     onSuccess: Function.prototype
+ };
+ 
+-var workerJobs = {};
++// Each worker owns its callbacks; requests can start in the same millisecond.
++var WORKER_TIMEOUT_MS = 10000;
+ 
+ function createSizesArray(settings) {
+     var isArea = settings.width === settings.height;
+@@ -254,29 +255,81 @@
+ function handleMethod(settings) {
+     var hasCanvasSupport = window && "HTMLCanvasElement" in window;
+     var hasOffscreenCanvasSupport = window && "OffscreenCanvas" in window;
+-    var jobID = Date.now();
+     var _onError = settings.onError, _onSuccess = settings.onSuccess, settingsWithoutCallbacks = _objectWithoutProperties(settings, _excluded);
+     var worker = null;
++    var workerSettings;
++    var rejectWorker;
++    var workerTimeout;
++    function cleanupWorker() {
++        clearTimeout(workerTimeout);
++        if (worker) {
++            worker.onmessage = null;
++            worker.onerror = null;
++            worker.onmessageerror = null;
++            worker.terminate();
++            worker = null;
++        }
++    }
++    function fallbackToCanvas() {
++        cleanupWorker();
++        // CSP, missing worker contexts, and startup failures must not leave PDF limits unresolved.
++        try {
++            canvasTest(workerSettings);
++        } catch (error) {
++            if (rejectWorker) {
++                rejectWorker(error);
++            } else {
++                throw error;
++            }
++        }
++    }
++    function startWorker(callbackSettings, reject) {
++        workerSettings = callbackSettings;
++        rejectWorker = reject;
++        workerTimeout = setTimeout(fallbackToCanvas, WORKER_TIMEOUT_MS);
++        try {
++            worker.postMessage(settingsWithoutCallbacks);
++        } catch (error) {
++            fallbackToCanvas();
++        }
++    }
+     if (!hasCanvasSupport) {
+         return false;
+     }
+-    if (settings.useWorker && hasOffscreenCanvasSupport) {
++    if (settings.useWorker && hasOffscreenCanvasSupport && typeof Worker !== "undefined") {
+         var js = "\n            var canvasTest = ".concat(canvasTest.toString(), ";\n            onmessage = function(e) {\n                canvasTest(e.data);\n            };\n        ");
+         var blob = new Blob([ js ], {
+             type: "application/javascript"
+         });
+-        var blobURL = URL.createObjectURL(blob);
+-        worker = new Worker(blobURL);
+-        URL.revokeObjectURL(blobURL);
+-        worker.onmessage = function(e) {
+-            var _e$data = e.data, width = _e$data.width, height = _e$data.height, benchmark = _e$data.benchmark, isTestPass = _e$data.isTestPass;
+-            if (isTestPass) {
+-                workerJobs[jobID].onSuccess(width, height, benchmark);
+-                delete workerJobs[jobID];
+-            } else {
+-                workerJobs[jobID].onError(width, height, benchmark);
++        var blobURL;
++        try {
++            blobURL = URL.createObjectURL(blob);
++            worker = new Worker(blobURL);
++            worker.onerror = function(event) {
++                event.preventDefault();
++                fallbackToCanvas();
++            };
++            worker.onmessageerror = fallbackToCanvas;
++            worker.onmessage = function(e) {
++                var data = e.data;
++                var lastSize = settings.sizes[settings.sizes.length - 1];
++                if (data.isTestPass || (data.width === lastSize[0] && data.height === lastSize[1])) {
++                    cleanupWorker();
++                }
++                if (data.isTestPass) {
++                    workerSettings.onSuccess(data.width, data.height, data.benchmark);
++                } else {
++                    workerSettings.onError(data.width, data.height, data.benchmark);
++                }
++            };
++        } catch (error) {
++            // Use the existing DOM canvas path if the browser cannot create a worker.
++            cleanupWorker();
++        } finally {
++            if (blobURL) {
++                URL.revokeObjectURL(blobURL);
+             }
+-        };
++        }
+     }
+     if (settings.usePromise) {
+         return new Promise((function(resolve, reject) {
+@@ -308,23 +361,14 @@
+                 }
+             });
+             if (worker) {
+-                var onError = promiseSettings.onError, onSuccess = promiseSettings.onSuccess;
+-                workerJobs[jobID] = {
+-                    onError: onError,
+-                    onSuccess: onSuccess
+-                };
+-                worker.postMessage(settingsWithoutCallbacks);
++                startWorker(promiseSettings, reject);
+             } else {
+                 canvasTest(promiseSettings);
+             }
+         }));
+     } else {
+         if (worker) {
+-            workerJobs[jobID] = {
+-                onError: _onError,
+-                onSuccess: _onSuccess
+-            };
+-            worker.postMessage(settingsWithoutCallbacks);
++            startWorker(settings);
+         } else {
+             return canvasTest(settings);
+         }
+diff --git a/node_modules/canvas-size/dist/canvas-size.js b/node_modules/canvas-size/dist/canvas-size.js
+--- a/node_modules/canvas-size/dist/canvas-size.js
++++ b/node_modules/canvas-size/dist/canvas-size.js
+@@ -208,7 +208,9 @@
+         onError: Function.prototype,
+         onSuccess: Function.prototype
+     };
+-    var workerJobs = {};
++    // Each worker owns its callbacks; requests can start in the same millisecond.
++    var WORKER_TIMEOUT_MS = 10000;
++
+     function createSizesArray(settings) {
+         var isArea = settings.width === settings.height;
+         var isWidth = settings.height === 1;
+@@ -233,32 +235,85 @@
+         }
+         return sizes;
+     }
++
+     function handleMethod(settings) {
+         var hasCanvasSupport = window && "HTMLCanvasElement" in window;
+         var hasOffscreenCanvasSupport = window && "OffscreenCanvas" in window;
+-        var jobID = Date.now();
+         var _onError = settings.onError, _onSuccess = settings.onSuccess, settingsWithoutCallbacks = _objectWithoutProperties(settings, _excluded);
+         var worker = null;
++        var workerSettings;
++        var rejectWorker;
++        var workerTimeout;
++        function cleanupWorker() {
++            clearTimeout(workerTimeout);
++            if (worker) {
++                worker.onmessage = null;
++                worker.onerror = null;
++                worker.onmessageerror = null;
++                worker.terminate();
++                worker = null;
++            }
++        }
++        function fallbackToCanvas() {
++            cleanupWorker();
++            // CSP, missing worker contexts, and startup failures must not leave PDF limits unresolved.
++            try {
++                canvasTest(workerSettings);
++            } catch (error) {
++                if (rejectWorker) {
++                    rejectWorker(error);
++                } else {
++                    throw error;
++                }
++            }
++        }
++        function startWorker(callbackSettings, reject) {
++            workerSettings = callbackSettings;
++            rejectWorker = reject;
++            workerTimeout = setTimeout(fallbackToCanvas, WORKER_TIMEOUT_MS);
++            try {
++                worker.postMessage(settingsWithoutCallbacks);
++            } catch (error) {
++                fallbackToCanvas();
++            }
++        }
+         if (!hasCanvasSupport) {
+             return false;
+         }
+-        if (settings.useWorker && hasOffscreenCanvasSupport) {
++        if (settings.useWorker && hasOffscreenCanvasSupport && typeof Worker !== "undefined") {
+             var js = "\n            var canvasTest = ".concat(canvasTest.toString(), ";\n            onmessage = function(e) {\n                canvasTest(e.data);\n            };\n        ");
+             var blob = new Blob([ js ], {
+                 type: "application/javascript"
+             });
+-            var blobURL = URL.createObjectURL(blob);
+-            worker = new Worker(blobURL);
+-            URL.revokeObjectURL(blobURL);
+-            worker.onmessage = function(e) {
+-                var _e$data = e.data, width = _e$data.width, height = _e$data.height, benchmark = _e$data.benchmark, isTestPass = _e$data.isTestPass;
+-                if (isTestPass) {
+-                    workerJobs[jobID].onSuccess(width, height, benchmark);
+-                    delete workerJobs[jobID];
+-                } else {
+-                    workerJobs[jobID].onError(width, height, benchmark);
++            var blobURL;
++            try {
++                blobURL = URL.createObjectURL(blob);
++                worker = new Worker(blobURL);
++                worker.onerror = function(event) {
++                    event.preventDefault();
++                    fallbackToCanvas();
++                };
++                worker.onmessageerror = fallbackToCanvas;
++                worker.onmessage = function(e) {
++                    var data = e.data;
++                    var lastSize = settings.sizes[settings.sizes.length - 1];
++                    if (data.isTestPass || (data.width === lastSize[0] && data.height === lastSize[1])) {
++                        cleanupWorker();
++                    }
++                    if (data.isTestPass) {
++                        workerSettings.onSuccess(data.width, data.height, data.benchmark);
++                    } else {
++                        workerSettings.onError(data.width, data.height, data.benchmark);
++                    }
++                };
++            } catch (error) {
++                // Use the existing DOM canvas path if the browser cannot create a worker.
++                cleanupWorker();
++            } finally {
++                if (blobURL) {
++                    URL.revokeObjectURL(blobURL);
+                 }
+-            };
++            }
+         }
+         if (settings.usePromise) {
+             return new Promise((function(resolve, reject) {
+@@ -290,23 +345,14 @@
+                     }
+                 });
+                 if (worker) {
+-                    var onError = promiseSettings.onError, onSuccess = promiseSettings.onSuccess;
+-                    workerJobs[jobID] = {
+-                        onError: onError,
+-                        onSuccess: onSuccess
+-                    };
+-                    worker.postMessage(settingsWithoutCallbacks);
++                    startWorker(promiseSettings, reject);
+                 } else {
+                     canvasTest(promiseSettings);
+                 }
+             }));
+         } else {
+             if (worker) {
+-                workerJobs[jobID] = {
+-                    onError: _onError,
+-                    onSuccess: _onSuccess
+-                };
+-                worker.postMessage(settingsWithoutCallbacks);
++                startWorker(settings);
+             } else {
+                 return canvasTest(settings);
+             }
