@@ -5,6 +5,24 @@ type CreateBillParams = {
     /** Optimistic ID of the vendor's invoice that the bill links to */
     invoiceReportID: string;
 
+    /** Optimistic ID of the bill's CREATED action */
+    createdReportActionID: string;
+
+    /** Optimistic ID of the bill's SUBMITTED action */
+    submittedReportActionID: string;
+
+    /** Optimistic ID of the bill's transaction */
+    transactionID: string;
+
+    /** Optimistic ID of the bill's expense action */
+    reportActionID: string;
+
+    /** Optimistic ID of the transaction thread for the bill's expense */
+    transactionThreadReportID: string;
+
+    /** Optimistic ID of the transaction thread's CREATED action */
+    createdReportActionIDForThread: string;
+
     /** Email domain of the user, whose technical contact receives the bill */
     domain: string;
 
