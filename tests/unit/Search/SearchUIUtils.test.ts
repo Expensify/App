@@ -17,6 +17,7 @@ import {
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
+import type {Policy, Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
@@ -156,6 +157,44 @@ describe('SearchUIUtils', () => {
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
         });
+    });
+
+    it('sorts tax names using the workspace of each expense', () => {
+        // Given two workspaces that use the same code for different taxes and an expense without a tax
+        const localPolicy = createMock<Policy>({taxRates: {taxes: {sales: {name: 'Local', value: '5%'}}}});
+        const cityPolicy = createMock<Policy>({taxRates: {taxes: {sales: {name: 'City', value: '2%'}}}});
+        const local = buildTransactionRow(1, 'local', {taxCode: 'sales', policy: localPolicy});
+        const city = buildTransactionRow(2, 'city', {taxCode: 'sales', policy: cityPolicy});
+        const exempt = buildTransactionRow(3, 'exempt');
+
+        // When the user changes the sort direction
+        const rows = [local, city, exempt];
+        const sort = (order: 'asc' | 'desc') => getSortedTransactionData([...rows], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.TAX_RATE, order);
+
+        // Then the displayed tax names determine order and the blank moves to the opposite end
+        expect(sort(CONST.SEARCH.SORT_ORDER.ASC)).toEqual([exempt, city, local]);
+        expect(sort(CONST.SEARCH.SORT_ORDER.DESC)).toEqual([local, city, exempt]);
+    });
+
+    it('translates each row status once and retains the order of tied rows', () => {
+        // Given mixed statuses and two rows with the same status in a non-ID order
+        const draft = createMock<Report>({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+        const outstanding = createMock<Report>({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+        const first = buildTransactionRow(1, 'first', {report: outstanding});
+        const second = buildTransactionRow(2, 'second', {report: draft});
+        const third = buildTransactionRow(3, 'third', {report: outstanding});
+        let translationCount = 0;
+        const translateStatus: LocalizedTranslate = (path, ...parameters) => {
+            translationCount += 1;
+            return translate(path, ...parameters);
+        };
+
+        // When sorting the flat table by the displayed status
+        const sorted = getSortedTransactionData([third, second, first], localeCompare, translateStatus, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.SORT_ORDER.ASC);
+
+        // Then the translated status is computed once per row and the equal statuses stay in input order
+        expect(sorted).toEqual([second, third, first]);
+        expect(translationCount).toBe(3);
     });
 
     it('sorts grouped transactions newest first', () => {

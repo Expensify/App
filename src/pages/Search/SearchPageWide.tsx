@@ -24,7 +24,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, getQueryHashes} from '@libs/SearchQueryUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -75,10 +75,16 @@ function SearchPageWide({
 }: SearchPageWideProps) {
     const shouldShowLoadingSkeleton = useSearchLoadingState(contentQueryJSON, contentSearchResults);
 
-    // A hash change swaps the content layer while the previous results are still displayed, so the incoming layer
+    // Sorting a flat expense table can reuse its mounted list. The full query hash still identifies each server snapshot.
+    const resultsKey =
+        contentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !contentQueryJSON.groupBy && contentQueryJSON.hash >= 0
+            ? getQueryHashes({...contentQueryJSON, sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder: CONST.SEARCH.SORT_ORDER.DESC}).primaryHash
+            : contentQueryJSON?.hash;
+
+    // A key change swaps the content layer while the previous results are still displayed, so the incoming layer
     // must not flash a skeleton over them. The first render has no previous hash so it keeps its skeleton.
-    const previousContentHash = usePrevious(contentQueryJSON?.hash);
-    const isReplacingPreviousContent = previousContentHash !== undefined && previousContentHash !== contentQueryJSON?.hash;
+    const previousResultsKey = usePrevious(resultsKey);
+    const isReplacingPreviousContent = previousResultsKey !== undefined && previousResultsKey !== resultsKey;
     const styles = useThemeStyles();
     const {currentSearchKey} = useSearchQueryContext();
     const {hasSelectedTransactions} = useSearchSelectionContext();
@@ -144,10 +150,10 @@ function SearchPageWide({
                                 <ChartTooltipPortalHost style={styles.flex1}>
                                     <SearchResultsSwap
                                         hash={contentQueryJSON.hash}
+                                        resultsKey={resultsKey}
                                         shouldWaitForResults={!shouldShowLoadingSkeleton}
                                     >
                                         <Animated.View
-                                            key={contentQueryJSON.hash}
                                             entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
                                             style={StyleSheet.absoluteFill}
                                         >

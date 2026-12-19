@@ -176,6 +176,7 @@ function ExpenseFlatSearchView({
                 <BaseSearchList
                     selectionTopBar={selectionTopBar}
                     data={data}
+                    resultsHash={queryJSON.hash}
                     renderItem={renderItem}
                     onSelectRow={handleSelectRow}
                     keyExtractor={keyExtractor}
