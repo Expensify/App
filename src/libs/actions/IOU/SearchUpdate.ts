@@ -43,6 +43,14 @@ const expenseReportStatusFilterMapping: Record<string, ExpenseReportStatusPredic
     [CONST.SEARCH.STATUS.EXPENSE.DELETED]: (_expenseReport, transactionReportID) => transactionReportID === CONST.REPORT.TRASH_REPORT_ID,
 };
 
+// The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
+// as if they were not there, and a new expense still lands on the list, which matters most offline.
+const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
+]);
+
 type GetSearchOnyxUpdateParams = {
     transaction: OnyxTypes.Transaction;
     participant?: Participant;
@@ -57,6 +65,8 @@ type GetSearchOnyxUpdateParams = {
         reportID: string;
         reportActionID: string;
     };
+    /** Shared across expenses in a single move so each snapshot receives each policy once. */
+    writtenSnapshotPolicyKeys?: Set<string>;
 };
 
 //  Determines whether the current search results should be optimistically updated
@@ -106,23 +116,15 @@ function shouldOptimisticallyUpdateSearch(
         }
     }
 
-    const suggestedSearches = getSuggestedSearches(currentUserAccountID);
-    const submitQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON;
-    const approveQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].searchQueryJSON;
-    const unapprovedCashSimilarSearchHash = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH].similarSearchHash;
-
     const validSearchTypes =
         (!isInvoice && currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE) ||
         (isInvoice && currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.INVOICE) ||
         (iouReport?.type === CONST.REPORT.TYPE.EXPENSE && currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
 
-    // The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
-    // as if they were not there, and a new expense still lands on the list, which matters most offline.
-    const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
-        CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT,
-        CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
-        CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
-    ]);
+    if (!validSearchTypes) {
+        return false;
+    }
+
     // `status` and `policyID` are regular filters now, but they used to be root keys. They are already accounted for by the
     // status/policyID checks above, so they don't count as restrictive flat filters when deciding whether to optimistically update.
     const flatFilters = currentSearchQueryJSON.flatFilters.filter(
@@ -144,6 +146,15 @@ function shouldOptimisticallyUpdateSearch(
         flatFilters.every(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM) &&
         matchesSearchFilterClauses(flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === fromAccountIDString);
 
+    if (hasNoFlatFilters || matchesFromQuery) {
+        return true;
+    }
+
+    const suggestedSearches = getSuggestedSearches(currentUserAccountID);
+    const submitQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON;
+    const approveQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].searchQueryJSON;
+    const unapprovedCashSimilarSearchHash = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH].similarSearchHash;
+
     const matchesSubmitQuery =
         submitQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
 
@@ -154,11 +165,9 @@ function shouldOptimisticallyUpdateSearch(
         unapprovedCashSimilarSearchHash === currentSearchQueryJSON.similarSearchHash &&
         isExpenseReport(iouReport) &&
         (expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport) || expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport)) &&
-        transaction?.reimbursable;
+        !!transaction?.reimbursable;
 
-    const matchesFilterQuery = hasNoFlatFilters || matchesFromQuery || matchesSubmitQuery || matchesApproveQuery || matchesUnapprovedCashQuery;
-
-    return shouldOptimisticallyUpdateByStatus && validSearchTypes && matchesFilterQuery;
+    return matchesSubmitQuery || matchesApproveQuery || matchesUnapprovedCashQuery;
 }
 
 /**
@@ -196,6 +205,7 @@ function getSearchOnyxUpdate({
     isInvoice,
     previousMoneyRequestAction,
     currentUserPersonalDetails: passedCurrentUserPersonalDetails,
+    writtenSnapshotPolicyKeys,
 }: GetSearchOnyxUpdateParams):
     | {optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>; successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>}
     | undefined {
@@ -239,9 +249,6 @@ function getSearchOnyxUpdate({
         modifiedCurrency: transaction.modifiedCurrency ?? '',
         modifiedCreated: transaction.modifiedCreated ?? transaction.created,
     };
-    if (policy) {
-        baseSnapshotData[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] = policy;
-    }
     if (iouReport) {
         baseSnapshotData[`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`] = iouReport;
     }
@@ -267,6 +274,20 @@ function getSearchOnyxUpdate({
     const writtenHashes = new Set<number>();
     const allSnapshots = getAllSnapshots() ?? {};
 
+    // A filtered view may first match a later expense. Track actual writes so it and each grouped
+    // child get the policy without making Onyx merge large contact lists for every expense.
+    const buildSnapshotData = (targetHash: number): NullishDeep<SearchResultDataType> => {
+        const snapshotData: NullishDeep<SearchResultDataType> = {...baseSnapshotData};
+        if (policy) {
+            const key = `${targetHash}:${policy.id}`;
+            if (!writtenSnapshotPolicyKeys?.has(key)) {
+                snapshotData[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] = policy;
+                writtenSnapshotPolicyKeys?.add(key);
+            }
+        }
+        return snapshotData;
+    };
+
     const writeForQuery = (queryJSON: Readonly<SearchQueryJSON>, existingSnapshot: OnyxEntry<OnyxTypes.SearchResults>) => {
         if (writtenHashes.has(queryJSON.hash)) {
             return;
@@ -280,7 +301,7 @@ function getSearchOnyxUpdate({
             return;
         }
 
-        const snapshotData: NullishDeep<SearchResultDataType> = {...baseSnapshotData};
+        const snapshotData = buildSnapshotData(queryJSON.hash);
 
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
         const alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
@@ -380,7 +401,7 @@ function getSearchOnyxUpdate({
                             hasResults: true,
                             isLoading: false,
                         },
-                        data: baseSnapshotData,
+                        data: buildSnapshotData(groupTransactionsQueryJSON.hash),
                     },
                 });
                 writtenHashes.add(groupTransactionsQueryJSON.hash);

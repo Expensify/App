@@ -1,6 +1,8 @@
+import UserAvatar from '@components/Avatar/UserAvatar';
 import BookCallButton from '@components/BookCallButton';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
-import MenuItemList from '@components/MenuItemList';
+import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Section from '@components/Section';
@@ -17,6 +19,7 @@ import useOpenSupportTicket from '@hooks/useOpenSupportTicket';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -26,11 +29,17 @@ import {navigateToAndOpenReportWithAccountIDs} from '@libs/actions/Report';
 
 import colors from '@styles/theme/colors';
 
+import {callIfAuthenticated} from '@userActions/Session';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {guidedSetupAndTourStatusSelector} from '@src/selectors/Onboarding';
 import type {PersonalDetails} from '@src/types/onyx';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ReactNode} from 'react';
+
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
@@ -43,8 +52,61 @@ function isConciergePersonalDetail(details: PersonalDetails | null | undefined):
     return details?.accountID === CONST.ACCOUNT_ID.CONCIERGE || details?.login?.toLowerCase() === CONST.EMAIL.CONCIERGE;
 }
 
+type HelpContactRowProps = WithRequiredSentryLabel & {
+    /** The person the row opens a chat with */
+    details: PersonalDetails;
+
+    /** Lines under the person's name, such as what they do for the user */
+    children?: ReactNode;
+
+    /** Link for booking a call with this person, shown as a button in place of the chevron */
+    calendarLink?: string;
+
+    /** Opens a chat with this person */
+    onPress: () => void;
+};
+
+/** A row for a person who helps the user, such as their guide or account manager */
+function HelpContactRow({details, calendarLink, onPress, sentryLabel, children}: HelpContactRowProps) {
+    const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
+
+    return (
+        <MenuItemSectionRoot
+            sentryLabel={sentryLabel}
+            onPress={onPress}
+            // Remove the row's accessibility grouping so native (iOS/Android) screen readers can announce the nested
+            // Book a call button as its own element; on web this prop is a no-op and the button is reached via keyboard Tab instead
+            shouldBeAccessible={!calendarLink}
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <UserAvatar
+                        source={details.avatar}
+                        accountID={details.accountID}
+                        fallbackIcon={icons.FallbackAvatar}
+                    />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    {!!details.displayName && <MenuItem.Title>{details.displayName}</MenuItem.Title>}
+                    {children}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    {calendarLink ? (
+                        <BookCallButton
+                            calendarLink={calendarLink}
+                            isNested
+                        />
+                    ) : (
+                        <MenuItem.Chevron />
+                    )}
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItemSectionRoot>
+    );
+}
+
 function HelpPage() {
-    const icons = useMemoizedLazyExpensifyIcons(['ChatBubbles', 'ConciergeAvatar', 'NewWindow', 'Monitor']);
+    const icons = useMemoizedLazyExpensifyIcons(['ChatBubbles', 'ConciergeAvatar', 'FallbackAvatar']);
     const illustrations = useMemoizedLazyIllustrations(['Chalkboard', 'TopiaryDollarSign']);
     const themeIllustrations = useThemeIllustrations();
     const {translate} = useLocalize();
@@ -65,152 +127,140 @@ function HelpPage() {
     const {openConciergeAnywhere} = useOpenConciergeAnywhere();
     const {openSupportTicketOrConcierge} = useOpenSupportTicket();
     const {isOffline} = useNetwork();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const {singleExecution} = useSingleExecution();
 
-    // Remove the row's accessibility grouping so native (iOS/Android) screen readers can announce the nested
-    // Book a call button as its own element; on web this prop is a no-op and the button is reached via keyboard Tab instead
-    const shouldBeAccessibleWithBookCallButton = (calendarLink: string | undefined) => !calendarLink;
+    const openChatWith = (accountID: number) =>
+        navigateToAndOpenReportWithAccountIDs(
+            [accountID],
+            currentUserAccountID,
+            introSelected,
+            guidedSetupAndTourStatus?.isSelfTourViewed,
+            guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+            personalDetails,
+            conciergeChat,
+        );
 
-    const partnerManagerCalendarLink = account?.partnerManagerCalendarLink;
-    const partnerManagerItem =
-        partnerManagerDetails && !isConciergePersonalDetail(partnerManagerDetails)
-            ? {
-                  key: partnerManagerDetails.login,
-                  title: partnerManagerDetails.displayName,
-                  description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.partnerManagerDescription') : undefined,
-                  icon: partnerManagerDetails.avatar,
-                  iconType: CONST.ICON_TYPE_AVATAR,
-                  onPress: () =>
-                      navigateToAndOpenReportWithAccountIDs(
-                          [partnerManagerDetails.accountID],
-                          currentUserAccountID,
-                          introSelected,
-                          guidedSetupAndTourStatus?.isSelfTourViewed,
-                          guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                          personalDetails,
-                          conciergeChat,
-                      ),
-                  shouldShowRightIcon: !partnerManagerCalendarLink,
-                  shouldShowRightComponent: !!partnerManagerCalendarLink,
-                  shouldBeAccessible: shouldBeAccessibleWithBookCallButton(partnerManagerCalendarLink),
-                  rightComponent: partnerManagerCalendarLink ? (
-                      <BookCallButton
-                          calendarLink={partnerManagerCalendarLink}
-                          isNested
-                      />
-                  ) : undefined,
-                  wrapperStyle: [styles.sectionMenuItemTopDescription],
-                  sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.PARTNER_MANAGER,
-              }
-            : null;
+    const partnerManagerRow =
+        partnerManagerDetails && !isConciergePersonalDetail(partnerManagerDetails) ? (
+            <HelpContactRow
+                details={partnerManagerDetails}
+                calendarLink={account?.partnerManagerCalendarLink}
+                onPress={callIfAuthenticated(
+                    singleExecution(() => openChatWith(partnerManagerDetails.accountID)),
+                    session,
+                )}
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_HELP.PARTNER_MANAGER}
+            >
+                {isApprovedAccountant && <MenuItem.Description>{translate('initialSettingsPage.helpPage.partnerManagerDescription')}</MenuItem.Description>}
+            </HelpContactRow>
+        ) : null;
 
-    const guideCalendarLink = account?.guideDetails?.calendarLink;
-    const guideItem =
-        guideDetails && !isConciergePersonalDetail(guideDetails)
-            ? {
-                  key: guideDetails.login,
-                  title: guideDetails.displayName,
-                  description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.accountExecutiveDescription') : undefined,
-                  icon: guideDetails.avatar,
-                  iconType: CONST.ICON_TYPE_AVATAR,
-                  onPress: () =>
-                      navigateToAndOpenReportWithAccountIDs(
-                          [guideDetails.accountID],
-                          currentUserAccountID,
-                          introSelected,
-                          guidedSetupAndTourStatus?.isSelfTourViewed,
-                          guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                          personalDetails,
-                          conciergeChat,
-                      ),
-                  shouldShowRightIcon: !guideCalendarLink,
-                  shouldShowRightComponent: !!guideCalendarLink,
-                  shouldBeAccessible: shouldBeAccessibleWithBookCallButton(guideCalendarLink),
-                  rightComponent: guideCalendarLink ? (
-                      <BookCallButton
-                          calendarLink={guideCalendarLink}
-                          isNested
-                      />
-                  ) : undefined,
-                  wrapperStyle: [styles.sectionMenuItemTopDescription],
-                  sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.GUIDE,
-              }
-            : null;
+    const guideRow =
+        guideDetails && !isConciergePersonalDetail(guideDetails) ? (
+            <HelpContactRow
+                details={guideDetails}
+                calendarLink={account?.guideDetails?.calendarLink}
+                onPress={callIfAuthenticated(
+                    singleExecution(() => openChatWith(guideDetails.accountID)),
+                    session,
+                )}
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_HELP.GUIDE}
+            >
+                {isApprovedAccountant && <MenuItem.Description>{translate('initialSettingsPage.helpPage.accountExecutiveDescription')}</MenuItem.Description>}
+            </HelpContactRow>
+        ) : null;
 
-    const accountManagerCalendarLink = account?.accountManagerCalendarLink;
-    const accountManagerItem =
-        accountManagerDetails && !isConciergePersonalDetail(accountManagerDetails)
-            ? {
-                  key: accountManagerDetails.login,
-                  title: accountManagerDetails.displayName,
-                  description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.accountManagerDescription') : undefined,
-                  icon: accountManagerDetails.avatar,
-                  iconType: CONST.ICON_TYPE_AVATAR,
-                  onPress: () =>
-                      navigateToAndOpenReportWithAccountIDs(
-                          [accountManagerDetails.accountID],
-                          currentUserAccountID,
-                          introSelected,
-                          guidedSetupAndTourStatus?.isSelfTourViewed,
-                          guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                          personalDetails,
-                          conciergeChat,
-                      ),
-                  shouldShowRightIcon: !accountManagerCalendarLink,
-                  shouldShowRightComponent: !!accountManagerCalendarLink,
-                  shouldBeAccessible: shouldBeAccessibleWithBookCallButton(accountManagerCalendarLink),
-                  rightComponent: accountManagerCalendarLink ? (
-                      <BookCallButton
-                          calendarLink={accountManagerCalendarLink}
-                          isNested
-                      />
-                  ) : undefined,
-                  wrapperStyle: [styles.sectionMenuItemTopDescription],
-                  sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.ACCOUNT_MANAGER,
-              }
-            : null;
+    const accountManagerRow =
+        accountManagerDetails && !isConciergePersonalDetail(accountManagerDetails) ? (
+            <HelpContactRow
+                details={accountManagerDetails}
+                calendarLink={account?.accountManagerCalendarLink}
+                onPress={callIfAuthenticated(
+                    singleExecution(() => openChatWith(accountManagerDetails.accountID)),
+                    session,
+                )}
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_HELP.ACCOUNT_MANAGER}
+            >
+                {isApprovedAccountant && <MenuItem.Description>{translate('initialSettingsPage.helpPage.accountManagerDescription')}</MenuItem.Description>}
+            </HelpContactRow>
+        ) : null;
 
-    const hasActiveItem = !!partnerManagerItem || !!guideItem || !!accountManagerItem;
+    const hasActiveItem = !!partnerManagerRow || !!guideRow || !!accountManagerRow;
 
-    const conciergeItem = {
-        key: 'initialSettingsPage.helpPage.conciergeChat',
-        title: translate('initialSettingsPage.helpPage.conciergeChat'),
-        description: hasActiveItem ? undefined : translate('initialSettingsPage.helpPage.conciergeChatDescription'),
-        icon: icons.ConciergeAvatar,
-        iconType: CONST.ICON_TYPE_AVATAR,
-        onPress: () => openConciergeAnywhere(),
-        shouldShowRightIcon: true,
-        wrapperStyle: [styles.sectionMenuItemTopDescription],
-        sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.CONCIERGE_CHAT,
-    };
+    const conciergeRow = (
+        <MenuItemSectionRoot
+            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_HELP.CONCIERGE_CHAT}
+            onPress={callIfAuthenticated(
+                singleExecution(() => openConciergeAnywhere()),
+                session,
+            )}
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <UserAvatar
+                        source={icons.ConciergeAvatar}
+                        accountID={CONST.ACCOUNT_ID.CONCIERGE}
+                        fallbackIcon={icons.FallbackAvatar}
+                    />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.Title>{translate('initialSettingsPage.helpPage.conciergeChat')}</MenuItem.Title>
+                    {!hasActiveItem && <MenuItem.Description>{translate('initialSettingsPage.helpPage.conciergeChatDescription')}</MenuItem.Description>}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <MenuItem.Chevron />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItemSectionRoot>
+    );
 
-    const helpSiteItem = {
-        key: 'initialSettingsPage.helpPage.helpSite',
-        title: translate('initialSettingsPage.helpPage.helpSite'),
-        description: translate('initialSettingsPage.helpPage.helpSiteDescription'),
-        icon: illustrations.Chalkboard,
-        iconType: CONST.ICON_TYPE_AVATAR,
-        iconRight: icons.NewWindow,
-        onPress: () => openExternalLink(CONST.NEWHELP_URL),
-        shouldShowRightIcon: true,
-        wrapperStyle: [styles.sectionMenuItemTopDescription],
-        link: CONST.NEWHELP_URL,
-        sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.HELP_DOCS,
-    };
-
-    const talkToAHumanItem = {
-        key: 'initialSettingsPage.talkToAHuman',
-        title: translate('initialSettingsPage.talkToAHuman'),
-        description: translate('initialSettingsPage.helpPage.talkToAHumanDescription'),
-        icon: icons.ChatBubbles,
-        iconType: CONST.ICON_TYPE_ICON,
-        onPress: openSupportTicketOrConcierge,
-        disabled: isOffline,
-        shouldShowRightIcon: true,
-        wrapperStyle: [styles.sectionMenuItemTopDescription],
-        sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.SUPPORT_TICKET,
-    };
-
-    const moreResourcesItems = [...(hasActiveItem ? [] : [conciergeItem]), talkToAHumanItem, helpSiteItem];
+    const moreResourcesRows = (
+        <>
+            {!hasActiveItem && conciergeRow}
+            <MenuItemSectionRoot
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_HELP.SUPPORT_TICKET}
+                onPress={callIfAuthenticated(singleExecution(openSupportTicketOrConcierge), session)}
+                isDisabled={isOffline}
+            >
+                <MenuItem.Row>
+                    <MenuItem.Icon src={icons.ChatBubbles} />
+                    <MenuItem.Content>
+                        <MenuItem.Title>{translate('initialSettingsPage.talkToAHuman')}</MenuItem.Title>
+                        <MenuItem.Description>{translate('initialSettingsPage.helpPage.talkToAHumanDescription')}</MenuItem.Description>
+                    </MenuItem.Content>
+                    <MenuItem.Trailing>
+                        <MenuItem.Chevron />
+                    </MenuItem.Trailing>
+                </MenuItem.Row>
+            </MenuItemSectionRoot>
+            <MenuItemSectionRoot
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_HELP.HELP_DOCS}
+                onPress={callIfAuthenticated(
+                    singleExecution(() => openExternalLink(CONST.NEWHELP_URL)),
+                    session,
+                )}
+            >
+                <MenuItem.Row>
+                    <MenuItem.Leading>
+                        {/* Drawn as an avatar so the illustration gets the same round frame and size as the people rows above it */}
+                        <UserAvatar
+                            source={illustrations.Chalkboard}
+                            accountID={CONST.DEFAULT_NUMBER_ID}
+                            fallbackIcon={icons.FallbackAvatar}
+                        />
+                    </MenuItem.Leading>
+                    <MenuItem.Content>
+                        <MenuItem.Title>{translate('initialSettingsPage.helpPage.helpSite')}</MenuItem.Title>
+                        <MenuItem.Description>{translate('initialSettingsPage.helpPage.helpSiteDescription')}</MenuItem.Description>
+                    </MenuItem.Content>
+                    <MenuItem.Trailing>
+                        <MenuItem.ExternalLink link={CONST.NEWHELP_URL} />
+                    </MenuItem.Trailing>
+                </MenuItem.Row>
+            </MenuItemSectionRoot>
+        </>
+    );
 
     useEffect(() => {
         openHelpPage();
@@ -246,45 +296,30 @@ function HelpPage() {
                                     {hasActiveItem && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal]}>{translate('initialSettingsPage.helpPage.conciergeChatDescription')}</Text>
-                                            <MenuItemList
-                                                menuItems={[conciergeItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {conciergeRow}
                                         </View>
                                     )}
-                                    {!!partnerManagerItem && (
+                                    {!!partnerManagerRow && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal, styles.mb2]}>{translate('initialSettingsPage.helpPage.partnerManager')}</Text>
-                                            <MenuItemList
-                                                menuItems={[partnerManagerItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {partnerManagerRow}
                                         </View>
                                     )}
-                                    {!!guideItem && (
+                                    {!!guideRow && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal, styles.mb2]}>{translate('initialSettingsPage.helpPage.accountExecutive')}</Text>
-                                            <MenuItemList
-                                                menuItems={[guideItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {guideRow}
                                         </View>
                                     )}
-                                    {!!accountManagerItem && (
+                                    {!!accountManagerRow && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal, styles.mb2]}>{translate('initialSettingsPage.helpPage.accountManager')}</Text>
-                                            <MenuItemList
-                                                menuItems={[accountManagerItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {accountManagerRow}
                                         </View>
                                     )}
                                 </View>
                                 {hasActiveItem && <Text style={[styles.textLabelSupportingNormal, styles.mt5, styles.mb2]}>{translate('initialSettingsPage.helpPage.moreResources')}</Text>}
-                                <MenuItemList
-                                    menuItems={moreResourcesItems}
-                                    shouldUseSingleExecution
-                                />
+                                {moreResourcesRows}
                             </>
                         ) : (
                             <>
@@ -292,45 +327,30 @@ function HelpPage() {
                                     {hasActiveItem && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal]}>{translate('initialSettingsPage.helpPage.conciergeChatDescription')}</Text>
-                                            <MenuItemList
-                                                menuItems={[conciergeItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {conciergeRow}
                                         </View>
                                     )}
-                                    {!!partnerManagerItem && isPaidPolicyAdmin && (
+                                    {!!partnerManagerRow && isPaidPolicyAdmin && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal]}>{translate('initialSettingsPage.helpPage.yourPartnerManager')}</Text>
-                                            <MenuItemList
-                                                menuItems={[partnerManagerItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {partnerManagerRow}
                                         </View>
                                     )}
-                                    {!!guideItem && isPaidPolicyAdmin && (
+                                    {!!guideRow && isPaidPolicyAdmin && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal]}>{translate('initialSettingsPage.helpPage.guideDescription')}</Text>
-                                            <MenuItemList
-                                                menuItems={[guideItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {guideRow}
                                         </View>
                                     )}
-                                    {!!accountManagerItem && isPaidPolicyAdmin && (
+                                    {!!accountManagerRow && isPaidPolicyAdmin && (
                                         <View>
                                             <Text style={[styles.textLabelSupportingNormal]}>{translate('initialSettingsPage.helpPage.yourAccountManager')}</Text>
-                                            <MenuItemList
-                                                menuItems={[accountManagerItem]}
-                                                shouldUseSingleExecution
-                                            />
+                                            {accountManagerRow}
                                         </View>
                                     )}
                                 </View>
                                 {hasActiveItem && <Text style={[styles.textLabelSupportingNormal, styles.mt5, styles.mb2]}>{translate('initialSettingsPage.helpPage.moreResources')}</Text>}
-                                <MenuItemList
-                                    menuItems={moreResourcesItems}
-                                    shouldUseSingleExecution
-                                />
+                                {moreResourcesRows}
                             </>
                         )}
                     </Section>
