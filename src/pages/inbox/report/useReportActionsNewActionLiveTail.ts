@@ -1,3 +1,4 @@
+import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -17,7 +18,6 @@ import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import {useNavigation} from '@react-navigation/native';
@@ -74,8 +74,10 @@ function useReportActionsNewActionLiveTail({
     const isInSidePanel = useIsInSidePanel();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
-    const [isLoadingInitialReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: isLoadingInitialReportActionsSelector});
-    const prevIsLoadingInitialReportActions = usePrevious(isLoadingInitialReportActions);
+    // The loading flag alone is not enough. It can clear while the OpenReport for the newest page is still queued,
+    // for example when an earlier OpenReport for the same report fails.
+    const isReportLoadPending = useIsReportLoadPending(reportID);
+    const prevIsReportLoadPending = usePrevious(isReportLoadPending);
     const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
@@ -194,15 +196,15 @@ function useReportActionsNewActionLiveTail({
             return;
         }
 
-        const didFinishInitialLoad = prevIsLoadingInitialReportActions === true && isLoadingInitialReportActions === false;
-        if (!didFinishInitialLoad) {
+        const didFinishReportLoad = prevIsReportLoadPending && !isReportLoadPending;
+        if (!didFinishReportLoad) {
             return;
         }
 
         setTreatAsNoPaginationAnchor(true);
         clearLinkedActionParam();
         liveTailJumpRef.current = {stage: 'await_scroll'};
-    }, [prevIsLoadingInitialReportActions, isLoadingInitialReportActions, setTreatAsNoPaginationAnchor]);
+    }, [prevIsReportLoadPending, isReportLoadPending, setTreatAsNoPaginationAnchor]);
 
     useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'await_scroll') {
