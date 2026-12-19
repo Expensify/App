@@ -1332,7 +1332,12 @@ function maybeUpdateReportNameForFormulaTitle(
     return {...iouReport, reportName: updatedReportName};
 }
 
-function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInformationParams): MoneyRequestInformation & {transactionOnyxValue: OnyxTypes.Transaction} {
+function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInformationParams): MoneyRequestInformation & {
+    transactionOnyxValue: OnyxTypes.Transaction;
+
+    /** The IOU report as it was before this request changed it, or undefined when the request creates a new one */
+    previousIOUReport: OnyxEntry<OnyxTypes.Report>;
+} {
     const allReports = getAllReports();
     const allPersonalDetails = getAllPersonalDetails();
     const {
@@ -1493,6 +1498,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
     const shouldCreateNewMoneyRequestReport = isSplitExpense
         ? false
         : shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, action, !!moneyRequestReportID);
+    const previousIOUReport = shouldCreateNewMoneyRequestReport ? undefined : (iouReport ?? undefined);
 
     // Generate IDs upfront so we can pass them to buildOptimisticExpenseReport for formula computation
     const optimisticTransactionID = existingTransactionID ?? providedOptimisticTransactionID ?? rand64();
@@ -1905,6 +1911,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             failureData,
         },
         transactionOnyxValue,
+        previousIOUReport,
     };
 }
 
