@@ -133,7 +133,7 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
     };
 
     const createReport = async (policyID: string, shouldDismissEmptyReportsConfirmation?: boolean) => {
-        const optimisticReport = createNewReport(policyID, shouldDismissEmptyReportsConfirmation);
+        const optimisticReport = createNewReport(policyID, {shouldDismissEmptyReportsConfirmation});
 
         if (isMovingExpenses && (!!selectedTransactionsKeys.length || !!selectedTransactionIDs.length)) {
             const [allPolicyTags, introSelected, rules, cardList, activePolicyID] = await Onyx.multiGet([
