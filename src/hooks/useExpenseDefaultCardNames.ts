@@ -22,12 +22,14 @@ function useExpenseDefaultCardNames(shouldLoadCards = true): Record<string, stri
     useLoadSearchCardData(shouldLoadCards);
     const [cardsLists] = useCardsLists();
     // Only the owners of the cards of all feeds are read, so writes to anyone else's profile skip this hook
-    const [allPersonalDetails] = usePersonalDetailsByIDs(
-        Object.values(cardsLists ?? {}).flatMap((cardsList) => {
-            const {cardList, ...feedCards} = cardsList ?? {};
-            return Object.values(feedCards).map((card) => card.accountID);
-        }),
-    );
+    const cardOwnerAccountIDs = [];
+    for (const cardsList of Object.values(cardsLists ?? {})) {
+        const {cardList, ...feedCards} = cardsList ?? {};
+        for (const card of Object.values(feedCards)) {
+            cardOwnerAccountIDs.push(card.accountID);
+        }
+    }
+    const [allPersonalDetails] = usePersonalDetailsByIDs(cardOwnerAccountIDs);
 
     const cards: Record<string, string> = {};
     for (const cardsList of Object.values(cardsLists ?? {})) {
