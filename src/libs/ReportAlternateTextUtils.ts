@@ -1192,6 +1192,8 @@ type WelcomeMessageParams = {
 
     /** Names for the rooms the room or workspace description mentions by reportID, so the text doesn't show them as #Hidden. The HTML doesn't need it. */
     reportIDToName?: ReportIDToNameMap;
+    /** Resolves the names of users mentioned in a workspace description. Not passed to room welcome messages. */
+    accountIDToName?: Record<string, string>;
 };
 
 function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
@@ -1212,6 +1214,7 @@ function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
         currentUserAccountID,
         formatPhoneNumber,
         reportIDToName,
+        accountIDToName,
     } = params;
 
     const welcomeMessage: WelcomeMessage = {};
@@ -1226,7 +1229,7 @@ function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
     if (isPolicyExpenseChat(report)) {
         if (policy?.description) {
             welcomeMessage.messageHtml = policy.description;
-            welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml, {reportIDToName});
+            welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml, {reportIDToName, accountIDToName});
         } else if (isTrackIntentUser && report?.ownerAccountID === currentUserAccountID) {
             welcomeMessage.messageHtml = translate('reportActionsView.beginningOfChatHistoryPolicyExpenseChatTrack');
             welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml);
@@ -1371,6 +1374,8 @@ type GetReportAlternateTextParams = {
 
     /** The transaction of `lastAction`, see `getLastMessageTextForReport`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+
+    /** Resolves the names of users mentioned in a workspace description, see `getWelcomeMessage`. */
     accountIDToName?: Record<string, string>;
 };
 
@@ -1860,6 +1865,7 @@ function getReportAlternateText({
                         currentUserAccountID,
                         formatPhoneNumber,
                         reportIDToName: getDescriptionsReportIDToName(),
+                        accountIDToName,
                     }).messageText ?? translate('report.noActivityYet'),
                 );
             }
@@ -1880,6 +1886,7 @@ function getReportAlternateText({
                     isReportArchived,
                     formatPhoneNumber,
                     reportIDToName: getDescriptionsReportIDToName(),
+                    accountIDToName,
                 }).messageText || translate('report.noActivityYet'),
             );
         }

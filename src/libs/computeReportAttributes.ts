@@ -4,6 +4,7 @@
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
@@ -50,11 +51,14 @@ import {
     hasVisibleReportFieldViolations,
     isArchivedReport,
     isChatRoom,
+    isInvoiceReport,
+    isMoneyRequestReport,
     isOpenReport,
     isPolicyAdmin,
     isPolicyExpenseChat,
     isProcessingReport,
     isSupportTicket,
+    isThread,
     isTripRoom,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
@@ -68,6 +72,9 @@ let previousPersonalDetails: OnyxEntry<PersonalDetailsList> | undefined;
 let hasStartedFirstFlush = false;
 let previousPolicies: OnyxCollection<Policy>;
 let previousReportsTransactions: Record<string, Transaction[]> | undefined;
+// Mention map is rebuilt only when PERSONAL_DETAILS_LIST is a new object, since building it walks every account.
+let previousAccountIDToName: Record<string, string> | undefined;
+let previousAccountIDToNameSource: OnyxEntry<PersonalDetailsList> | undefined;
 let previousFraudAlertReportIDs: Set<string> | undefined;
 let previousCardList: OnyxEntry<CardList>;
 let previousChildReportIDsWithError: Set<string> | undefined;
@@ -101,8 +108,9 @@ const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Po
     );
 };
 
-// A short string built from the fields a report name can come from: displayName and firstName.
-const displayNameSignature = (details: PersonalDetails | null): string => JSON.stringify([details?.displayName ?? '', details?.firstName ?? '']);
+// A short string built from the fields a report name can come from: displayName, firstName and login.
+// login is included because mentions in report names resolve to it (see buildAccountIDToNameMap).
+const displayNameSignature = (details: PersonalDetails | null): string => JSON.stringify([details?.displayName ?? '', details?.firstName ?? '', details?.login ?? '']);
 
 const snapshotDisplayNames = (personalDetails: PersonalDetailsList): Record<string, string> => {
     const snapshot: Record<string, string> = {};
@@ -170,8 +178,14 @@ const getDisplayNameChanges = (personalDetails: OnyxEntry<PersonalDetailsList>):
     return changedAccountIDs.size > 0 ? changedAccountIDs : null;
 };
 
-// True when the report's name could depend on one of these accounts. We look at the accounts stored on the report itself.
+// True when the report's name could depend on one of these accounts. Threads always match; for other reports we look at the accounts stored on the report and the users mentioned in its name.
 const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): boolean => {
+    // A thread can be named after its parent action, which can refer to any account: a user mentioned in its message,
+    // or an approver or actor in its originalMessage. Tasks are threads too. Money reports also have a parent action
+    // (REPORT_PREVIEW, or CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS), but their names don't come from it.
+    if (isThread(report) && !isMoneyRequestReport(report) && !isInvoiceReport(report)) {
+        return true;
+    }
     if (report.ownerAccountID !== undefined && accountIDs.has(report.ownerAccountID)) {
         return true;
     }
@@ -665,6 +679,12 @@ function computeReportAttributes(
     }
     const reportsTransactions = previousReportsTransactions;
 
+    if (!previousAccountIDToName || previousAccountIDToNameSource !== personalDetails) {
+        previousAccountIDToName = buildAccountIDToNameMap(personalDetails ?? undefined);
+        previousAccountIDToNameSource = personalDetails;
+    }
+    const accountIDToName = previousAccountIDToName;
+
     const reportAttributes: ReportAttributesDerivedValue['reports'] = currentValue?.reports ? {...currentValue.reports} : {};
     for (const key of getReportKeysToIterate()) {
         // source value sends partial data, so we need an entire report object to do computations
@@ -798,6 +818,7 @@ function computeReportAttributes(
                       pendingDeleteMemberAccountIDs,
                       formatPhoneNumber,
                       rules,
+                      accountIDToName,
                   }),
             rawReportName: isChatRoom(report) ? report.reportName : undefined,
             isEmpty: generateIsEmptyReport(report, isReportArchived),
@@ -964,6 +985,8 @@ function computeReportAttributes(
 function resetReportAttributesComputeState() {
     previousDisplayNames = {};
     previousPersonalDetails = undefined;
+    previousAccountIDToName = undefined;
+    previousAccountIDToNameSource = undefined;
     hasStartedFirstFlush = false;
     previousPolicies = undefined;
     previousReportsTransactions = undefined;
