@@ -1,0 +1,183 @@
+# Temporary experiment for callstack-internal/expensify-issues#3217. Not meant to be merged.
+#
+# Replays merged App PRs with the Reassure instruction count fork: for each PR, measures the commit before it (base)
+# and its merge commit (head) on different runners, then compares them. Perf PRs should show their change; the
+# unrelated PRs should show nothing.
+name: Reassure replay of merged PRs (temporary experiment)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - '.github/workflows/reassureReplay.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORK_REPO: https://github.com/elirangoshen/reassure.git
+  FORK_BRANCH: feat/instruction-count-mode
+  TEST_MATCH: "'**/*.(perf|perf-test).[jt]s?(x)' '<rootDir>/tests/perf-local/**/*.perf-local.ts'"
+
+jobs:
+  build-fork:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Node
+        # v6.1.0
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Build the fork and pack its packages
+        shell: bash
+        run: |
+          set -e
+          git clone --depth 1 --branch "$FORK_BRANCH" "$FORK_REPO" "$RUNNER_TEMP/reassure"
+          cd "$RUNNER_TEMP/reassure"
+          git log -1 --format='fork commit %H %s' | tee -a "$GITHUB_STEP_SUMMARY"
+          # Node 25+ no longer ships corepack.
+          npm install -g corepack
+          corepack yarn install --immutable
+          corepack yarn build
+          mkdir -p "$RUNNER_TEMP/tgz"
+          for p in logger instruction-counter measure compare danger cli reassure; do
+            (cd "packages/$p" && npm pack --silent --pack-destination "$RUNNER_TEMP/tgz")
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+  measure:
+    needs: build-fork
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pr:
+          - {num: 109404, head: 625c87c74a00aa250ae442bd4bfe0643f6e2b318, base: 662e79e4493fdc730762d6858048737c8eda2f8f}
+          - {num: 109284, head: 8e819bdbf1a2a84297150384126eb02f0279b3f2, base: 52ee2cb738812c9260992e306e55be6b876f1f04}
+          - {num: 109291, head: b33e89b5d71cb8bf58135ca11d6da20f56de8d84, base: dcbec4028e2ffd7900e4b8eb86c353e745acc300}
+          - {num: 109898, head: 6a1868fd38650d6cecb89e31b2be407a383f75d5, base: a824261db3118e6ce5b7a27d5a38e95374d999a5}
+          - {num: 109896, head: c0561ff1c1bf30064655355de23336b798e536b7, base: 4f960ef3de858a7d91dec4f1431c10a4fd519914}
+          - {num: 109897, head: 8f5e311cc371084d03a732a09621f1c71c192784, base: a4f0cda60c4fb1b0c3a1f06efce92ce1fbfb42f2}
+          - {num: 109556, head: 0eb5be14cb0f40479dd72aba40e081eaeea1eb77, base: 5f1238ecb5bf6195ac80fe8b2ec97bece2c6ca6b}
+          - {num: 108092, head: a5395595e6de4ccefb60ebc3d88a331a0e395d58, base: 63cc712dcee0f14475dea055b9ce26bc93e63a4b}
+          - {num: 107377, head: 4f0bdc9502bd2fca38aea2bfc1bfc123c8e3300a, base: 024f4861f04a29ba8230bc3504ad021799f100bd}
+          - {num: 105176, head: 02139b08c18e6cf36842b9b24c8add623f46b8f8, base: f4b3be3616a730f4f730dafd4518cf80086a0d63}
+        side: [base, head]
+        # One Jest process for every file runs out of its 4 GB heap, so shard like reassurePerformanceTests.yml.
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout the PR's base or merge commit
+        uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ matrix.side == 'base' && matrix.pr.base || matrix.pr.head }}
+
+      - name: Setup NodeJS
+        uses: $/.github/actions/composite/setupNode
+
+      - name: Download packages
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+      - name: Install the fork over the App's Reassure
+        shell: bash
+        run: |
+          set -e
+          # --ignore-scripts skips the App's own install scripts; the counter is built by hand below.
+          npm install --no-save --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/tgz/*.tgz
+          (cd node_modules/@callstack/reassure-instruction-counter && npx --yes node-gyp@11 rebuild)
+
+      - name: Seed random test data
+        shell: bash
+        # These commits predate the seed, so add it here: both sides must build the same random data.
+        run: printf "\nif (process.env.REASSURE_MODE) {\n    require('@ngneat/falso').seed('reassure');\n}\n" >> tests/perf-test/setupAfterEnv.ts
+
+      - name: Allow counter access
+        run: sudo sysctl -w kernel.perf_event_paranoid=2
+
+      - name: Measure
+        shell: bash
+        run: |
+          set -e
+          FLAG=$([[ "${{ matrix.side }}" == base ]] && echo --baseline || echo --no-compare)
+          # ExpensesFromMemberList fails in every mode ("Couldn't find a navigation object"), so it is left out.
+          eval "NODE_OPTIONS=--experimental-vm-modules npx reassure $FLAG --mode instruction-count --testMatch $TEST_MATCH -- --shard=${{ matrix.shard }}/3 --passWithNoTests --testPathIgnorePatterns ExpensesFromMemberList"
+
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: replay-${{ matrix.pr.num }}-${{ matrix.side }}-${{ matrix.shard }}
+          path: .reassure/*.perf
+          # .reassure is a hidden folder, which upload-artifact skips by default.
+          include-hidden-files: true
+
+  compare:
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Node
+        # v6.1.0
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Download packages
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+      - name: Download results
+        uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: replay-*
+          path: ${{ runner.temp }}/in
+
+      - name: Compare each PR
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/cmp" && cd "$RUNNER_TEMP/cmp"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/tgz/*.tgz
+          # Merge the shards: the header line of the first one, then every entry once.
+          merge() { jq -c --slurp '.[0], (map(select(.name)) | unique_by(.name)[])' "$@"; }
+          for pr in 109404 109284 109291 109898 109896 109897 109556 108092 107377 105176; do
+            rm -rf .reassure && mkdir .reassure
+            if ! merge "$RUNNER_TEMP"/in/replay-$pr-base-*/baseline.perf > .reassure/baseline.perf || ! merge "$RUNNER_TEMP"/in/replay-$pr-head-*/current.perf > .reassure/current.perf; then
+              echo "## #$pr: missing results" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            node -e "require('@callstack/reassure-compare').compare().catch((error) => { console.error(error); process.exit(1); })"
+            { echo "## https://github.com/Expensify/App/pull/$pr"; cat .reassure/output.md; echo; } >> "$GITHUB_STEP_SUMMARY"
+            mkdir -p "$RUNNER_TEMP/out/$pr" && cp .reassure/output.* "$RUNNER_TEMP/out/$pr/"
+          done
+
+      - name: Upload compare output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: replay-compare
+          path: ${{ runner.temp }}/out
