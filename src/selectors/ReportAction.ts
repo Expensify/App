@@ -1,4 +1,5 @@
 import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
+import {getBillPayHistoryActorAccountID} from '@libs/BillPayReportActionUtils';
 import {
     filterOutDeprecatedReportActions,
     getIOUActionForTransactionID,
@@ -66,13 +67,11 @@ function getReportActionByIDSelector(reportActions: OnyxEntry<ReportActions>, re
     return reportActions[reportActionID];
 }
 
-function getBillProcessorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
-    const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
-    return getOriginalMessage(createdAction)?.processor;
+function getBillPayHistoryActorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
+    return getBillPayHistoryActorAccountID(reportActions);
 }
 
-function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, reportActionID: string) {
-    const action = reportActions?.[reportActionID];
+function getBillPayHistoryParticipantSelector(reportActions: OnyxEntry<ReportActions>, action: OnyxEntry<ReportAction>) {
     const isCreatedAction = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED);
 
     // The creation action has no participant emails, so the creation row reads the sender from the submission action.
@@ -307,8 +306,8 @@ export {
     answeredTurnQuestionIDsSelector,
     parentActionAccountIDsSelector,
     reportActionsByReportIDsSelector,
+    getBillPayHistoryActorAccountIDSelector,
     getBillPayHistoryParticipantSelector,
-    getBillProcessorAccountIDSelector,
     getLatestFeedbackActionIDByAuthorSelector,
     getParentReportActionSelector,
     getLastClosedReportAction,
