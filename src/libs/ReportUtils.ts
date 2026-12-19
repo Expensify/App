@@ -8079,7 +8079,7 @@ function getParentNavigationSubtitle({
  *
  * @param isInSidePanel - Whether the report is rendered inside the Side Panel
  */
-function navigateToDetailsPage(report: OnyxEntry<Report>, isInSidePanel = false) {
+function navigateToDetailsPage(report: OnyxEntry<Report>, isInSidePanel = false, shouldFocusTitle = false) {
     const isSelfDMReport = isSelfDM(report);
     const isOneOnOneChatReport = isOneOnOneChat(report);
     const participantAccountID = getParticipantsAccountIDsForDisplay(report, undefined);
@@ -8092,7 +8092,7 @@ function navigateToDetailsPage(report: OnyxEntry<Report>, isInSidePanel = false)
     }
 
     if (report?.reportID) {
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_DETAILS.path, basePath));
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_DETAILS.getRoute(undefined, shouldFocusTitle), basePath));
     }
 }
 
