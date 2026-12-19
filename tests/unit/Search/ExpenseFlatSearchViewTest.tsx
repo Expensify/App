@@ -31,7 +31,7 @@ import wrapOnyxWithWaitForBatchedUpdates from '../../utils/wrapOnyxWithWaitForBa
 jest.mock('@hooks/useKeyboardShortcut');
 
 // Exercise the web list's keyboard handling rather than the native list chosen by Jest's resolver.
-jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.tsx'));
+jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.web.tsx'));
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
@@ -260,8 +260,12 @@ function renderView(overrides: RenderOverrides = {}) {
     };
 }
 
+function getEnterShortcut() {
+    return jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+}
+
 function pressEnter() {
-    const shortcut = jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+    const shortcut = getEnterShortcut();
     if (!shortcut?.[2]?.isActive) {
         return;
     }
@@ -312,6 +316,18 @@ describe('ExpenseFlatSearchView', () => {
         pressEnter();
         expect(onSelectRow).toHaveBeenCalledTimes(1);
         expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
+    });
+
+    it('leaves Enter in a text field to that field while a row is focused', async () => {
+        // Given an expense that was focused before the user moved on to type a new search
+        renderView({data: createMockData(2)});
+        await waitForBatchedUpdates();
+
+        // When the row gets focus, which turns on the list's Enter shortcut
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+
+        // Then Enter in a text field stays with that field
+        expect(getEnterShortcut()?.[2]).toEqual(expect.objectContaining({isActive: true, captureOnInputs: false}));
     });
 
     it('opens the focused row on Enter while the row itself has DOM focus', async () => {

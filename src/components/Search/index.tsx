@@ -13,6 +13,7 @@ import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
 import useLocalize from '@hooks/useLocalize';
 import useMarkPreloadedTabContentReady from '@hooks/useMarkPreloadedTabContentReady';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
@@ -117,7 +118,7 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
-import type {ReportActionListItemType, SearchListItem, TransactionGroupListItemType, TransactionListItemType} from './SearchList/ListItem/types';
+import type {SearchListItem, TransactionListItemType} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps} from './searchViewProps';
 import type {SearchColumnType, SearchParams, SearchQueryJSON, SearchSortBy, SortOrder} from './types';
 
@@ -232,7 +233,7 @@ function Search({
     const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const {accountID, email} = useCurrentUserPersonalDetails();
     const isActionLoadingSet = useActionLoadingReportIDs();
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
 
     const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
@@ -670,7 +671,11 @@ function Search({
             return filteredData.length;
         }
 
-        return (filteredData as TransactionGroupListItemType[]).reduce((count, item) => {
+        return filteredData.reduce((count, item) => {
+            // Grouped results hold only groups; any other row is one selectable item, as in the ungrouped list
+            if (!isTransactionGroupListItemType(item)) {
+                return count + 1;
+            }
             // For empty groups, count the group itself as a selectable item
             if (item.transactions.length === 0 && item.keyForList) {
                 if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -818,16 +823,13 @@ function Search({
                 return;
             }
 
-            const transactionItem = item as TransactionListItemType;
-            const reportActionItem = item as ReportActionListItemType;
-
-            let reportID = transactionItem.reportID ?? reportActionItem.reportID;
-            if (isTransactionItem && transactionItem?.reportAction?.childReportID) {
-                const isFromSelfDM = transactionItem.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
-                const isFromOneTransactionReport = isOneTransactionReport(transactionItem.report);
+            let reportID = item.reportID;
+            if (isTransactionItem && item.reportAction?.childReportID) {
+                const isFromSelfDM = item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+                const isFromOneTransactionReport = isOneTransactionReport(item.report);
 
                 if (isFromSelfDM || !isFromOneTransactionReport) {
-                    reportID = transactionItem?.reportAction?.childReportID;
+                    reportID = item.reportAction.childReportID;
                 }
             }
 
@@ -897,11 +899,10 @@ function Search({
 
             if (isReportActionListItemType(item)) {
                 // Keep deep-linking for persisted actions, but avoid anchoring to optimistic created-task actions that may not be resolvable offline.
-                const isOptimisticCreatedTaskAction = reportActionItem.isOptimisticAction ?? false;
-                const shouldSkipReportActionID =
-                    isCreatedTaskReportAction(reportActionItem) && (isOptimisticCreatedTaskAction || reportActionItem.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                const isOptimisticCreatedTaskAction = item.isOptimisticAction ?? false;
+                const shouldSkipReportActionID = isCreatedTaskReportAction(item) && (isOptimisticCreatedTaskAction || item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
 
-                const reportActionID = shouldSkipReportActionID ? undefined : reportActionItem.reportActionID;
+                const reportActionID = shouldSkipReportActionID ? undefined : item.reportActionID;
                 const route = ROUTES.SEARCH_REPORT.getRoute({
                     reportID,
                     reportActionID,
@@ -924,13 +925,13 @@ function Search({
             }
 
             if (isTransactionItem && shouldSetOptimisticPreviewData) {
-                saveOptimisticPreviewData(transactionItem);
+                saveOptimisticPreviewData(item);
             }
 
             const route = ROUTES.SEARCH_REPORT.getRoute({
                 reportID,
                 backTo,
-                anchorTransactionID: isTransactionItem ? transactionItem.transactionID : undefined,
+                anchorTransactionID: isTransactionItem ? item.transactionID : undefined,
             });
             if (openInternalRouteInNewTab(route, event)) {
                 return;
@@ -1520,8 +1521,13 @@ function Search({
         );
     }
 
-    if (searchResults === undefined) {
-        Log.alert('[Search] Undefined search type');
+    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
+    // would fall through to the empty view and look like the search matched nothing.
+    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
+    if (searchResults === undefined || isInvalidQueryWhileOffline) {
+        if (searchResults === undefined) {
+            Log.alert('[Search] Undefined search type');
+        }
         cancelNavigationSpans();
         return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
     }
@@ -1819,7 +1825,7 @@ function Search({
 
 Search.displayName = 'Search';
 
-const WrappedSearch = Sentry.withProfiler(Search) as typeof Search;
+const WrappedSearch = Sentry.withProfiler(Search);
 WrappedSearch.displayName = 'Search';
 
 export default WrappedSearch;

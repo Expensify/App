@@ -109,7 +109,7 @@ Expensify asks only for the last four digits of each Beneficial Owner's Social S
 
 After you submit your details:
 
-1. **Documentation review** — If automated verification can't confirm your details, a **Verification** step appears asking you to upload additional documents before you finish. Only the documents needed for the checks that failed are shown. Upload each requested file with **Choose file**, then click **Verify**. If you'd rather submit the documents another way, click **Finish via chat** to complete verification with Concierge.
+1. **Documentation review** — If automated verification can't confirm your details, a **Verification** step appears asking you to upload additional documents before you finish. Only the documents needed for the checks that failed are shown. Upload each requested file with **Choose file**, then click **Verify**. The **Finish via chat** option is also available in this flow. If you need manual verification assistance, select **Account > Help > Talk to a human**; Concierge AI does not review identity documents or complete verification.
 2. **Test transactions** — Once your account is nearly ready, you'll see the message **"Your bank account is almost set up!"** This means Expensify has sent three test transactions, which usually arrive within 1–2 business days.
 3. **Validation** — Enter the three exact amounts to complete setup. Learn how to [validate a business bank account](/articles/new-expensify/wallet-and-payments/Validate-a-Business-Bank-Account).
 
@@ -188,7 +188,7 @@ Expensify follows federal regulations (BSA/AML laws) and anti-fraud measures. If
 - **Address verification** — Proof of your personal address, such as a driver's license or utility bill.
 - **Date of birth verification** — A US-issued ID.
 
-Upload each requested file with **Choose file**, then click **Verify**. You can also click **Finish via chat** to submit the documents to Concierge instead.
+Upload each requested file with **Choose file**, then click **Verify**. If you use **Finish via chat** and need help with document review, select **Account > Help > Talk to a human**. Continue to follow the document-submission instructions in the verification flow.
 
 ## What should I do if I don't see all three test transactions?
 
@@ -200,7 +200,7 @@ Wait two business days. If the transactions still haven't arrived, contact your 
 
 ACH Originator Name: **Expensify**
 
-Once completed, contact Concierge to re-trigger the test transactions.
+Once completed, select **Account > Help > Talk to a human** to request new test transactions.
 
 ## How does Expensify protect my data?
 

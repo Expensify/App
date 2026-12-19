@@ -16,6 +16,8 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
+import useRootNavigationState from '@hooks/useRootNavigationState';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 import useTransactionThreadReportIDs from '@hooks/useTransactionThreadReportIDs';
@@ -28,7 +30,14 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {buildMergeDuplicatesParams, buildNewTransactionAfterReviewingDuplicates, canMergeDuplicates, hasMultipleCardImports, wouldDeleteCardExpense} from '@libs/TransactionUtils/duplicates';
+import {
+    buildMergeDuplicatesParams,
+    buildNewTransactionAfterReviewingDuplicates,
+    canMergeDuplicates,
+    doesReportKeepExpensesAfterMerge,
+    hasMultipleCardImports,
+    wouldDeleteCardExpense,
+} from '@libs/TransactionUtils/duplicates';
 
 import {fontScale} from '@styles/typography';
 
@@ -74,6 +83,10 @@ function DynamicConfirmationPage() {
     );
     const {superWideRHPRouteKeys} = useWideRHPState();
     const isSuperWideRHPDisplayed = superWideRHPRouteKeys.length > 0;
+    // The report in the super wide RHP under the review. Not the parent of the thread in the route: the review can open
+    // another duplicate's thread and keep that one, which may belong to a different report.
+    const superWideRHPReportID = useRootNavigationState((state) => (state ? Navigation.getTopmostSuperWideRHPReportID(state) : undefined));
+    const superWideRHPReportTransactions = useReportTransactionsCollection(superWideRHPReportID);
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
     const transactionsMergeParams = useMemo(
@@ -124,13 +137,36 @@ function DynamicConfirmationPage() {
             allReportsList: allReports,
             allReportNameValuePairsList: allReportNameValuePairs,
         });
-        if (isSuperWideRHPDisplayed) {
+        // Discarding the last expense of the report in the super wide RHP deletes that report, so going back to it would
+        // show the "Not here" page.
+        const isDeletedReportInSuperWideRHP =
+            !!superWideRHPReportID &&
+            !doesReportKeepExpensesAfterMerge(
+                Object.values(superWideRHPReportTransactions),
+                new Set(transactionIDList),
+                allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${superWideRHPReportID}`]?.transactionCount ?? 0,
+            );
+        if (isSuperWideRHPDisplayed && !isDeletedReportInSuperWideRHP) {
             Navigation.dismissToSuperWideRHP();
             return;
         }
         // From Search, dismiss back to the results (backTo is always set here, so it can't detect Search).
         if (isSearchTopmostFullScreenRoute()) {
             Navigation.dismissModal();
+            return;
+        }
+        // The kept expense's report opens in the super wide RHP in place of the deleted one. An unreported kept expense has
+        // no report to open there, so the RHP only closes.
+        if (isDeletedReportInSuperWideRHP) {
+            const keptReportID = mergeParams.reportID;
+            Navigation.dismissModal({
+                afterTransition: () => {
+                    if (!keptReportID || keptReportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+                        return;
+                    }
+                    Navigation.navigate(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: keptReportID, backTo: Navigation.getActiveRoute()}));
+                },
+            });
             return;
         }
         // From the discarded thread: pop the modal entries, then replace the dead thread with the kept report.
@@ -144,6 +180,9 @@ function DynamicConfirmationPage() {
         currentUserAccountID,
         currentUserLogin,
         isSuperWideRHPDisplayed,
+        superWideRHPReportID,
+        superWideRHPReportTransactions,
+        transactionIDList,
         allTransactionViolations,
         allReportActions,
         allReports,
