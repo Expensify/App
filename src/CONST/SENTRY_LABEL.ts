@@ -233,6 +233,9 @@ const SENTRY_LABEL = {
         CTA: 'ProductMarketingWindow-CTA',
         DISMISS: 'ProductMarketingWindow-Dismiss',
     },
+    FLAT_NAV_ANNOUNCEMENT: {
+        DISMISS: 'FlatNavAnnouncement-Dismiss',
+    },
     NEW_REPORT_WORKSPACE_SELECTION: {
         CREATE: 'NewReportWorkspaceSelection-Create',
     },

@@ -11,6 +11,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import FlatNavTabPressListeners from './FlatNavTabPressListeners';
+import NativeMoreTabTooltip from './NativeMoreTabTooltip';
 import NativeTabBarOverlay from './NativeTabBarOverlay';
 import TabPressListeners from './TabPressListeners';
 
@@ -45,6 +46,12 @@ function NativeTabLayout({children, state, descriptors}: NativeTabLayoutProps) {
             />
             {isFlatNavTabBarShown && (
                 <FlatNavTabPressListeners
+                    state={state}
+                    descriptors={descriptors}
+                />
+            )}
+            {isFlatNavTabBarShown && shouldUseNarrowLayout && (
+                <NativeMoreTabTooltip
                     state={state}
                     descriptors={descriptors}
                 />

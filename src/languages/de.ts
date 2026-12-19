@@ -13907,6 +13907,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         insights: {heading: 'Insights: Ihre Ausgaben, erklärt.', body: 'Sehen Sie mit einem Klick, wohin Ihr Geld fließt, was Ihren Abschluss verlangsamt und welche Zahlen dahinterstehen.'},
         tryItOut: 'Probieren Sie es aus',
     },
+    flatNavAnnouncement: {
+        title: 'Die Seite „Ausgaben“ besteht jetzt aus mehreren Seiten',
+        body: 'Ausgaben, Berichte, Buchhaltung, Gespeichert und mehr haben jetzt ihren eigenen Platz in Ihrer Navigation.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Beginne <strong>hier!</strong></tooltip>',
         accountSwitcher: '<tooltip>Sie können jetzt als Copilot in ein anderes Konto einsteigen!</tooltip>',
@@ -13918,6 +13922,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         markAllAsRead: '<tooltip>Rechtsklick, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Lange drücken, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         connectionsMoved: 'Alle Ihre Verbindungen an einem Ort',
+        flatNavMore: '<tooltip><strong>Buchhaltung</strong>, <strong>Gespeichert</strong>, <strong>Einblicke</strong> und <strong>Workspaces</strong> finden Sie jetzt hier</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Änderungen verwerfen?',

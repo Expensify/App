@@ -53,6 +53,7 @@ import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import FlatNavAccountStatus from './FlatNavAccountStatus';
+import FlatNavAnnouncement from './FlatNavAnnouncement';
 import FlatNavCollapseToggle from './FlatNavCollapseToggle';
 import FlatNavCreateButton from './FlatNavCreateButton';
 import FlatNavInsightsSubnav from './FlatNavInsightsSubnav';
@@ -111,6 +112,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     // A popover the bar opened holds the peek: its overlay ends the hover without the pointer ever leaving the bar.
     const isBarPopoverVisible = isCreateMenuVisible || isSupportalSwitcherVisible;
     const barContainerRef = useRef<ComponentRef<typeof View>>(null);
+    const spendSectionsRef = useRef<ComponentRef<typeof View>>(null);
     // A saved search's menu in the Spend subnav renders its backdrop outside the bar, which reads as the pointer leaving. The menu reports
     // its visibility through PeekSurfaceContext so the bar keeps its peek until the menu is gone. Its modal layer allows only one menu at a time, so one flag is enough.
     const isSubnavMenuOpenRef = useRef(false);
@@ -262,10 +264,12 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             onPress={navigateToInbox}
                                             linkRoute={ROUTES.INBOX}
                                         />
-                                        <FlatNavSpendSections
-                                            isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
-                                            isVisuallyCollapsed={isVisuallyCollapsed}
-                                        />
+                                        <View ref={spendSectionsRef}>
+                                            <FlatNavSpendSections
+                                                isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
+                                                isVisuallyCollapsed={isVisuallyCollapsed}
+                                            />
+                                        </View>
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}
@@ -346,6 +350,10 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                 </View>
                             </View>
                         </Hoverable>
+                        <FlatNavAnnouncement
+                            barRef={barContainerRef}
+                            sectionsRef={spendSectionsRef}
+                        />
                     </Animated.View>
                 </Hoverable>
             </Animated.View>

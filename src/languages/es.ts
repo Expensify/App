@@ -14146,6 +14146,10 @@ ${reportName}`,
         insights: {heading: 'Información: tus gastos, explicados.', body: 'Averigua adónde va tu dinero, qué retrasa tu cierre y las cifras detrás de todo ello con un solo clic.'},
         tryItOut: 'Pruébalo',
     },
+    flatNavAnnouncement: {
+        title: 'La página Gastos ahora son varias páginas',
+        body: 'Gastos, Informes, Contabilidad, Guardadas y más ahora tienen su propio lugar en tu navegación.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>¡Comienza <strong>aquí</strong>!</tooltip>',
         accountSwitcher: '<tooltip>¡Ahora puedes copilotar en otra cuenta!</tooltip>',
@@ -14157,6 +14161,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Haz clic derecho para <strong>marcar todo como leído</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantén pulsado para <strong>marcar todo como leído</strong>.</tooltip>',
         connectionsMoved: 'Todas tus conexiones en un solo lugar',
+        flatNavMore: '<tooltip><strong>Contabilidad</strong>, <strong>Guardadas</strong>, <strong>Información</strong> y <strong>Espacios</strong> ahora se encuentran aquí</tooltip>',
     },
     discardChangesConfirmation: {
         title: '¿Descartar cambios?',

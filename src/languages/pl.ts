@@ -13932,6 +13932,10 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         },
         tryItOut: 'Wypróbuj to',
     },
+    flatNavAnnouncement: {
+        title: 'Strona Wydatki to teraz kilka stron',
+        body: 'Wydatki, Raporty, Księgowość, Zapisano i inne mają teraz własne miejsce w nawigacji.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Rozpocznij <strong>tutaj!</strong></tooltip>',
         accountSwitcher: '<tooltip>Teraz możesz dołączyć jako kopilot do innego konta!</tooltip>',
@@ -13943,6 +13947,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         markAllAsRead: '<tooltip>Kliknij prawym przyciskiem myszy, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Przytrzymaj, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         connectionsMoved: 'Wszystkie twoje połączenia w jednym miejscu',
+        flatNavMore: '<tooltip><strong>Księgowość</strong>, <strong>Zapisano</strong>, <strong>Analityka</strong> i <strong>Przestrzenie robocze</strong> znajdziesz teraz tutaj</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Odrzucić zmiany?',

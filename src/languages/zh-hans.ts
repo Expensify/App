@@ -13277,6 +13277,10 @@ ${reportName}`,
         insights: {heading: '洞察：帮你看懂支出。', body: '一键查看资金流向、结账延误原因及其背后的所有数据。'},
         tryItOut: '试用一下',
     },
+    flatNavAnnouncement: {
+        title: '支出页面现已拆分为多个页面',
+        body: '报销费用、报表、会计、已保存等现在在导航中都有各自的位置。',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>从<strong>这里</strong>开始！</tooltip>',
         accountSwitcher: '<tooltip>您现在可以协同操作另一位用户的账户了！</tooltip>',
@@ -13288,6 +13292,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右键点击即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>长按即可<strong>将所有内容标记为已读</strong>。</tooltip>',
         connectionsMoved: '所有连接尽在一处',
+        flatNavMore: '<tooltip><strong>会计</strong>、<strong>已保存</strong>、<strong>洞察</strong>和<strong>工作区</strong>现在可以在这里找到</tooltip>',
     },
     discardChangesConfirmation: {
         title: '放弃更改？',

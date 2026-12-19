@@ -16,6 +16,8 @@ const {
     MILEAGE_RATE_AUTO_UPDATED,
     MARK_ALL_AS_READ,
     CONNECTIONS_MOVED,
+    FLAT_NAV_ANNOUNCEMENT,
+    FLAT_NAV_MORE_TOOLTIP,
 } = CONST.PRODUCT_TRAINING_TOOLTIP_NAMES;
 
 type ProductTrainingTooltipName = Exclude<
@@ -114,6 +116,22 @@ const TOOLTIPS: Record<ProductTrainingTooltipName, TooltipData> = {
         priority: 1650,
         // The workspace menu limits it to members who can read Connections
         shouldShow: () => true,
+    },
+    [FLAT_NAV_ANNOUNCEMENT]: {
+        content: 'flatNavAnnouncement.title',
+        onHideTooltip: (isDismissedUsingCloseButton = false) => dismissProductTraining(FLAT_NAV_ANNOUNCEMENT, isDismissedUsingCloseButton),
+        name: FLAT_NAV_ANNOUNCEMENT,
+        priority: 2000,
+        // The card points at the wide navigation bar, which a narrow layout does not draw.
+        shouldShow: ({shouldUseNarrowLayout}) => !shouldUseNarrowLayout,
+    },
+    [FLAT_NAV_MORE_TOOLTIP]: {
+        content: 'productTrainingTooltip.flatNavMore',
+        onHideTooltip: (isDismissedUsingCloseButton = false) => dismissProductTraining(FLAT_NAV_MORE_TOOLTIP, isDismissedUsingCloseButton),
+        name: FLAT_NAV_MORE_TOOLTIP,
+        priority: 2000,
+        // Only the tab bar of a narrow layout has a More tab.
+        shouldShow: ({shouldUseNarrowLayout}) => shouldUseNarrowLayout,
     },
 };
 

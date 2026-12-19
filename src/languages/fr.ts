@@ -13935,6 +13935,10 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         },
         tryItOut: 'Essayer',
     },
+    flatNavAnnouncement: {
+        title: 'La page Dépenses est désormais répartie sur plusieurs pages',
+        body: 'Dépenses, Notes de frais, Comptabilité, Enregistré et plus encore ont désormais leur propre place dans votre navigation.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Commencez <strong>ici&nbsp;!</strong></tooltip>',
         accountSwitcher: '<tooltip>Vous pouvez désormais copiloter un autre compte&nbsp;!</tooltip>',
@@ -13946,6 +13950,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         markAllAsRead: '<tooltip>Faites un clic droit pour <strong>tout marquer comme lu</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Faites un appui long pour <strong>tout marquer comme lu</strong>.</tooltip>',
         connectionsMoved: 'Toutes vos connexions au même endroit',
+        flatNavMore:
+            '<tooltip><strong>Comptabilité</strong>, <strong>Enregistré</strong>, <strong>Analyses</strong> et <strong>Espaces de travail</strong> se trouvent désormais ici</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Ignorer les modifications ?',

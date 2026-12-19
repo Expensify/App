@@ -13836,6 +13836,10 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         },
         tryItOut: 'Provalo',
     },
+    flatNavAnnouncement: {
+        title: 'La pagina Spese è ora suddivisa in più pagine',
+        body: 'Spese, Report, Contabilità, Salvato e altro hanno ora un posto tutto loro nella tua navigazione.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Inizia <strong>qui!</strong></tooltip>',
         accountSwitcher: '<tooltip>Ora puoi fare da copilota in un altro account!</tooltip>',
@@ -13847,6 +13851,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         markAllAsRead: '<tooltip>Fai clic destro per <strong>segnare tutto come letto</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Tieni premuto per <strong>segnare tutto come letto</strong>.</tooltip>',
         connectionsMoved: 'Tutte le tue connessioni in un unico posto',
+        flatNavMore: '<tooltip><strong>Contabilità</strong>, <strong>Salvato</strong>, <strong>Analisi</strong> e <strong>Area di lavoro</strong> ora si trovano qui</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Scartare le modifiche?',
