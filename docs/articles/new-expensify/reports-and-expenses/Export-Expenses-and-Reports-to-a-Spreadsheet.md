@@ -50,7 +50,7 @@ After you choose **Select all**, select **Export** and choose a template or **Cu
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Open the report.
 3. Choose what to export:
-   - **The whole report:** Select **More**, then select **Export**.
+   - **The whole report:** Select **More (⋮)**, then select **Export**.
    - **Some expenses on the report:** Select the checkbox next to each expense, then select **Export** from the selection bar.
 4. Choose an export template.
 

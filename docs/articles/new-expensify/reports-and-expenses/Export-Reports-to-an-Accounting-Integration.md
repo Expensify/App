@@ -29,7 +29,7 @@ A report can be exported once it's Approved, Paid, or Done. If your workspace us
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Open the report.
-3. Select **More**, then select **Export**.
+3. Select **More (⋮)**, then select **Export**.
 4. Select **Export to [integration name]**.
 
 When **Auto-sync** is off, or the last export failed, you can also select **Export to [integration name]** at the top of the report or on its preview in the workspace chat.
@@ -54,7 +54,7 @@ If some selected reports can't be exported, such as reports that aren't approved
 
 Mark a report as exported when you already entered it in your accounting software yourself. This only records the export in Expensify. Nothing is sent to your accounting software.
 
-- **One report:** Open the report, select **More**, select **Export**, then select **Mark as exported**.
+- **One report:** Open the report, select **More (⋮)**, select **Export**, then select **Mark as exported**.
 - **Several reports:** In **Spend > Reports**, select the reports, select **Export**, then select **Mark as exported** next to your integration's icon.
 
 ---
@@ -75,7 +75,7 @@ No. You export whole reports, and every expense on the report goes with it. To g
 
 ## Why don't I see Export to [integration name] at the top of a report?
 
-When **Auto-sync** is enabled, Expensify exports the report for you, so the button only appears if the last export failed. You can still export from **More > Export**. The button also doesn't appear once a report is exported, or while an export is in progress.
+When **Auto-sync** is enabled, Expensify exports the report for you, so the button only appears if the last export failed. You can still export from **More (⋮) > Export**. The button also doesn't appear once a report is exported, or while an export is in progress.
 
 ## What should I do if an export fails?
 

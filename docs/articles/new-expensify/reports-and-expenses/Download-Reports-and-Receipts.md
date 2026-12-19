@@ -10,6 +10,7 @@ platform: new-expensify
 # Download Reports and Receipts
 
 Download a report as a PDF to keep a copy of it with all its expenses, attached receipts, and report notes. Or download just the receipts as image files. Both save to your device.
+
 ---
 
 ## Who can download reports and receipts
@@ -22,7 +23,7 @@ Any member who can see a report can download it and its receipts. On a Draft rep
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Open the report.
-3. Select **More**, then select **Download report**.
+3. Select **More (⋮)**, then select **Download report**.
 
 The PDF includes every expense, attached receipt, and report note. For reports on a Submit workspace, the PDF also includes an **Approve or Pay** button and a QR code that let the approver open the report online.
 
@@ -46,7 +47,7 @@ To download the receipts on one report:
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Open the report.
-3. Select **More**, then select **Download receipts**.
+3. Select **More (⋮)**, then select **Download receipts**.
 
 To download the receipts on several reports:
 
