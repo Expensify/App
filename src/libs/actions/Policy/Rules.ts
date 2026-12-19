@@ -64,7 +64,9 @@ function getPolicyRulesSnapshotUpdates(policyID: string, snapshot: Record<string
     const updates: OnyxMultiSetInput = {};
     const {POLICY} = CONST.RULES.SCOPE;
     const isRuleForPolicy = (rule: Rule | undefined) => rule?.scope === POLICY && rule.scopeID === policyID;
-    const canReplaceCachedRule = (rule: Rule | undefined) => !rule || (isRuleForPolicy(rule) && !rule.pendingAction && !rule.errors);
+    // A failed save restores the rules it changed with an error and no pending action. Those copies can be rules the
+    // server has since changed or deleted, and the next save would send them again, so the server's version replaces them.
+    const canReplaceCachedRule = (rule: Rule | undefined) => !rule || (isRuleForPolicy(rule) && !rule.pendingAction);
 
     for (const key in cachedRules) {
         if (!Object.hasOwn(cachedRules, key)) {
