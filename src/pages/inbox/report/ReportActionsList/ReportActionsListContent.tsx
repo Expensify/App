@@ -31,6 +31,8 @@ import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryC
 import AskConciergeWelcome from '@pages/inbox/report/AskConciergeWelcome';
 import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistoryToggle';
+import MiniReportActionContextMenuHost from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost';
+import MiniReportActionContextMenuHostTarget from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHostTarget';
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
@@ -192,13 +194,14 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     // actions replace it. Removing it on reconnect would shrink the list and move the messages the user is reading.
     const shouldShowHistorySkeleton = isMissingOldestAction && (isOffline || (!!hasShownOfflineHistorySkeleton && isWaitingForOlderActions));
 
-    const listFooterComponent =
-        isMobilePhoneWeb || shouldShowHistorySkeleton ? (
-            <>
-                <CollapsedReportHeaderSpacer />
-                {shouldShowHistorySkeleton && <ReportActionsSkeletonView shouldAnimate={false} />}
-            </>
-        ) : undefined;
+    const listFooterComponent = (
+        <>
+            {(isMobilePhoneWeb || shouldShowHistorySkeleton) && <CollapsedReportHeaderSpacer />}
+            {shouldShowHistorySkeleton && <ReportActionsSkeletonView shouldAnimate={false} />}
+            {/* The list renders its footer after the rows, so the hover menus paint above the rows and scroll with them */}
+            <MiniReportActionContextMenuHostTarget />
+        </>
+    );
 
     // The guard only mounts this content when the report is loaded, so this is effectively unreachable.
     // It narrows `report` to non-undefined for the render below and stays a safe fallback if the report
@@ -240,26 +243,28 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 report={report}
                 isReportArchived={isReportArchived}
             >
-                <InvertedFlashList
-                    {...listProps}
-                    accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                    testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
-                    style={styles.overscrollBehaviorContain}
-                    data={listData}
-                    renderItem={renderItem}
-                    drawDistance={1500}
-                    renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
-                    ListHeaderComponent={listHeaderComponent}
-                    ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
-                    ListFooterComponent={listFooterComponent}
-                    keyboardShouldPersistTaps="handled"
-                    // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
-                    // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
-                    scrollsChildToFocus={false}
-                    extraData={extraData}
-                    key={listID}
-                />
+                <MiniReportActionContextMenuHost>
+                    <InvertedFlashList
+                        {...listProps}
+                        accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
+                        testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
+                        style={styles.overscrollBehaviorContain}
+                        data={listData}
+                        renderItem={renderItem}
+                        drawDistance={1500}
+                        renderScrollComponent={renderActionSheetAwareScrollView}
+                        contentContainerStyle={styles.chatContentScrollView}
+                        ListHeaderComponent={listHeaderComponent}
+                        ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
+                        ListFooterComponent={listFooterComponent}
+                        keyboardShouldPersistTaps="handled"
+                        // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
+                        // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
+                        scrollsChildToFocus={false}
+                        extraData={extraData}
+                        key={listID}
+                    />
+                </MiniReportActionContextMenuHost>
             </ReportActionsListPaddingView>
         </>
     );

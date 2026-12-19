@@ -267,6 +267,7 @@ function ReportActionItem({
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
+    const [isMiniContextMenuHovered, setIsMiniContextMenuHovered] = useReportActionItemState(false);
     const [isPaymentMethodPopoverActive, setIsPaymentMethodPopoverActive] = useReportActionItemState<boolean | undefined>(undefined);
     const {latestDecision, hasBeenFlagged} = getModerationFlagState(action);
     // A reveal belongs to this action and its current decision. A reaction replaces the action
@@ -636,7 +637,8 @@ function ReportActionItem({
                                 setIsReportActionActive(!!isReportActionLinked);
                             }}
                         >
-                            {(hovered) => {
+                            {(isRowHovered) => {
+                                const hovered = isRowHovered || isMiniContextMenuHovered;
                                 const isHoveredOrActive = !!hovered || !!isReportActionLinked || isContextMenuActive || !!isEmojiPickerActive;
 
                                 return (
@@ -653,6 +655,7 @@ function ReportActionItem({
                                                 displayAsGroup={displayAsGroup}
                                                 disabledActions={disabledActions}
                                                 isVisible={hovered}
+                                                onHoverChange={setIsMiniContextMenuHovered}
                                                 isThreadReportParentAction={isThreadReportParentAction}
                                                 isInSidePanel={isInSidePanel}
                                                 checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}
