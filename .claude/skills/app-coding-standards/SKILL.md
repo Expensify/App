@@ -75,6 +75,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 - [CONSISTENCY-20](rules/consistency-20-function-names.md) — Name functions with a verb that says what they do
 - [CONSISTENCY-21](rules/consistency-21-sentry-label-type.md) — Type a forwarded sentryLabel with the SentryLabel helpers
 - [CONSISTENCY-22](rules/consistency-22-prefer-async-await.md) — Prefer async/await over .then chains
+- [CONSISTENCY-23](rules/consistency-23-component-names.md) — Name new components for their purpose
 
 ### Clean React Patterns
 - [CLEAN-REACT-PATTERNS-1](rules/clean-react-1-composition-over-config.md) — Composition over configuration
