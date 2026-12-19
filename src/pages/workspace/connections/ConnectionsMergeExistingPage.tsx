@@ -4,8 +4,7 @@
  */
 import ConnectToMergeFlow from '@components/ConnectToMergeFlow';
 import Header from '@components/Header';
-import MenuItemList from '@components/MenuItemList';
-import type {MenuItemWithLink} from '@components/MenuItemList';
+import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -162,14 +161,6 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
 
     const providerDisplayName = provider?.displayName ?? '';
     const isActionDisabled = isOffline || isConnectionDataPending;
-    const createNewConnectionItem: MenuItemWithLink = {
-        key: 'createNewConnection',
-        title: translate('workspace.common.createNewConnection'),
-        icon: icons.Plus,
-        disabled: isActionDisabled,
-        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CREATE_NEW_CONNECTION,
-        onPress: () => startConnection(),
-    };
 
     return (
         <AccessOrNotFoundWrapper
@@ -216,9 +207,12 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
                             onPress={singleExecution(() => startConnection({policyID: reusablePolicy.policyID, connections: reusablePolicy.connections}))}
                         />
                     ))}
-                    <MenuItemList
-                        menuItems={[createNewConnectionItem]}
-                        shouldUseSingleExecution
+                    <MenuItemAction
+                        title={translate('workspace.common.createNewConnection')}
+                        icon={icons.Plus}
+                        isDisabled={isActionDisabled}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CREATE_NEW_CONNECTION}
+                        onPress={singleExecution(() => startConnection())}
                     />
                 </ScrollView>
             </ScreenWrapper>

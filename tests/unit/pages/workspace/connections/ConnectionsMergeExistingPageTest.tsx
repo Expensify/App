@@ -1,7 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ConnectToMergeFlow from '@components/ConnectToMergeFlow';
-import type {MenuItemWithLink} from '@components/MenuItemList';
 
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -39,7 +38,7 @@ import createMock from '../../../../utils/createMock';
 const MockText = Text;
 const mockShowReadOnlyModal = jest.fn();
 let mockWrapperPolicyFeature: string | undefined;
-let mockMenuItems: MenuItemWithLink[] = [];
+let mockMenuItems: Array<{title: string; disabled?: boolean}> = [];
 let mockRows: Array<{name: string; description: string; source: unknown; isDisabled?: boolean}> = [];
 let mockPolicies: OnyxCollection<Policy>;
 let mockHasConnectionsDataBeenFetched: boolean | undefined;
@@ -86,18 +85,9 @@ jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => ({children, shouldBe
     mockWrapperPolicyFeature = policyFeature;
     return shouldBeBlocked ? <MockText>Not found</MockText> : children;
 });
-jest.mock('@components/MenuItemList', () => ({menuItems}: {menuItems: MenuItemWithLink[]}) => {
-    mockMenuItems = menuItems;
-    return menuItems.map((item) => (
-        <MockText
-            key={item.key ?? item.title}
-            onPress={(event) => {
-                item.onPress?.(event);
-            }}
-        >
-            {item.title}
-        </MockText>
-    ));
+jest.mock('@components/MenuItem/presets/MenuItemAction', () => ({title, isDisabled, onPress}: {title: string; isDisabled?: boolean; onPress?: () => void}) => {
+    mockMenuItems.push({title, disabled: isDisabled});
+    return <MockText onPress={onPress}>{title}</MockText>;
 });
 
 jest.mock(
