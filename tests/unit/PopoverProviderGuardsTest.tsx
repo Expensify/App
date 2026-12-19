@@ -9,7 +9,7 @@ import {setCloseModal} from '@userActions/Modal';
 import React, {useEffect, useRef} from 'react';
 
 // These guards are document listeners, which only the web provider has. Jest resolves the native variant by default.
-jest.mock('@components/PopoverProvider', () => jest.requireActual<typeof PopoverProviderWeb>('@components/PopoverProvider/index.tsx'));
+jest.mock('@components/PopoverProvider', () => jest.requireActual<typeof PopoverProviderWeb>('@components/PopoverProvider/index.web.tsx'));
 
 type OpenPopoverProps = {
     close: () => void;

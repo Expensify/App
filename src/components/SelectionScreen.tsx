@@ -1,5 +1,6 @@
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PolicyFeature} from '@libs/PolicyUtils';
@@ -151,6 +152,7 @@ function SelectionScreen<T = string>({
 }: SelectionScreenProps<T>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const shouldFooterBeInsideList = useShouldFooterBeInsideList();
 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const isConnectionEmpty = isEmpty(policy?.connections?.[connectionName]);
@@ -205,6 +207,7 @@ function SelectionScreen<T = string>({
                         titleNumberOfLines={titleNumberOfLines}
                         addBottomSafeAreaPadding
                         confirmButtonOptions={confirmButtonOptions}
+                        shouldFooterBeInsideList={shouldFooterBeInsideList}
                     >
                         <ErrorMessageRow
                             errors={errors}

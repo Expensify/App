@@ -23,6 +23,7 @@ import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionConte
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {ComponentRef, ReactNode} from 'react';
 import type {GestureResponderEvent, LayoutChangeEvent, View, ViewStyle} from 'react-native';
@@ -171,8 +172,9 @@ function Pressable({
                     onSecondaryInteraction={(event) => {
                         showPopover(event);
                         // Ensure that we blur the composer when opening context menu, so that only one component is focused at a time
-                        if (DomUtils.getActiveElement()) {
-                            (DomUtils.getActiveElement() as HTMLElement | null)?.blur();
+                        const activeElement = DomUtils.getActiveElement();
+                        if (ObjectUtils.hasMethod(activeElement, 'blur')) {
+                            activeElement.blur();
                         }
                     }}
                     withoutFocusOnSecondaryInteraction
