@@ -57,7 +57,7 @@ To learn what each template does, see [Use Agent Templates](/articles/new-expens
 6. Review the auto-generated profile image and display name. If needed, you can edit these later.
 7. Select **Create agent**.
 
-After you select **Create agent**, you're taken directly to a direct message (DM) with the new agent, where its welcome message appears once it arrives. The new agent also appears in your **Agents** list with **Edit**, **Chat**, and **Copilot** buttons.
+After you select **Create agent**, if your primary login isn't verified, enter the security code sent to it to finish creating the agent. You're then taken to a direct message (DM) with the new agent, where its welcome message appears once it arrives. The new agent also appears in your **Agents** list with **Edit**, **Chat**, and **Copilot** buttons.
 
 ![The Agents page in Account settings, showing the New agent button and a list of created agents]({{site.url}}/assets/images/ExpensiHelp-CustomAgents-1.png){:width="100%"}
 
