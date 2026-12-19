@@ -3,6 +3,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -92,7 +93,7 @@ function DynamicXeroNonReimbursableDefaultContactSelectPage({policy}: WithPolicy
         // "None" on a workspace that never had a default doesn't fire a no-op write.
         const isAlreadySelected = value === currentContactID || (!value && !currentContactID);
         if (isAlreadySelected) {
-            return;
+            return false;
         }
         if (policyID) {
             updateManyPolicyConnectionConfigs(
@@ -104,6 +105,8 @@ function DynamicXeroNonReimbursableDefaultContactSelectPage({policy}: WithPolicy
         }
         goBack();
     };
+
+    const draft = useAccountingSelectionDraft(data, selectSupplier, allOptions);
 
     const listHeaderContent = (
         <View style={[styles.pb2, styles.ph5]}>
@@ -131,9 +134,9 @@ function DynamicXeroNonReimbursableDefaultContactSelectPage({policy}: WithPolicy
             displayName="DynamicXeroNonReimbursableDefaultContactSelectPage"
             title="workspace.accounting.defaultVendor"
             headerContent={listHeaderContent}
-            data={data}
-            onSelectRow={selectSupplier}
-            shouldSingleExecuteRowSelect
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             textInputOptions={textInputOptions}
             initiallyFocusedOptionKey={allOptions.find((item) => item.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}

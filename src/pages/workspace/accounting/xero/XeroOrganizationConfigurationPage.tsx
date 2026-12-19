@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -59,12 +60,14 @@ function XeroOrganizationConfigurationPage({
 
     const saveSelection = ({keyForList}: ListItem) => {
         if (!keyForList) {
-            return;
+            return false;
         }
 
         updateXeroTenantID(policyID, keyForList, xeroConfig?.tenantID);
         Navigation.goBack();
     };
+
+    const draft = useAccountingSelectionDraft(sections, saveSelection);
 
     const listEmptyContent = (
         <BlockingView
@@ -83,9 +86,10 @@ function XeroOrganizationConfigurationPage({
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="XeroOrganizationConfigurationPage"
-            data={sections}
+            data={draft.data}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.XERO}
-            onSelectRow={saveSelection}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={currentXeroOrganization?.id}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack()}
@@ -95,7 +99,6 @@ function XeroOrganizationConfigurationPage({
             errors={getLatestErrorField(xeroConfig ?? {}, CONST.XERO_CONFIG.TENANT_ID)}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearXeroErrorField(policyID, CONST.XERO_CONFIG.TENANT_ID)}
-            shouldSingleExecuteRowSelect
         />
     );
 }
