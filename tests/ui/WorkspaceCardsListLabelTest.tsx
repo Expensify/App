@@ -4,8 +4,6 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {WRITE_COMMANDS} from '@libs/API/types';
-
 import WorkspaceCardsListLabel from '@pages/workspace/expensifyCard/WorkspaceCardsListLabel';
 
 import type * as PolicyActions from '@userActions/Policy/Policy';
@@ -19,10 +17,7 @@ import type {OnyxMultiSetInput} from 'react-native-onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
-import type * as ConfirmModalMock from '../utils/mockUseConfirmModal';
-
-import {resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
-import * as TestHelper from '../utils/TestHelper';
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const WORKSPACE_ACCOUNT_ID = 424242;
@@ -80,10 +75,6 @@ jest.mock('@hooks/useWorkspaceAccountID', () => ({
     default: () => 424242,
 }));
 
-jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').default);
-
-TestHelper.setupGlobalFetchMock();
-
 const conciergeChatKey = `${ONYXKEYS.COLLECTION.REPORT}999` as const;
 const SIGNED_IN_ACCOUNT_ID = 7;
 const INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.ADMIN};
@@ -96,7 +87,6 @@ describe('WorkspaceCardsListLabel', () => {
     });
 
     afterEach(async () => {
-        resetMockConfirmModal();
         mockOpenReport.mockClear();
         mockNavigateToConciergeChat.mockClear();
         mockRequestExpensifyCardLimitIncrease.mockClear();
@@ -106,14 +96,17 @@ describe('WorkspaceCardsListLabel', () => {
         });
     });
 
-    it('settles the balance of the card program the workspace is on', async () => {
-        // Given a UK/EU workspace on monthly settlement, whose card settings live under the GB program
+    it('shows a failed settlement error even when the card program has its own errors, and lets the admin dismiss it', async () => {
+        // Given a failed settlement, stored with the card settings, next to an error the program keeps for its settlement account
         await act(async () => {
-            await Onyx.merge(cardSettingsKey, {[CONST.COUNTRY.GB]: {monthlySettlementDate: 5}});
+            await Onyx.merge(cardSettingsKey, {
+                errorFields: {settleBalance: {failedSettlement: 'We couldn’t queue the settlement. Please try again.'}},
+                [CONST.COUNTRY.GB]: {monthlySettlementDate: 5, errorFields: {paymentBankAccountID: {settlementAccount: 'Settlement account error'}}},
+            });
             await waitForBatchedUpdatesWithAct();
         });
 
-        // When the admin presses Settle balance and confirms
+        // When the admin opens the Expensify Card page
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <WorkspaceCardsListLabel
@@ -123,14 +116,18 @@ describe('WorkspaceCardsListLabel', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByText('Settle balance'));
-        await act(async () => {
-            resolveShowConfirmModal();
-            await waitForBatchedUpdatesWithAct();
-        });
 
-        // Then the request names the GB program instead of US
-        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0, {feedCountry: CONST.COUNTRY.GB, domainAccountID: WORKSPACE_ACCOUNT_ID});
+        // Then the settlement error shows, since the program's errors must not replace it
+        expect(screen.getByText('We couldn’t queue the settlement. Please try again.')).toBeTruthy();
+
+        // When the admin dismisses it
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is gone, and it stays gone after a reload because the stored error is cleared too
+        expect(screen.queryByText('We couldn’t queue the settlement. Please try again.')).toBeNull();
+        const cardSettings = await getOnyxValue(cardSettingsKey);
+        expect(cardSettings?.errorFields?.settleBalance).toBeUndefined();
     });
 
     it('hides Request limit increase from an admin who is not shared on the Plaid settlement account', async () => {

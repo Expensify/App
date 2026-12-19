@@ -4,12 +4,15 @@ import * as API from '@libs/API';
 import type {
     ActivatePhysicalExpensifyCardParams,
     ApproveDigitalWalletCardAdditionParams,
+    CalculateExpensifyCardPartialSettlementParams,
     CardDeactivateParams,
     CreateExpensifyCardParams,
     DeletePersonalCardParams,
     FreezeCardParams,
     OpenCardDetailsPageParams,
     OpenIssueNewCardShippingAddressStepParams,
+    QueueExpensifyCardForBillingParams,
+    QueueExpensifyCardPartialSettlementParams,
     ReportVirtualExpensifyCardFraudParams,
     RequestReplacementExpensifyCardParams,
     ResolveFraudAlertParams,
@@ -49,7 +52,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {SpendRuleForm} from '@src/types/form';
-import type {Card, CompanyCardFeedWithDomainID, PersonalDetailsList, Report, Transaction} from '@src/types/onyx';
+import type {Card, CompanyCardFeedWithDomainID, ExpensifyCardManualBilling, PersonalDetailsList, Report, Transaction} from '@src/types/onyx';
 import type {CardLimitType, ExpensifyCardDetails, IssueNewCardData, IssueNewCardStep, PossibleFraudData} from '@src/types/onyx/Card';
 import type {ExpensifyCardRule} from '@src/types/onyx/ExpensifyCardSettings';
 import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
@@ -62,6 +65,9 @@ import type {PartialDeep, ValueOf} from 'type-fest';
 import Onyx from 'react-native-onyx';
 
 type ReplacementReason = 'damaged' | 'stolen';
+
+// Only the latest Settle balance preview may open the confirmation
+let activePartialSettlementPreviewID = 0;
 
 type IssueNewCardFlowData = {
     /** Step to be set in Onyx */
@@ -776,6 +782,10 @@ function toggleCashbackToBill(workspaceAccountID: number, programKey: CardProgra
 
 function clearCashbackToBillError(workspaceAccountID: number) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${workspaceAccountID}`, {errors: null});
+}
+
+function clearSettleBalanceError(workspaceAccountID: number) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${workspaceAccountID}`, {errorFields: {settleBalance: null}});
 }
 
 function updateSettlementAccount(
@@ -1847,13 +1857,96 @@ function updateSelectedExpensifyCardFeed(feed: number, policyID: string | undefi
     ]);
 }
 
+/** Shows the settlement as queued right away, and brings the Settle balance button back with an error if the backend refuses it */
+function buildQueuedSettlementOnyxData(domainAccountID: number, queuedValue: ExpensifyCardManualBilling) {
+    const manualBillingKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${domainAccountID}` as const;
+    const cardSettingsKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainAccountID}` as const;
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: manualBillingKey,
+            value: queuedValue,
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: cardSettingsKey,
+            value: {errorFields: {settleBalance: null}},
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: manualBillingKey,
+            value: null,
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: cardSettingsKey,
+            value: {errorFields: {settleBalance: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.expensifyCard.settleBalanceError')}},
+        },
+    ];
+
+    return {optimisticData, failureData};
+}
+
 function queueExpensifyCardForBilling(domainAccountID: number, feedCountry?: CardProgramKey) {
-    const parameters = {
+    const parameters: QueueExpensifyCardForBillingParams = {
         feedCountry,
         domainAccountID,
     };
 
-    API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, parameters);
+    API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, parameters, buildQueuedSettlementOnyxData(domainAccountID, 'true'));
+}
+
+/** Queues the previewed partial settlement for the next billing run */
+function queueExpensifyCardPartialSettlement(
+    domainAccountID: number,
+    feedCountry: CardProgramKey | undefined,
+    partialSettlement: Pick<QueueExpensifyCardPartialSettlementParams, 'amount' | 'roundedAmount'>,
+) {
+    const parameters: QueueExpensifyCardPartialSettlementParams = {
+        feedCountry,
+        domainAccountID,
+        amount: partialSettlement.amount,
+        roundedAmount: partialSettlement.roundedAmount,
+    };
+
+    const queuedValue: ExpensifyCardManualBilling = {type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: partialSettlement.roundedAmount};
+    API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, buildQueuedSettlementOnyxData(domainAccountID, queuedValue));
+}
+
+function cancelExpensifyCardPartialSettlementPreview() {
+    activePartialSettlementPreviewID += 1;
+}
+
+/** Resolves undefined if a newer preview or a cancel replaced this one */
+async function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number) {
+    activePartialSettlementPreviewID += 1;
+    const previewID = activePartialSettlementPreviewID;
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM,
+            value: {isLoading: true},
+        },
+    ];
+
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM,
+            value: {isLoading: false},
+        },
+    ];
+
+    const parameters: CalculateExpensifyCardPartialSettlementParams = {domainAccountID, feedCountry, amount};
+
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the rounded amount is shown to the admin before anything is written, so the response has to come back to the caller
+    const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, {optimisticData, finallyData});
+    return previewID === activePartialSettlementPreviewID ? response : undefined;
 }
 
 function setExpensifyCardRule(domainAccountID: number, cardRuleID: string, spendRuleValues: SpendRuleForm, existingRule?: ExpensifyCardRule) {
@@ -2178,6 +2271,7 @@ export {
     updateAssignedCardTransactionStartDate,
     toggleCashbackToBill,
     clearCashbackToBillError,
+    clearSettleBalanceError,
     toggleContinuousReconciliation,
     setCardReconciliationAccount,
     updateExpensifyCardLimitType,
@@ -2187,6 +2281,9 @@ export {
     deletePersonalCard,
     getCardDefaultName,
     queueExpensifyCardForBilling,
+    queueExpensifyCardPartialSettlement,
+    cancelExpensifyCardPartialSettlementPreview,
+    previewExpensifyCardPartialSettlement,
     clearIssueNewCardFormData,
     setDraftInviteAccountID,
     resolveFraudAlert,

@@ -7651,7 +7651,6 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             currentBalanceDescription: 'Der aktuelle Saldo ist die Summe aller verbuchten Expensify Karte-Transaktionen, die seit dem letzten Abrechnungsdatum erfolgt sind.',
             balanceWillBeSettledOn: (settlementDate: string) => `Der Saldo wird am ${settlementDate} ausgeglichen.`,
             settleBalance: 'Saldo ausgleichen',
-            settleBalanceConfirmationTitle: 'Saldo ausgleichen?',
             settleBalanceConfirmationPrompt:
                 'Dadurch wird dein aktueller Saldo am nächsten Werktag ausgeglichen. Nach erfolgreicher Abwicklung wird der Betrag deinem verbleibenden Limit wieder gutgeschrieben.',
             cardLimit: 'Kartenlimit',
@@ -7726,8 +7725,29 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Keine Kartenfeeds verfügbar',
             noCardFeedsAvailableDescription: 'Für diesen Workspace sind keine Kartenfeeds verfügbar.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wird am ${settlementDate} ausgeglichen`,
+            settleBalanceDescription: 'Wählen Sie aus, wie Sie Ihren Saldo der Expensify Karte ausgleichen möchten.',
+            settleCurrentBalance: 'Aktuellen Saldo ausgleichen',
+            settlePartialBalance: 'Teilbetrag ausgleichen',
+            settlePartialBalanceAmount: 'Betrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Geben Sie einen Betrag bis zu ${maximum} ein`,
+            settleBalanceError: 'Wir konnten die Abrechnung nicht in die Warteschlange stellen. Bitte versuchen Sie es erneut.',
+            settleBalanceFailedSettlementError: 'Sie können einen Teilbetrag nicht ausgleichen, solange eine vorherige Abrechnung fehlgeschlagen ist.',
+            settleBalanceAlreadyQueuedError: 'Für diesen Workspace ist bereits eine Abrechnung in der Warteschlange.',
+            settlementFrequencyPartialWarningTitle: 'Aktuellen Saldo ausgleichen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Wenn Sie Ihre Auszahlungsfrequenz ändern, wird Ihr aktueller Saldo am Geschäftstag vollständig ausgezahlt. Bereits geplante Teil-Auszahlungen werden ignoriert.',
+            settlePartialBalanceAmountHint: 'Teilbeträge werden auf den nächstgelegenen Betrag aufgerundet, der einer ganzen Anzahl abgeglichener Transaktionen entspricht.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Der Teilbetrag muss größer als ${zeroAmount} sein`,
+            settlePartialBalanceAmountAboveBalance: 'Der Teilbetrag darf das aktuelle Guthaben nicht überschreiten',
+            settlePartialBalanceExplanation:
+                'Dies wird einen Teil Ihres aktuellen Saldos am nächsten Geschäftstag ausgleichen. Sobald dies erfolgreich war, wird der Betrag wieder zu Ihrem verbleibenden Limit hinzugefügt.',
             addCardFeed: 'Kartendatenfeed hinzufügen',
             shareCardFeedPrompt: 'Bestätigen Sie, dass Sie diesen Kartenfeed und die Transaktionen mit den Administratoren dieses Workspace teilen möchten.',
+            settlePartialBalanceConfirmTitle: 'Betrag bestätigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Ihr eingegebener Betrag von ${requestedAmount} wurde aufgerundet, um einer ganzen Anzahl abgeschlossener Transaktionen zu entsprechen.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Ihr Teilausgleichsbetrag beträgt <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Kategorien löschen',

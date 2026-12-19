@@ -19,6 +19,7 @@ import type {
     CompanyCardFeed,
     CurrencyList,
     Domain,
+    ExpensifyCardManualBilling,
     ExpensifyCardSettings,
     ExpensifyCardSettingsBase,
     NestedExpensifyCardSettings,
@@ -2065,6 +2066,27 @@ function getCardProgramKey(cardSettings: OnyxEntry<ExpensifyCardSettings>): Card
     });
 }
 
+type QueuedExpensifyCardSettlement = {
+    /** Whether anything is queued */
+    isQueued: boolean;
+
+    /** The rounded amount of a queued partial settlement, in cents, unset for a full settlement */
+    partialAmount?: number;
+};
+
+/** Reads what is queued for the next billing run: "true" for a full settlement or a partial settlement object. */
+function getQueuedExpensifyCardSettlement(manualBilling: OnyxEntry<ExpensifyCardManualBilling>): QueuedExpensifyCardSettlement {
+    if (manualBilling && typeof manualBilling === 'object') {
+        return {isQueued: true, partialAmount: manualBilling.amount};
+    }
+    return {isQueued: manualBilling === 'true'};
+}
+
+/** Whether the admin can queue a settlement: only a monthly balance waits to be settled, and only one settlement can be queued at a time */
+function canSettleExpensifyCardBalance(settings: NestedExpensifyCardSettings | undefined, manualBilling: OnyxEntry<ExpensifyCardManualBilling>): boolean {
+    return !!settings?.monthlySettlementDate && !getQueuedExpensifyCardSettlement(manualBilling).isQueued;
+}
+
 function getCardSettings(cardSettings: OnyxEntry<ExpensifyCardSettings>, programKey?: CardProgramKey): NestedExpensifyCardSettings | undefined {
     if (!cardSettings) {
         return undefined;
@@ -2874,6 +2896,8 @@ export {
     getCardSettings,
     getSettlementAccountErrors,
     getCardProgramKey,
+    getQueuedExpensifyCardSettlement,
+    canSettleExpensifyCardBalance,
     getExpensifyCardFeedIDs,
     getLinkedPolicyIDsFromExpensifyCardSettings,
     getPolicyLinkedExpensifyCardFeedIDs,
