@@ -7,8 +7,8 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
@@ -21,7 +21,6 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getTitleFieldWithFallback} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
-import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -33,7 +32,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/ReportsDefaultTitleModalForm';
 
 import {Str} from 'expensify-common';
-import React, {useRef} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type RulesCustomNamePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.REPORTS_DEFAULT_TITLE>;
@@ -45,7 +44,7 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const isInputInitializedRef = useRef(false);
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const RULE_EXAMPLE_BULLET_POINTS = [
         translate('workspace.reports.customNameEmailPhoneExample'),
         translate('workspace.reports.customNameStartDateExample'),
@@ -129,14 +128,8 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
                             label={translate('workspace.reports.customNameInputLabel')}
                             aria-label={translate('workspace.reports.customNameInputLabel')}
                             spellCheck={false}
-                            autoFocus
                             autoGrowSingleLine
-                            ref={(el: BaseTextInputRef | null): void => {
-                                if (!isInputInitializedRef.current) {
-                                    updateMultilineInputRange(el);
-                                }
-                                isInputInitializedRef.current = true;
-                            }}
+                            ref={inputCallbackRef}
                         />
                     </OfflineWithFeedback>
                     <BulletList
