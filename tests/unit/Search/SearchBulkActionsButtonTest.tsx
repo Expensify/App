@@ -1,24 +1,30 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
+import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion';
 import SearchBulkActionsButton from '@components/Search/SearchBulkActionsButton';
 import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
-import {getFooterConvertedAmounts} from '@libs/actions/Search';
+import {getFooterConvertedAmounts, handleBulkPayItemSelected} from '@libs/actions/Search';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {BankAccountList} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {ViolationName} from '@src/types/onyx/TransactionViolation';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
+import createMock from '../../utils/createMock';
 
 type MockBulkActionBarProps = {
     selectedCount: number;
     isSelectedCountLoading: boolean;
+    onSubItemSelected?: (subItem: PopoverMenuItem) => void | Promise<void>;
 };
 
 type MockButtonProps = {
@@ -82,6 +88,7 @@ jest.mock('@hooks/useOnyx', () => ({
 jest.mock('@libs/actions/Search', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'),
     getFooterConvertedAmounts: jest.fn(),
+    handleBulkPayItemSelected: jest.fn(),
 }));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSortedActiveAdminPolicies', () => ({__esModule: true, default: () => []}));
@@ -547,5 +554,50 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
 
         // Then it names the selected groups rather than loading for an answer that isn't coming
         expect(getButtonProps()).toEqual({customText: 'search.groupsSelected:2', isLoading: false});
+    });
+});
+
+describe('SearchBulkActionsButton bulk pay', () => {
+    const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}1` as const;
+    const userBillingGracePeriodEnd = {value: 1700000001};
+    const BANK_ACCOUNT_ID = 5;
+    const bankAccountList = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID}}});
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockShouldUseNarrowLayout = false;
+        await Onyx.clear();
+    });
+
+    it('pays with the bank accounts and billing state stored when the pay option is pressed', async () => {
+        // Given the bulk actions bar is shown, and then the bank accounts and billing state are stored
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+        await Onyx.multiSet({
+            [ONYXKEYS.BANK_ACCOUNT_LIST]: bankAccountList,
+            [USER_BILLING_GRACE_PERIOD_END_KEY]: userBillingGracePeriodEnd,
+            [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 1500,
+            [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: 1700000000,
+        });
+
+        // When the user picks a payment option from the bar
+        const payOption = createMock<PopoverMenuItem>({text: 'Pay elsewhere', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE});
+        await act(async () => {
+            await mockBulkActionBar.mock.calls.at(-1)?.at(0)?.onSubItemSelected?.(payOption);
+        });
+
+        // Then the payment gets the values stored at the press, which decide whether the workspace is restricted and which account pays
+        expect(handleBulkPayItemSelected).toHaveBeenCalledWith(
+            expect.objectContaining({
+                item: payOption,
+                bankAccountList,
+                userBillingGracePeriodEnds: {[USER_BILLING_GRACE_PERIOD_END_KEY]: userBillingGracePeriodEnd},
+                amountOwed: 1500,
+                ownerBillingGracePeriodEnd: 1700000000,
+            }),
+        );
     });
 });

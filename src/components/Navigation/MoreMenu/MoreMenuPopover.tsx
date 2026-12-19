@@ -15,7 +15,6 @@ import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestoreWorkspacesTabOnNavigate from '@hooks/useRestoreWorkspacesTabOnNavigate';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
@@ -29,6 +28,7 @@ import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorSta
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
 import isTabHostFullWidth from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/isTabHostFullWidth';
 import {getTabBarHorizontalInset, getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
+import type {FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import useFlatNavSections from '@libs/Navigation/FlatNav/useFlatNavSections';
@@ -47,12 +47,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
 import {BackHandler, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {MoreMenuCardVisibility} from './moreMenuCardMotion';
 
@@ -111,7 +111,6 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     const cardRightInset = isTabHostFullWidth ? rightInset : 0;
     const verticalBarEdge = useVerticalBarEdge();
     const areaSideInsets = getMoreMenuAreaSideInsets(verticalBarEdge, leftInset, rightInset);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isSearchFocused = focusedTabRouteName === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR;
     // The sections stay frozen while the menu animates closed.
     const sections = useFlatNavSections({isActive: isVisible});
@@ -129,15 +128,19 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     });
     const icons = useMemoizedLazyExpensifyIcons(items.map((item) => item.iconName));
 
+    const openSection = async (section: FlatNavSection) => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        openSearchFromTabBar(() => navigateToSection(section), isSearchFocused, session);
+    };
+
     const openItem = (item: MoreMenuItem): Promise<void> | void => {
         switch (item.id) {
             case MORE_MENU.ITEM.INSIGHTS:
-                navigateToInsights();
-                return;
+                return navigateToInsights();
             case MORE_MENU.ITEM.WORKSPACES:
                 return navigateToWorkspaces();
             default:
-                openSearchFromTabBar(() => navigateToSection(item.section), isSearchFocused, session);
+                return openSection(item.section);
         }
     };
 

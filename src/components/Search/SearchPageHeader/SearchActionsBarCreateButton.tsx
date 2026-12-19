@@ -7,7 +7,6 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePopoverPosition from '@hooks/usePopoverPosition';
@@ -27,12 +26,12 @@ import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function SearchActionsBarCreateButton() {
     const styles = useThemeStyles();
@@ -44,8 +43,6 @@ function SearchActionsBarCreateButton() {
     const [createMenuPosition, setCreateMenuPosition] = useState<{horizontal: number; vertical: number}>({horizontal: 0, vertical: 0});
     const {calculatePopoverPosition} = usePopoverPosition();
 
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const {isBetaEnabled} = usePermissions();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -53,10 +50,13 @@ function SearchActionsBarCreateButton() {
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const handleCreateWorkspaceReport = (policy: OnyxEntry<OnyxTypes.Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const handleCreateWorkspaceReport = (
+        policy: OnyxEntry<OnyxTypes.Policy>,
+        isTrackIntentUser: boolean,
+        rules: OnyxCollection<OnyxTypes.Rule>,
+        shouldDismissEmptyReportsConfirmation?: boolean,
+    ) => {
         if (!policy?.id) {
             return;
         }
@@ -99,24 +99,34 @@ function SearchActionsBarCreateButton() {
         });
     };
 
+    const startExpense = async () => {
+        const [session, draftTransactions] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+        interceptAnonymousUser(() => {
+            startMoneyRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
+        }, session);
+    };
+
+    const startDistance = async () => {
+        const [session, draftTransactions] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+        interceptAnonymousUser(() => {
+            startDistanceRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
+        }, session);
+    };
+
     const createMenuItems: PopoverMenuItem[] = [
         {
             icon: getIconForAction(CONST.IOU.TYPE.CREATE, expensifyIcons),
             text: translate('iou.createExpense'),
             sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_EXPENSE,
-            onSelected: () =>
-                interceptAnonymousUser(() => {
-                    startMoneyRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
-                }, session),
+            onSelected: startExpense,
         },
         {
             icon: expensifyIcons.Location,
             text: translate('iou.trackDistance'),
             sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.TRACK_DISTANCE,
-            onSelected: () =>
-                interceptAnonymousUser(() => {
-                    startDistanceRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
-                }, session),
+            onSelected: startDistance,
         },
         {
             icon: expensifyIcons.Document,

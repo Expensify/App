@@ -32,6 +32,7 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useContext, useRef} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from './types';
 
@@ -59,13 +60,9 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     // Sends an unvalidated user to the verify-account (security code) screen and resumes the stored bulk pay once they validate.
     const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void) => retry?.());
     const activeAdminPolicies = useSortedActiveAdminPolicies();
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {
@@ -137,7 +134,13 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
     };
 
-    const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>
+    const payBulkSelectedItem = async (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) => {
+        const [bankAccountList, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
+            ONYXKEYS.BANK_ACCOUNT_LIST,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+        ]);
         handleBulkPayItemSelected({
             item: subItem,
             triggerKYCFlow,
@@ -164,6 +167,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             verifyAccountAndResume,
             isBankPayBlockedForSelection,
         });
+    };
 
     const allMatchingItemsCount = currentSearchResults?.search?.count;
     // For expense-report searches `count` is the number of expenses, not reports, so it can't label the Reports tab.
