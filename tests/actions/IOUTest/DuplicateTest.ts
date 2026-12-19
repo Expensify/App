@@ -3598,6 +3598,91 @@ describe('actions/Duplicate', () => {
             expect(duplicatedTransaction?.currency).toBe(mockTransaction.currency);
             expect(Math.abs(duplicatedTransaction?.amount ?? 0)).toBe(Math.abs(mockTransaction.amount));
         });
+
+        it('should preserve the selected vendor when duplicating a workspace expense', async () => {
+            // Given a workspace cash expense with a selected vendor
+            const {waypoints, ...restOfComment} = mockTransaction.comment ?? {};
+            const mockCashExpense: Transaction = {
+                ...mockTransaction,
+                amount: mockTransaction.amount * -1,
+                comment: {
+                    ...restOfComment,
+                    vendor: {
+                        externalID: 'vendor_123',
+                        name: 'Acme Supplies',
+                        wasManuallySet: true,
+                    },
+                },
+            };
+
+            await Onyx.clear();
+            const apiWriteSpy = jest.fn();
+            const writeMocks = spyOnApiWrites(apiWriteSpy);
+
+            // When duplicating the expense into the workspace
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transaction: mockCashExpense,
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: {},
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+
+            await waitForBatchedUpdates();
+            for (const mock of writeMocks) {
+                mock.mockRestore();
+            }
+
+            // Then the optimistic duplicate and outgoing RequestMoney call preserve the vendor
+            let duplicatedTransaction: OnyxEntry<Transaction>;
+
+            await getOnyxData({
+                key: ONYXKEYS.COLLECTION.TRANSACTION,
+                callback: (allTransactions) => {
+                    duplicatedTransaction = Object.values(allTransactions ?? {}).find((t) => !!t);
+                },
+            });
+
+            expect(duplicatedTransaction?.comment?.vendor).toEqual({
+                externalID: 'vendor_123',
+                name: 'Acme Supplies',
+                wasManuallySet: true,
+            });
+
+            const requestMoneyCall = apiWriteSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestMoneyCall?.[1]).toEqual(
+                expect.objectContaining({
+                    vendorID: 'vendor_123',
+                    vendorName: 'Acme Supplies',
+                }),
+            );
+        });
     });
 
     describe('resolveDuplicate', () => {

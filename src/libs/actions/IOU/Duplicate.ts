@@ -724,6 +724,14 @@ function buildDuplicateTransactionParams(
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
         attendees: convertAttendeesToArray(transactionDetails?.attendees),
+        vendor:
+            !shouldDuplicateSelfDMExpense && transaction.comment?.vendor?.externalID
+                ? {
+                      externalID: transaction.comment.vendor.externalID,
+                      name: transaction.comment.vendor.name,
+                      wasManuallySet: true,
+                  }
+                : undefined,
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
