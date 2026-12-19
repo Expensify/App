@@ -37,6 +37,18 @@ describe('useSaveSortedReportIDs', () => {
             expect(mockSetSortedReportIDs).toHaveBeenCalledWith(['1', '2', '3']);
         });
 
+        it('clears context when the list unmounts', () => {
+            // Given a mounted list that stored its report IDs
+            const {unmount} = renderHook(() => useSaveSortedReportIDs(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, makeSearchItems('1', '2')));
+            mockSetSortedReportIDs.mockClear();
+
+            // When the list unmounts
+            unmount();
+
+            // Then the IDs are cleared, so the report navigation stops reading a list nothing keeps up to date
+            expect(mockSetSortedReportIDs).toHaveBeenCalledWith([]);
+        });
+
         it('clears context when type is not expense-report', () => {
             renderHook(() => useSaveSortedReportIDs(CONST.SEARCH.DATA_TYPES.EXPENSE, makeSearchItems('1', '2')));
 

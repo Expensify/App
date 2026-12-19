@@ -68,6 +68,7 @@ const mockSearchStateContext = {
     areAllMatchingItemsSelected: false,
     shouldResetSearchQuery: false,
     sortedReportIDs: [],
+    nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
     hasSelectedTransactions: false,
 } satisfies SearchStateContextValue;
 
@@ -86,6 +87,7 @@ const mockSearchActionsContext = {
     setShouldResetSearchQuery: jest.fn(),
     removeTransaction: jest.fn(),
     setSortedReportIDs: jest.fn(),
+    loadNextPage: jest.fn(),
     getSearchKeyForQuery: jest.fn(),
 } satisfies SearchActionsContextValue;
 

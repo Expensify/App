@@ -52,6 +52,7 @@ function splitState(value: SearchStateContextValue): {
             currentSearchViolations: value.currentSearchViolations,
             shouldUseLiveData: value.shouldUseLiveData,
             sortedReportIDs: value.sortedReportIDs,
+            nextPageState: value.nextPageState,
             shouldShowFiltersBarLoading: value.shouldShowFiltersBarLoading,
             lastSearchType: value.lastSearchType,
         },
@@ -77,6 +78,7 @@ function splitActions(value: SearchActionsContextValue): {
         query: {setShouldResetSearchQuery: value.setShouldResetSearchQuery, getSearchKeyForQuery: value.getSearchKeyForQuery},
         results: {
             setSortedReportIDs: value.setSortedReportIDs,
+            loadNextPage: value.loadNextPage,
             setShouldShowFiltersBarLoading: value.setShouldShowFiltersBarLoading,
             setLastSearchType: value.setLastSearchType,
         },
