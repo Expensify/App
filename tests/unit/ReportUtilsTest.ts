@@ -182,6 +182,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusColorStyle,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportSubtitlePrefix,
     getRouteFromLink,
     getTaskAssigneeChatOnyxData,
@@ -21506,18 +21507,16 @@ describe('ReportUtils', () => {
             expect(result).toBe(mockTranslate('common.done'));
         });
 
-        it('should return "Done" for a submitted and closed bill', () => {
-            // Given a bill whose payment was canceled on a policy with approvals turned off, which leaves it submitted and closed
+        it('should return "Done" for a submitted and closed report', () => {
+            // Given a report left submitted and closed by a canceled or bounced payment, which can happen to bills and expense reports alike
             const stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
             const statusNum = CONST.REPORT.STATUS_NUM.CLOSED;
 
-            // When App translates the report status of the bill and of an expense report in the same state
-            const billStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.BILL, translate: mockTranslate});
-            const expenseReportStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.EXPENSE, translate: mockTranslate});
+            // When App translates its report status
+            const result = getReportStatusTranslation({stateNum, statusNum, translate: mockTranslate});
 
-            // Then only the bill shows Done, because only bills reach this state
-            expect(billStatus).toBe(mockTranslate('common.done'));
-            expect(expenseReportStatus).toBe('');
+            // Then it shows Done, as the backend Done filter and export do
+            expect(result).toBe(mockTranslate('common.done'));
         });
 
         it('should return "Approved" for state 2, status 3', () => {
@@ -21562,19 +21561,59 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getReportStatusSortRank', () => {
+        it('ranks a submitted and closed report with Done while leaving other unrecognized statuses blank', () => {
+            // Given a report left submitted and closed by a canceled or bounced payment, and a normal Done report
+            const submittedAndClosed = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+            const done = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When their ranks are resolved, along with a combination no status maps to
+            const doneRank = getReportStatusSortRank(done);
+            const submittedAndClosedRank = getReportStatusSortRank(submittedAndClosed);
+            const unknownRank = getReportStatusSortRank({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+
+            // Then the submitted and closed report ranks as Done, matching the backend sort, and the unmapped status sorts before Unreported
+            expect(submittedAndClosedRank).toBe(doneRank);
+            expect(unknownRank).toBeLessThan(getReportStatusSortRank({}));
+        });
+
+        it('preserves Deleted precedence over missing report status fields', () => {
+            // Given a deleted expense with no report and one whose old report was Paid
+            const paid = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+            // When their status ranks are resolved
+            const deletedWithoutReport = getReportStatusSortRank({isDeleted: true});
+            const deletedWithReport = getReportStatusSortRank({...paid, isDeleted: true});
+
+            // Then both Deleted rows share a rank distinct from Unreported and Paid
+            expect(deletedWithoutReport).toBe(deletedWithReport);
+            expect(deletedWithoutReport).not.toBe(getReportStatusSortRank({}));
+            expect(deletedWithReport).not.toBe(getReportStatusSortRank(paid));
+        });
+    });
+
     describe('getReportStatusColorStyle', () => {
-        it('uses the closed badge style for a submitted and closed bill', () => {
-            // Given a bill whose payment was canceled on a policy with approvals turned off
+        it('uses the closed badge style for a submitted and closed report', () => {
+            // Given a report left submitted and closed by a canceled or bounced payment
             const closedStyle = {backgroundColor: 'closed-background', textColor: 'closed-text'};
             const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedStyle}});
 
-            // When the status badge style is resolved for the bill and for an expense report in the same state
-            const billStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.BILL);
-            const expenseReportStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.EXPENSE);
+            // When its status badge style is resolved
+            const style = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED);
 
-            // Then only the bill's badge looks like other closed reports
-            expect(billStyle).toBe(closedStyle);
-            expect(expenseReportStyle).toBeUndefined();
+            // Then the badge looks like other Done reports, so the Done label never renders without its badge
+            expect(style).toBe(closedStyle);
+        });
+
+        it('returns no badge style for a status combination with no label', () => {
+            // Given a state and status that no report status maps to
+            const theme = createMock<ThemeColors>({reportStatusBadge: {}});
+
+            // When its status badge style is resolved
+            const style = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.REIMBURSED);
+
+            // Then there is no badge, matching the blank label
+            expect(style).toBeUndefined();
         });
     });
 

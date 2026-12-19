@@ -212,6 +212,7 @@ import {
     getReportOrDraftReport,
     getReportStatusTooltipTranslation,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getTransactionDisplayAmount,
     getTransactionPolicyConvertedDisplayAmount,
     hasHeldExpenses,
@@ -4849,8 +4850,8 @@ function getSortedTransactionData(
             const aReport = a.report;
             const bReport = b.report;
 
-            const aValue = getReportStatusTranslation({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, translate});
-            const bValue = getReportStatusTranslation({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, translate});
+            const aValue = getReportStatusSortRank({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, isDeleted: isDeletedTransaction(a)});
+            const bValue = getReportStatusSortRank({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, isDeleted: isDeletedTransaction(b)});
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
@@ -5093,6 +5094,14 @@ function getSortedReportData(
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
             const aValue = a.declined ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
             const bValue = b.declined ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO;
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
+        return data.sort((a, b) => {
+            const aValue = getReportStatusSortRank({stateNum: a.stateNum, statusNum: a.statusNum});
+            const bValue = getReportStatusSortRank({stateNum: b.stateNum, statusNum: b.statusNum});
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
