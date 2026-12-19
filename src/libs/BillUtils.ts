@@ -48,4 +48,9 @@ function getBillReceiverEmail({email, isFromPublicDomain, policies, domains}: Bi
     return domain?.technicalContactEmail ? domain.technicalContactEmail : undefined;
 }
 
-export {isBillReport, shouldHideBillReport, getBillReceiverEmail};
+/** Returns the account that gets a report rejected back to the start. A bill goes back to the invoice sender. */
+function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | undefined {
+    return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
+}
+
+export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, shouldHideBillReport};

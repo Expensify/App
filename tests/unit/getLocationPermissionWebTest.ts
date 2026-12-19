@@ -5,7 +5,7 @@ jest.mock('react-native-permissions', () => ({
 }));
 
 // Jest resolves the bare path to the native file, so load the web one by name
-const {getLocationPermission} = jest.requireActual<typeof LocationPermissionModule>('@pages/iou/request/step/IOURequestStepScan/LocationPermission/index.ts');
+const {getLocationPermission} = jest.requireActual<typeof LocationPermissionModule>('@pages/iou/request/step/IOURequestStepScan/LocationPermission/index.web.ts');
 
 describe('getLocationPermission on web', () => {
     const originalGeolocation = navigator.geolocation;
