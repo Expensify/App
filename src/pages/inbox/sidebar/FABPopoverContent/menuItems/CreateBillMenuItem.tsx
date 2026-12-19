@@ -2,8 +2,6 @@
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
@@ -14,15 +12,19 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 function CreateBillMenuItem() {
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['InvoiceGeneric']);
     const billReceiverEmail = useBillReceiverEmail();
+
+    const openCreateBill = async (menuHidden?: Promise<void>) => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        await menuHidden;
+        interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session);
+    };
 
     return (
         <FABFocusableMenuItem
@@ -31,8 +33,8 @@ function CreateBillMenuItem() {
             isVisible={!!billReceiverEmail}
             icon={icons.InvoiceGeneric}
             title={translate('billPay.createBill')}
-            onPress={() => interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session)}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
+            onPress={openCreateBill}
+            shouldPassMenuHidden
         />
     );
 }
