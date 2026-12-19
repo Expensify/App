@@ -43,7 +43,6 @@ describe('Column availability single source of truth', () => {
         TABLE_COLUMNS.AMOUNT_REIMBURSED,
         // Grouped search views.
         TABLE_COLUMNS.EXPENSES,
-        TABLE_COLUMNS.FEED,
         TABLE_COLUMNS.WITHDRAWN,
         TABLE_COLUMNS.BANK_ACCOUNT,
         TABLE_COLUMNS.GROUP_FROM,
@@ -126,6 +125,19 @@ describe('Column availability single source of truth', () => {
         // Then only Search offers it, because the column is scoped to expense searches
         expect(expenseColumns).toContain(TABLE_COLUMNS.CONVERTED_AMOUNT);
         expect(reportColumns).not.toContain(TABLE_COLUMNS.CONVERTED_AMOUNT);
+    });
+
+    test('Feed is optional on Expenses and stays out of the single-report picker', () => {
+        // Given a feed name is available on expense search rows
+        // When the available and default columns are read
+        const expenseColumns = Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE);
+        const defaultColumns = Object.values(CONST.SEARCH.TYPE_DEFAULT_COLUMNS.EXPENSE);
+        const reportColumns = Object.values(CONST.SEARCH.REPORT_DETAILS_CUSTOM_COLUMNS);
+
+        // Then Feed is offered when editing Expenses columns but stays hidden by default
+        expect(expenseColumns).toContain(TABLE_COLUMNS.FEED);
+        expect(defaultColumns).not.toContain(TABLE_COLUMNS.FEED);
+        expect(reportColumns).not.toContain(TABLE_COLUMNS.FEED);
     });
 
     test('report-level columns stay out of the single-report picker', () => {

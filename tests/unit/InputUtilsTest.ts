@@ -8,7 +8,7 @@ import type {TextInput} from 'react-native';
 
 import createMock from '../utils/createMock';
 
-const {moveSelectionToEnd, scrollToBottom, scrollToRight} = jest.requireActual<typeof InputUtilsModule>('@libs/InputUtils/index.ts');
+const {moveSelectionToEnd, scrollToBottom, scrollToRight} = jest.requireActual<typeof InputUtilsModule>('@libs/InputUtils/index.web.ts');
 
 describe('InputUtils', () => {
     it.each(['input', 'textarea', 'div'] as const)('scrolls an actual %s to its bottom and right edges', (tagName) => {

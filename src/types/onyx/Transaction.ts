@@ -3,7 +3,7 @@ import type {ReplaceReceiptRetryParams} from '@libs/actions/IOU/Receipt';
 import type {StartSplitBilActionParams} from '@libs/actions/IOU/Split';
 import type {CreateTrackExpenseParams} from '@libs/actions/IOU/TrackExpense';
 
-import type {IOURequestType} from '@src/CONST';
+import type {IOURequestType, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -17,6 +17,7 @@ import type {Unit} from './Policy';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReportAction from './ReportAction';
 import type {ViolationName} from './TransactionViolation';
+import type TransactionViolations from './TransactionViolation';
 
 /** Model of waypoint */
 type Waypoint = {
@@ -691,6 +692,12 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** The kind of report the expenses of a bulk edit will be created on, while they are still being created. Undefined when they won't be on a report. */
         bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>;
 
+        /** The kind of expense the expenses of a bulk edit are being created as, so a split keeps its shares in line with a new amount */
+        bulkEditIOUType?: IOUType;
+
+        /** Whether the expenses of a bulk edit may get a negative amount, decided by the confirmation page they are being created on */
+        bulkEditIsNegativeAmountAllowed?: boolean;
+
         /** The transaction tag */
         tag?: string;
 
@@ -829,8 +836,22 @@ type UnreportedTransaction = Omit<Transaction, 'reportID'> & {
     reportID: '0';
 };
 
+/** The transactions of a report and their violations */
+type ReportTransactionsAndViolations = {
+    /** The report's transactions, keyed by their Onyx key */
+    transactions: Record<string, Transaction>;
+
+    /** The non-empty violations of those transactions, keyed by their Onyx key */
+    violations: Record<string, TransactionViolations>;
+};
+
+/** The transactions and violations of every report, keyed by reportID */
+type ReportTransactionsAndViolationsByReportID = Record<string, ReportTransactionsAndViolations>;
+
 export default Transaction;
 export type {
+    ReportTransactionsAndViolations,
+    ReportTransactionsAndViolationsByReportID,
     WaypointCollection,
     Comment,
     Receipt,
