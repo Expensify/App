@@ -46,7 +46,10 @@ Expensify adds the category, tags, and description to the travel expense. Report
 
 ## Why don't travelers see the booking questions?
 
-Travelers see the booking questions for their default workspace, after your coding reaches Expensify Travel. Coding changes can take a few minutes to arrive. If a traveler's default workspace is a different workspace, they don't see this workspace's questions. To change the default workspace, in the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**, select **More (⋮)** next to the workspace, then select **Set as default workspace**.
+Travelers see the booking questions for their default workspace, after your coding reaches Expensify Travel. Coding changes can take a few minutes to arrive. If a traveler's default workspace is a different workspace, they don't see this workspace's questions. To change the default workspace, select **Workspaces** in the navigation tabs.
+
+- On web: Select the workspace's checkbox, then select **Set as default** from the selection bar, using **More (⋮)** if needed.
+- On mobile: Long-press the workspace, select **Select**, then select **1 selected** and **Set as default**.
 
 ## What happens if I disable Sync coding to Expensify Travel?
 
