@@ -3,10 +3,16 @@ import Share from 'react-native-share';
 
 import type SaveTextFile from './types';
 
-const saveTextFile: SaveTextFile = async ({fileName, content}) => {
+import saveFileToDevice from './saveFileToDevice';
+
+const saveTextFile: SaveTextFile = async ({fileName, content, shouldShare = true}) => {
     const path = `${RNFS.CachesDirectoryPath}/${fileName}`;
     try {
         await RNFS.writeFile(path, content, 'utf8');
+        if (!shouldShare) {
+            await saveFileToDevice(path, fileName);
+            return;
+        }
         await Share.open({
             url: `file://${path}`,
             failOnCancel: false,
