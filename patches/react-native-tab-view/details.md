@@ -77,4 +77,4 @@
     ```
 - Upstream PR/issue: 🛑
 - E/App issue: https://github.com/Expensify/App/issues/110667
-- PR Introducing Patch: 🛑
+- PR Introducing Patch: [#110669](https://github.com/Expensify/App/pull/110669)
