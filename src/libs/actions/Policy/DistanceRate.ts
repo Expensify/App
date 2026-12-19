@@ -25,7 +25,12 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
-import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
+import {
+    buildOnyxDataForGovernmentRateAutoUpdate,
+    buildOnyxDataForPolicyDistanceRateUpdates,
+    shouldAddUKFuelVATTaxRate,
+    shouldDeletingRatesTurnOffAutoUpdate,
+} from '@libs/PolicyDistanceRatesUtils';
 import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -480,11 +485,15 @@ function deletePolicyDistanceRates(
     rateIDsToDelete: string[],
     transactionIDsAffected: string[],
     transactionViolations: OnyxCollection<TransactionViolation[]>,
+    policy: OnyxEntry<Policy>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const currentRates = customUnit.rates;
     const optimisticRates: Record<string, Partial<Rate>> = {};
     const failureRates: Record<string, Partial<Rate>> = {};
+
+    // The server turns government rate auto-update off in the same request, so the toggle reflects it right away
+    const shouldTurnOffAutoUpdate = shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, rateIDsToDelete);
 
     for (const rateID of rateIDsToDelete) {
         optimisticRates[rateID] = {
@@ -503,6 +512,9 @@ function deletePolicyDistanceRates(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
+                ...(shouldTurnOffAutoUpdate
+                    ? {shouldAutoUpdateGovernmentDistanceRates: null, pendingFields: {shouldAutoUpdateGovernmentDistanceRates: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}
+                    : {}),
                 customUnits: {
                     [customUnit.customUnitID]: {
                         rates: optimisticRates,
@@ -512,11 +524,22 @@ function deletePolicyDistanceRates(
         },
     ];
 
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = shouldTurnOffAutoUpdate
+        ? [
+              {
+                  onyxMethod: Onyx.METHOD.MERGE,
+                  key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                  value: {pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
+              },
+          ]
+        : [];
+
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
+                ...(shouldTurnOffAutoUpdate ? {shouldAutoUpdateGovernmentDistanceRates: true, pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}} : {}),
                 customUnits: {
                     [customUnit.customUnitID]: {
                         rates: failureRates,
@@ -565,7 +588,7 @@ function deletePolicyDistanceRates(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.DELETE_POLICY_DISTANCE_RATES, params, withReviewWorkspaceSettingsTaskData({optimisticData, failureData}, reviewWorkspaceSettingsTaskData));
+    API.write(WRITE_COMMANDS.DELETE_POLICY_DISTANCE_RATES, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 function updateDistanceTaxClaimableValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
