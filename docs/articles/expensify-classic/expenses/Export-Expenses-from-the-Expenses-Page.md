@@ -81,4 +81,4 @@ You can search and filter expenses in the New Expensify mobile app. [Learn how t
 
 In Expensify Classic, you can’t bulk download the actual receipt images. Receipts must be downloaded individually. In New Expensify, you can bulk download receipt images. 
 
-To bulk download receipt images, [switch to New Expensify](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic#how-to-switch-from-expensify-classic-to-new-expensify) and follow the steps to [download receipts on selected expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses#how-to-download-the-receipts-on-selected-expenses). 
+To bulk download receipt images, [switch to New Expensify](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic#how-to-switch-from-expensify-classic-to-new-expensify) and follow the steps to [download receipts on selected expenses](/articles/new-expensify/reports-and-expenses/Download-Reports-and-Receipts#how-to-download-the-receipts-on-selected-expenses). 

@@ -124,7 +124,7 @@ When you open **Explain** from a visualization, Concierge receives the selected 
 
 In **Insights**, select **Export** to export the current set of visualizations, including **Spend over time**, as a PNG image. For a loaded visualization's data, select **More (⋮) > Download CSV**. To export the underlying expenses instead, use **Spend**.
 
-[Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
+[Learn how to export expenses](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ## What other insights are available?
 

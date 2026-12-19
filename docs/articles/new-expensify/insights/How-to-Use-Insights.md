@@ -97,7 +97,7 @@ To download a loaded visualization's data, select **More (⋮) > Download CSV** 
 
 To export the underlying expenses, open the related results in **Spend** and select the individual expenses you want to export. This lets you download expense-level data for additional analysis or reporting outside Expensify.
 
-[Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
+[Learn how to export expenses](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ## Related articles
 

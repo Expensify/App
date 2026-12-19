@@ -237,7 +237,7 @@ The **Current view** option within the **Export** menu lets you download a CSV o
 
 Reports from archived workspaces export with the archived workspace name, not a blank workspace name.
 
-For more detail on every export method, see [how to export from the Spend page](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses).
+For more detail on every export method, see [how to export from the Spend page](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ---
 
@@ -266,7 +266,7 @@ If you create a draft report and have unreported expenses in your self-DM, a pro
 # FAQ
 
 ## Can I export reports from the Spend page?
-Yes! Select **Current view** within the **Export** menu to download a CSV of exactly what you're seeing—your active filters, columns, and ordering are all preserved. You can also use a template-based export for a standard set of columns. Learn more about [exporting from the Spend page](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses).
+Yes! Select **Current view** within the **Export** menu to download a CSV of exactly what you're seeing—your active filters, columns, and ordering are all preserved. You can also use a template-based export for a standard set of columns. Learn more about [exporting from the Spend page](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ## Where did the Insights on the Spend page go?
 The **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders** charts moved from the **Insights** section of the **Spend** page to the **Insights** page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights** to see them. For more details about insights, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
