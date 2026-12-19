@@ -47,7 +47,6 @@ jobs:
         env:
           MAX_SHARDS: ${{ github.event_name == 'pull_request' && 32 || 16 }}
           SELECTIVE: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' }}
-          CHUNK: ${{ matrix.chunk }}
         run: |
           total=$MAX_SHARDS
           if [[ "$SELECTIVE" == 'true' ]]; then
@@ -56,11 +55,10 @@ jobs:
             total=$(( total > MAX_SHARDS ? MAX_SHARDS : total ))
           fi
           echo "total=$total" >> "$GITHUB_OUTPUT"
-          echo "mainChunk=$(( (CHUNK + 1) / 2 ))" >> "$GITHUB_OUTPUT"
 
       - name: Cache Jest cache
         id: cache-jest-cache
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
         # v5.0.1
         uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
@@ -70,16 +68,8 @@ jobs:
           # cache when dependencies or Babel config change; restore-keys warms it in between.
           # The key includes the shard count: shard N of 16 runs different suites than shard N of 8, and an exact
           # match on another layout's cache would stop this shard from ever saving its own.
-          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
-          restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-
-
-      - name: Restore the Jest cache of the main shard that ran these tests
-        if: ${{ github.event_name == 'pull_request' && matrix.chunk <= fromJSON(steps.shards.outputs.total) }}
-        uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
-        with:
-          path: .jest-cache
-          key: ${{ runner.os }}-jest-16shards-${{ steps.shards.outputs.mainChunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
-          restore-keys: ${{ runner.os }}-jest-16shards-${{ steps.shards.outputs.mainChunk }}-
+          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsY-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
+          restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsY-${{ matrix.chunk }}-
 
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
