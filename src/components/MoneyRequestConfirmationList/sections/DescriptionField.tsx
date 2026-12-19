@@ -24,6 +24,7 @@ import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -32,11 +33,12 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {descriptionStateSelector} from './selectors';
-import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
+import {getSplitDraftBaseTransaction} from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type DescriptionFieldProps = {
@@ -78,7 +80,6 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
     const descriptionState = useTransactionSelector(transactionID, descriptionStateSelector);
     const rawDescription = descriptionState?.description ?? '';
     const accountIDToName = useMentionedAccountIDToNameMap(rawDescription);
-    const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
     // `getDescription` returns raw `transaction.comment.comment`, which can be HTML for saved transactions.
     // We normalize to markdown so both the read-only and editable inputs receive a consistent format.
@@ -106,7 +107,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
     // dedicated description step page (which gets `blurAndSubmit` from InputWrapper for the same reason).
     const canUseHardwareKeyboard = !canUseTouchScreen();
 
-    const handleDescriptionInputChange = (newDescription: string) => {
+    const saveDescription = async (newDescription: string) => {
         if (!transactionID) {
             return;
         }
@@ -116,6 +117,12 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
         // Trimming is deferred to submission time, not during keystrokes, to avoid
         // silently stripping trailing spaces as the user types.
         if (isEditingSplitBill) {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx read that never used the Search snapshot, since the confirmation fields mount outside SearchScopeProvider
+            const [splitDraftTransaction, savedTransaction] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
+                `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            ]);
+            const baseTransaction = getSplitDraftBaseTransaction(splitDraftTransaction, savedTransaction);
             setDraftSplitTransaction(translate, transactionID, baseTransaction, {comment: newDescription}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
@@ -176,7 +183,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                                     value={iouComment ?? ''}
                                     readOnly={didConfirm || isDiscardModalVisible}
                                     sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESCRIPTION_FIELD}
-                                    onChangeText={handleDescriptionInputChange}
+                                    onChangeText={saveDescription}
                                     onFocus={() => {
                                         scrollFocusedInputIntoView?.(fieldContainerRef.current);
                                         onActiveFieldChange?.(descriptionInputRef);
