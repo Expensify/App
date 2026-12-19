@@ -14,7 +14,10 @@ jest.mock('@hooks/useOnyx', () => jest.fn(() => [undefined, {status: 'loaded'}])
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isLargeScreenWidth: true, isSmallScreenWidth: false}));
 jest.mock('@hooks/useThemeStyles', () => () => ({pv4: {}}));
 
-jest.mock('@userActions/Session', () => ({callFunctionIfActionIsAllowed: (callback: () => void) => callback}));
+jest.mock('@userActions/Session', () => ({
+    callIfAuthenticated: (callback: () => void) => callback,
+    getLinkRouteIfAuthenticated: (linkRoute?: string) => linkRoute,
+}));
 
 describe('DisplayPopup', () => {
     beforeEach(() => {
