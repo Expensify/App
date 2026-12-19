@@ -434,7 +434,7 @@ const WRITE_COMMANDS = {
     SEND_INVOICE: 'SendInvoice',
     PAY_INVOICE: 'PayInvoice',
     MARK_AS_CASH: 'MarkAsCash',
-    CREATE_BILL: 'Bill_Create',
+    CREATE_BILL: 'CreateBill',
     MERGE_DUPLICATES: 'MergeDuplicates',
     RESOLVE_DUPLICATES: 'ResolveDuplicates',
     MERGE_TRANSACTION: 'Transaction_Merge',

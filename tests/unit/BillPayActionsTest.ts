@@ -33,7 +33,7 @@ describe('Bill Pay actions', () => {
         jest.clearAllMocks();
     });
 
-    it('creates a bill with Bill_Create and shows it right away', () => {
+    it('creates a bill with CreateBill and shows it right away', () => {
         // Given the details of a vendor's invoice for the technical contact of the user's domain
         const billInput = {
             domain: 'receiver.com',
@@ -50,7 +50,7 @@ describe('Bill Pay actions', () => {
         const reportID = createBill(billInput);
         getMicrosecondsSpy.mockRestore();
 
-        // Then Bill_Create gets the invoice details and both optimistic report IDs, so a retry reuses the same bill and invoice
+        // Then CreateBill gets the invoice details and both optimistic report IDs, so a retry reuses the same bill and invoice
         const [, params, onyxData] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
         expect(jest.mocked(write).mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_BILL);
         expect(params).toEqual({
