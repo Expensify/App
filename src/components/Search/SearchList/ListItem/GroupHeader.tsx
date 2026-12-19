@@ -4,7 +4,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useHorizontalScrollFollower} from '@components/Search/hooks/useSyncedHorizontalScroll';
 import SearchTableHeader from '@components/Search/SearchTableHeader';
-import {resolveGroupCount} from '@components/Search/selectionBuilders';
+import {getGroupViolation, resolveGroupCount} from '@components/Search/selectionBuilders';
 import type {SearchColumnType, SearchCustomColumnIds, SearchGroupBy} from '@components/Search/types';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
@@ -172,6 +172,7 @@ function GroupHeader({
         groupKey: item.groupKeyForList,
         groupTransactions: groupItem.transactions,
         groupCount: resolveGroupCount(groupItem),
+        violation: getGroupViolation(groupItem),
     });
 
     const isItemSelected = isSelectAllChecked || item?.isSelected;
