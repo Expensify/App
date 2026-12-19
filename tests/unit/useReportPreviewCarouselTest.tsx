@@ -83,6 +83,35 @@ describe('useReportPreviewCarousel', () => {
         jest.useRealTimers();
     });
 
+    it('shows expenses with an RBR first, then the rest from oldest to newest', () => {
+        // Given a report whose newest expense is on hold, which shows an RBR, and whose other expenses have every required field
+        const transactions = TRANSACTIONS.map((transaction) => ({
+            ...transaction,
+            amount: 1000,
+            merchant: 'Coffee shop',
+            comment: transaction.transactionID === NEW_TRANSACTION_ID ? {hold: 'true'} : {},
+        }));
+
+        // When the carousel orders the report's expenses
+        const {result} = renderHook(
+            () =>
+                useReportPreviewCarousel({
+                    transactions,
+                    transactionViolations: undefined,
+                    iouReport: undefined,
+                    policy: undefined,
+                    shouldShowAccessPlaceHolder: false,
+                    reportPreviewStyles: createMock<MoneyRequestReportPreviewStyleType>({transactionPreviewCarouselStyle: {width: 300}}),
+                    currentWidth: 400,
+                    renderTransactionItem: () => null,
+                }),
+            {wrapper: ({children}: {children: ReactNode}) => <Chat isInitiallyVisible>{children}</Chat>},
+        );
+
+        // Then the held expense comes first, so the user sees what needs fixing before the others
+        expect(result.current.carouselTransactions.map(({transactionID}) => transactionID)).toEqual([NEW_TRANSACTION_ID, '1', '2']);
+    });
+
     it('scrolls to a new expense once the scroll delay passes when the chat can be seen', () => {
         // Given a chat the user can see
         // When an expense in its preview becomes new
