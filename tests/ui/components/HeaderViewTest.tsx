@@ -148,6 +148,59 @@ describe('HeaderView', () => {
         await waitFor(() => expect(screen.getByTestId('DisplayNames')).toHaveTextContent(displayName));
     });
 
+    describe.each([false, true])('Chronos timer visibility with narrow layout: %s', (shouldUseNarrowLayout) => {
+        it.each([
+            {isThread: false, isTimerRunning: false},
+            {isThread: false, isTimerRunning: true},
+            {isThread: true, isTimerRunning: false},
+            {isThread: true, isTimerRunning: true},
+        ])('renders the timer control only outside threads (thread: $isThread, running: $isTimerRunning)', async ({isThread, isTimerRunning}) => {
+            // Given a Chronos conversation and a reply thread, with a running or stopped timer
+            mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout, isSmallScreenWidth: shouldUseNarrowLayout}));
+            const chronosReport = createRegularChat(10, [currentUserAccountID, CONST.ACCOUNT_ID.CHRONOS]);
+            const threadReport: Report = {
+                ...createRegularChat(11, [currentUserAccountID, CONST.ACCOUNT_ID.CHRONOS]),
+                parentReportID: chronosReport.reportID,
+                parentReportActionID: '100',
+            };
+            const parentAction: ReportAction = {
+                reportActionID: '100',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-12-14 10:00:00.000',
+                actorAccountID: CONST.ACCOUNT_ID.CHRONOS,
+                childReportID: threadReport.reportID,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Tracked hours', text: 'Tracked hours'}],
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chronosReport.reportID}`, chronosReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}`, threadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chronosReport.reportID}`, {[parentAction.reportActionID]: parentAction});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [CONST.ACCOUNT_ID.CHRONOS]: {accountID: CONST.ACCOUNT_ID.CHRONOS, displayName: 'Chronos'},
+            });
+            await Onyx.set(ONYXKEYS.NVP_CHRONOS_TIME_TRACKING, {startTime: isTimerRunning ? '2026-12-14 10:00:00' : ''});
+            await waitForBatchedUpdates();
+
+            // When the main conversation or its thread header is rendered
+            render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                    <HeaderView
+                        onNavigationMenuButtonClicked={() => {}}
+                        reportID={isThread ? threadReport.reportID : chronosReport.reportID}
+                    />
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither timer state exposes a control in threads, while the main conversation retains it
+            const timerButton = screen.queryByText(isTimerRunning ? /^Stop Timer/ : 'Start Timer');
+            if (isThread) {
+                expect(timerButton).toBeNull();
+            } else {
+                expect(timerButton).toBeOnTheScreen();
+            }
+        });
+    });
+
     it('should go back to the Concierge chat when New chat is pressed in a Concierge thread', async () => {
         // Given the header of a thread that Concierge opened for a question
         const conciergeReportID = '10';

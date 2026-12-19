@@ -76,6 +76,10 @@ function ChartXAxisLabels({
     const truncatedLabels = (() => {
         const lastIndex = labels.length - 1;
         return labels.map((label, i) => {
+            // Leave skipped indices empty so useChartParagraphs avoids allocating paragraphs that will never be drawn.
+            if (i % labelSkipInterval !== 0) {
+                return '';
+            }
             let maxWidth = regularLabelMaxWidth;
             if (i === 0) {
                 maxWidth = firstLabelMaxWidth;
@@ -134,7 +138,7 @@ function ChartXAxisLabels({
     const labelY = chartBoundsBottom + VictoryTheme.axis.xAxisLabelGap + rotatedLabelYOffset(ascent, descent, angleRad);
 
     return truncatedLabels.map((label, i) => {
-        if (i % labelSkipInterval !== 0 || label.length === 0) {
+        if (label.length === 0) {
             return null;
         }
 

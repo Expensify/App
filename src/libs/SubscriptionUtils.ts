@@ -18,7 +18,7 @@ import {addMonths, differenceInSeconds, fromUnixTime, isAfter, isBefore} from 'd
 import {fromZonedTime} from 'date-fns-tz';
 
 import {convertToShortDisplayString} from './CurrencyUtils';
-import {getOwnedPaidPolicies, isPolicyOwner} from './PolicyUtils';
+import {getOwnedPaidPolicies, isArchivedOrPendingDeletePolicy, isPolicyOwner} from './PolicyUtils';
 
 const PAYMENT_STATUS = {
     POLICY_OWNER_WITH_AMOUNT_OWED: 'policy_owner_with_amount_owed',
@@ -658,7 +658,7 @@ function shouldShowTrialEndedUI(
     isFromInternalDomain: boolean | undefined,
     privateSubscriptionType: SubscriptionType | undefined,
 ): boolean {
-    if (!getOwnedPaidPolicies(policies, currentUserAccountID)?.length) {
+    if (!getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy))) {
         return false;
     }
     if (isGrandfatheredFree || isFromInternalDomain) {
