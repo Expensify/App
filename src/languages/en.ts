@@ -11422,6 +11422,7 @@ const translations = {
                 findRule: 'Find agent rule',
                 addRuleTitle: 'Add rule',
                 newRuleTitle: 'New rule',
+                titleOptional: 'Title (optional)',
                 editRuleTitle: 'Edit rule',
                 deleteRule: 'Delete rule',
                 deleteRuleConfirmation: 'Are you sure you want to delete this rule?',

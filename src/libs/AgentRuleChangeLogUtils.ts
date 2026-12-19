@@ -21,8 +21,8 @@ function getAddAgentRuleMessage(translate: LocalizedTranslate, reportAction: Ony
 }
 
 /**
- * Builds the #admins system message shown when an agent rule's prompt is updated. The title is set
- * once at creation and is not changed here.
+ * Builds the #admins system message shown when an agent rule is updated. The message shows the title
+ * and the prompt after the update.
  */
 function getUpdateAgentRuleMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AGENT_RULE)) {

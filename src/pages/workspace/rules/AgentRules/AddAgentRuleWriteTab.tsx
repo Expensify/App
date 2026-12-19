@@ -55,12 +55,12 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const openGeneratedRule = useOpenGeneratedRule(policyID);
     useLoadPolicyCategoriesWhenEnabled(policyID);
-    const {refusal, standardRule, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
+    const {refusal, standardRule, isChecking, checkThenSaveRule, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
         policyID,
         formID: ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM,
         formRef,
         checkedPrompt,
-        savePrompt: (prompt) => onSave({[INPUT_IDS.PROMPT]: prompt}),
+        saveRule: onSave,
         getStandardRuleDraft: (answer) => {
             const {draft} = getGeneratedRuleDraft(answer.ruleType, answer.rule, {policyCategories, isCategoryEligible: isCategoryEligibleForGeneratedRule});
             // The draft keeps only the categories that the workspace has, and it has none before the categories load. A
@@ -88,6 +88,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
     );
     const buttonRow = standardRule ? standardRuleButtonRow : suggestionButtonRow;
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
+    const titleLabel = translate('workspace.rules.agentRules.titleOptional');
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
         if (!('key' in event)) {
@@ -105,6 +106,10 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
         if (!values[INPUT_IDS.PROMPT]?.trim()) {
             errors[INPUT_IDS.PROMPT] = translate('common.error.fieldRequired');
         }
+        const titleLength = [...(values[INPUT_IDS.TITLE]?.trim() ?? '')].length;
+        if (titleLength > CONST.TITLE_CHARACTER_LIMIT) {
+            errors[INPUT_IDS.TITLE] = translate('common.error.characterLimitExceedCounter', titleLength, CONST.TITLE_CHARACTER_LIMIT);
+        }
         return errors;
     };
 
@@ -115,7 +120,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
             ref={formRef}
             formID={ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM}
             validate={validate}
-            onSubmit={(values) => checkThenSavePrompt(values[INPUT_IDS.PROMPT])}
+            onSubmit={checkThenSaveRule}
             submitButtonText={translate(refusal || standardRule ? 'workspace.rules.newRule.createAnyway' : 'workspace.rules.agentRules.createRule')}
             style={[styles.flex1, styles.ph5]}
             submitFlexEnabled={false}
@@ -132,6 +137,16 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
             keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
         >
             <View style={styles.flex1}>
+                <InputWrapper
+                    InputComponent={TextInput}
+                    inputID={INPUT_IDS.TITLE}
+                    label={titleLabel}
+                    accessibilityLabel={titleLabel}
+                    role={CONST.ROLE.PRESENTATION}
+                    onValueChange={resetCheck}
+                    shouldSaveDraft
+                    containerStyles={[styles.mb4]}
+                />
                 <View style={inputWrapperStyles}>
                     <InputWrapper
                         InputComponent={TextInput}
