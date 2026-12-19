@@ -4,6 +4,7 @@ import FocusableMenuItem from '@components/FocusableMenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
 import {createMoreMenuCardVisibility} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
+import ScrollView from '@components/ScrollView';
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -14,6 +15,8 @@ import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
@@ -22,7 +25,8 @@ import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
-import {BackHandler} from 'react-native';
+// eslint-disable-next-line no-restricted-imports -- The menu scrolls through the React Native scroll view the wrapper renders, so the test spies on its scrollTo
+import {BackHandler, ScrollView as RNScrollView, StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
 
@@ -42,6 +46,10 @@ jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateTo
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
 jest.mock('@libs/actions/Modal', () => ({willAlertModalBecomeVisible: jest.fn()}));
+
+// A status bar inset, so the test can tell whether the card keeps clear of it.
+const MOCK_TOP_INSET = 24;
+jest.mock('@hooks/useSafeAreaInsets', () => () => ({top: MOCK_TOP_INSET, bottom: 0, left: 0, right: 0}));
 
 // The keyboard shortcut manager listens for real key events, which the test renderer never dispatches, so the menu's
 // active handlers are captured by key to be invoked directly.
@@ -375,5 +383,45 @@ describe('MoreMenuPopover', () => {
 
         // Then no popover stays reported, which would keep every tooltip hidden
         expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(false);
+    });
+
+    it('keeps the card below the status bar and scrolls its rows where they do not fit', () => {
+        // Given a device with a status bar
+        // When the menu is rendered over Home
+        renderMenu(true, SCREENS.HOME);
+
+        // Then the area keeps the card the card gap below the status bar, as a short landscape window would otherwise push the card under it
+        expect(StyleSheet.flatten(screen.getByTestId('MoreMenuArea').props.style)).toEqual(expect.objectContaining({paddingTop: MOCK_TOP_INSET + variables.moreMenuCardGap}));
+        // And the card and the view around it can shrink below their content height, so the card stays inside the area
+        expect(StyleSheet.flatten(screen.getByTestId('MoreMenuCard').props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
+        expect(StyleSheet.flatten(screen.getByTestId('MoreMenuCardSurface').props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
+        // And the rows sit in a scroll view, so the ones a shrunk card cuts off can be scrolled to
+        expect(screen.UNSAFE_getAllByType(ScrollView)).toHaveLength(1);
+    });
+
+    it('scrolls the active row into view when the card is too short for the rows', () => {
+        // Given the menu open over Workspaces, whose row is the last one, nearest the bar
+        renderMenu(true, NAVIGATORS.WORKSPACE_NAVIGATOR);
+        const scrollTo = jest.spyOn(RNScrollView.prototype, 'scrollTo');
+
+        // When a landscape window shrinks the card below the rows and lays out the Workspaces row past its bottom
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 200}}});
+        fireEvent(screen.getByTestId(`MoreMenuRow-${MORE_MENU.ITEM.WORKSPACES}`), 'layout', {nativeEvent: {layout: {x: 0, y: 232, width: 300, height: 56}}});
+
+        // Then the rows scroll at once so the whole Workspaces row and the card padding under it show, since the user is on it
+        expect(scrollTo).toHaveBeenLastCalledWith({y: 232 + 56 + variables.moreMenuCardPadding - 200, animated: false});
+    });
+
+    it('keeps the rows at the top when the card fits them', () => {
+        // Given the menu open over Workspaces
+        renderMenu(true, NAVIGATORS.WORKSPACE_NAVIGATOR);
+        const scrollTo = jest.spyOn(RNScrollView.prototype, 'scrollTo');
+
+        // When the card is tall enough for every row, as in portrait
+        fireEvent(screen.getByTestId(`MoreMenuRow-${MORE_MENU.ITEM.WORKSPACES}`), 'layout', {nativeEvent: {layout: {x: 0, y: 232, width: 300, height: 56}}});
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 296}}});
+
+        // Then the rows stay where they start, so a card that needs no scrolling looks the same as before
+        expect(scrollTo).toHaveBeenLastCalledWith({y: 0, animated: false});
     });
 });
