@@ -144,7 +144,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         offlineStatus.mockRestore();
         // Then reveal the cached live tail, but keep the old pages until layout
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
-        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: '', reportActionAlignment: undefined}]]);
         expect(mockPruneReportActionPages).not.toHaveBeenCalled();
         reportScrollManager.scrollToBottom.mockClear();
         jest.mocked(params.setIsFloatingMessageCounterVisible).mockClear();
@@ -234,7 +234,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
         await act(() => setInitialReportActionsLoading(params.reportID, false));
 
-        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
+        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: '', reportActionAlignment: undefined});
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
     });
 

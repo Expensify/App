@@ -531,7 +531,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
         if (focusedSearchReportActionRoute && reportLinkRouteParams?.reportActionID) {
             // The link is to one of the report's own comments, so no expense thread holds it
             Navigation.setParams(
-                {reportActionID: reportLinkRouteParams.reportActionID, transactionThreadReportID: undefined},
+                {reportActionID: reportLinkRouteParams.reportActionID, reportActionAlignment: undefined, transactionThreadReportID: undefined},
                 focusedSearchReportActionRoute.routeKey,
                 focusedSearchReportActionRoute.navigatorKey,
             );

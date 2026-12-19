@@ -446,7 +446,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         // Wait for the next frame to ensure Onyx has processed any optimistic thread data before navigating
         requestAnimationFrame(() =>
             startTransition(() =>
-                Navigation.setParams({reportID: targetReportID, reportActionID: undefined, transactionThreadReportID: undefined, anchorTransactionID: siblingTransactionID, backTo}),
+                Navigation.setParams({
+                    reportID: targetReportID,
+                    reportActionID: undefined,
+                    reportActionAlignment: undefined,
+                    transactionThreadReportID: undefined,
+                    anchorTransactionID: siblingTransactionID,
+                    backTo,
+                }),
             ),
         );
     };

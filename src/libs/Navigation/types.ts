@@ -970,6 +970,8 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SEARCH_REPORT]: {
         reportID: string;
         reportActionID?: string;
+        /** `start` lands the linked message at the top of the view, as the side panel's anchor message needs */
+        reportActionAlignment?: 'start';
         /** The expense thread that holds `reportActionID` when a one-expense report shows that thread's comment inline */
         transactionThreadReportID?: string;
         anchorTransactionID?: string;
@@ -1026,6 +1028,8 @@ type ReportsSplitNavigatorParamList = {
     [SCREENS.REPORT]: {
         reportID: string;
         reportActionID?: string;
+        /** `start` lands the linked message at the top of the view, as the side panel's anchor message needs */
+        reportActionAlignment?: 'start';
         openOnAdminRoom?: boolean;
         referrer?: string;
         /** Submit-via-PDF secure access link key. When present, the viewer is validated and joined to the report. */

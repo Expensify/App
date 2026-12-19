@@ -13,7 +13,7 @@ import {startTransition} from 'react';
 function openReportInPlace(reportID: string, routeKey?: string, navigatorKey?: string) {
     startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_${reportID}`, {name: 'ReportNavigation', op: CONST.TELEMETRY.SPAN_OPEN_REPORT});
     startTransition(() => {
-        Navigation.setParams({reportID, reportActionID: undefined, referrer: undefined}, routeKey, navigatorKey);
+        Navigation.setParams({reportID, reportActionID: undefined, reportActionAlignment: undefined, referrer: undefined}, routeKey, navigatorKey);
     });
 }
 

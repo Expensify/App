@@ -13162,7 +13162,11 @@ function navigateToLinkedReportAction(
             // The link names the thread too, so it still finds the comment after more expenses join the report
             const isAncestorShownInline = (ancestorRoute.params as {reportID?: string} | undefined)?.reportID !== ancestor.report.reportID;
             Navigation.setParams(
-                {reportActionID: ancestor.reportAction.reportActionID, transactionThreadReportID: isAncestorShownInline ? ancestor.report.reportID : undefined},
+                {
+                    reportActionID: ancestor.reportAction.reportActionID,
+                    reportActionAlignment: undefined,
+                    transactionThreadReportID: isAncestorShownInline ? ancestor.report.reportID : undefined,
+                },
                 ancestorRoute.key,
                 rhpState?.key,
             );
