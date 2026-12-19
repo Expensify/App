@@ -1,0 +1,24 @@
+diff --git a/node_modules/react-native-onyx/dist/OnyxUtils.js b/node_modules/react-native-onyx/dist/OnyxUtils.js
+index ee4193f..1ab3ebe 100644
+--- a/node_modules/react-native-onyx/dist/OnyxUtils.js
++++ b/node_modules/react-native-onyx/dist/OnyxUtils.js
+@@ -731,8 +731,11 @@ function initializeWithDefaultKeyStates() {
+     // This is faster than lazy-loading individual keys because:
+     // 1. One DB transaction instead of hundreds
+     // 2. All subsequent reads are synchronous cache hits
++    const getAllStartTime = Date.now();
+     return storage_1.default.getAll()
+         .then((pairs) => {
++        const getAllDurationMs = Date.now() - getAllStartTime;
++        const hydrateStartTime = Date.now();
+         const allDataFromStorage = {};
+         for (const [key, value] of pairs) {
+             // RAM-only keys should not be cached from storage as they may have stale persisted data
+@@ -755,6 +758,7 @@ function initializeWithDefaultKeyStates() {
+         // No setAllKeys() call is needed: hydrate() calls addKey() for every key, which populates the
+         // key index and registers collection member keys itself.
+         OnyxCache_1.default.hydrate(allDataFromStorage);
++        Logger.logInfo(`Loaded database into cache. keyCount: ${pairs.length} getAllDurationMs: ${getAllDurationMs} hydrateDurationMs: ${Date.now() - hydrateStartTime}`);
+         // For keys that have a developer-defined default (via `initialKeyStates`), merge the
+         // persisted value with the default so new properties added in code updates are applied
+         // without wiping user data that already exists in storage.
