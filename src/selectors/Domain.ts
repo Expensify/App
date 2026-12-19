@@ -101,13 +101,11 @@ function memberAccountIDsSelector(domain: OnyxEntry<Domain>): number[] {
         return getEmptyArray<number>();
     }
 
-    const memberIDs = Object.entries(domain).reduce<number[]>((acc, [key, value]) => {
-        if (key.startsWith(CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX)) {
-            const securityGroup = value as DomainSecurityGroup;
+    const memberIDs = Object.entries(domain).reduce<number[]>((acc, entry) => {
+        if (isSecurityGroupEntry(entry)) {
+            const [, securityGroup] = entry;
 
-            const sharedMembers = securityGroup?.shared ?? {};
-
-            for (const [id, memberValue] of Object.entries(sharedMembers)) {
+            for (const [id, memberValue] of Object.entries(securityGroup.shared)) {
                 if (memberValue === null || memberValue === undefined) {
                     continue;
                 }

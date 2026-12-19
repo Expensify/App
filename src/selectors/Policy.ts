@@ -136,7 +136,9 @@ const createReimburserPolicyIDsSelector =
             .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
             .map((policy) => policy.id);
 
-type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+    /** The current user's role on this policy */
+    role: string | undefined;
     /** Whether the policy is optimistically pending deletion */
     isPendingDelete: boolean;
 
@@ -206,7 +208,7 @@ const createWorkspaceListPoliciesSelector =
                 id: policy.id,
                 name: policy.name,
                 type: policy.type,
-                role: getPolicyRole(policy, currentUserLogin) as ValueOf<typeof CONST.POLICY.ROLE>,
+                role: getPolicyRole(policy, currentUserLogin),
                 ownerAccountID: policy.ownerAccountID,
                 avatarURL: policy.avatarURL,
                 pendingAction: policy.pendingAction,
