@@ -1655,6 +1655,35 @@ describe('ReportActionsUtils', () => {
             // When the whisper targets somebody else, it is invisible and the older comment wins
             expect(ReportActionsUtils.getLastVisibleAction(reportID, true, {}, undefined, undefined, whisperTargetAccountID + 1)?.reportActionID).toBe(comment.reportActionID);
         });
+
+        it('picks a whispered expense from the passed report actions only for the account it is whispered to', () => {
+            const reportID = '90211';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const comment: ReportAction = {
+                reportActionID: 'olderComment',
+                reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2023-08-01 16:00:00.000',
+                message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+            };
+            const whisperedExpense: ReportAction = {
+                reportActionID: 'whisperedExpense',
+                reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2023-08-01 18:00:00.000',
+                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given report actions whose newest is an expense whispered to one account
+            const reportActions = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: {[comment.reportActionID]: comment, [whisperedExpense.reportActionID]: whisperedExpense}};
+
+            // When the last visible action is picked for a given account
+            // Then the whisper's target gets the whispered expense
+            expect(ReportActionsUtils.getLastVisibleAction(reportID, true, {}, reportActions, undefined, WHISPER_TARGET_ACCOUNT_ID)?.reportActionID).toBe(whisperedExpense.reportActionID);
+
+            // Then anyone else gets the older comment, because the expense is whispered to someone else
+            expect(ReportActionsUtils.getLastVisibleAction(reportID, true, {}, reportActions, undefined, WHISPER_TARGET_ACCOUNT_ID + 1)?.reportActionID).toBe(comment.reportActionID);
+        });
     });
 
     describe('getLastVisibleMessage', () => {
