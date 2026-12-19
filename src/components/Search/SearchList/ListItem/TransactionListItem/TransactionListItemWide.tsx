@@ -11,7 +11,6 @@ import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCop
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useSyncFocus from '@hooks/useSyncFocus';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 
@@ -58,7 +57,6 @@ function TransactionListItemWide<TItem extends ListItem>({
 }: TransactionListItemWideProps<TItem>) {
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
-    const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
@@ -161,10 +159,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     const canShowHoverStyle = !item.isDisabled && !shouldDisableHoverStyle;
 
     // Shared by the row and its pinned group, so both match in every state.
-    const getRowStateBackgroundStyle = (isActive: boolean) =>
-        StyleUtils.getItemBackgroundColorStyle(isSelected, isActive, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG);
-    const getPinnedGroupBackground = (hovered: boolean) =>
-        getRowStateBackgroundStyle(!!isFocused || (hovered && canShowHoverStyle)).backgroundColor ?? StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
+    const getRowStateBackgroundColor = (isActive: boolean) => StyleUtils.getSearchRowStateBackgroundColor(isSelected, isActive, !!item.isDisabled);
 
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>
@@ -192,7 +187,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                 dataSet={{...COPYABLE_ROW_DATA_SET, [CONST.INNER_BOX_SHADOW_ELEMENT]: true}}
                 id={item.keyForList ?? ''}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM}
-                style={[pressableStyle, isFocused && getRowStateBackgroundStyle(true), isDeletedTransaction && styles.cursorDefault]}
+                style={[pressableStyle, isFocused && StyleUtils.getBackgroundColorStyle(getRowStateBackgroundColor(true)), isDeletedTransaction && styles.cursorDefault]}
                 onFocus={(event) => {
                     if (shouldSuppressCopyableTextRowFocus()) {
                         return;
@@ -208,7 +203,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                 ]}
             >
                 {({hovered}) => (
-                    <PinnedGroupBackgroundContext.Provider value={getPinnedGroupBackground(hovered)}>
+                    <PinnedGroupBackgroundContext.Provider value={getRowStateBackgroundColor(!!isFocused || (hovered && canShowHoverStyle))}>
                         <TransactionItemRow
                             transactionItem={transactionItem}
                             report={transactionItem.report}

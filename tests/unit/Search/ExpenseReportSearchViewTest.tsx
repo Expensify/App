@@ -75,13 +75,17 @@ jest.mock('@src/components/ConfirmedRoute.tsx');
 
 // Capture each report row's tap handler so the mobile-selection-mode toggle can be exercised without the heavy real ExpenseReportListItem.
 const mockRowSelect: Record<string, () => void> = {};
+// The left-pinned columns each report row reads, which decide whether its pinned group holds still.
+const mockRowPinnedColumns: Record<string, SearchColumnType[]> = {};
 jest.mock('@components/Search/SearchList/ListItem/ExpenseReportListItem', () => {
     const ReactLocal = jest.requireActual<typeof React>('react');
     const {View: RNView} = jest.requireActual<{View: React.ComponentType<{testID?: string}>}>('react-native');
+    const {useLeftPinnedColumns} = jest.requireActual<{useLeftPinnedColumns: () => SearchColumnType[]}>('@components/Search/PinnedColumnsContext');
     return {
         __esModule: true,
-        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void}) => {
+        default: function MockExpenseReportListItem(props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void}) {
             mockRowSelect[props.item?.keyForList ?? ''] = () => props.onSelectRow?.(props.item);
+            mockRowPinnedColumns[props.item?.keyForList ?? ''] = useLeftPinnedColumns();
             return ReactLocal.createElement(RNView, {testID: `row-${props.item?.keyForList ?? 'unknown'}`});
         },
     };
@@ -160,6 +164,7 @@ type RenderOverrides = {
     tableHeaderVisible?: boolean;
     isMobileSelectionModeEnabled?: boolean;
     hasLoadedAllTransactions?: boolean;
+    leftPinnedColumns?: SearchColumnType[];
     onSelectRow?: (item: SearchListItem) => void;
     onRenderCount?: () => void;
 };
@@ -187,6 +192,7 @@ function renderView(overrides: RenderOverrides = {}) {
                 isMobileSelectionModeEnabled={overrides.isMobileSelectionModeEnabled ?? false}
                 tableHeaderVisible={overrides.tableHeaderVisible ?? false}
                 hasLoadedAllTransactions={overrides.hasLoadedAllTransactions ?? true}
+                leftPinnedColumns={overrides.leftPinnedColumns}
                 newTransactions={[]}
                 onSelectRow={onSelectRow}
                 onEndReached={onEndReached}
@@ -229,6 +235,9 @@ beforeEach(() => {
     for (const key of Object.keys(mockRowSelect)) {
         delete mockRowSelect[key];
     }
+    for (const key of Object.keys(mockRowPinnedColumns)) {
+        delete mockRowPinnedColumns[key];
+    }
     Onyx.merge(ONYXKEYS.COLLECTION.REPORT, {});
     Onyx.merge(ONYXKEYS.COLLECTION.POLICY, {});
 });
@@ -241,6 +250,22 @@ describe('ExpenseReportSearchView', () => {
         renderView({data: createMockReportData(Array.from({length: 100}, () => ({transactionCount: 1}))), onRenderCount: () => (renderCount += 1)});
         await waitForBatchedUpdates();
         expect(renderCount).toBeLessThanOrEqual(MAX_INITIAL_RENDER_COUNT);
+    });
+
+    it('hands its left-pinned columns to every report row, so their pinned groups hold still', async () => {
+        // Given the Reports table with its Date column pinned left
+        const leftPinnedColumns: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE];
+
+        // When the view renders its report rows
+        renderView({data: createMockReportData([{transactionCount: 1}, {transactionCount: 2}]), leftPinnedColumns});
+        await waitForBatchedUpdates();
+
+        // Then every row reads the pinned Date column, so its cells stay with the header's instead of scrolling away beneath it
+        const rowPinnedColumns = Object.values(mockRowPinnedColumns);
+        expect(rowPinnedColumns).toHaveLength(2);
+        for (const pinnedColumns of rowPinnedColumns) {
+            expect(pinnedColumns).toEqual(leftPinnedColumns);
+        }
     });
 
     it('renders one row per report item', async () => {
