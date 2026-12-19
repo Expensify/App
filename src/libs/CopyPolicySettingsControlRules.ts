@@ -222,8 +222,8 @@ function hasAutoApproval({policy}: ControlRuleSource): boolean {
 }
 
 function hasAutoPay({policy, collectTargets}: ControlRuleSource): boolean {
-    // Auto-pay is copied only together with its bank account, and pays only while workflows are on.
-    if (!policy.areWorkflowsEnabled || !policy.autoReimbursement || !policy.achAccount || !isPositiveNumber(policy.autoReimbursement.limit)) {
+    // Auto-pay is copied only together with its bank account, and pays only while workflows are on. Disconnecting the bank account keeps the reimburser but clears the ID.
+    if (!policy.areWorkflowsEnabled || !policy.autoReimbursement || !isPositiveNumber(policy.achAccount?.bankAccountID) || !isPositiveNumber(policy.autoReimbursement.limit)) {
         return false;
     }
     const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;

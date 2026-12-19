@@ -1,4 +1,5 @@
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
+import {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
 import type {ControlOnlyCopyReason} from '@libs/CopyPolicySettingsControlRules';
 import {getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';
 
@@ -20,8 +21,8 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
             sourcePolicy
                 ? {
                       policy: sourcePolicy,
-                      categories: state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`],
-                      tagLists: state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`],
+                      categories: buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`]),
+                      tagLists: buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]),
                       collectTargets,
                       ruleBotEmail,
                   }
