@@ -337,9 +337,10 @@ function isPolicyBankAccountCurrencyMismatched(
     currency: string | undefined,
     isMismatchedReimbursementCurrencyBetaEnabled: boolean,
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
+    shouldAllowLockedAccount = false,
 ): boolean {
     return (
-        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
+        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, shouldAllowLockedAccount, bankAccountList) &&
         getPolicyBankAccountCurrency(achAccount, bankAccountList) !== currency
     );
 }

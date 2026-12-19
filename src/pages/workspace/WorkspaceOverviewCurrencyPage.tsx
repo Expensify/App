@@ -8,6 +8,8 @@ import useApplyWorkspaceCurrencyChange from '@hooks/useApplyWorkspaceCurrencyCha
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useShouldBlockCurrencyChange from '@hooks/useShouldBlockCurrencyChange';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -18,6 +20,7 @@ import {getGovernmentRateCountryForCurrency, getGovernmentRateCountryPhraseTrans
 import {goBackFromInvalidPolicy, isCurrencyChangeBlockedByDirectReimbursement} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -35,6 +38,8 @@ type WorkspaceOverviewCurrencyPageProps = WithPolicyAndFullscreenLoadingProps;
 function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPageProps) {
     const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.CURRENCY | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_CURRENCY>>();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const isForcedToChangeCurrency = !!route.params?.isForcedToChangeCurrency;
     const shouldStartExpensifyCardEnrollment = !!route.params?.shouldStartExpensifyCardEnrollment;
 
@@ -62,7 +67,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
             return;
         }
 
-        if (isCurrencyChangeBlockedByDirectReimbursement(policy, item.currencyCode)) {
+        if (isCurrencyChangeBlockedByDirectReimbursement(policy, item.currencyCode, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY), bankAccountList)) {
             showConfirmModal({
                 title: translate('workspace.editor.directReimbursementCurrencyTitle'),
                 prompt: translate('workspace.editor.directReimbursementCurrencyPrompt', item.currencyCode),
