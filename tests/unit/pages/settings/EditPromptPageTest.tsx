@@ -5,6 +5,7 @@ import type {FormOnyxValues} from '@components/Form/types';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -33,11 +34,17 @@ let mockBack: () => void;
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'home'));
 
 const mockPromptMount = jest.fn();
-const mockPromptProps = jest.fn<void, [{onFocus?: () => void; onBlur?: () => void; maxLength?: number}]>();
+const mockPromptProps = jest.fn<void, [{onFocus?: () => void; onBlur?: () => void; onValueChange?: (value: unknown) => void; maxLength?: number}]>();
 
 jest.mock('@pages/settings/Agents/scrollToMultilineInput', () => jest.fn());
 
 jest.mock('@hooks/useIsInLandscapeMode', () => jest.fn(() => false));
+
+const mockScrollWithKeyboard = jest.fn();
+jest.mock('@hooks/useKeyboardDrivenScroll', () => jest.fn(() => mockScrollWithKeyboard));
+
+const mockResetScrollOnKeyboardReopen = jest.fn();
+jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => mockResetScrollOnKeyboardReopen));
 
 jest.mock('@userActions/Agent', () => ({
     updateAgentPrompt: jest.fn(),
@@ -94,9 +101,12 @@ jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => {
     return MockHeader;
 });
 
+let mockShouldScrollChildToFocus: boolean | undefined;
+
 jest.mock('@components/Form/FormProvider', () => {
-    function MockFormProvider({children, onSubmit}: {children: React.ReactNode; onSubmit: typeof mockSubmit}) {
+    function MockFormProvider({children, onSubmit, shouldScrollChildToFocus}: {children: React.ReactNode; onSubmit: typeof mockSubmit; shouldScrollChildToFocus?: boolean}) {
         mockSubmit = onSubmit;
+        mockShouldScrollChildToFocus = shouldScrollChildToFocus;
         return children;
     }
     return MockFormProvider;
@@ -158,6 +168,25 @@ describe('EditPromptPage', () => {
         platform.restore();
     });
 
+    it('brings the prompt back on typing, once the user dragged it away', () => {
+        // Given the prompt being edited in the scrollable layout
+        const platform = jest.replaceProperty(Platform, 'OS', 'ios');
+        render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+        jest.mocked(scrollToMultilineInput).mockClear();
+
+        // When the user types, which sends no focus event
+        act(() => mockPromptProps.mock.lastCall?.[0].onValueChange?.('New text'));
+
+        // Then the prompt asks for a scroll that only runs after a drag, so typing in place leaves the page still
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, 0, {shouldScrollOnlyAfterDrag: true, minVisibleHeight: 0});
+        platform.restore();
+    });
+
     it('reveals the focused prompt after rotation changes its layout', () => {
         // Given an iOS prompt that is being edited, focus will survive rotation.
         const platform = jest.replaceProperty(Platform, 'OS', 'ios');
@@ -180,8 +209,8 @@ describe('EditPromptPage', () => {
         // When rotation moves the still-focused field, the updated offset must be used without another focus event.
         fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 120, width: 600, height: 76}}});
 
-        // Then the field is revealed using the newly measured position.
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, 120);
+        // Then the field is revealed using the newly measured position, also after a drag, since the user is still editing it.
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, 120, {shouldIgnoreEarlierDrag: true, minVisibleHeight: 76});
 
         // When editing ends, later layout changes should preserve the user's scroll position.
         act(() => mockPromptProps.mock.lastCall?.[0].onBlur?.());
@@ -191,6 +220,55 @@ describe('EditPromptPage', () => {
         // Then the page does not scroll to an unfocused field.
         expect(scrollToMultilineInput).not.toHaveBeenCalled();
         platform.restore();
+    });
+
+    it('scrolls to the prompt again when Android reopens the keyboard without a new focus', () => {
+        // Given a measured prompt that is being edited
+        const {UNSAFE_getAllByType: getAllByType} = render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+        const promptContainer = getAllByType(View).find((view) => {
+            const child: unknown = view.props.children;
+            return React.isValidElement<{inputID?: string}>(child) && child.props.inputID === 'prompt';
+        });
+        if (!promptContainer) {
+            throw new Error('Prompt container not found');
+        }
+        fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 120, width: 300, height: 200}}});
+        act(() => mockPromptProps.mock.lastCall?.[0].onFocus?.());
+
+        // Then the focus already scrolls, so the keyboard show that follows it must not scroll a second time
+        expect(mockResetScrollOnKeyboardReopen).toHaveBeenCalledTimes(1);
+
+        // When Back closes the keyboard and a tap on the still-focused prompt reopens it, which sends no focus event
+        const scrollToReopenedInput = jest.mocked(useScrollOnKeyboardReopen).mock.lastCall?.[1];
+        act(() => scrollToReopenedInput?.(false));
+
+        // Then the prompt top goes to the keyboard-driven scroll again, so Save is back above the keyboard, unless the window is shorter than the 200 pt prompt
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(120, {shouldIgnoreEarlierDrag: true, minVisibleHeight: 200});
+
+        // When editing ends
+        act(() => mockPromptProps.mock.lastCall?.[0].onBlur?.());
+
+        // Then a pending reopen scroll is dropped, like DescribeRuleForm does on blur
+        expect(mockResetScrollOnKeyboardReopen).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps Android's own scroll to the focused input, for Tab and for a window shorter than the prompt", () => {
+        // Given the custom instructions form, whose prompt leaves a window shorter than itself, e.g. landscape, to Android's own scroll to the caret
+        // When the page renders
+        render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+
+        // Then the form keeps the default, so that fallback and hardware Tab to Save still work
+        expect(mockShouldScrollChildToFocus).toBeUndefined();
     });
 
     it('renders page title', () => {

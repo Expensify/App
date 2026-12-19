@@ -44,6 +44,8 @@ let mockContentHeight = 0;
 // Read on every get(), like the provider's shared values, so a change after the hook rendered is seen too
 let mockProviderKeyboard = {progress: 0, height: 0};
 
+// The hook's fallback to the platform's own scroll to the caret is Android only
+jest.mock('@libs/getPlatform', () => jest.fn(() => 'android'));
 jest.mock('react-native-reanimated', () => ({
     ...jest.requireActual<Record<string, unknown>>('react-native-reanimated/mock'),
     measure: () => ({x: 0, y: 0, width: 0, height: mockVisibleHeight, pageX: 0, pageY: 0}),
@@ -501,6 +503,8 @@ describe('useKeyboardDrivenScroll', () => {
 
     it('applies a target that ignores earlier drags when the keyboard reopens for an input that kept focus', () => {
         // Given the user who focused an input, dragged the content and closed the keyboard, while the input kept focus
+        // A drag reports the content's height, and only content taller than the view can be dragged
+        mockContentHeight = 1000;
         const {scrollWithKeyboard, startKeyboard, endKeyboard, startDrag} = renderKeyboardDrivenScroll();
         startKeyboard(KEYBOARD_HEIGHT);
         endKeyboard(KEYBOARD_HEIGHT);
@@ -519,8 +523,53 @@ describe('useKeyboardDrivenScroll', () => {
         expect(mockScrollTo).toHaveBeenCalledWith(scrollableRef, 0, 120, true);
     });
 
+    it('brings the content back once on the first keystroke after a drag, and leaves it still on the others', () => {
+        // Given an open keyboard, an input whose target was applied, and the user who then dragged the content away
+        // A drag reports the content's height, and only content taller than the view can be dragged
+        mockContentHeight = 1000;
+        const {scrollWithKeyboard, startKeyboard, endKeyboard, startDrag} = renderKeyboardDrivenScroll();
+        startKeyboard(KEYBOARD_HEIGHT);
+        endKeyboard(KEYBOARD_HEIGHT);
+        setFocusedInput(SECOND_INPUT_TAG);
+        scrollWithKeyboard(120);
+        jest.advanceTimersByTime(100);
+        startDrag();
+        mockScrollTo.mockClear();
+
+        // When the user types, which calls on every keystroke
+        jest.advanceTimersByTime(100);
+        scrollWithKeyboard(120, {shouldScrollOnlyAfterDrag: true});
+        jest.advanceTimersByTime(100);
+        scrollWithKeyboard(120, {shouldScrollOnlyAfterDrag: true});
+
+        // Then only the first keystroke scrolls back to the input, as Android's own scroll to the caret is off
+        expect(mockScrollTo).toHaveBeenCalledTimes(1);
+        expect(mockScrollTo).toHaveBeenCalledWith(scrollableRef, 0, 120, true);
+    });
+
+    it('does not scroll on a keystroke when the user has not dragged', () => {
+        // Given an open keyboard and an input whose target was applied
+        const {scrollWithKeyboard, startKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
+        startKeyboard(KEYBOARD_HEIGHT);
+        endKeyboard(KEYBOARD_HEIGHT);
+        setFocusedInput(SECOND_INPUT_TAG);
+        scrollWithKeyboard(120);
+        runFrameAfter(500);
+        mockScrollTo.mockClear();
+
+        // When the user types
+        jest.advanceTimersByTime(100);
+        scrollWithKeyboard(120, {shouldScrollOnlyAfterDrag: true});
+        runFrameAfter(500);
+
+        // Then the content stays where it is
+        expect(mockScrollTo).not.toHaveBeenCalled();
+    });
+
     it('applies the target when the user dragged before the input got focus', () => {
         // Given an open keyboard, and the user who dragged the content and then focused the second input
+        // A drag reports the content's height, and only content taller than the view can be dragged
+        mockContentHeight = 1000;
         const {scrollWithKeyboard, startKeyboard, endKeyboard, startDrag} = renderKeyboardDrivenScroll();
         startKeyboard(KEYBOARD_HEIGHT);
         endKeyboard(KEYBOARD_HEIGHT);
@@ -581,6 +630,47 @@ describe('useKeyboardDrivenScroll', () => {
         // Then the content follows the end of the measured content instead of jumping to the end on the first frame or stopping short of it
         expect(mockScrollTo).toHaveBeenNthCalledWith(1, scrollableRef, 0, 425, false);
         expect(mockScrollTo).toHaveBeenNthCalledWith(2, scrollableRef, 0, 700, false);
+    });
+
+    it('applies a target past the end at the end once the keyboard has settled, since Android scrolls past it', () => {
+        // Given a target past the end of 1000 px of content, like the Profile AI prompt's scroll to the Save button below it
+        mockMeasuredContentHeight = 1000;
+        const {scrollWithKeyboard, startKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
+        scrollWithKeyboard(Number.MAX_SAFE_INTEGER);
+        startKeyboard(KEYBOARD_HEIGHT);
+
+        // When the keyboard stops and the view has shrunk to 300 px, and the target is applied again after the settle delay
+        mockVisibleHeight = 300;
+        endKeyboard(KEYBOARD_HEIGHT);
+        runFrameAfter(400);
+
+        // Then every scroll stops at the end the scroll view can reach, as Android's animated scrollTo would leave the page blank past it
+        expect(mockScrollTo).toHaveBeenCalledTimes(2);
+        expect(mockScrollTo).toHaveBeenNthCalledWith(1, scrollableRef, 0, 700, true);
+        expect(mockScrollTo).toHaveBeenNthCalledWith(2, scrollableRef, 0, 700, true);
+    });
+
+    it.each([
+        ['follows every keyboard frame when the view stays taller than the input', 200, [60, 120, 120, 120]],
+        ["stops once the view gets shorter than the input, leaving the rest to Android's own scroll to the caret", 400, [60]],
+    ])('with minVisibleHeight, %s', (_case, minVisibleHeight, expectedOffsets) => {
+        // Given 1000 px of content, a target at 120 px and a view that shrinks with the keyboard from 600 to 300 px
+        mockMeasuredContentHeight = 1000;
+        mockVisibleHeight = 600;
+        const {scrollWithKeyboard, startKeyboard, moveKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
+        scrollWithKeyboard(120, {minVisibleHeight});
+        startKeyboard(KEYBOARD_HEIGHT);
+
+        // When the keyboard covers half of its way with the view at 450 px, then the rest with the view at 300 px, and the target is applied again after the settle delay
+        mockVisibleHeight = 450;
+        moveKeyboard(KEYBOARD_HEIGHT / 2);
+        mockVisibleHeight = 300;
+        moveKeyboard(KEYBOARD_HEIGHT);
+        endKeyboard(KEYBOARD_HEIGHT);
+        runFrameAfter(400);
+
+        // Then the content follows each frame while the input fits, and is left where it is once the view is shorter than the input
+        expect(mockScrollTo.mock.calls.map((call: unknown[]) => call.at(2))).toEqual(expectedOffsets);
     });
 
     it('starts following from the first keyboard frame when the provider already reports the end height', () => {

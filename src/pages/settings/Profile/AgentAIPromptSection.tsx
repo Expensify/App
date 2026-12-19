@@ -1,10 +1,10 @@
 import Button from '@components/Button';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import Section from '@components/Section';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useFetchAfterAppLoaded from '@hooks/useFetchAfterAppLoaded';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
@@ -12,12 +12,11 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearAgentPromptUpdateError, openProfilePage, updateAgentPrompt} from '@libs/actions/Agent';
 import {containsHtmlTag} from '@libs/ValidationUtils';
-
-import scrollToMultilineInput from '@pages/settings/Agents/scrollToMultilineInput';
 
 import variables from '@styles/variables';
 
@@ -31,7 +30,11 @@ import type {AnimatedRef} from 'react-native-reanimated';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
-import {Keyboard} from 'react-native';
+import {Keyboard, View} from 'react-native';
+
+import type {ScrollAgentPromptOptions} from './scrollAgentPromptIntoView/types';
+
+import scrollAgentPromptIntoView from './scrollAgentPromptIntoView';
 
 const MAX_VISIBLE_PROMPT_LINES = 15;
 const SAVED_CONFIRMATION_DURATION_MS = 2000;
@@ -52,7 +55,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     const [showHtmlError, setShowHtmlError] = useState(false);
     const [showSavedConfirmation, setShowSavedConfirmation] = useState(false);
     const [isUserInitiatedSave, setIsUserInitiatedSave] = useState(false);
-    const inputRef = useRef<BaseTextInputRef>(null);
+    const inputRef = useRef<AnimatedTextInputRef>(null);
     const scrollWithKeyboard = useKeyboardDrivenScroll(parentScrollViewRef);
     const wasSavingRef = useRef(false);
     const savedConfirmationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -134,8 +137,20 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         Keyboard.dismiss();
     };
 
-    // Like scrollToEnd, as the scroll view stops at its end
-    const scrollInputIntoView = () => scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
+    const promptWrapperRef = useRef<ComponentRef<typeof View>>(null);
+    const scrollPromptIntoView = (options?: ScrollAgentPromptOptions) => {
+        scrollAgentPromptIntoView(scrollWithKeyboard, promptWrapperRef.current, parentScrollViewRef.current?.getInnerViewRef?.(), options);
+    };
+
+    const isInputFocusedRef = useRef(false);
+    // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollPromptIntoView({isRepeatScroll: true, shouldIgnoreEarlierDrag: true}), true);
+
+    const scrollInputIntoView = () => {
+        isInputFocusedRef.current = true;
+        resetScrollOnKeyboardReopen();
+        scrollPromptIntoView();
+    };
 
     const handleSave = () => {
         if (isSaving && isUserInitiatedSave) {
@@ -167,6 +182,8 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
 
     const handleChangeText = (text: string) => {
         setDraftPrompt(text);
+        // Typing sends no focus, so the first change after a drag brings Save and the typed line back
+        scrollPromptIntoView({isRepeatScroll: true, shouldScrollOnlyAfterDrag: true});
         if (showEmptyError && text.trim()) {
             setShowEmptyError(false);
         }
@@ -194,25 +211,41 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
             titleStyles={styles.accountSettingsSectionTitle}
         >
             <OfflineWithFeedback pendingAction={agentPrompt?.pendingAction}>
-                <TextInput
-                    ref={inputRef}
-                    label={translate('profilePage.aiPromptSection.prompt')}
-                    accessibilityLabel={translate('profilePage.aiPromptSection.prompt')}
-                    type="markdown"
-                    excludedMarkdownStyles={['mentionReport']}
-                    value={draftPrompt}
-                    onChangeText={handleChangeText}
-                    onKeyPress={handleKeyPress}
-                    maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
-                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.AI_PROMPT}
-                    multiline
-                    autoGrowHeight
-                    maxAutoGrowHeight={variables.lineHeightNormal * MAX_VISIBLE_PROMPT_LINES}
-                    errorText={errorText}
-                    containerStyles={[styles.mb3]}
-                    testID="ai-prompt-input"
-                    onFocus={scrollInputIntoView}
-                />
+                <View
+                    ref={promptWrapperRef}
+                    // The prompt grows as the user types and changes height on rotation, which pushes the typed line and Save under the keyboard
+                    onLayout={() => {
+                        if (!isInputFocusedRef.current) {
+                            return;
+                        }
+                        // Typing brings the typed line back into view even after the user dragged the page, as the native caret scroll would
+                        scrollPromptIntoView({isRepeatScroll: true, shouldIgnoreEarlierDrag: true});
+                    }}
+                >
+                    <TextInput
+                        ref={inputRef}
+                        label={translate('profilePage.aiPromptSection.prompt')}
+                        accessibilityLabel={translate('profilePage.aiPromptSection.prompt')}
+                        type="markdown"
+                        excludedMarkdownStyles={['mentionReport']}
+                        value={draftPrompt}
+                        onChangeText={handleChangeText}
+                        onKeyPress={handleKeyPress}
+                        maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.AI_PROMPT}
+                        multiline
+                        autoGrowHeight
+                        maxAutoGrowHeight={variables.lineHeightNormal * MAX_VISIBLE_PROMPT_LINES}
+                        errorText={errorText}
+                        containerStyles={[styles.mb3]}
+                        testID="ai-prompt-input"
+                        onFocus={scrollInputIntoView}
+                        onBlur={() => {
+                            isInputFocusedRef.current = false;
+                            resetScrollOnKeyboardReopen();
+                        }}
+                    />
+                </View>
             </OfflineWithFeedback>
             <Text style={[styles.textMicroSupporting, styles.mt1, styles.mb5]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>
             <Button
