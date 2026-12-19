@@ -415,7 +415,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             introSelected,
             allReportTransactions,
             allTransactionViolations,
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the transaction and violation reads replace the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
         ] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.REPORT_DRAFT,
             ONYXKEYS.COLLECTION.SNAPSHOT,
