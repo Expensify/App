@@ -19,8 +19,6 @@ Exporting to a spreadsheet saves a copy of your data. It doesn't change your exp
 
 Any member can export the expenses and reports they can see on the **Spend** page.
 
-You need an internet connection to start an export.
-
 ---
 
 ## How to export expenses or reports to a spreadsheet
