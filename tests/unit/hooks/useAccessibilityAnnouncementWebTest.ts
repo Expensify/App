@@ -4,7 +4,7 @@ import CONST from '@src/CONST';
 
 // The web implementation is loaded explicitly, because Jest resolves the hook to its native variant.
 const useAccessibilityAnnouncement = jest.requireActual<{default: (message: string, shouldAnnounceMessage: boolean, options?: {shouldAnnounceOnWeb?: boolean}) => void}>(
-    '@hooks/useAccessibilityAnnouncement/index.ts',
+    '@hooks/useAccessibilityAnnouncement/index.web.ts',
 ).default;
 
 describe('useAccessibilityAnnouncement (web)', () => {
