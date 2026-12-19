@@ -41,6 +41,7 @@ type CopyPolicySettingsSourceFeatureContext = {
     hasOverviewContent: boolean;
     shouldShowCurrency: boolean;
     memberCount: number;
+    hasAutomaticJoiningToCopy: boolean;
     categoriesCount: number;
     totalTags: number;
     reportFieldsCount: number;
@@ -265,6 +266,15 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 }
 
 /**
+ * Returns true when a duplicate needs the Members part to copy pre-approve join requests. New workspaces start
+ * with it on and the backend treats a missing value as off. Existing workspaces are skipped because copying
+ * members removes target members who aren't on the source.
+ */
+function hasAutomaticJoiningToCopy(source: Policy | undefined, isNewPolicy: boolean): boolean {
+    return isNewPolicy && !!source && !(source.automaticJoiningEnabled ?? false);
+}
+
+/**
  * Returns true when at least one target has a bank account with a different currency than the source
  * (Case 4 / Expensify#642646). Changing the target's currency while a BA is attached is blocked by
  * setCurrency, so the Currency menu item must be disabled in this case.
@@ -301,7 +311,7 @@ function isCopyPolicySettingsPartEnabledOnSource(part: Part, context: CopyPolicy
         case 'currency':
             return context.shouldShowCurrency;
         case 'members':
-            return context.memberCount > 1;
+            return context.memberCount > 1 || context.hasAutomaticJoiningToCopy;
         case 'reports':
             return (
                 context.reportFieldsCount > 0 || Object.values(policy?.exportLayouts ?? {}).some((layout) => !!layout && layout.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
@@ -428,6 +438,7 @@ export {
     areAllTargetsAccountingCompatible,
     isTargetCompatibleForAccountingPart,
     areAllTargetsCompatibleForAccountingPart,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCurrencyBlockedByTargetBA,
     needsCurrencyForWorkflows,
