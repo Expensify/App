@@ -148,6 +148,24 @@ describe('EditableCell', () => {
         await waitForBatchedUpdates();
     });
 
+    it('keeps the displayed value mounted when selection disables and restores editing', () => {
+        // Given an editable desktop cell with a visible value
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        const tree = (canEdit: boolean) => <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>{React.cloneElement(CELL, {canEdit})}</ComposeProviders>;
+        const {rerender} = render(tree(true));
+        const value = screen.getByText('$10.00');
+
+        // When bulk selection disables editing, only the button should disappear
+        rerender(tree(false));
+        expect(screen.queryByTestId('mock-edit-button')).toBeNull();
+        expect(screen.getByText('$10.00')).toBe(value);
+
+        // Then clearing selection restores the button without replacing the value
+        rerender(tree(true));
+        expect(screen.getByTestId('mock-edit-button')).toBeTruthy();
+        expect(screen.getByText('$10.00')).toBe(value);
+    });
+
     it.each([true, false])('defers blur only when the active editor requests focus preservation: %s', async (shouldPreserveFocus) => {
         // Given an active editor: Description needs focus preservation, while number inputs with confirmation dialogs do not
         mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
