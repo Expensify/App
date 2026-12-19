@@ -39,7 +39,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
-import {useNavigation, useRoute} from '@react-navigation/native';
+import {useRoute} from '@react-navigation/native';
 import {subYears} from 'date-fns';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -47,22 +47,7 @@ import React, {useEffect, useRef, useState} from 'react';
 function PrivatePersonalDetailsPage() {
     const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>>();
     const fieldToFocus = route.params?.fieldToFocus;
-    const navigation = useNavigation();
-    const {inputCallbackRef: registerInput, inputRef} = useAutoFocusInput();
-    const hasLeftFormRef = useRef(false);
-
-    // The profile link should only focus its field on entry, even if a picker causes the form to register its inputs again.
-    useEffect(
-        () =>
-            navigation.addListener('blur', () => {
-                hasLeftFormRef.current = true;
-                inputRef.current = null;
-            }),
-        [navigation, inputRef],
-    );
-
-    const inputCallbackRef: typeof registerInput = (input) => registerInput(hasLeftFormRef.current ? null : input);
-
+    const {inputCallbackRef} = useAutoFocusInput(false, true);
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
