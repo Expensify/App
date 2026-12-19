@@ -48,6 +48,8 @@ If Compliance covers one workspace you administer and **Rules** are enabled, sel
 
 In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**. Select a data point or table row to open the details panel, which lists **Flagged expenses**. Select an expense to investigate it, or select **View all** when available to open matching results in **Spend**.
 
+For **Violations by submitter**, **Violations by approver**, and **Top violations**, the details panel also shows **Recent history** for the selected member or violation type. Select **View all** in **Recent history** to review matching flagged expenses grouped by period in **Spend**.
+
 ## What Compliance AI insight cards show
 
 AI insight cards highlight changes in recorded violations and show where violations are concentrated by type, submitter, or approver. Rules identify patterns in your expense data, and AI summarizes them. Open the flagged expenses to investigate what might explain a pattern.
