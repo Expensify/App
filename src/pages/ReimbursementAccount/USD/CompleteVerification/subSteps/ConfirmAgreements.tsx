@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Parser from '@libs/Parser';
 import {getFieldRequiredErrors, isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import getSubStepValues from '@pages/ReimbursementAccount/utils/getSubStepValues';
@@ -104,7 +105,7 @@ function ConfirmAgreements({onNext}: ConfirmAgreementsProps) {
             />
             <InputWrapper
                 InputComponent={CheckboxWithLabel}
-                accessibilityLabel={`${translate('common.iAcceptThe')} ${translate('completeVerificationStep.termsAndConditions')}`}
+                accessibilityLabel={Parser.htmlToText(translate('common.acceptTermsAndConditions'))}
                 inputID={COMPLETE_VERIFICATION_KEYS.ACCEPT_TERMS_AND_CONDITIONS}
                 style={styles.mt6}
                 LabelComponent={TermsAndConditionsLabel}
