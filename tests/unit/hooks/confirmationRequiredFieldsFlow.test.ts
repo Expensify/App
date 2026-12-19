@@ -100,6 +100,7 @@ function useManualWorkspaceConfirmation(
         isTaxAmountEmpty,
         shouldShowAttendees: true,
         siblingTransactions,
+        hasDateValidationError: false,
     });
     const {visibleFieldErrors, revealFieldErrors} = useConfirmationFieldErrors({
         transactionID: transaction.transactionID,

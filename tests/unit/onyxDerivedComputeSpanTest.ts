@@ -43,7 +43,7 @@ jest.mock('@sentry/react-native', () => {
     };
 });
 
-const DERIVED_KEY = ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS;
+const DERIVED_KEY = ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE;
 
 function getStartInactiveSpanCalls() {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
