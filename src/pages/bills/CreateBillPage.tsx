@@ -76,8 +76,8 @@ function CreateBillPage() {
             setFileError(translate('attachmentPicker.notAllowedExtension'));
             return;
         }
-        if ((pickedFile.size ?? 0) > CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE) {
-            setFileError(translate('attachmentPicker.sizeExceededWithLimit', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE / (1024 * 1024)));
+        if ((pickedFile.size ?? 0) > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
+            setFileError(translate('attachmentPicker.sizeExceededWithLimit', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE / (1024 * 1024)));
             return;
         }
         setFile(pickedFile);

@@ -1,7 +1,6 @@
 import type {CurrencyListActionsContextType} from '@components/CurrencyListContextProvider';
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {MenuItemWithLink} from '@components/MenuItemList';
 import type {TextInputFilterContentProps} from '@components/Search/FilterComponents/AdvancedFilters/TextInputFilterContent';
 import type {ListFilterContentProps} from '@components/Search/FilterComponents/ListFilterContent';
 import type {MultiSelectItem} from '@components/Search/FilterComponents/MultiSelect';
@@ -30,6 +29,7 @@ import type {
     TransactionPaidByGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionYearGroupListItemType,
     TripListItemType,
 } from '@components/Search/SearchList/ListItem/types';
@@ -86,8 +86,6 @@ import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS, {AMOUNT_FILTER_KEYS, DATE_FILTER_KEYS, TEXT_FILTER_KEYS} from '@src/types/form/SearchAdvancedFiltersForm';
 import type {HasFilterValues, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {ViolationsSnapshot} from '@src/types/onyx/OriginalMessage';
-import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type {
     ListItemDataType,
@@ -95,17 +93,20 @@ import type {
     SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
+    SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
+    SearchTransaction,
     SearchTransactionAction,
     SearchWeekGroup,
     SearchWithdrawalIDGroup,
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -128,13 +129,14 @@ import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 import {getExportedToDisplayName} from './AccountingUtils';
 import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
-import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
+import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
+import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
+import {isViolationEntry} from './CollectionUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import formatTagParentPath from './formatTagParentPath';
@@ -164,6 +166,7 @@ import {
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
     isControlPolicy,
+    hasApprovalFlow,
     isGroupPolicy,
     isPaidGroupPolicy,
     getPolicyRole,
@@ -185,11 +188,6 @@ import {
     isMoneyRequestAction,
     isReportActionVisible,
     isResolvedActionableWhisper,
-    isAddExpenseOnSubmittedAction,
-    isApprovedAction,
-    isForwardedAction,
-    isSubmittedAction,
-    isSubmittedAndClosedAction,
     isWhisperActionTargetedToOthers,
 } from './ReportActionsUtils';
 import {getReportName} from './ReportNameUtils';
@@ -239,7 +237,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -298,7 +296,6 @@ import {
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
 import {isInvalidMerchantValue} from './ValidationUtils';
-import {filterReceiptViolations} from './Violations/ViolationsUtils';
 
 type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
 type ColumnVisibility = Partial<Record<SearchColumnType, boolean>>;
@@ -339,6 +336,7 @@ type TransactionApproverGroupSorting = ColumnSortMapping<TransactionApproverGrou
 type TransactionViolationGroupSorting = ColumnSortMapping<TransactionViolationGroupListItemType>;
 type TransactionPaidByGroupSorting = ColumnSortMapping<TransactionPaidByGroupListItemType>;
 type TransactionWorkflowStageGroupSorting = ColumnSortMapping<TransactionWorkflowStageGroupListItemType>;
+type TransactionHandledByGroupSorting = ColumnSortMapping<TransactionHandledByGroupListItemType>;
 
 type GetReportSectionsParams = {
     data: OnyxTypes.SearchResults['data'];
@@ -374,6 +372,7 @@ type GetTransactionSectionsParams = {
     isAttendeesEnabledForMovingPolicy?: boolean;
     optimisticTransactionID?: string;
     cardList?: OnyxEntry<OnyxTypes.CardList>;
+    cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
 };
 
@@ -551,6 +550,11 @@ const transactionWorkflowStageGroupColumnNamesToSortingProperty: TransactionWork
     ...transactionGroupBaseSortingProperties,
 };
 
+const transactionHandledByGroupColumnNamesToSortingProperty: TransactionHandledByGroupSorting = {
+    [CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME]: 'averageDuration' as const,
+    ...transactionGroupBaseSortingProperties,
+};
+
 type TaskStatusPredicate = (taskReport?: OnyxTypes.Report | SearchTask) => boolean;
 
 const taskStatusActionMapping: Record<string, TaskStatusPredicate> = {
@@ -561,6 +565,7 @@ const taskStatusActionMapping: Record<string, TaskStatusPredicate> = {
 const nonSortableColumns = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
     CONST.SEARCH.TABLE_COLUMNS.TYPE,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.ACTION,
     CONST.SEARCH.TABLE_COLUMNS.IN,
     CONST.SEARCH.TABLE_COLUMNS.AVATAR,
@@ -694,8 +699,6 @@ type TransactionKey = `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`;
 
 type ReportActionKey = `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`;
 
-type ViolationKey = `${typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${string}`;
-
 type SearchGroupKey = `${typeof CONST.SEARCH.GROUP_PREFIX}${string}`;
 
 /** Inclusive yyyy-MM-dd bounds */
@@ -708,13 +711,6 @@ type SelectedGroupValueFilter = {kind: 'value'; key: QueryFilterKey; value: stri
 type SelectedGroupDateRangeFilter = {kind: 'dateRange'; dateRange: SearchDateRange};
 
 type SelectedGroupFilterEntry = SelectedGroupValueFilter | SelectedGroupDateRangeFilter;
-
-type SavedSearchMenuItem = MenuItemWithLink & {
-    key: string;
-    hash: string;
-    query: string;
-    styles?: Array<ViewStyle | TextStyle>;
-};
 
 type SearchTypeMenuSection = {
     translationPath: TranslationPaths;
@@ -780,7 +776,7 @@ type GetSectionsParams = {
      * Only `getReportActionsSections` (CHAT) and `getTaskSections` (TASK) read it — if you consume it in another
      * branch, remove that gating in the caller first, otherwise it will silently be `undefined`.
      */
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
     accountIDToName?: Record<string, string>;
@@ -791,7 +787,12 @@ type GetSectionsParams = {
  * changes the sort order.  Every other search key requires the current
  * sortBy/sortOrder to match the menu item's defaults for it to be active.
  */
-const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
+    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+    CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES,
+    CONST.SEARCH.SEARCH_KEYS.REPORTS,
+    CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+]);
 
 const SKIPPED_SEARCH_FILTERS = new Set([
     FILTER_KEYS.GROUP_BY,
@@ -831,6 +832,23 @@ function isEligibleForApproveSuggestion(approvalMode: string | undefined, isAppr
     return isApprovalEnabled && (isApprover || isSubmittedToTarget);
 }
 
+/** Whether the approval workflow of a workspace lists "Needs approval" for the user, whatever reports await them. */
+function isPolicyEligibleForApproveSuggestion(policy: OnyxTypes.Policy, currentUserEmail: string | undefined): boolean {
+    if (!currentUserEmail || !isGroupPolicy(policy)) {
+        return false;
+    }
+    const isSubmittedTo = Object.values(policy.employeeList ?? {}).some((employee) => employee?.submitsTo === currentUserEmail || employee?.forwardsTo === currentUserEmail);
+    return isEligibleForApproveSuggestion(policy.approvalMode, isPolicyApprover(policy, currentUserEmail), isSubmittedTo);
+}
+
+/**
+ * Whether an approval workflow alone lists "Needs approval" for the user. The reports awaiting their approval then
+ * cannot change whether the suggestion is shown.
+ */
+function isApproveSuggestedByPolicies(policies: OnyxCollection<OnyxTypes.Policy>, currentUserEmail: string | undefined): boolean {
+    return Object.values(policies ?? {}).some((policy) => !!policy && isPolicyEligibleForApproveSuggestion(policy, currentUserEmail));
+}
+
 function isPolicyEligibleForSpendOverTime(policy: OnyxTypes.Policy, currentUserEmail: string | undefined): boolean {
     return (
         isGroupPolicy(policy) && (policy.role === CONST.POLICY.ROLE.ADMIN || policy.role === CONST.POLICY.ROLE.AUDITOR || (!!currentUserEmail && isPolicyApprover(policy, currentUserEmail)))
@@ -866,6 +884,8 @@ function getSuggestedSearchesVisibility(
     hasReportAwaitingApproval = false,
     isTrackIntentUser = false,
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
+    shouldShowRejectedSuggestion = false,
+    shouldShowHeldSuggestion = false,
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
@@ -883,6 +903,8 @@ function getSuggestedSearchesVisibility(
     let hasEligibleGroupPolicies = false;
     let shouldShowSpendOverTimeSuggestion = false;
     let shouldShowTripsSuggestion = false;
+    let isSubmitter = false;
+    let isApprover = false;
 
     const hasCardFeed = Object.values(cardFeedsByPolicy ?? {}).some((feeds) => feeds.length > 0);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -903,8 +925,6 @@ function getSuggestedSearchesVisibility(
         const isCardAdmin = policy.role === CONST.POLICY.ROLE.CARD_ADMIN;
         const isExporter = !!currentUserEmail && isPreferredExporter(policy, currentUserEmail);
 
-        const isSubmittedTo =
-            !!currentUserEmail && Object.values(policy.employeeList ?? {}).some((employee) => employee?.submitsTo === currentUserEmail || employee?.forwardsTo === currentUserEmail);
         const isUserApprover = !!currentUserEmail && isPolicyApprover(policy, currentUserEmail);
         const isApprovalEnabled = policy.approvalMode ? policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL : false;
 
@@ -915,7 +935,6 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
-        const isPolicyEligibleForApproveSuggestion = isGroupPolicyEligible && isEligibleForApproveSuggestion(policy.approvalMode, isUserApprover, isSubmittedTo);
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -933,9 +952,13 @@ function getSuggestedSearchesVisibility(
             arePolicyRulesEnabled(policy, policy.id ? policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`] : undefined) &&
             memberCount >= 2;
 
+        // Same rule as isSubmitterAndApprover, folded into this loop so the policies are not scanned a second time.
+        // Both use hasApprovalFlow and a test keeps their results equal, so change them together.
+        isSubmitter ||= isGroupPolicyEligible;
+        isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
-        shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion;
+        shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
         shouldShowExportSuggestion ||= isEligibleForExportSuggestion;
         shouldShowStatementsSuggestion ||= isEligibleForStatementsSuggestion;
         shouldShowUnapprovedCashSuggestion ||= isEligibleForUnapprovedCashSuggestion;
@@ -959,18 +982,26 @@ function getSuggestedSearchesVisibility(
     return {
         visibility: {
             [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: true,
+            // The same users the saved search of this name was seeded for
+            [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: false,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: false,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: false,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: shouldShowApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.REJECTED]: shouldShowRejectedSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.HELD]: shouldShowHeldSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: shouldShowExportSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.STATEMENTS]: shouldShowStatementsSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
+            // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
             // Home builds this chart from the dashboard's saved level, not a canned Search suggestion.
@@ -1035,10 +1066,6 @@ function isGroupEntry(key: string): key is SearchGroupKey {
     return key.startsWith(CONST.SEARCH.GROUP_PREFIX);
 }
 
-function isViolationEntry(key: string): key is ViolationKey {
-    return key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-}
-
 /**
  * @private
  */
@@ -1055,6 +1082,14 @@ function isTransactionEntry(key: string): key is TransactionKey {
  */
 function isTransactionReportGroupListItemType(item: ListItem): item is TransactionReportGroupListItemType {
     return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+}
+
+function isTransactionMemberGroupListItemType(item: ListItem): item is TransactionMemberGroupListItemType {
+    return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.GROUP_BY.FROM;
+}
+
+function isTransactionCardGroupListItemType(item: ListItem): item is TransactionCardGroupListItemType {
+    return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.GROUP_BY.CARD;
 }
 
 /**
@@ -2035,6 +2070,7 @@ function getTransactionsSections({
     isAttendeesEnabledForMovingPolicy,
     optimisticTransactionID,
     cardList,
+    cardFeeds,
     onyxPersonalDetailsList,
 }: GetTransactionSectionsParams): [TransactionListItemType[], number, boolean] {
     const {
@@ -2065,16 +2101,6 @@ function getTransactionsSections({
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
     const violationHasValues = getPositiveHasFilterValues(currentQueryJSON);
     const shouldFormatViolations = hasValuesIncludeViolationFilter(violationHasValues);
-    // Each report's actions are filtered once, so the violations column doesn't scan every action of a report again for each of its expenses.
-    const violationSnapshotActionsByReportID = new Map<string | undefined, OnyxTypes.ReportAction[]>();
-    const getViolationSnapshotActionsForReport = (reportID: string | undefined) => {
-        let violationSnapshotActions = violationSnapshotActionsByReportID.get(reportID);
-        if (!violationSnapshotActions) {
-            violationSnapshotActions = getViolationSnapshotActions(Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}));
-            violationSnapshotActionsByReportID.set(reportID, violationSnapshotActions);
-        }
-        return violationSnapshotActions;
-    };
 
     for (const key of transactionKeys) {
         const transactionItem = data[key];
@@ -2102,15 +2128,8 @@ function getTransactionsSections({
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             // Use Map.get() for faster lookups with default values
             // The holder of the card an expense was charged to is its canonical owner, so check it first.
             // Fall back to the IOU action and report owner for expenses without a loaded card.
@@ -2147,12 +2166,11 @@ function getTransactionsSections({
             // getSections memo does not recompute when unrelated fields of that policy change.
             const shouldShowAttendees = (isUnreported ? !!isAttendeesEnabledForMovingPolicy : shouldShowAttendeesUtils(CONST.IOU.TYPE.SUBMIT, policy)) && transactionAttendees.length > 0;
 
-            const violationNames = shouldFormatViolations
-                ? getViolationNamesForTransaction(getViolationSnapshotActionsForReport(transactionItem.reportID), transactionItem.transactionID, violationHasValues)
-                : undefined;
+            const violationNames = shouldFormatViolations ? getViolationNamesForTransaction(transactionItem, violationHasValues) : undefined;
 
             const transactionSection: TransactionListItemType = {
                 ...transactionItem,
+                ...(transactionItem.feedLabel ? {feedLabel: getSearchFeedLabelWithLiveNickname(transactionItem.feedLabel, transactionItem.bank, cardFeeds)} : {}),
                 ...(transactionPendingAction ? {pendingAction: transactionPendingAction} : {}),
                 ...(transactionAttendees.length > 0
                     ? {
@@ -2173,6 +2191,7 @@ function getTransactionsSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -2248,6 +2267,21 @@ function getTransactionsByReportID(data: Partial<Record<TransactionKey, OnyxType
     }
 
     return transactionsByReportID;
+}
+
+/** Returns the chat that a report being bulk paid belongs to, from the search results if they have it and from Onyx if not */
+function getChatReportForBulkPay(
+    iouReport: OnyxTypes.Report,
+    chatReportID: string | undefined,
+    searchData: SearchResultDataType | undefined,
+    allReports: OnyxCollection<OnyxTypes.Report> | undefined,
+): OnyxEntry<OnyxTypes.Report> {
+    const resolvedChatReportID = chatReportID ?? iouReport.chatReportID ?? iouReport.parentReportID;
+    if (!resolvedChatReportID) {
+        return undefined;
+    }
+
+    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
 }
 
 /**
@@ -2357,8 +2391,8 @@ function getSearchReportAvatarProps(
  * keys hold reports/transactions/policies). Narrowing to violation keys via `isViolationEntry` yields a
  * collection `getActions` can consume without an `unknown` cast.
  */
-function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): OnyxCollection<OnyxTypes.TransactionViolation[]> {
-    const violations: OnyxCollection<OnyxTypes.TransactionViolation[]> = {};
+function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): Record<string, OnyxTypes.TransactionViolation[] | undefined> {
+    const violations: Record<string, OnyxTypes.TransactionViolation[] | undefined> = {};
     for (const key of Object.keys(data)) {
         if (!isViolationEntry(key)) {
             continue;
@@ -2660,7 +2694,7 @@ function getTaskSections(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
-    reportAttributesDerivedValue?: OnyxTypes.ReportAttributesDerivedValue['reports'],
+    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'],
     queryJSON?: SearchQueryJSON,
     accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
@@ -2712,7 +2746,7 @@ function getTaskSections(
             if (parentReport && personalDetails) {
                 const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${parentReport.policyID}`];
                 const isParentReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]);
-                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributesDerivedValue?.[parentReport.reportID]?.reportName : undefined);
+                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributes?.[parentReport.reportID]?.reportName : undefined);
                 // The search snapshot does not always carry the report metadata. Pass undefined rather than an empty array in that case,
                 // otherwise getGroupChatName treats it as "nothing is pending delete" and skips its own Onyx fallback.
                 const parentReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReport.reportID}`];
@@ -2897,7 +2931,8 @@ function createAndOpenSearchTransactionThread({
  */
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
@@ -2930,8 +2965,15 @@ function getReportActionsSections(
                     isCreatedAction(reportAction) ||
                     isDeletedAction(reportAction) ||
                     isResolvedActionableWhisper(reportAction) ||
-                    isWhisperActionTargetedToOthers(reportAction) ||
-                    !isReportActionVisible(reportAction, reportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, undefined, reportActionsCollection) ||
+                    isWhisperActionTargetedToOthers(reportAction, currentUserAccountID) ||
+                    !isReportActionVisible(
+                        reportAction,
+                        reportID,
+                        canUserPerformWriteAction(report, isReportArchived),
+                        visibleReportActionsData,
+                        currentUserAccountID,
+                        reportActionsCollection,
+                    ) ||
                     (isMoneyRequestAction(reportAction) && !!report?.isWaitingOnBankAccount && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && !isSendingMoney)
                 ) {
                     continue;
@@ -2943,7 +2985,7 @@ function getReportActionsSections(
                     ...reportAction,
                     reportID,
                     from,
-                    reportName: getReportName(report, report?.reportID ? reportAttributesDerivedValue?.[report.reportID]?.reportName : undefined),
+                    reportName: getReportName(report, report?.reportID ? reportAttributes?.[report.reportID]?.reportName : undefined),
                     formattedFrom: from?.displayName ?? from?.login ?? '',
                     date: reportAction.created,
                     keyForList: reportAction.reportActionID,
@@ -3332,15 +3374,8 @@ function getReportSections({
             const report = getSearchRowReport(data, transactionItem.reportID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const transactionViolations = getTransactionViolations(
-                transactionItem,
-                allViolations,
-                currentUserEmail,
-                currentAccountID,
-                report,
-                getLoginByAccountID(report?.ownerAccountID, data.personalDetailsList),
-                policy,
-            );
+            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
+            const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             const actions = getLiveOrSnapshotReportActions(reportActions, data, transactionItem.reportID);
             const from = reportAction?.actorAccountID ? (mergedPersonalDetails?.[reportAction.actorAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
             const to = getToFieldValueForTransaction(transactionItem, report, mergedPersonalDetails, reportAction);
@@ -3383,6 +3418,7 @@ function getReportSections({
                 from,
                 to,
                 reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -3498,11 +3534,13 @@ function getTagGroupFilterValue(tag: string): string {
  */
 function getSelectedGroupFilterEntry(groupBy: SearchGroupBy, group: SearchGroup): SelectedGroupFilterEntry | undefined {
     switch (groupBy) {
-        // The backend reads an account ID that isn't positive as -1, so from:0 / approver:0 never match anything and a group of 0 (only from incomplete data) gets no filter
+        // A Handled by group's accountID is an agent's and optional, so it's left out. The backend reads an account ID that isn't positive as -1, so from:0 / approver:0 never match anything and a group of 0 (only from incomplete data) gets no filter
         case CONST.SEARCH.GROUP_BY.FROM:
-            return 'accountID' in group && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: group.accountID} : undefined;
+            return 'accountID' in group && !('handledBy' in group) && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: group.accountID} : undefined;
         case CONST.SEARCH.GROUP_BY.APPROVER:
-            return 'accountID' in group && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER, value: group.accountID} : undefined;
+            return 'accountID' in group && !('handledBy' in group) && group.accountID > 0
+                ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER, value: group.accountID}
+                : undefined;
         case CONST.SEARCH.GROUP_BY.VIOLATION:
             return 'violation' in group ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, value: group.violation} : undefined;
         case CONST.SEARCH.GROUP_BY.CARD:
@@ -3726,7 +3764,8 @@ function getMemberSections(
     for (const key in data) {
         if (isGroupEntry(key)) {
             const memberGroup = data[key];
-            if (!('accountID' in memberGroup)) {
+            // A Handled by group can carry an agent's accountID, but it isn't a member group
+            if (!('accountID' in memberGroup) || 'handledBy' in memberGroup) {
                 continue;
             }
 
@@ -3806,8 +3845,97 @@ function getWorkflowStageSections(data: OnyxTypes.SearchResults['data'], transla
     return [workflowStageSections, workflowStageSections.length, hasDeletedTransactionInData(data)];
 }
 
+/** Merges the AI agents' groups into one, weighting each agent's average time by its report count */
+function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[], totalReportCount: number): SearchHandledByGroup {
+    let count = 0;
+    let total = 0;
+    let durationSum = 0;
+    let timedCount = 0;
+    for (const agentGroup of agentGroups) {
+        count += agentGroup.count;
+        total += agentGroup.total;
+        if (agentGroup.averageDuration !== null) {
+            durationSum += agentGroup.averageDuration * agentGroup.count;
+            timedCount += agentGroup.count;
+        }
+    }
+    return {
+        handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT,
+        count,
+        total,
+        currency: agentGroups.at(0)?.currency ?? '',
+        // Each agent's share arrives rounded, so adding them up can be off by a tenth of a point
+        percentOfTotal: totalReportCount > 0 ? (count / totalReportCount) * 100 : 0,
+        averageDuration: timedCount > 0 ? durationSum / timedCount : null,
+    };
+}
+
+/** Builds Insights sections grouped by who finished a workflow stage; call only via `getSections()`. */
+function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: LocalizedTranslate): [TransactionHandledByGroupListItemType[], number, boolean] {
+    const handledBySections: TransactionHandledByGroupListItemType[] = [];
+    const agentGroups: SearchHandledByGroup[] = [];
+    let totalReportCount = 0;
+
+    for (const key in data) {
+        if (!isGroupEntry(key)) {
+            continue;
+        }
+        const handledByGroup = data[key];
+        if (!('handledBy' in handledByGroup)) {
+            continue;
+        }
+        totalReportCount += handledByGroup.count;
+        if (handledByGroup.handledBy === CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT) {
+            agentGroups.push(handledByGroup);
+            continue;
+        }
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...handledByGroup,
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${handledByGroup.handledBy}`),
+            keyForList: key,
+        });
+    }
+
+    if (agentGroups.length > 0) {
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...mergeHandledByAgentGroups(agentGroups, totalReportCount),
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`),
+            keyForList: `${CONST.SEARCH.GROUP_PREFIX}${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`,
+        });
+    }
+
+    return [handledBySections, handledBySections.length, hasDeletedTransactionInData(data)];
+}
+
 function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour: string): string {
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
+}
+
+function getSearchFeedLabelWithLiveNickname(
+    label: SearchTransaction['feedLabel'],
+    bank: string | undefined,
+    cardFeeds: OnyxCollection<OnyxTypes.CardFeeds> | undefined,
+): SearchTransaction['feedLabel'] {
+    if (!bank || (label?.type !== 'default' && label?.type !== 'literal') || !label.ownerAccountID) {
+        return label;
+    }
+
+    const nicknames: Readonly<Record<string, string | undefined>> | undefined =
+        cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${label.ownerAccountID}`]?.settings?.companyCardNicknames;
+    const nickname = nicknames?.[bank.toLowerCase()] || nicknames?.[bank];
+    // Even when the nickname matches the default name, it should render without the "cards" suffix.
+    return typeof nickname === 'string' && nickname && (label.type === 'default' || nickname !== label.name) ? {...label, type: 'literal', name: nickname} : label;
+}
+
+/**
+ * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
+ */
+function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
+    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
 }
 
 /**
@@ -3837,7 +3965,13 @@ function getCardSections(
             const personalDetails = data.personalDetailsList?.[cardGroup.accountID] ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
-            let formattedCardName = customCardNames?.[cardGroup.cardID];
+            const card = cardList?.[cardGroup.cardID];
+            // Travel cards are skipped because Search sends a fixed label for them instead of a title.
+            let expensifyCardTitle: string | undefined;
+            if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
+                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? getSearchExpensifyCardTitle(cardGroup.cardName);
+            }
+            let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
             if (formattedCardName === undefined) {
                 const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                 if (cached !== undefined) {
@@ -3858,15 +3992,19 @@ function getCardSections(
                 formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
-            const card = cardList?.[cardGroup.cardID];
-            // Read by the group's raw bank, which can be a Plaid feed (plaid.ins_123) outside the typed nickname keys
-            const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
-                ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
-                : undefined;
-            // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
-            // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
-            // there means the card is definitively NOT personal.
-            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+            let formattedFeedName: string;
+            if (cardGroup.feedLabel !== undefined) {
+                formattedFeedName = formatSearchFeedLabel(translate, getSearchFeedLabelWithLiveNickname(cardGroup.feedLabel, cardGroup.bank, cardFeeds));
+            } else {
+                const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
+                    ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
+                    : undefined;
+                // Older snapshots need the non-personal card list because workspace cards can also lack a fundID.
+                const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+                formattedFeedName = isPersonal
+                    ? translate('cardTransactions.personalCard')
+                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup.feedCountry);
+            }
             cardSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.CARD,
                 transactions: [],
@@ -3874,9 +4012,7 @@ function getCardSections(
                 ...personalDetails,
                 ...cardGroup,
                 formattedCardName,
-                formattedFeedName: isPersonal
-                    ? translate('cardTransactions.personalCard')
-                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup?.feedCountry),
+                formattedFeedName,
                 keyForList: key,
             };
         }
@@ -4344,17 +4480,17 @@ function getSections({
     isAttendeesEnabledForMovingPolicy,
     convertToDisplayString,
     optimisticTransactionID,
-    reportAttributesDerivedValue,
+    reportAttributes,
     shouldReturnTripRooms = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
-        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributesDerivedValue, visibleReportActionsData);
+        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, currentAccountID, visibleReportActionsData);
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];
@@ -4415,6 +4551,8 @@ function getSections({
                 return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.PAID_BY);
             case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
                 return getWorkflowStageSections(data, translate);
+            case CONST.SEARCH.GROUP_BY.HANDLED_BY:
+                return getHandledBySections(data, translate);
         }
     }
 
@@ -4433,6 +4571,7 @@ function getSections({
         isAttendeesEnabledForMovingPolicy,
         optimisticTransactionID,
         cardList,
+        cardFeeds,
         onyxPersonalDetailsList,
     });
 }
@@ -4491,6 +4630,9 @@ const groupBySortFunction: Record<SearchGroupBy, GroupBySortFunction> = {
     ),
     [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE, transactionWorkflowStageGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedWorkflowStage, b.formattedWorkflowStage),
+    ),
+    [CONST.SEARCH.GROUP_BY.HANDLED_BY]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.HANDLED_BY, transactionHandledByGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedHandledBy, b.formattedHandledBy),
     ),
 };
 
@@ -5175,6 +5317,47 @@ function getCustomColumnDefault(value?: SearchDataTypes | SearchGroupBy): Search
     }
 }
 
+type ExportCurrencyColumn = {
+    key: ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>;
+    translationKey: TranslationPaths;
+};
+
+/**
+ * Returns the export column that holds the currency code of the given amount column, or undefined when the column is not an amount.
+ */
+function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn | undefined {
+    switch (column) {
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY, translationKey: 'common.currency'};
+        case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.PURCHASE_CURRENCY, translationKey: 'search.filters.purchaseCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CONVERTED_CURRENCY, translationKey: 'export.convertedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.TAX_CURRENCY, translationKey: 'export.taxCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.TOTAL_PER_ATTENDEE_CURRENCY, translationKey: 'export.totalPerAttendeeCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REPORT_CURRENCY, translationKey: 'export.reportCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSABLE_CURRENCY, translationKey: 'export.reimbursableCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.NON_REIMBURSABLE_CURRENCY, translationKey: 'export.nonReimbursableCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_DEBITED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY, translationKey: 'common.groupCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
+        default:
+            return undefined;
+    }
+}
+
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -5343,8 +5526,9 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.groupBy.violation';
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN:
             return 'search.filters.withdrawn';
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED:
-            return 'search.filters.feed';
+            return CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY;
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_CATEGORY:
             return 'common.category';
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT:
@@ -5393,18 +5577,24 @@ function isSavedSearchKey(key: SearchKey): key is SavedSearchKey {
 
 const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchKey>, SentryLabel> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.EXPENSES,
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MY_EXPENSES,
     [CONST.SEARCH.SEARCH_KEYS.REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.REPORTS,
+    [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MY_REPORTS,
     [CONST.SEARCH.SEARCH_KEYS.BILLS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.BILLS,
     [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.BILLS_APPROVE,
     [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.BILLS_PAY,
     [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.SUBMIT,
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.APPROVE,
     [CONST.SEARCH.SEARCH_KEYS.PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.PAY,
+    [CONST.SEARCH.SEARCH_KEYS.REJECTED]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.REJECTED,
+    [CONST.SEARCH.SEARCH_KEYS.HELD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.HELD,
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.EXPORT,
     [CONST.SEARCH.SEARCH_KEYS.STATEMENTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.STATEMENTS,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_MERCHANTS,
@@ -5425,18 +5615,24 @@ function getSearchTypeMenuTabSentryLabel(key: SearchKey): SentryLabel {
 
 const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchKey>, SentryLabel> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.EXPENSES,
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MY_EXPENSES,
     [CONST.SEARCH.SEARCH_KEYS.REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.REPORTS,
+    [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MY_REPORTS,
     [CONST.SEARCH.SEARCH_KEYS.BILLS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.BILLS,
     [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.BILLS_APPROVE,
     [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.BILLS_PAY,
     [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.SUBMIT,
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.APPROVE,
     [CONST.SEARCH.SEARCH_KEYS.PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.PAY,
+    [CONST.SEARCH.SEARCH_KEYS.REJECTED]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.REJECTED,
+    [CONST.SEARCH.SEARCH_KEYS.HELD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.HELD,
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.EXPORT,
     [CONST.SEARCH.SEARCH_KEYS.STATEMENTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.STATEMENTS,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_MERCHANTS,
@@ -5579,8 +5775,8 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
     };
 }
 
-function isTodoSearch(recentSearchHash: number, suggestedSearches: Record<string, SearchTypeMenuItem>) {
-    const matchedSearchKey = Object.values(suggestedSearches).find((search) => search.recentSearchHash === recentSearchHash)?.key;
+function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
+    const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
     return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
 }
 
@@ -5595,8 +5791,6 @@ const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SE
 
 const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
 
-const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
-
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
     currentUserAccountID: number | undefined;
@@ -5610,6 +5804,8 @@ type TypeMenuSectionsParams = {
     draftTransactionIDs: string[] | undefined;
     isTrackIntentUser: boolean;
     hasReportAwaitingApproval?: boolean;
+    shouldShowRejectedSuggestion?: boolean;
+    shouldShowHeldSuggestion?: boolean;
     hasBills?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
@@ -5629,6 +5825,8 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         draftTransactionIDs,
         isTrackIntentUser,
         hasReportAwaitingApproval = false,
+        shouldShowRejectedSuggestion = false,
+        shouldShowHeldSuggestion = false,
         hasBills = false,
         policyCategories,
         session,
@@ -5639,7 +5837,17 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         visibility: suggestedSearchesVisibility,
         hasEligibleGroupPolicies,
         shouldShowExpensifyCard,
-    } = getSuggestedSearchesVisibility(currentUserEmail, cardFeedsByPolicy, policies, defaultExpensifyCard, hasReportAwaitingApproval, isTrackIntentUser, policyCategories);
+    } = getSuggestedSearchesVisibility(
+        currentUserEmail,
+        cardFeedsByPolicy,
+        policies,
+        defaultExpensifyCard,
+        hasReportAwaitingApproval,
+        isTrackIntentUser,
+        policyCategories,
+        shouldShowRejectedSuggestion,
+        shouldShowHeldSuggestion,
+    );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
     const isTrackIntentWithWorkflowsDisabled = isTrackIntentUser && !hasAnyPolicyWithWorkflowsEnabled;
@@ -5654,8 +5862,11 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.EXPENSES]) {
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
         }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]);
+        }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
-            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
         }
 
         if (!isTrackIntentWithWorkflowsDisabled) {
@@ -5700,6 +5911,13 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     },
                 });
             }
+        }
+
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REJECTED]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REJECTED]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.HELD]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.HELD]);
         }
 
         if (expenseReportsSection.menuItems.length > 0) {
@@ -5798,6 +6016,29 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 },
             });
         }
+        // Shown to everyone who sees another Accounting search, so they grant no access the section doesn't
+        if (accountingSection.menuItems.length > 0) {
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingReceiptResults.title',
+                        subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY],
+                    emptyState: {
+                        title: 'search.searchResults.emptyOutOfPolicyResults.title',
+                        subtitle: 'search.searchResults.emptyOutOfPolicyResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+        }
 
         if (accountingSection.menuItems.length > 0) {
             typeMenuSections.push(accountingSection);
@@ -5867,12 +6108,26 @@ function omitTravelApprovalMenuItems(sections: SearchTypeMenuSection[]): SearchT
 
 /** Removes the items that exist only for the flatNav beta */
 function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
-    return omitMenuItems(sections, flatNavOnlyMenuKeys);
+    return omitMenuItems(sections, FLAT_NAV_ONLY_SEARCH_KEYS);
 }
 
-/** Whether the search exists only for the flatNav beta */
-function isFlatNavOnlySearchKey(searchKey: SearchKey): boolean {
-    return flatNavOnlyMenuKeys.has(searchKey);
+/**
+ * Removes the suggested searches that exist only for a beta. The searches keep
+ * their lazy getters, because only the top level is copied.
+ */
+function omitSuggestedSearches(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, keysToOmit: ReadonlySet<SearchKey>): Partial<Record<SearchKey, SearchTypeMenuItem>> {
+    const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
+    for (const searchKey of ObjectUtils.typedKeys(suggestedSearches)) {
+        if (!keysToOmit.has(searchKey)) {
+            availableSearches[searchKey] = suggestedSearches[searchKey];
+        }
+    }
+    return availableSearches;
+}
+
+/** Removes the items that exist only for the flatNav and accountingWorkflows betas */
+function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
+    return omitMenuItems(sections, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
 }
 
 /**
@@ -5918,21 +6173,6 @@ function getSavedSearchIconName(query: string | undefined): SavedSearchIconName 
         return SAVED_SEARCH_FALLBACK_ICON_NAME;
     }
     return SAVED_SEARCH_TYPE_TO_ICON_NAME[type] ?? SAVED_SEARCH_FALLBACK_ICON_NAME;
-}
-
-function createBaseSavedSearchMenuItem(item: SaveSearchItem, key: string, index: number, title: string, isFocused: boolean): SavedSearchMenuItem {
-    return {
-        key,
-        title,
-        hash: key,
-        query: item.query,
-        shouldShowRightComponent: true,
-        focused: isFocused,
-        pendingAction: item.pendingAction,
-        disabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-        shouldIconUseAutoWidthStyle: true,
-        shouldUseNativeHoverEvents: true,
-    };
 }
 
 /**
@@ -6078,22 +6318,6 @@ function getHasOptions(translate: LocalizedTranslate, type: SearchDataTypes, con
     }
 }
 
-function collectViolationNamesForTransaction(violationNames: Set<string>, violations: ViolationsSnapshot['transactions'] | undefined, transactionID: string) {
-    const transactionViolations = violations?.[transactionID];
-    if (!transactionViolations?.length) {
-        return;
-    }
-
-    // Search and Insights apply the receipt rule within each snapshot, so an expense whose earlier snapshot has only
-    // receipt required still shows it here.
-    for (const violation of filterReceiptViolations(transactionViolations)) {
-        // Search, Insights and the CSV export skip the cash expense notice that only Classic records, so this column skips it too.
-        if (violation.name && violation.name !== CONST.VIOLATIONS.CASH_EXPENSE_WITH_NO_RECEIPT) {
-            violationNames.add(violation.name);
-        }
-    }
-}
-
 function formatTransactionViolationNames(violationNames: Set<string>, translate?: LocalizedTranslate): string | undefined {
     if (violationNames.size === 0) {
         return undefined;
@@ -6107,103 +6331,25 @@ function formatTransactionViolationNames(violationNames: Set<string>, translate?
         .join(', ');
 }
 
-function collectSubmittedViolationNamesForTransaction(violationNames: Set<string>, reportActions: OnyxTypes.ReportAction[], transactionID: string) {
-    for (const action of reportActions) {
-        // An expense added to a report that was already awaiting approval is not in that report's submit snapshot,
-        // so its violations live on their own add-expense-on-submitted action instead.
-        if (!isSubmittedAction(action) && !isSubmittedAndClosedAction(action) && !isAddExpenseOnSubmittedAction(action)) {
-            continue;
-        }
-
-        collectViolationNamesForTransaction(violationNames, getOriginalMessage(action)?.violations?.transactions, transactionID);
-    }
-}
-
-/**
- * Keeps only the actions that can hold a violations snapshot, in their original order. The collectors below skip
- * every other action, so passing this subset to getViolationsForTransaction gives the same result.
- */
-function getViolationSnapshotActions(reportActions: OnyxTypes.ReportAction[]): OnyxTypes.ReportAction[] {
-    return reportActions.filter(
-        (action) => isSubmittedAction(action) || isSubmittedAndClosedAction(action) || isAddExpenseOnSubmittedAction(action) || isApprovedAction(action) || isForwardedAction(action),
-    );
-}
-
-function collectApprovedViolationNamesForTransaction(violationNames: Set<string>, reportActions: OnyxTypes.ReportAction[], transactionID: string) {
-    for (const action of reportActions) {
-        if (!isApprovedAction(action) && !isForwardedAction(action)) {
-            continue;
-        }
-
-        collectViolationNamesForTransaction(violationNames, getOriginalMessage(action)?.violations?.transactions, transactionID);
-    }
-}
-
-/**
- * Collects a transaction's submitted violations from its report's submit actions.
- * A report can be submitted more than once, so this aggregates across every submit action,
- * dedupes by violation messages, and returns a comma-separated display string.
- * When `translate` is provided, violation identifiers are converted to localized short labels.
- *
- * Itemized receipt required supersedes receipt required within each submit action,
- * so both are shown only when they come from different submit actions.
- */
-function getSubmittedViolationsForTransaction(reportActions: OnyxTypes.ReportAction[] | undefined, transactionID: string | undefined, translate?: LocalizedTranslate): string | undefined {
-    if (!reportActions?.length || !transactionID) {
-        return undefined;
-    }
-
-    const violationNames = new Set<string>();
-    collectSubmittedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    return formatTransactionViolationNames(violationNames, translate);
-}
-
-/**
- * Collects a transaction's approved violations from its report's approved and forwarded actions.
- * A report can be approved or forwarded more than once, so this aggregates across every matching action,
- * dedupes by violation messages, and returns a comma-separated display string.
- * When `translate` is provided, violation identifiers are converted to localized short labels.
- *
- * Itemized receipt required supersedes receipt required within each approved or forwarded action,
- * so both are shown only when they come from different actions.
- */
-function getApprovedViolationsForTransaction(reportActions: OnyxTypes.ReportAction[] | undefined, transactionID: string | undefined, translate?: LocalizedTranslate): string | undefined {
-    if (!reportActions?.length || !transactionID) {
-        return undefined;
-    }
-
-    const violationNames = new Set<string>();
-    collectApprovedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    return formatTransactionViolationNames(violationNames, translate);
-}
-
 /**
  * Returns the names of the violations to show for a transaction based on the current `has` filter.
- * Submitted and approved snapshots are collected independently, then merged in a Set so
- * a search that includes both filters does not list the same violation twice.
+ * Submitted and approved violations are merged in a Set so a search that includes both filters
+ * does not list the same violation twice.
  */
-function getViolationNamesForTransaction(reportActions: OnyxTypes.ReportAction[] | undefined, transactionID: string | undefined, has: HasFilterValues | undefined): Set<string> {
-    const violationNames = new Set<string>();
-    if (!reportActions?.length || !transactionID) {
-        return violationNames;
-    }
-    if (has?.includes(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION)) {
-        collectSubmittedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    }
-    if (has?.includes(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION)) {
-        collectApprovedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    }
-    return violationNames;
+function getViolationNamesForTransaction(transaction: Pick<SearchTransaction, 'submittedViolations' | 'approvedViolations'>, has: HasFilterValues | undefined): Set<string> {
+    return new Set<string>([
+        ...(has?.includes(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION) ? (transaction.submittedViolations ?? []) : []),
+        ...(has?.includes(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION) ? (transaction.approvedViolations ?? []) : []),
+    ]);
 }
 
 /** Returns the violations to show for a transaction based on the current `has` filter, as one sorted label. */
 function getViolationsForTransaction(
-    reportActions: OnyxTypes.ReportAction[] | undefined,
-    transactionID: string | undefined,
+    transaction: Pick<SearchTransaction, 'submittedViolations' | 'approvedViolations'>,
     has: HasFilterValues | undefined,
     translate?: LocalizedTranslate,
 ): string | undefined {
-    return formatTransactionViolationNames(getViolationNamesForTransaction(reportActions, transactionID, has), translate);
+    return formatTransactionViolationNames(getViolationNamesForTransaction(transaction, has), translate);
 }
 
 /**
@@ -6518,6 +6664,11 @@ const FILTER_TO_SYNTAX_KEY = {
     [FILTER_KEYS.EXPORTED_BEFORE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
     [FILTER_KEYS.EXPORTED_RANGE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
 
+    [FILTER_KEYS.EXPORT_FAILED_ON]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+    [FILTER_KEYS.EXPORT_FAILED_AFTER]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+    [FILTER_KEYS.EXPORT_FAILED_BEFORE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+    [FILTER_KEYS.EXPORT_FAILED_RANGE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+
     [FILTER_KEYS.POSTED_ON]: CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     [FILTER_KEYS.POSTED_AFTER]: CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     [FILTER_KEYS.POSTED_BEFORE]: CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
@@ -6666,6 +6817,13 @@ const FILTER_VIEW_MAP = {
         filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.VIOLATION,
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.VIOLATION,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.VIOLATION,
+    },
+    [CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS]: {
+        labelKey: 'search.filters.excludedViolations',
+        icon: 'Flag',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXCLUDED_VIOLATIONS,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXCLUDED_VIOLATIONS,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXCLUDED_VIOLATIONS,
     },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE]: {
         labelKey: 'search.filters.travelType.label',
@@ -6989,6 +7147,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXPORTED,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXPORTED,
     },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED]: {
+        labelKey: 'search.filters.exportFailed',
+        icon: 'Export',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.EXPORT_FAILED,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.EXPORT_FAILED,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.EXPORT_FAILED,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED]: {
         labelKey: 'search.filters.posted',
         icon: 'Paycheck',
@@ -7010,7 +7175,7 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.REPORT_FIELD,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.REPORT_FIELD,
     },
-} satisfies Partial<Record<SyntaxFilterKey, FilterView>>;
+} satisfies Partial<Record<SyntaxFilterKey | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS, FilterView>>;
 
 function getDateDisplayValue(syntaxKey: SearchDateFilterKeys, form: Partial<SearchAdvancedFiltersForm>, translate: LocalizedTranslate, dateFnsLocale: DateFnsLocale | undefined): string {
     const key = getDateFilterKeys(syntaxKey);
@@ -7272,7 +7437,7 @@ function getDisplayValue(
         return form[key]?.map((receiptType) => translate(getReceiptTypeTranslationKey(receiptType))).join(', ');
     }
 
-    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT) {
+    if (key === FILTER_KEYS.VIOLATION || key === FILTER_KEYS.VIOLATION_NOT || key === FILTER_KEYS.EXCLUDED_VIOLATIONS) {
         return form[key]?.map((violationName) => getViolationDisplayName(violationName, translate)).join(', ');
     }
 
@@ -7564,11 +7729,13 @@ function getSingleSelectFilterOptions(filterKey: SearchAdvancedFiltersKey, trans
 
 /**
  * Options for the violation filter, sorted by translated label to match the autocomplete suggestions.
+ * Selected values the filter doesn't offer are listed too, so applying the picker doesn't drop them, e.g. a violation type excluded from Insights Top violations.
  */
-function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare']) {
-    return VIOLATION_FILTER_VALUES.map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName})).sort((first, second) =>
-        localeCompare(first.text, second.text),
-    );
+function getViolationFilterOptions(translate: LocalizedTranslate, localeCompare: LocaleContextProps['localeCompare'], selectedValues: readonly string[] = []) {
+    const violationNames = [...new Set([...VIOLATION_FILTER_VALUES, ...selectedValues])];
+    return violationNames
+        .map((violationName) => ({text: getViolationDisplayName(violationName, translate), value: violationName}))
+        .sort((first, second) => localeCompare(first.text, second.text));
 }
 
 function getMultiSelectFilterOptions(
@@ -7888,6 +8055,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.PAID_BY,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.WORKFLOW_STAGE,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.HANDLED_BY,
         }[groupBy];
 
         const defaultCustomColumns = {
@@ -7906,6 +8074,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.VIOLATION,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.PAID_BY,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.WORKFLOW_STAGE,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.HANDLED_BY,
         }[groupBy];
 
         const filteredVisibleColumns = customColumns ? visibleColumns.filter((column) => Object.values(customColumns).some((customColumn) => customColumn === column)) : [];
@@ -8053,7 +8222,7 @@ function getColumnsToShow({
     }
 
     const {moneyRequestReportActionsByTransactionID} = Array.isArray(data) ? {} : createReportActionsLookupMaps(data);
-    const updateColumns = (transaction: OnyxTypes.Transaction) => {
+    const updateColumns = (transaction: SearchTransaction) => {
         const transactionWithSearchFields = transaction as OnyxTypes.Transaction & {policy?: OnyxTypes.Policy; report?: OnyxTypes.Report};
         const transactionReport = transactionWithSearchFields.report ?? (Array.isArray(data) ? undefined : data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`]);
         const explicitTransactionPolicyID = [transactionReport?.policyID, transactionWithSearchFields.policy?.id].find(Boolean);
@@ -8091,8 +8260,7 @@ function getColumnsToShow({
 
         // Only show violations column when the query explicitly filters for those violations.
         if (shouldShowViolationsColumn && !isExpenseReportView && !Array.isArray(data)) {
-            const reportActions = Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`] ?? {});
-            if (getSubmittedViolationsForTransaction(reportActions, transaction.transactionID) || getApprovedViolationsForTransaction(reportActions, transaction.transactionID)) {
+            if (transaction.submittedViolations?.length || transaction.approvedViolations?.length) {
                 columns[CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS] = true;
             }
         }
@@ -8341,8 +8509,8 @@ function getSearchTableDataColumns(columns: SearchTableColumn[]): SearchColumnTy
  * than each keeping a copy: the two disagreeing is what makes a table scroll while it still has room, or reserve a band
  * of width at the end of the row that no column ever fills.
  */
-function getSearchTableRowInsetWidth(columnCount: number): number {
-    const {totalGapWidth, rowMarginWidth} = getSearchTableRowChromeWidths(columnCount);
+function getSearchTableRowInsetWidth(columnCount: number, pinnedGroupTrailingInset = 0): number {
+    const {totalGapWidth, rowMarginWidth} = getSearchTableRowChromeWidths(columnCount, pinnedGroupTrailingInset);
 
     return totalGapWidth + rowMarginWidth;
 }
@@ -8350,11 +8518,13 @@ function getSearchTableRowInsetWidth(columnCount: number): number {
 /**
  * Search row inset in the shape column resizing reads, so resizing works against the same room as the scroller. The
  * checkbox and the arrow are sized as columns of their own, so no selection width is reserved here.
+ *
+ * @param pinnedGroupTrailingInset Room the pinned group keeps after its last column, which the row spends like one more gap.
  */
-function getSearchTableRowChromeWidths(columnCount: number): RowChromeWidths {
+function getSearchTableRowChromeWidths(columnCount: number, pinnedGroupTrailingInset = 0): RowChromeWidths {
     return {
         selectionColumnWidth: 0,
-        totalGapWidth: Math.max(columnCount - 1, 0) * variables.searchTableColumnGap,
+        totalGapWidth: Math.max(columnCount - 1, 0) * variables.searchTableColumnGap + pinnedGroupTrailingInset,
         rowMarginWidth: variables.searchTableRowChromeWidth,
         rowPaddingWidth: 0,
     };
@@ -8366,6 +8536,7 @@ function getTableMinWidth(
     isActionColumnWide?: boolean,
     columnMinWidths?: Partial<Record<SearchTableColumn, number>>,
     shouldIncludeRowChrome = false,
+    pinnedGroupTrailingInset = 0,
 ) {
     // The row lays out every entry of `columns`, its checkbox and arrow included, as flex children of one gapped row, so
     // it spends a gap between each adjacent pair: one fewer than there are entries. Those gaps and the row's own margin
@@ -8375,7 +8546,7 @@ function getTableMinWidth(
     // table scrolls at all. Only a caller that also passes real column widths has the rest of the arithmetic right;
     // adding it on top of the estimates below, which already run several columns over, makes a table reserve room twice
     // and scroll while it still has space.
-    let minWidth = shouldIncludeRowChrome ? getSearchTableRowInsetWidth(columns.length) : variables.tableCheckboxColumnWidth;
+    let minWidth = shouldIncludeRowChrome ? getSearchTableRowInsetWidth(columns.length, pinnedGroupTrailingInset) : variables.tableCheckboxColumnWidth;
 
     for (const column of columns) {
         // The estimates below already allow for the checkbox and the arrow, so they only count once the row chrome does.
@@ -8938,13 +9109,17 @@ export {
     getSuggestedSearches,
     getSections,
     getSuggestedSearchesVisibility,
+    isApproveSuggestedByPolicies,
     getSortedSections,
     getSortedTransactionData,
     getViolationsFromSearchData,
     getTransactionsByReportID,
+    getChatReportForBulkPay,
     isTransactionMatchWithGroupItem,
     isTransactionGroupListItemType,
     isTransactionReportGroupListItemType,
+    isTransactionMemberGroupListItemType,
+    isTransactionCardGroupListItemType,
     isTransactionWithdrawalIDGroupListItemType,
     isCashBackWithdrawalGroup,
     isTransactionCategoryGroupListItemType,
@@ -8978,11 +9153,11 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    isFlatNavOnlySearchKey,
+    omitSuggestedSearches,
+    omitAccountingWorkflowsMenuItems,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,
-    createBaseSavedSearchMenuItem,
     getSavedSearchIconName,
     SAVED_SEARCH_FALLBACK_ICON_NAME,
     SAVED_SEARCH_ICON_NAMES,
@@ -9012,14 +9187,12 @@ export {
     getHasOptions,
     getHasOptionAvailability,
     getViolationFilterOptions,
-    getSubmittedViolationsForTransaction,
-    getApprovedViolationsForTransaction,
     getViolationNamesForTransaction,
     getViolationsForTransaction,
-    getViolationSnapshotActions,
     getSettlementStatus,
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
+    getExportCurrencyColumn,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,
@@ -9076,15 +9249,4 @@ export {
     SKIPPED_SEARCH_FILTERS,
     SEARCH_TYPE_MENU_ICON_NAMES,
 };
-export type {
-    SavedSearchMenuItem,
-    SearchTypeMenuSection,
-    SearchTypeMenuItem,
-    SearchDateModifier,
-    SearchDateModifierLower,
-    SearchGroupKey,
-    GroupBySection,
-    SearchFilter,
-    SearchDateRange,
-    SelectedGroupValueFilter,
-};
+export type {SearchTypeMenuSection, SearchTypeMenuItem, SearchDateModifier, SearchDateModifierLower, SearchGroupKey, GroupBySection, SearchFilter, SearchDateRange, SelectedGroupValueFilter};

@@ -7,11 +7,12 @@ import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import type {EdgeInsets} from 'react-native-safe-area-context';
 
-import React, {createContext, useContext, useState} from 'react';
+import React, {createContext, useContext, useState, useSyncExternalStore} from 'react';
 // eslint-disable-next-line no-restricted-imports -- The screen's insets replace the window's for everything under it, so they go in the library's own context.
 import {SafeAreaInsetsContext, SafeAreaListener} from 'react-native-safe-area-context';
 
 import type WindowSafeAreaInsetsProps from './types';
+import type {ScreenSafeAreaInsetsProps} from './types';
 
 type ScreenAndWindowInsets = {
     /** The window's insets */
@@ -27,11 +28,36 @@ type ScreenAndWindowInsets = {
  */
 const ScreenAndWindowInsetsContext = createContext<ScreenAndWindowInsets | null>(null);
 
+type SideInsets = Pick<EdgeInsets, 'left' | 'right'>;
+
+/** The side insets of the screens in the navigation stack, the same for all of them. Screens presented as native modals read them. */
+let navigationStackSideInsets: SideInsets = {left: 0, right: 0};
+const navigationStackSideInsetsListeners = new Set<() => void>();
+
+function setNavigationStackSideInsets({left, right}: EdgeInsets) {
+    if (navigationStackSideInsets.left === left && navigationStackSideInsets.right === right) {
+        return;
+    }
+    navigationStackSideInsets = {left, right};
+    for (const listener of navigationStackSideInsetsListeners) {
+        listener();
+    }
+}
+
+function subscribeToNavigationStackSideInsets(onChange: () => void) {
+    navigationStackSideInsetsListeners.add(onChange);
+    return () => {
+        navigationStackSideInsetsListeners.delete(onChange);
+    };
+}
+
+const getNavigationStackSideInsets = () => navigationStackSideInsets;
+
 function isSameInsets(first: EdgeInsets | null, second: EdgeInsets) {
     return first?.top === second.top && first.right === second.right && first.bottom === second.bottom && first.left === second.left;
 }
 
-function ScreenSafeAreaInsets({children}: ChildrenProps) {
+function ScreenSafeAreaInsets({children, isInNavigationStack = true}: ScreenSafeAreaInsetsProps) {
     const insetsOfOuterScreen = useContext(ScreenAndWindowInsetsContext);
     const windowInsets = useContext(SafeAreaInsetsContext);
     // Starts from the window's insets, so the first layout doesn't wait for the native view to report its own.
@@ -41,11 +67,23 @@ function ScreenSafeAreaInsets({children}: ChildrenProps) {
         return children;
     }
 
-    const screenAndWindowInsets = windowInsets && screenInsets ? {window: windowInsets, screen: screenInsets} : null;
+    // A native bar that is shown moves the top inset of its screen down to where the bar ends, even a transparent bar of
+    // no height. The only one the app shows holds the items of the vertical bar and takes no room from the screen, so
+    // the top inset never goes past the window's. Otherwise a screen would start lower than a modal opened from it.
+    const insets = screenInsets && windowInsets ? {...screenInsets, top: Math.min(screenInsets.top, windowInsets.top)} : screenInsets;
+    const screenAndWindowInsets = windowInsets && insets ? {window: windowInsets, screen: insets} : null;
+
     return (
-        <SafeAreaListener onChange={({insets}) => setScreenInsets((previousInsets) => (isSameInsets(previousInsets, insets) ? previousInsets : insets))}>
+        <SafeAreaListener
+            onChange={({insets: newInsets}) => {
+                if (isInNavigationStack) {
+                    setNavigationStackSideInsets(newInsets);
+                }
+                setScreenInsets((previousInsets) => (isSameInsets(previousInsets, newInsets) ? previousInsets : newInsets));
+            }}
+        >
             <ScreenAndWindowInsetsContext.Provider value={screenAndWindowInsets}>
-                <SafeAreaInsetsContext.Provider value={screenInsets}>{children}</SafeAreaInsetsContext.Provider>
+                <SafeAreaInsetsContext.Provider value={insets}>{children}</SafeAreaInsetsContext.Provider>
             </ScreenAndWindowInsetsContext.Provider>
         </SafeAreaListener>
     );
@@ -65,5 +103,22 @@ function WindowSafeAreaInsets({children, shouldKeepScreenSideInsets = false}: Wi
     return <SafeAreaInsetsContext.Provider value={modalInsets}>{children}</SafeAreaInsetsContext.Provider>;
 }
 
+/**
+ * Gives a screen presented as a native modal, like onboarding, the side insets of the screens in the navigation stack.
+ * In Split View only those get the vertical bar's inset, so the modal would have no room for its own bar.
+ */
+function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
+    const insets = useContext(SafeAreaInsetsContext);
+    const navigationStackInsets = useSyncExternalStore(subscribeToNavigationStackSideInsets, getNavigationStackSideInsets, getNavigationStackSideInsets);
+
+    if (!insets) {
+        return children;
+    }
+
+    // Outside Split View the modal's own insets already include the bar, so the larger of the two is used.
+    const modalInsets = {...insets, left: Math.max(insets.left, navigationStackInsets.left), right: Math.max(insets.right, navigationStackInsets.right)};
+    return <SafeAreaInsetsContext.Provider value={modalInsets}>{children}</SafeAreaInsetsContext.Provider>;
+}
+
 export default ScreenSafeAreaInsets;
-export {WindowSafeAreaInsets};
+export {WindowSafeAreaInsets, NavigationStackSideSafeAreaInsets};

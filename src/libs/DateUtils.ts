@@ -106,13 +106,14 @@ function getWeekStartsOn(): WeekDay {
     return CONST.WEEK_STARTS_ON;
 }
 
+/** The last day of the week, indexed by the first day of the week: the day before it, with Sunday (0) wrapping round to Saturday (6) */
+const WEEK_ENDS_ON_BY_WEEK_STARTS_ON = [6, 0, 1, 2, 3, 4, 5] as const satisfies readonly WeekDay[];
+
 /**
  * Get the day of the week that the week ends on
  */
 function getWeekEndsOn(): WeekDay {
-    const weekStartsOn = getWeekStartsOn();
-
-    return weekStartsOn === 0 ? 6 : ((weekStartsOn - 1) as WeekDay);
+    return WEEK_ENDS_ON_BY_WEEK_STARTS_ON[getWeekStartsOn()];
 }
 
 /**
@@ -417,6 +418,9 @@ function startCurrentDateUpdater() {
 
 function getCurrentTimezone(timezone: Timezone): Required<Timezone> {
     const automatic = timezone.automatic ?? false;
+    // The device can report any IANA name, including ones missing from TIMEZONES such as `UTC`, and today those are kept as they are.
+    // Typing them truthfully means widening `Timezone.selected`, which every timezone reader shares: `SelectedTimezone` has 65 uses in 19 source files, and 22 files read `timezone.selected`.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const currentTimezone = automatic ? formatToSupportedTimezone({selected: Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone}).selected : undefined;
     return {selected: currentTimezone ?? timezone.selected ?? (CONST.DEFAULT_TIME_ZONE.selected as SelectedTimezone), automatic};
 }
@@ -1190,6 +1194,22 @@ function formatAverageDuration(
     return formatInUnit(roundTo(CONST.DATE.SECONDS_PER_DAY, MAX_AVERAGE_DURATION_FRACTION_DIGITS), 'common.dayCount', 'common.dayAbbreviation');
 }
 
+/** Below this many hours, a handling time reads as "<0.1 hours" rather than rounding to zero */
+const MIN_WRITTEN_HANDLING_HOURS = 0.1;
+
+/** Writes how long a workflow stage took in the viewer's locale: "<0.1 hours" when shorter than that, hours under a day, e.g. "2.4 hours", and days otherwise, e.g. "4.2 days". */
+function formatHandlingTime(durationInSeconds: number, translateParam: LocaleContextProps['translate'], numberFormat: LocaleContextProps['numberFormat']): string {
+    if (durationInSeconds >= CONST.DATE.SECONDS_PER_DAY) {
+        return formatAverageDuration(durationInSeconds, translateParam, numberFormat);
+    }
+    const exactHours = durationInSeconds / CONST.DATE.SECONDS_PER_HOUR;
+    if (exactHours < MIN_WRITTEN_HANDLING_HOURS) {
+        return translateParam('insightsPage.handledBy.lessThanHours', numberFormat(MIN_WRITTEN_HANDLING_HOURS, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS}));
+    }
+    const hours = Number(exactHours.toFixed(MAX_AVERAGE_DURATION_FRACTION_DIGITS));
+    return translateParam('common.hourCount', {count: hours, formattedCount: numberFormat(hours, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS})});
+}
+
 const TIME_UNIT_PADDING = 2; // Pad time units to 2 digits (e.g., "09" instead of "9")
 
 /**
@@ -1365,7 +1385,14 @@ const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, f
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone as SelectedTimezone], formatStr, options);
+        const backwardTimezones: Partial<Record<string, string>> = timezoneNewToBackwardMap;
+        // Own keys only: a zone name such as `constructor` would otherwise find a built-in object member
+        const backwardTimezone = Object.hasOwn(backwardTimezones, timeZone) ? backwardTimezones[timeZone] : undefined;
+        if (backwardTimezone === undefined) {
+            // With no older name for the zone, format at UTC, so the time and its zone label (z, zzz) both say UTC
+            return formatInTimeZone(date, 'UTC', formatStr, options);
+        }
+        return formatInTimeZone(date, backwardTimezone, formatStr, options);
     }
 };
 
@@ -1527,19 +1554,30 @@ function isDateStringInMonth(dateString: string, year: number, month: number): b
     return datePart >= monthRange.start && datePart <= monthRange.end;
 }
 
-/** Returns a compact date label, e.g. "Sep 15, ’26", or "Sep 15" when the year is left out. */
+/** Returns a localized compact date label, e.g. "Sep 15, 26", or "Sep 15" when the year is left out. */
 function getShortFormattedDayForSearch(day: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(parse(day, 'yyyy-MM-dd', new Date()), shouldShowYear ? 'MMM d, ’yy' : 'MMM d', {locale: dateFnsLocale});
+    const date = parse(day, CONST.DATE.FNS_FORMAT_STRING, new Date());
+    // Let the locale place and punctuate the compact year rather than imposing the English apostrophe.
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldShowYear ? '2-digit' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
+}
+
+/** Formats a calendar date as a full month and year in the language's order, e.g. September 2025. */
+function formatToMonthYear(date: Date, dateFnsLocale: DateFnsLocale | undefined): string {
+    return getDateTimeFormatter(dateFnsLocale, {month: 'long', year: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /** Returns a month label, e.g. "September 2025". */
 function getFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined): string {
-    return format(new Date(year, month - 1, 1), 'LLLL yyyy', {locale: dateFnsLocale});
+    return formatToMonthYear(new Date(year, month - 1, 1), dateFnsLocale);
 }
 
-/** Returns a compact month label, e.g. "Sep ’25". */
+/** Returns a localized compact month label, e.g. "Sep 25". */
 function getShortFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(new Date(year, month - 1, 1), shouldShowYear ? 'LLL ’yy' : 'LLL', {locale: dateFnsLocale});
+    const date = new Date(year, month - 1, 1);
+    if (!shouldShowYear) {
+        return format(date, 'LLL', {locale: dateFnsLocale});
+    }
+    return getDateTimeFormatter(dateFnsLocale, {month: 'short', year: '2-digit', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /**
@@ -1716,6 +1754,7 @@ const DateUtils = {
     getFormattedDurationBetweenDates,
     getFormattedDuration,
     formatAverageDuration,
+    formatHandlingTime,
     getAverageDurationTickStep,
     formatCountdownTimer,
     isFutureDay,
@@ -1734,6 +1773,7 @@ const DateUtils = {
     getWeekDateRange,
     isDateStringInMonth,
     getShortFormattedDayForSearch,
+    formatToMonthYear,
     getFormattedMonthForSearch,
     getShortFormattedMonthForSearch,
     getFormattedDateRangeForSearch,

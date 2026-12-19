@@ -44,7 +44,7 @@ describe('Bill Pay search', () => {
 
     it.each([
         [CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.SUBMITTED, CONST.SEARCH.ACTION_TYPES.APPROVE],
-        [CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED, CONST.SEARCH.ACTION_TYPES.VIEW],
+        [CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED, CONST.SEARCH.ACTION_TYPES.PAY],
     ] as const)('shows the Bills table action for state %s and status %s', (stateNum, statusNum, expectedAction) => {
         // Given an accessible bill whose approver is the current user.
         const vendorAccountID = 456;
@@ -74,10 +74,10 @@ describe('Bill Pay search', () => {
             approvalRulesByPolicyID: undefined,
             conciergeReportID: undefined,
             dateFnsLocale: undefined,
-            reportAttributesDerivedValue: {},
+            reportAttributes: {},
         });
 
-        // Then the table offers Approve before approval, and only View after it because bills can't be paid in NewDot yet.
+        // Then the table offers Approve before approval and Pay only after approval.
         expect(sections.filter(isTransactionReportGroupListItemType)).toEqual([expect.objectContaining({reportID: bill.reportID, action: expectedAction})]);
     });
 
@@ -199,7 +199,7 @@ describe('Bill Pay search', () => {
             approvalRulesByPolicyID: undefined,
             conciergeReportID: undefined,
             dateFnsLocale: undefined,
-            reportAttributesDerivedValue: {},
+            reportAttributes: {},
         });
         const reports = sections.filter(isTransactionReportGroupListItemType);
         expect(reports).toHaveLength(1);

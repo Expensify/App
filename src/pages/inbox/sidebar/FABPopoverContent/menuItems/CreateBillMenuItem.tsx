@@ -3,7 +3,6 @@ import useCanCreateBill from '@hooks/useCanCreateBill';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
@@ -20,7 +19,6 @@ function CreateBillMenuItem() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['InvoiceGeneric']);
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const canCreateBill = useCanCreateBill();
     return (
         <FABFocusableMenuItem
@@ -30,7 +28,6 @@ function CreateBillMenuItem() {
             icon={icons.InvoiceGeneric}
             title={translate('billPay.createBill')}
             onPress={() => interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session)}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
         />
     );
 }
