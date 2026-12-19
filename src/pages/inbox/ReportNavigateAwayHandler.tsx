@@ -189,11 +189,13 @@ function ReportNavigateAwayHandler() {
         const onyxReportID = report?.reportID;
         const prevOnyxReportID = prevReport?.reportID;
         const wasReportRemoved = !!prevOnyxReportID && prevOnyxReportID === reportIDFromRoute && !onyxReportID;
+        // The effect below moves the screen of a replaced report to the preexisting one
+        const isReplaced = getMovedReportID(reportIDFromRoute) !== reportIDFromRoute;
         const isRemovalExpectedForReportType =
             isEmpty(report) &&
+            !isReplaced &&
             (isMoneyRequest(prevReport) ||
-                // The effect below moves the screen of a replaced expense report to the preexisting one
-                (isMoneyRequestReport(prevReport) && getMovedReportID(reportIDFromRoute) === reportIDFromRoute) ||
+                isMoneyRequestReport(prevReport) ||
                 // Own workspace chats are excluded: a vacation delegate split sends a temporary
                 // Onyx SET that wipes the report — the chat was never intentionally removed.
                 // See issue #84248.

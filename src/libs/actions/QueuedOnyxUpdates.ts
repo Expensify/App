@@ -1,4 +1,5 @@
 import Log from '@libs/Log';
+import {isUpdateOfReports} from '@libs/PreexistingReportIDMapping';
 import {endOperation, startOperation} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONFIG from '@src/CONFIG';
@@ -12,13 +13,17 @@ import Onyx from 'react-native-onyx';
 
 // In this file we manage a queue of Onyx updates while the SequentialQueue is processing. There are functions to get the updates and clear the queue after saving the updates in Onyx.
 
+const REPORT_COLLECTIONS = [ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_METADATA, ONYXKEYS.COLLECTION.REPORT_ACTIONS];
+
 let queuedOnyxUpdates: AnyOnyxUpdate[] = [];
+let queuedRollbackUpdates = new Set<AnyOnyxUpdate>();
+let queuedCreatedReportIDs = new Set<string>();
 let currentAccountID: number | undefined;
 
-type PreexistingReportsMove = (updates: AnyOnyxUpdate[]) => AnyOnyxUpdate[];
+type PreexistingReportsMove = (updates: AnyOnyxUpdate[], rollbackUpdates: ReadonlySet<AnyOnyxUpdate>) => AnyOnyxUpdate[];
 let moveToPreexistingReports: PreexistingReportsMove | undefined;
 
-/** Registered by replaceOptimisticReportWithActualReport, because importing it here would be a dependency cycle. */
+/** Registered at startup, because importing it here would be a dependency cycle. */
 function registerPreexistingReportsMove(move: PreexistingReportsMove) {
     moveToPreexistingReports = move;
 }
@@ -55,6 +60,30 @@ function queueOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate<TKey>>
     return Promise.resolve();
 }
 
+/** Queues the updates of a rejected request, so the flush can tell a report removed by its rollback from one that was deleted. */
+function queueRollbackOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate<TKey>>): Promise<void> {
+    for (const update of updates) {
+        queuedRollbackUpdates.add(update);
+    }
+    return queueOnyxUpdates(updates);
+}
+
+/** Records the reports an accepted request created, which are the ones it would have removed if the server had rejected it. */
+function queueCreatedReports(failureData: AnyOnyxUpdate[] | undefined) {
+    for (const update of failureData ?? []) {
+        const key = String(update.key);
+        if (update.value !== null || !key.startsWith(ONYXKEYS.COLLECTION.REPORT)) {
+            continue;
+        }
+        queuedCreatedReportIDs.add(key.slice(ONYXKEYS.COLLECTION.REPORT.length));
+    }
+}
+
+/** Expenses duplicated together all create the same chat, so a rejected one must not remove the chat that an accepted one created. */
+function isRollbackOfCreatedReport(update: AnyOnyxUpdate, rollbackUpdates: ReadonlySet<AnyOnyxUpdate>, createdReportIDs: ReadonlySet<string>): boolean {
+    return update.value === null && rollbackUpdates.has(update) && REPORT_COLLECTIONS.some((collectionKey) => isUpdateOfReports(update, collectionKey, createdReportIDs));
+}
+
 /**
  * Returns a promise that settles when the currently queued updates are flushed to Onyx, or an already-resolved
  * promise when nothing is queued.
@@ -65,11 +94,15 @@ function getCurrentFlushPromise(): Promise<void> {
 
 function flushQueue(): Promise<void> {
     let copyUpdates = [...queuedOnyxUpdates];
+    const rollbackUpdates = queuedRollbackUpdates;
+    const createdReportIDs = queuedCreatedReportIDs;
     const resolveCurrentFlush = resolveFlushPromise;
     const rejectCurrentFlush = rejectFlushPromise;
 
     // Clear queue immediately to prevent race conditions with new updates during Onyx processing
     queuedOnyxUpdates = [];
+    queuedRollbackUpdates = new Set();
+    queuedCreatedReportIDs = new Set();
     flushPromise = null;
     resolveFlushPromise = undefined;
     rejectFlushPromise = undefined;
@@ -95,7 +128,8 @@ function flushQueue(): Promise<void> {
 
         copyUpdates = copyUpdates.filter((update) => preservedKeys.has(update.key as OnyxKey));
     }
-    copyUpdates = moveToPreexistingReports?.(copyUpdates) ?? copyUpdates;
+    copyUpdates = copyUpdates.filter((update) => !isRollbackOfCreatedReport(update, rollbackUpdates, createdReportIDs));
+    copyUpdates = moveToPreexistingReports?.(copyUpdates, rollbackUpdates) ?? copyUpdates;
     // Each request's operation (see Request.ts) ended when its response was queued, and applying the queued updates is separate work that can cause frame drops, so it needs its own operation.
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
@@ -120,4 +154,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty, registerPreexistingReportsMove};
+export {queueOnyxUpdates, queueRollbackOnyxUpdates, queueCreatedReports, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty, registerPreexistingReportsMove};

@@ -61,6 +61,48 @@ describe('PreexistingReportIDMapping', () => {
         ]);
     });
 
+    it('removes the preexisting report when the server confirms a deletion, but not when it rejects a request', () => {
+        // Given a write that removes the replaced report, like leaving a group chat from a screen that still has the old ID
+        const key = `${ONYXKEYS.COLLECTION.REPORT}${OPTIMISTIC_REPORT_ID}`;
+        const removal = {onyxMethod: Onyx.METHOD.MERGE, key, value: null};
+        const onyxData = {
+            optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {reportID: null, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}}],
+            successData: [removal],
+            failureData: [removal],
+        };
+
+        // When it is saved
+        const replaced = replaceMovedReportIDsInOnyxData(onyxData);
+
+        // Then success removes the preexisting report, because the optimistic data already closed it and cleared its ID
+        const preexistingKey = `${ONYXKEYS.COLLECTION.REPORT}${PREEXISTING_REPORT_ID}`;
+        expect(replaced.optimisticData).toEqual([expect.objectContaining({key: preexistingKey})]);
+        expect(replaced.successData).toEqual([{...removal, key: preexistingKey}]);
+
+        // Then failure leaves the preexisting report alone, because only the optimistic one may be rolled back
+        expect(replaced.failureData).toEqual([removal]);
+    });
+
+    it('removes the messages of a deleted report only after the server confirms the deletion', () => {
+        // Given a deletion that was built before the report was replaced, and clears its messages right away
+        const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OPTIMISTIC_REPORT_ID}`;
+        const removal = {onyxMethod: Onyx.METHOD.SET, key, value: null};
+        const onyxData = {
+            optimisticData: [removal],
+            successData: [{onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${OPTIMISTIC_REPORT_ID}`, value: null}],
+        };
+
+        // When it is saved
+        const replaced = replaceMovedReportIDsInOnyxData(onyxData);
+
+        // Then the messages of the preexisting report stay until then, because the app couldn't bring them back after a rejection
+        expect(replaced.optimisticData).toEqual([removal]);
+        expect(replaced.successData).toEqual([
+            {...removal, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PREEXISTING_REPORT_ID}`},
+            {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${PREEXISTING_REPORT_ID}`, value: null},
+        ]);
+    });
+
     it('saves no empty message list when a write only adds the created message', () => {
         // Given a write that creates the replaced report, and only has its created message
         const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OPTIMISTIC_REPORT_ID}`;

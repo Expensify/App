@@ -149,6 +149,10 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
             for (const [index, persistedRequest] of PersistedRequests.getAll().entries()) {
                 const persistedRequestClone = clone(persistedRequest);
                 persistedRequestClone.data = deepReplaceKeysAndValues(persistedRequest.data, oldReportID, preexistingReportID);
+                // The page is looked up in the answer by this ID
+                if ('resourceID' in persistedRequestClone && persistedRequestClone.resourceID === oldReportID) {
+                    persistedRequestClone.resourceID = preexistingReportID;
+                }
                 PersistedRequests.update(index, persistedRequestClone);
             }
         }

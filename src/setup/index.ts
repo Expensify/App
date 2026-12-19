@@ -8,7 +8,9 @@ import registerReportActionsPagination from '@libs/registerReportActionsPaginati
 
 import {setDeviceID} from '@userActions/Device';
 import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
+import moveToPreexistingReports from '@userActions/moveToPreexistingReports';
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
+import {registerPreexistingReportsMove} from '@userActions/QueuedOnyxUpdates';
 import {deferReportAttributesCompute} from '@userActions/ReportAttributesCompute';
 import {resetActiveTransactionIDsAfterReload} from '@userActions/TransactionThreadNavigation';
 
@@ -28,6 +30,8 @@ const enableDevTools = Config?.USE_REDUX_DEVTOOLS === 'true';
 
 export default function () {
     registerMiddlewares();
+
+    registerPreexistingReportsMove(moveToPreexistingReports);
 
     telemetry();
 

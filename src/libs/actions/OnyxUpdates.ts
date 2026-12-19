@@ -22,7 +22,7 @@ import Onyx from 'react-native-onyx';
 
 import {getResetSignInFlowUpdate, signOutFromOldDot} from './HybridApp';
 import notifySearchOfTransactionWrites from './notifySearchOfTransactionWrites';
-import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, queueOnyxUpdates} from './QueuedOnyxUpdates';
+import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, queueCreatedReports, queueOnyxUpdates, queueRollbackOnyxUpdates} from './QueuedOnyxUpdates';
 
 // This key needs to be separate from ONYXKEYS.ONYX_UPDATES_FROM_SERVER so that it can be updated without triggering the callback when the server IDs are updated. If that
 // callback were triggered it would lead to duplicate processing of server updates.
@@ -188,8 +188,15 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
             return Promise.resolve();
         })
         .then(() => {
+            const isRejected = response.jsonCode !== CONST.JSON_CODE.SUCCESS;
+            if (shouldQueueUpdates && !isRejected) {
+                queueCreatedReports(request.failureData);
+            }
             const requestUpdates = getRequestUpdates(request, response);
-            return requestUpdates.length > 0 ? updateHandler(requestUpdates) : Promise.resolve();
+            if (requestUpdates.length === 0) {
+                return Promise.resolve();
+            }
+            return shouldQueueUpdates && isRejected ? queueRollbackOnyxUpdates(requestUpdates) : updateHandler(requestUpdates);
         })
         .then(finishApplying);
 }

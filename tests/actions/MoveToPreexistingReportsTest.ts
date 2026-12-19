@@ -1,9 +1,10 @@
 import {bulkDuplicateExpenses} from '@libs/actions/IOU/Duplicate';
 import {commitTrackExpense, planTrackExpense, trackExpense} from '@libs/actions/IOU/TrackExpense';
 import type {CreateTrackExpenseParams} from '@libs/actions/IOU/types/CreateTrackExpenseParams';
+import moveToPreexistingReports from '@libs/actions/moveToPreexistingReports';
 import * as PersistedRequests from '@libs/actions/PersistedRequests';
-import {flushQueue, queueOnyxUpdates} from '@libs/actions/QueuedOnyxUpdates';
-import {openReport, readNewestAction} from '@libs/actions/Report';
+import {flushQueue, queueOnyxUpdates, registerPreexistingReportsMove} from '@libs/actions/QueuedOnyxUpdates';
+import {deleteAppReport, openReport, readNewestAction} from '@libs/actions/Report';
 import {paginate, write} from '@libs/API';
 import type {AddCommentOrAttachmentParams, OpenReportParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -164,6 +165,7 @@ async function getReportActions(reportID: string): Promise<ReportAction[]> {
 describe('moving the data of optimistic reports to the preexisting reports', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
+        registerPreexistingReportsMove(moveToPreexistingReports);
     });
 
     beforeEach(async () => {
@@ -325,6 +327,26 @@ describe('moving the data of optimistic reports to the preexisting reports', () 
         // Then later expenses use the preexisting self DM, because the rejected copy must not stop the optimistic one from being replaced
         expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(preexistingReportID);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`)).toBeUndefined();
+    });
+
+    it.each(['Expense A', 'Expense B', 'Expense C'])('keeps the accepted copies of a bulk duplicate in a new self DM when the server rejects %s', async (failingMerchant) => {
+        // Given a user without a self DM on the server, so the server creates it with the ID of the app, and rejects one of the copies
+        jest.spyOn(HttpUtils, 'xhr').mockImplementation((command, data) => Promise.resolve({jsonCode: data?.merchant === failingMerchant ? 404 : CONST.JSON_CODE.SUCCESS}));
+        setForceOffline(true);
+        bulkDuplicateTestExpenses(['Expense A', 'Expense B', 'Expense C']);
+        await waitForQueue();
+        const reportID = (await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)) ?? '';
+
+        // When the queue drains
+        setForceOffline(false);
+        SequentialQueue.flush();
+        await waitForQueue();
+
+        // Then every copy is still there and only the rejected one has an error, because the other ones are on the server
+        const expenses = (await getReportActions(reportID)).filter(isMoneyRequestAction);
+        expect(expenses).toHaveLength(3);
+        expect(expenses.filter((action) => !!action.errors)).toHaveLength(1);
+        expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reportID).toBe(reportID);
     });
 
     it('creates another self DM for an expense tracked after the first creation failed', async () => {
@@ -660,6 +682,114 @@ describe('moving the data of optimistic reports to the preexisting reports', () 
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`)).toBeUndefined();
     });
 
+    it('keeps the messages of a replaced thread when the server rejects its deletion', async () => {
+        // Given an optimistic thread with a comment
+        const threadReportID = generateTestReportID();
+        const preexistingReportID = generateTestReportID();
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}` as const;
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}` as const;
+        const thread: Report = {...createRandomReport(1, undefined), reportID: threadReportID, parentReportID: '411', parentReportActionID: '412'};
+        const comment: ReportAction = {...createRandomReportAction(1), reportActionID: '413', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT};
+        await setReportData({reports: [thread], reportActions: {[threadReportID]: [comment]}});
+
+        // Given a server that already has that thread, and rejects the deletion of its expense
+        jest.spyOn(HttpUtils, 'xhr').mockImplementation((command) =>
+            Promise.resolve(
+                command === WRITE_COMMANDS.OPEN_REPORT
+                    ? {jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {preexistingReportID}}]}
+                    : {jsonCode: 404},
+            ),
+        );
+
+        // When the user opens the thread and deletes the expense before the queue drains
+        setForceOffline(true);
+        write(WRITE_COMMANDS.OPEN_REPORT, createMock<OpenReportParams>({reportID: threadReportID}), {});
+        write(
+            WRITE_COMMANDS.DELETE_MONEY_REQUEST,
+            {transactionID: '414', reportActionID: '412'},
+            {
+                optimisticData: [
+                    {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportID: null}},
+                    {onyxMethod: Onyx.METHOD.SET, key: actionsKey, value: null},
+                ],
+                failureData: [
+                    {onyxMethod: Onyx.METHOD.SET, key: reportKey, value: thread},
+                    {onyxMethod: Onyx.METHOD.SET, key: actionsKey, value: {[comment.reportActionID]: comment}},
+                ],
+            },
+        );
+        await waitForQueue();
+        setForceOffline(false);
+        SequentialQueue.flush();
+        await waitForQueue();
+
+        // Then the restored thread still shows its comment, because the thread wasn't replaced
+        expect((await getOnyxValue(reportKey))?.reportID).toBe(threadReportID);
+        expect((await getReportActions(threadReportID)).map(({reportActionID}) => reportActionID)).toEqual([comment.reportActionID]);
+        expect(await getReportActions(preexistingReportID)).toHaveLength(0);
+    });
+
+    it('does not bring back a replaced thread that was deleted together with its report', async () => {
+        // Given an optimistic thread in the expense report of another member
+        const expenseReportID = generateTestReportID();
+        const threadReportID = generateTestReportID();
+        const preexistingReportID = generateTestReportID();
+        const expenseReport: Report = {...createRandomReport(1, undefined), reportID: expenseReportID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: ACCOUNT_ID + 1};
+        const iouAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+            reportActionID: '401',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            childReportID: threadReportID,
+            created: '2026-01-01 00:00:00.000',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Expense', text: 'Expense'}],
+            originalMessage: {amount: 100, currency: CONST.CURRENCY.USD, IOUTransactionID: '402', type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+        };
+        await setReportData({
+            reports: [expenseReport, {...createRandomReport(2, undefined), reportID: threadReportID, parentReportID: expenseReportID, parentReportActionID: iouAction.reportActionID}],
+            reportActions: {
+                [expenseReportID]: [iouAction],
+                [threadReportID]: [{...createRandomReportAction(1), reportActionID: '403', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}],
+            },
+        });
+
+        // Given a server that already has that thread, and removes it together with the report
+        jest.spyOn(HttpUtils, 'xhr').mockImplementation((command) => {
+            const onyxData: AnyOnyxUpdate[] =
+                command === WRITE_COMMANDS.OPEN_REPORT
+                    ? [
+                          {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, value: {preexistingReportID}},
+                          {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, value: {reportID: preexistingReportID}},
+                      ]
+                    : [{onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, value: null}];
+            return Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS, onyxData});
+        });
+
+        // When an admin opens the thread and deletes the report before the queue drains
+        setForceOffline(true);
+        write(WRITE_COMMANDS.OPEN_REPORT, createMock<OpenReportParams>({reportID: threadReportID}), {});
+        deleteAppReport({
+            report: expenseReport,
+            reportActions: {[iouAction.reportActionID]: iouAction},
+            parentReportAction: undefined,
+            selfDMReport: undefined,
+            currentUserEmailParam: EMAIL,
+            currentUserAccountIDParam: ACCOUNT_ID,
+            reportTransactions: {},
+            allTransactionViolations: {},
+            bankAccountList: {},
+            delegateAccountID: undefined,
+            isChatReportArchived: false,
+        });
+        await waitForQueue();
+        setForceOffline(false);
+        SequentialQueue.flush();
+        await waitForQueue();
+
+        // Then both threads are gone, because the admin lost access to them with the report
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`)).toBeUndefined();
+        expect(await getReportActions(preexistingReportID)).toHaveLength(0);
+    });
+
     it('queues one read and one open request for a chat that the server already answered', async () => {
         // Given an optimistic chat the server answered with a preexisting one, and no connection
         const reportID = generateTestReportID();
@@ -734,6 +864,27 @@ describe('moving the data of optimistic reports to the preexisting reports', () 
         await waitForBatchedUpdates();
 
         // Then both IDs match, because the page is looked up in the answer by the resource ID
+        const request = PersistedRequests.getAll().find(({command}) => command === WRITE_COMMANDS.OPEN_REPORT);
+        expect(request).toEqual(expect.objectContaining({data: expect.objectContaining({reportID: preexistingReportID}), resourceID: preexistingReportID}));
+    });
+
+    it('saves the messages of a page under the preexisting report when the page was requested before the answer', async () => {
+        // Given an optimistic self DM that is opened while the expense that creates it is still queued
+        const preexistingReportID = generateTestReportID();
+        mockServer(preexistingReportID, {shouldDropConnectionAfterFirstAnswer: true});
+        setForceOffline(true);
+        trackTestExpense('Expense A');
+        await waitForQueue();
+        const reportID = (await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)) ?? '';
+        paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, createMock<OpenReportParams>({reportID}), {}, {resourceID: reportID});
+        await waitForQueue();
+
+        // When the server answers the expense with the preexisting self DM
+        setForceOffline(false);
+        SequentialQueue.flush();
+        await waitForQueue();
+
+        // Then both IDs of the queued request change, because the page is looked up in the answer by the resource ID
         const request = PersistedRequests.getAll().find(({command}) => command === WRITE_COMMANDS.OPEN_REPORT);
         expect(request).toEqual(expect.objectContaining({data: expect.objectContaining({reportID: preexistingReportID}), resourceID: preexistingReportID}));
     });

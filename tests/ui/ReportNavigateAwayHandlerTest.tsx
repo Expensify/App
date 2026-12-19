@@ -17,6 +17,7 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomReportAction from '../utils/collections/reportActions';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -25,6 +26,7 @@ const PARENT_REPORT_ID = '100';
 const CONCIERGE_REPORT_ID = '300';
 const PREEXISTING_REPORT_ID = '400';
 const REPLACED_REPORT_ID = '7400000000000001';
+const EXPENSE_ACTION_ID = '1';
 
 let mockReportID = THREAD_REPORT_ID;
 const mockSetParams = jest.fn();
@@ -193,6 +195,43 @@ describe('ReportNavigateAwayHandler', () => {
 
         // Then the screen moves to the preexisting expense report instead of the parent chat, where a deleted one sends the user
         expect(mockSetParams.mock.calls).toEqual([[{reportID: PREEXISTING_REPORT_ID}]]);
+        expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
+    it('shows the preexisting expense thread without closing modals when the optimistic one is replaced', async () => {
+        // Given an optimistic thread of an expense
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        registerMovedReportID(REPLACED_REPORT_ID, PREEXISTING_REPORT_ID);
+        mockReportID = REPLACED_REPORT_ID;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, {reportID: PARENT_REPORT_ID, type: CONST.REPORT.TYPE.IOU});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
+                [EXPENSE_ACTION_ID]: {
+                    ...createRandomReportAction(1),
+                    reportActionID: EXPENSE_ACTION_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUReportID: PARENT_REPORT_ID, IOUTransactionID: '1'},
+                },
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPLACED_REPORT_ID}`, {
+                reportID: REPLACED_REPORT_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: PARENT_REPORT_ID,
+                parentReportActionID: EXPENSE_ACTION_ID,
+            });
+        });
+        renderHandler(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the server replaces it and it is removed
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPLACED_REPORT_ID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the thread moves, because closing the hold page over it would lose the reason the user typed
+        expect(mockSetParams.mock.calls).toEqual([[{reportID: PREEXISTING_REPORT_ID}]]);
+        expect(dismissModalSpy).not.toHaveBeenCalled();
         expect(navigateSpy).not.toHaveBeenCalled();
     });
 });

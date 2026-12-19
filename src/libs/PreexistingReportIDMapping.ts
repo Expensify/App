@@ -37,6 +37,7 @@ function getMovedReportID(reportID: string | undefined): string | undefined {
     return reportID ? (movedReportIDs.get(reportID) ?? reportID) : reportID;
 }
 
+/** This also covers text the user typed, because the server never has the optimistic report and a link to it would open nothing. */
 function replaceReportIDs(target: Record<string, unknown>, reportIDs: ReadonlyMap<string, string>): Record<string, unknown> {
     if (reportIDs.size === 0) {
         return target;
@@ -60,7 +61,7 @@ function replaceReportIDsInRequestData(data: Record<string, unknown>): Record<st
 function replaceReportIDsInUpdate(update: AnyOnyxUpdate, reportIDs: ReadonlyMap<string, string>): AnyOnyxUpdate {
     const oldKey: unknown = update.key;
     const oldValue: unknown = update.value;
-    // Removing data of the optimistic report must never remove the preexisting one
+    // This can be the rollback of a rejected request, which must never remove the preexisting report
     if (oldValue === null || oldValue === undefined) {
         return update;
     }
@@ -68,6 +69,15 @@ function replaceReportIDsInUpdate(update: AnyOnyxUpdate, reportIDs: ReadonlyMap<
     // The preexisting report has data of its own, which a SET would remove
     const onyxMethod = key !== oldKey && update.onyxMethod === Onyx.METHOD.SET ? Onyx.METHOD.MERGE : update.onyxMethod;
     return {...update, onyxMethod, key, value};
+}
+
+/** A removal in successData is a deletion the server confirmed, so it has to reach the report that holds the data now. */
+function replaceMovedReportIDsInRemovals(updates: AnyOnyxUpdate[] | undefined): AnyOnyxUpdate[] | undefined {
+    return updates?.map((update) => {
+        const oldKey: unknown = update.key;
+        const value: unknown = update.value;
+        return value === null ? {...update, key: replaceReportIDs({key: oldKey}, movedReportIDs).key} : update;
+    });
 }
 
 function isUpdateOfReports(update: AnyOnyxUpdate, collectionKey: string, reportIDs: Pick<ReadonlySet<string>, 'has'>): boolean {
@@ -118,6 +128,8 @@ function replaceMovedReportIDsInOnyxData<TOnyxData extends AnyOnyxData>(onyxData
     }
     const createdReportIDs = getCreatedReportIDs(onyxData.optimisticData ?? []);
     const createdActionIDs = getCreatedActionIDsOfMovedReports(onyxData.optimisticData ?? []);
+    // A rejected deletion can't bring back the messages of the preexisting report, so they are removed once the server confirms it
+    const removedActions = onyxData.optimisticData?.filter((update) => update.value === null && isUpdateOfReports(update, ONYXKEYS.COLLECTION.REPORT_ACTIONS, movedReportIDs)) ?? [];
     const replaceInUpdates = (updates: AnyOnyxUpdate[] | undefined) =>
         updates?.flatMap((update) => {
             const value: unknown = update.value;
@@ -135,7 +147,7 @@ function replaceMovedReportIDsInOnyxData<TOnyxData extends AnyOnyxData>(onyxData
     return {
         ...onyxData,
         optimisticData: replaceInUpdates(onyxData.optimisticData?.filter((update) => !isStateOfNewReport(update, createdReportIDs))),
-        successData: replaceInUpdates(onyxData.successData),
+        successData: replaceInUpdates(replaceMovedReportIDsInRemovals([...removedActions, ...(onyxData.successData ?? [])])),
         failureData: replaceInUpdates(onyxData.failureData),
         finallyData: replaceInUpdates(onyxData.finallyData),
         queueFlushedData: replaceInUpdates(onyxData.queueFlushedData),
