@@ -14,6 +14,8 @@ import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {createRandomCompanyCard} from '../../../utils/collections/card';
+import createRandomPolicy from '../../../utils/collections/policies';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
@@ -145,6 +147,35 @@ describe('useReportDetailsRequestData', () => {
 
         // Then the delete row is hidden, because only the action owner may delete an expense
         expect(result.current.shouldShowDeleteButton).toBe(false);
+    });
+
+    it("shows Delete to the feed admin for a member's restricted unreported card expense", async () => {
+        // Given a member's tracked expense in their self DM and an admin who only sees the card through the workspace
+        const card = {...createRandomCompanyCard(42, {accountID: OTHER_ACCOUNT_ID}), fundID: '123'};
+        const feedPolicy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN, policyAccountID: 123};
+        await setMoneyRequestData({
+            iouReport: buildIOUReport({type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, ownerAccountID: OTHER_ACCOUNT_ID}),
+            iouAction: buildIOUAction({
+                actorAccountID: OTHER_ACCOUNT_ID,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, IOUTransactionID: TRANSACTION_ID, amount: 1000, currency: CONST.CURRENCY.USD},
+            }),
+        });
+        await Onyx.set(ONYXKEYS.IS_SEARCH_FILTERS_CARD_DATA_LOADED, true);
+        await Onyx.set(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {[card.cardID]: card});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${feedPolicy.id}`, feedPolicy);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            cardID: card.cardID,
+            managedCard: true,
+            bank: card.bank,
+            comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+        });
+
+        // When the admin opens the expense details
+        const {result} = await renderRequestData(TRANSACTION_THREAD_REPORT_ID);
+
+        // Then the feed's cardholder restriction does not hide Delete
+        expect(result.current.shouldShowDeleteButton).toBe(true);
     });
 
     it('should hide the delete row when the IOU report is approved', async () => {

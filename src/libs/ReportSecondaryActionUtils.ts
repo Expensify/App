@@ -1491,6 +1491,7 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy = false,
     rules,
     cardList,
+    isCardAdmin,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1517,6 +1518,7 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy?: boolean;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
+    isCardAdmin?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> = [];
 
@@ -1626,6 +1628,7 @@ function getSecondaryTransactionThreadActions({
             reportManagerLogin: parentReportManagerLogin,
             policy,
             cardList,
+            isCardAdmin,
             reportActions: parentReportActionsList,
             isReportLevelDelete: false,
             isReportArchived: isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]),

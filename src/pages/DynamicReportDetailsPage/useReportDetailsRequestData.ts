@@ -2,6 +2,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDeleteTransactions from '@hooks/useDeleteTransactions';
 import useDuplicateTransactionsAndViolations from '@hooks/useDuplicateTransactionsAndViolations';
 import useGetIOUReportFromReportAction from '@hooks/useGetIOUReportFromReportAction';
+import useIsTransactionCardAdmin from '@hooks/useIsTransactionCardAdmin';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -92,11 +93,15 @@ function useReportDetailsRequestData(reportID: string): ReportDetailsRequestData
         reportActions: requestParentReportAction ? [requestParentReportAction] : [],
         policy,
     });
+    const isCardAdmin = useIsTransactionCardAdmin(isSelfDMTrackExpenseReport ? iouTransaction : undefined);
     const canDeleteRequest =
         (isActionOwner || (isPolicyAdmin && isManagedCardTransaction(iouTransaction))) &&
         (canDeleteTransaction(moneyRequestReport, rules, isMoneyRequestReportArchived) || isSelfDMTrackExpenseReport) &&
         !isDeletedParentAction;
-    const shouldShowDeleteButton = (canDeleteRequest && canDeleteCardTransaction(iouTransaction, policy, cardList)) || isDemoTransaction(iouTransaction);
+    const shouldShowDeleteButton =
+        (isCardAdmin && !isDeletedParentAction && !isMoneyRequestReportArchived) ||
+        (canDeleteRequest && canDeleteCardTransaction(iouTransaction, policy, cardList)) ||
+        isDemoTransaction(iouTransaction);
     const shouldShowEditSplitOnDeleteAction = iouTransactionID ? shouldOpenSplitExpenseEditFlowOnDelete([iouTransactionID]) : false;
     const deleteMenuItemTitle = shouldShowEditSplitOnDeleteAction ? translate('iou.editSplits') : translate('reportActionContextMenu.deleteAction', requestParentReportAction);
 
