@@ -12,6 +12,7 @@ import {
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
@@ -24,14 +25,15 @@ import type {PolicyCategories, ReportAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {personalDetailsListSelector} from '@selectors/PersonalDetails';
+import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 /**
  * Centralizes inline-editing logic for a transaction row so that permission
  * derivation, Onyx subscriptions, and edit handlers live in one place rather
  * than being duplicated across every surface that renders a transaction.
  */
-import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {personalDetailsListSelector} from '@selectors/PersonalDetails';
-import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {useEffect, useRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
 import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
@@ -102,7 +104,8 @@ type EditParamsReadOnSave =
     | 'introSelected'
     | 'currentUserAccountID'
     | 'currentUserEmail'
-    | 'rules';
+    | 'rules'
+    | 'parentReportTransactions';
 
 function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: UseTransactionInlineEditParams): UseTransactionInlineEditReturn {
     const {translate} = useLocalize();
@@ -253,19 +256,37 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const getEditParams = async (): Promise<TransactionInlineEditParams> => {
         const {getRenderedEditParams: getLatestRenderedEditParams, policyID: editPolicyID, reportPolicyID: editReportPolicyID, snapshotPolicyID} = renderedEditDataRef.current;
         const renderedEditParams = getLatestRenderedEditParams();
-        const [reportPolicyTags, policyRecentlyUsedCategories, policyRecentlyUsedTags, fullPolicySnapshot, onboarding, introSelected, session, rules, conciergeReportID] =
-            await Onyx.multiGet([
-                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(editPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(snapshotPolicyID)}`,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.SESSION,
-                ONYXKEYS.COLLECTION.RULE,
-                ONYXKEYS.CONCIERGE_REPORT_ID,
-            ]);
+        const [
+            reportPolicyTags,
+            policyRecentlyUsedCategories,
+            policyRecentlyUsedTags,
+            fullPolicySnapshot,
+            onboarding,
+            introSelected,
+            session,
+            rules,
+            conciergeReportID,
+            allTransactions,
+            allTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        ] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(editPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(snapshotPolicyID)}`,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.SESSION,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const parentReportTransactions = getReportTransactionsFromIndex(
+            getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations),
+            renderedEditParams.parentReport?.reportID,
+        );
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         return {
             ...renderedEditParams,
@@ -281,6 +302,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             currentUserEmail: session?.email ?? '',
             rules,
+            parentReportTransactions,
         };
     };
 

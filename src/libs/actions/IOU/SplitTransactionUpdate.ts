@@ -12,6 +12,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -91,6 +92,9 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 type UpdateSplitTransactionsData = {
     translate: LocaleContextProps['translate'];
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
+
+    /** Transactions grouped by reportID, so the transactions of a report are a key lookup instead of a scan of allTransactionsList */
+    reportTransactionsAndViolations: OnyxEntry<OnyxTypes.ReportTransactionsAndViolationsByReportID>;
     allReportsList: OnyxCollection<OnyxTypes.Report>;
     /** Draft reports, so chats that only exist in REPORT_DRAFT (e.g. a not-yet-created workspace chat) still resolve */
     reportDrafts: OnyxCollection<OnyxTypes.Report>;
@@ -334,6 +338,7 @@ function getExpenseReportIDsEmptiedBySplitUpdate(
 function updateSplitTransactions({
     translate,
     allTransactionsList,
+    reportTransactionsAndViolations,
     allReportsList,
     reportDrafts,
     allReportActionsList,
@@ -1185,6 +1190,7 @@ function updateSplitTransactions({
                     transaction: splitTransaction,
                     transactionThreadReport,
                     iouReport: transactionIOUReport,
+                    iouReportTransactions: getReportTransactionsFromIndex(reportTransactionsAndViolations, transactionIOUReport?.reportID),
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
                     transactionChanges,
                     policy,

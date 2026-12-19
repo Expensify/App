@@ -147,6 +147,7 @@ describe('getUpdateMoneyRequestParams - isSelfDMSplit', () => {
             transaction: selfDMTransaction,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {amount: 1500, currency: CONST.CURRENCY.USD},
             policy: undefined,
             policyTagList: undefined,
@@ -183,6 +184,7 @@ describe('getUpdateMoneyRequestParams - isSelfDMSplit', () => {
             transaction: selfDMTransaction,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {amount: 1500, currency: CONST.CURRENCY.USD},
             policy: undefined,
             policyTagList: undefined,
@@ -226,6 +228,7 @@ describe('getUpdateMoneyRequestParams - isSelfDMSplit', () => {
             transaction: selfDMTransaction,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {amount: 1500, currency: CONST.CURRENCY.USD},
             policy: undefined,
             policyTagList: undefined,
@@ -259,6 +262,7 @@ describe('getUpdateMoneyRequestParams - isSelfDMSplit', () => {
             transaction: selfDMTransaction,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {amount: 1500, currency: CONST.CURRENCY.USD},
             policy: undefined,
             policyTagList: undefined,
@@ -290,6 +294,7 @@ describe('getUpdateMoneyRequestParams - isSelfDMSplit', () => {
             transaction: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {amount: 1500, currency: CONST.CURRENCY.USD},
             policy: undefined,
             policyTagList: undefined,
@@ -333,6 +338,7 @@ describe('split distance system message', () => {
             delegateAccountID: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {
                 waypoints: {
                     waypoint0: {lat: 37.78, lng: -122.4, address: 'Start', name: 'Start'},
@@ -372,6 +378,7 @@ describe('split distance system message', () => {
             delegateAccountID: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {
                 waypoints: {
                     waypoint0: {lat: 37.78, lng: -122.4, address: 'Start', name: 'Start'},
@@ -417,6 +424,7 @@ describe('split distance system message', () => {
             delegateAccountID: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {
                 waypoints: {
                     waypoint0: {lat: 37.78, lng: -122.4, address: 'Start', name: 'Start'},
@@ -455,6 +463,7 @@ describe('split distance system message', () => {
             delegateAccountID: undefined,
             transactionThreadReport,
             iouReport,
+            iouReportTransactions: [],
             transactionChanges: {
                 waypoints: {
                     waypoint0: {lat: 37.78, lng: -122.4, address: 'Start', name: 'Start'},
