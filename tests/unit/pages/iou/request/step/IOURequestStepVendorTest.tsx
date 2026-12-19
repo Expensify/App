@@ -47,6 +47,11 @@ jest.mock('@hooks/usePermissions', () => ({
     default: () => ({isBetaEnabled: () => true}),
 }));
 
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
+    __esModule: true,
+    default: () => ({accountID: 42}),
+}));
+
 jest.mock('@hooks/useDelegateAccountID', () => ({
     __esModule: true,
     default: () => undefined,
@@ -92,6 +97,8 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {goBack: jest.fn()},
 }));
+
+const {updateMoneyRequestVendor: mockUpdateMoneyRequestVendor} = require<{updateMoneyRequestVendor: jest.Mock}>('@libs/actions/IOU/UpdateMoneyRequest');
 
 const IOURequestStepVendor = require<{
     default: ComponentType<{report: Report; route: {params: {action: string; iouType: string; transactionID: string; reportActionID: string}}; transaction?: Transaction}>;
@@ -233,5 +240,26 @@ describe('IOURequestStepVendor', () => {
         // Then only the matching vendor shows and the "None" clear row is filtered out
         const {data} = getListProps();
         expect(data.map((item) => item.keyForList)).toEqual(['v09']);
+    });
+
+    it('saves the picked vendor for the signed-in account', () => {
+        // Given an open picker with no vendor selected
+        mockState.policyVendors = buildPolicyVendors(3);
+        renderPicker();
+
+        // When the user picks a vendor and saves
+        const vendorRow = getListProps().data.find((item) => item.keyForList === 'v02');
+        if (!vendorRow) {
+            throw new Error('Vendor row was not rendered');
+        }
+        act(() => {
+            getListProps().onSelectRow?.(vendorRow);
+        });
+        act(() => {
+            getListProps().confirmButtonOptions?.onConfirm?.();
+        });
+
+        // Then the vendor is saved with the signed-in account's ID
+        expect(mockUpdateMoneyRequestVendor).toHaveBeenCalledWith(expect.objectContaining({vendorID: 'v02', currentUserAccountID: 42}));
     });
 });
