@@ -434,11 +434,12 @@ function putTransactionsOnHold({
         });
     });
 
-    // Every separate update makes the app recalculate its report data, so the first request applies the local changes of all the expenses at once.
-    const allOptimisticData = holdRequests.flatMap(({optimisticData}) => optimisticData);
-    for (const [index, {params, successData, failureData, threadReportID}] of holdRequests.entries()) {
-        API.write(WRITE_COMMANDS.HOLD_MONEY_REQUEST, params, {optimisticData: index === 0 ? allOptimisticData : undefined, successData, failureData});
+    API.writeBatch(
+        WRITE_COMMANDS.HOLD_MONEY_REQUEST,
+        holdRequests.map(({params, optimisticData, successData, failureData}) => ({apiCommandParameters: params, onyxData: {optimisticData, successData, failureData}})),
+    );
 
+    for (const {threadReportID} of holdRequests) {
         const displayedReportID = getDisplayedReportID(threadReportID, isOffline, reportActions);
         Navigation.setNavigationActionToMicrotaskQueue(() => notifyNewAction(displayedReportID, undefined, true));
     }

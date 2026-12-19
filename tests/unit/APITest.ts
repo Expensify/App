@@ -166,6 +166,37 @@ describe('APITests', () => {
             });
     });
 
+    test('API.writeBatch should apply the local changes of all requests at once and still queue each request separately', async () => {
+        // Given we're offline, so the queued requests can be inspected, and two requests that each change a different key
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const buildRequest = (amount: number, reportID: string) => ({
+            apiCommandParameters: splitParams(amount),
+            onyxData: {
+                optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const, value: {reportID}}],
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const, value: null}],
+            },
+        });
+        const requests = [buildRequest(1, '1'), buildRequest(2, '2')];
+        const updateSpy = jest.spyOn(Onyx, 'update');
+
+        // When they are written as a batch
+        API.writeBatch(MOCK_COMMAND, requests);
+        const updates = [...updateSpy.mock.calls];
+        updateSpy.mockRestore();
+        await waitForBatchedUpdates();
+
+        // Then Onyx is updated once, because every separate update makes the app recalculate its derived data
+        expect(updates).toEqual([[requests.flatMap(({onyxData}) => onyxData.optimisticData)]]);
+
+        // Then each request keeps its own params and failure data in order, so that one failing doesn't undo the other
+        expect(PersistedRequests.getAll()).toEqual(
+            requests.map(({apiCommandParameters, onyxData}) =>
+                expect.objectContaining({command: MOCK_COMMAND, data: expect.objectContaining(apiCommandParameters), failureData: onyxData.failureData}),
+            ),
+        );
+    });
+
     test('Write requests should resume when we are online', () => {
         // We're setting up a basic case where all requests succeed when we resume connectivity
         const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});

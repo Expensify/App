@@ -703,7 +703,7 @@ describe('actions/IOU/Hold', () => {
                     [secondIOUAction.reportActionID]: secondIOUAction,
                 },
             } as ReportActionsCollectionDataSet);
-            const writeSpy = jest.spyOn(jest.requireActual<{write: typeof write}>('@libs/API'), 'write').mockResolvedValue(undefined);
+            const writeBatchSpy = jest.spyOn(API, 'writeBatch').mockReturnValue(undefined);
 
             // When both expenses are put on hold in bulk
             putTransactionsOnHold({
@@ -723,16 +723,17 @@ describe('actions/IOU/Hold', () => {
             });
 
             // Then expense 1 is held in the thread of its first IOU action, like the single-transaction lookup picks
-            const holdWrites = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.HOLD_MONEY_REQUEST);
-            expect(holdWrites).toHaveLength(2);
-            const firstOptimisticKeys = holdWrites.at(0)?.[2]?.optimisticData?.map((update) => update.key);
+            const [command, requests = []] = writeBatchSpy.mock.calls.at(0) ?? [];
+            writeBatchSpy.mockRestore();
+            expect(command).toBe(WRITE_COMMANDS.HOLD_MONEY_REQUEST);
+            expect(requests).toHaveLength(2);
+            const firstOptimisticKeys = requests.at(0)?.onyxData.optimisticData?.map((update) => update.key);
             expect(firstOptimisticKeys).toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}firstThread`);
             expect(firstOptimisticKeys).not.toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}secondThread`);
-            expect(holdWrites.at(0)?.[1]).not.toHaveProperty('transactionThreadReportID');
+            expect(requests.at(0)?.apiCommandParameters).not.toHaveProperty('transactionThreadReportID');
 
             // And expense 2, which has no IOU action, gets a new thread
-            expect(holdWrites.at(1)?.[1]).toHaveProperty('transactionThreadReportID');
-            writeSpy.mockRestore();
+            expect(requests.at(1)?.apiCommandParameters).toHaveProperty('transactionThreadReportID');
         });
     });
 
@@ -921,8 +922,8 @@ describe('actions/IOU/Hold', () => {
             await seedOnyx(bothExpensesActions);
             const transactionIDs = [heldExpense.transaction.transactionID, otherExpense.transaction.transactionID];
             const updateSpy = jest.spyOn(Onyx, 'update');
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to count the requests, no extra call is made.
-            const writeSpy = jest.spyOn(API, 'write');
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.writeBatch to read the requests, no extra call is made.
+            const writeBatchSpy = jest.spyOn(API, 'writeBatch');
 
             // When both expenses are put on hold at once
             putTransactionsOnHold({
@@ -941,16 +942,17 @@ describe('actions/IOU/Hold', () => {
                 rules: undefined,
             });
             const updateCount = updateSpy.mock.calls.length;
-            const requests = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.HOLD_MONEY_REQUEST);
+            const [command, requests = []] = writeBatchSpy.mock.calls.at(0) ?? [];
             updateSpy.mockRestore();
-            writeSpy.mockRestore();
+            writeBatchSpy.mockRestore();
             await waitForBatchedUpdates();
 
             // Then both expenses change in one update, while each keeps its own request and failure data so that one failing doesn't undo the other
             expect(updateCount).toBe(1);
-            expect(requests.map(([, params]) => params)).toEqual(transactionIDs.map((transactionID) => expect.objectContaining({transactionID})));
+            expect(command).toBe(WRITE_COMMANDS.HOLD_MONEY_REQUEST);
+            expect(requests.map(({apiCommandParameters}) => apiCommandParameters)).toEqual(transactionIDs.map((transactionID) => expect.objectContaining({transactionID})));
             for (const [index, transactionID] of transactionIDs.entries()) {
-                const failureKeys = requests.at(index)?.[2]?.failureData?.map(({key}) => key);
+                const failureKeys = requests.at(index)?.onyxData.failureData?.map(({key}) => key);
                 expect(failureKeys).toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
                 expect(failureKeys).not.toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(1 - index)}`);
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
