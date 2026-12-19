@@ -155,14 +155,7 @@ function EditableCell({
         );
     }
 
-    // Render a layout-identical plain View when editing isn't permitted OR while the
-    // PressableWithFeedback tree is deferred.  This avoids mounting the expensive
-    // Tooltip / Hoverable / BoundsObserver subtree during the initial skeleton render,
-    // unblocking the main thread so the network response can be processed sooner.
-    if (!canEdit || !isInteractive) {
-        return shouldRenderDisplayChrome ? <View style={[styles.editableCell]}>{children}</View> : children;
-    }
-
+    // Keep the displayed value mounted when the deferred edit button becomes interactive.
     return (
         <Hoverable>
             {(isCellHovered) => {
@@ -171,46 +164,50 @@ function EditableCell({
                 return (
                     <View style={[styles.flex1, styles.w100, styles.justifyContentCenter]}>
                         {shouldRenderDisplayChrome ? <View style={styles.editableCell}>{children}</View> : children}
-                        <View
-                            pointerEvents={shouldShowEditIcon ? 'box-none' : 'none'}
-                            style={[
-                                styles.editableCellEditButtonContainer,
-                                editIconPosition === 'left' ? styles.editableCellEditButtonContainerLeft : styles.editableCellEditButtonContainerRight,
-                            ]}
-                        >
-                            <PressableWithFeedback
-                                accessibilityRole={CONST.ROLE.BUTTON}
-                                accessibilityLabel={translate('common.edit')}
-                                accessible={shouldShowEditIcon}
-                                tabIndex={0}
-                                sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                                // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
-                                onMouseDown={(event) => {
-                                    if (!getShouldPreserveEditorFocus()) {
-                                        return;
-                                    }
-                                    event.preventDefault();
-                                }}
-                                onPress={() => {
-                                    if (getShouldPreserveEditorFocus()) {
-                                        blurActiveElement();
-                                    }
-                                    onStartEditing();
-                                }}
-                                onFocus={handleEditIconFocus}
-                                onBlur={handleEditIconBlur}
-                                style={[styles.editableCellEditButton, shouldShowEditIcon ? styles.opacity1 : styles.opacity0]}
-                                hoverStyle={styles.editableCellEditButtonActive}
-                                focusStyle={styles.editableCellEditButtonActive}
-                                shouldUseAutoHitSlop
+                        {canEdit && isInteractive && (
+                            <View
+                                pointerEvents={shouldShowEditIcon ? 'box-none' : 'none'}
+                                style={[
+                                    styles.editableCellEditButtonContainer,
+                                    editIconPosition === 'left' ? styles.editableCellEditButtonContainerLeft : styles.editableCellEditButtonContainerRight,
+                                ]}
                             >
-                                <Icon
-                                    src={Pencil}
-                                    size={CONST.ICON_SIZE.EXTRA_SMALL}
-                                    fill={theme.icon}
-                                />
-                            </PressableWithFeedback>
-                        </View>
+                                <PressableWithFeedback
+                                    accessibilityRole={CONST.ROLE.BUTTON}
+                                    accessibilityLabel={translate('common.edit')}
+                                    accessible={shouldShowEditIcon}
+                                    tabIndex={0}
+                                    sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
+                                    // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
+                                    onMouseDown={(event) => {
+                                        if (!getShouldPreserveEditorFocus()) {
+                                            return;
+                                        }
+                                        event.preventDefault();
+                                    }}
+                                    onPress={() => {
+                                        if (getShouldPreserveEditorFocus()) {
+                                            blurActiveElement();
+                                        }
+                                        onStartEditing();
+                                    }}
+                                    onFocus={handleEditIconFocus}
+                                    onBlur={handleEditIconBlur}
+                                    style={[styles.editableCellEditButton, shouldShowEditIcon ? styles.opacity1 : styles.opacity0]}
+                                    hoverStyle={styles.editableCellEditButtonActive}
+                                    focusStyle={styles.editableCellEditButtonActive}
+                                    shouldUseAutoHitSlop
+                                >
+                                    {shouldShowEditIcon && (
+                                        <Icon
+                                            src={Pencil}
+                                            size={CONST.ICON_SIZE.EXTRA_SMALL}
+                                            fill={theme.icon}
+                                        />
+                                    )}
+                                </PressableWithFeedback>
+                            </View>
+                        )}
                     </View>
                 );
             }}
