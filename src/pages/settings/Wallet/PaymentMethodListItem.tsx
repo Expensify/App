@@ -230,18 +230,21 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
 
     // Card state pills (below title, next to description)
     let descriptionAddon;
+    let statePillText: string | undefined;
     if (isNeedingAction && shouldShowDefaultBadge) {
+        statePillText = translate('paymentMethodList.defaultPaymentMethod');
         descriptionAddon = (
             <Badge
-                text={translate('paymentMethodList.defaultPaymentMethod')}
+                text={statePillText}
                 isCondensed
                 badgeStyles={[styles.ml0]}
             />
         );
     } else if (item.isCardFrozen) {
+        statePillText = translate('cardPage.frozen');
         descriptionAddon = (
             <Badge
-                text={translate('cardPage.frozen')}
+                text={statePillText}
                 icon={icons.FreezeCard}
                 isCondensed
                 badgeStyles={[styles.ml0]}
@@ -249,17 +252,19 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             />
         );
     } else if (item.connectionStatus) {
+        statePillText = item.connectionStatus.statusText;
         descriptionAddon = (
             <ConnectionStatusBadge
-                text={item.connectionStatus.statusText}
+                text={statePillText}
                 tone={item.connectionStatus.statusBadgeTone ?? item.connectionStatus.statusTone}
                 tooltipText={item.connectionStatus.tooltipText}
             />
         );
     } else if (item.isInactive) {
+        statePillText = translate('walletPage.cardInactive');
         descriptionAddon = (
             <Badge
-                text={translate('walletPage.cardInactive')}
+                text={statePillText}
                 isCondensed
                 badgeStyles={[styles.ml0]}
             />
@@ -286,6 +291,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             <ThreeDotsMenu
                 sentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.THREE_DOTS_MENU}
                 shouldSelfPosition
+                accessibilityLabel={item.title ? `${translate('common.more')}, ${item.title}` : undefined}
                 onIconPress={item.onThreeDotsMenuPress ?? item.onPress}
                 menuItems={threeDotsMenuItems}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
@@ -318,10 +324,10 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             linkRoute={item.linkRoute}
             sentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.ROW}
             isDisabled={item.disabled}
-            // The globe sits inside the row's button, so screen readers only hear it through the row's label
-            accessibilityLabel={
-                item.isGlobalReimbursementsEnabled ? [item.title, item.description, translate('walletPage.globalReimbursementsEnabled')].filter(Boolean).join(', ') : undefined
-            }
+            // The globe and the status pills sit inside the row's button, so screen readers only hear them through the row's label
+            accessibilityLabel={[item.title, item.description, statePillText, badgeText, item.isGlobalReimbursementsEnabled ? translate('walletPage.globalReimbursementsEnabled') : undefined]
+                .filter(Boolean)
+                .join(', ')}
             style={[styles.paymentMethod, listItemStyle]}
         >
             <MenuItem.Row>

@@ -274,7 +274,7 @@ export default function TableRow({
                 wrapperStyle={isTableSemanticsEnabled ? undefined : selectionCellPaddingBleedStyle}
                 isChecked={!!item.selected}
                 disabled={isAccessibilityHidden || !!item.disabled || !!item.isSelectionDisabled}
-                accessibilityLabel={translate('common.select')}
+                accessibilityLabel={[translate('common.select'), accessibilityLabel].filter(Boolean).join(', ')}
                 onPress={(event) => handleCheckboxPress(event)}
                 tabIndex={isAccessibilityHidden ? -1 : undefined}
             />

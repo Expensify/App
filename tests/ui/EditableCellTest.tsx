@@ -25,6 +25,7 @@ import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const ROUTE_KEY = 'expense-report-route';
@@ -386,5 +387,27 @@ describe('EditableCell', () => {
         // Then the cell re-renders and becomes editable
         expect(mockedUseResponsiveLayout).toHaveBeenCalled();
         expect(await screen.findByTestId('mock-edit-button')).toBeOnTheScreen();
+    });
+
+    it('names the edit button after the cell, so each row reads differently', async () => {
+        // Given a cell that is described by its column and value
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+
+        // When the cell renders
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <EditableCell
+                    canEdit
+                    isEditing={false}
+                    onStartEditing={() => {}}
+                    accessibilityLabel="Name, Travel"
+                >
+                    <Text>Travel</Text>
+                </EditableCell>
+            </ComposeProviders>,
+        );
+
+        // Then the edit button reads the action followed by the cell's description instead of a bare "Edit"
+        expect(await screen.findByTestId('mock-edit-button')).toHaveProp('accessibilityLabel', `${translateLocal('common.edit')}, Name, Travel`);
     });
 });

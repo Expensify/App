@@ -14,7 +14,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isMoneyRequestAction as isMoneyRequestActionReportActionsUtils} from '@libs/ReportActionsUtils';
 import {getTransactionDetails} from '@libs/ReportUtils';
 import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
-import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionType} from '@libs/TransactionUtils';
+import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionAccessibilityName, getTransactionType} from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
@@ -102,6 +102,11 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const isReviewDuplicateTransactionPage = route.name === SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW;
 
     if (onPreviewPressed) {
+        const typeLabel = isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)));
+        const accessibilityLabel = [transaction ? getTransactionAccessibilityName(transaction, translate) : '', convertToDisplayString(requestAmount, requestCurrency), typeLabel]
+            .filter(Boolean)
+            .join(', ');
+
         return (
             <PressableWithoutFeedback
                 onPress={shouldDisableOnPress ? undefined : props.onPreviewPressed}
@@ -109,8 +114,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
                 onPressOut={() => ControlSelection.unblock()}
                 onLongPress={showContextMenu}
                 shouldUseHapticsOnLongPress
-                accessibilityLabel={isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)))}
-                accessibilityHint={convertToDisplayString(requestAmount, requestCurrency)}
+                accessibilityLabel={accessibilityLabel}
                 sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_PREVIEW.CARD}
             >
                 <TransactionPreviewContent

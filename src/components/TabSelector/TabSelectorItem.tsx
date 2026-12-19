@@ -77,7 +77,9 @@ function TabSelectorItem({
     // PressableWithSecondaryInteraction handles the web `contextmenu` (right-click) event directly and does not respect the
     // pressable's `disabled` prop, so gate the secondary interaction ourselves to match the primary press behavior below.
     const isPressableDisabled = !disabledAction && isDisabled;
-    const tabAccessibilityTitle = shouldShowRedDotIndicator ? `${title}. ${translate('common.yourReviewIsRequired')}` : title;
+    // The badge (e.g. an unread count) is drawn inside the tab, so screen readers only hear it through the tab's label
+    const titleWithBadge = badgeText ? `${title}, ${badgeText}` : title;
+    const tabAccessibilityTitle = shouldShowRedDotIndicator ? `${titleWithBadge}. ${translate('common.yourReviewIsRequired')}` : titleWithBadge;
 
     const children = (
         <AnimatedPressableWithSecondaryInteraction

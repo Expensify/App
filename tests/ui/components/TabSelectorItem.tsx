@@ -191,4 +191,22 @@ describe('TabSelectorItem Component', () => {
         const expectedTitle = `${title}. ${translateLocal('common.yourReviewIsRequired')}`;
         expect(getTabAccessibilityLabel()).toBe(platform === CONST.PLATFORM.WEB ? expectedTitle : `${expectedTitle}, Recipient type`);
     });
+
+    it('reads the badge as part of the tab name', () => {
+        // Given a tab with a count badge drawn inside it
+        jest.mocked(Tooltip).mockImplementation(({children}) => children);
+
+        // When the tab renders
+        render(
+            <TabSelectorItem
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                title={title}
+                tabKey={tabKey}
+                badgeText="4"
+            />,
+        );
+
+        // Then the tab's name carries the count, since its label replaces what it draws
+        expect(screen.getByRole(CONST.ROLE.TAB, {name: `${title}, 4`})).toBeOnTheScreen();
+    });
 });

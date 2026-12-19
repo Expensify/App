@@ -62,6 +62,9 @@ type EditableCellProps = {
      * and the box would add height to it. Edit mode still draws the box around its input.
      */
     shouldRenderDisplayChrome?: boolean;
+
+    /** Names the cell for its edit button, e.g. the column and the value, so each row's button reads differently */
+    accessibilityLabel?: string;
 };
 
 /**
@@ -86,6 +89,7 @@ function EditableCell({
     anchorRef,
     editIconPosition = 'right',
     shouldRenderDisplayChrome = true,
+    accessibilityLabel,
 }: EditableCellProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -180,7 +184,7 @@ function EditableCell({
                         >
                             <PressableWithFeedback
                                 accessibilityRole={CONST.ROLE.BUTTON}
-                                accessibilityLabel={translate('common.edit')}
+                                accessibilityLabel={accessibilityLabel ? `${translate('common.edit')}, ${accessibilityLabel}` : translate('common.edit')}
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
