@@ -268,6 +268,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             conciergeReportID,
             allTransactions,
             allTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the transaction and violation reads replace the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
         ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
