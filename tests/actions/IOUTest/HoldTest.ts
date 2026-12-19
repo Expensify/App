@@ -1,5 +1,6 @@
 import {changeMoneyRequestHoldStatus, getReportFromHoldRequestsOnyxData, putOnHold, putTransactionsOnHold, unholdRequest} from '@libs/actions/IOU/Hold';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import * as API from '@libs/API';
 import type {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
@@ -912,6 +913,49 @@ describe('actions/IOU/Hold', () => {
 
             // Then the passed actions win over the Onyx collection, so the report has two expenses and the thread itself is announced
             expect(notifyNewAction).toHaveBeenCalledWith(fixtures.heldExpense.transactionThread.reportID, undefined, true);
+        });
+
+        test('updates the held expenses once and still sends one request for each', async () => {
+            // Given a report with two expenses, where one local update per expense would make the app recalculate its report data twice
+            const {iouReport, heldExpense, otherExpense, reports, bothExpensesActions, seedOnyx} = buildTwoExpenseFixtures();
+            await seedOnyx(bothExpensesActions);
+            const transactionIDs = [heldExpense.transaction.transactionID, otherExpense.transaction.transactionID];
+            const updateSpy = jest.spyOn(Onyx, 'update');
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to count the requests, no extra call is made.
+            const writeSpy = jest.spyOn(API, 'write');
+
+            // When both expenses are put on hold at once
+            putTransactionsOnHold({
+                transactionsID: transactionIDs,
+                allReports: reports,
+                comment: 'bulk hold reason',
+                reportID: iouReport.reportID,
+                reportActions: bothExpensesActions,
+                isOffline: false,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: undefined,
+                transactions: [heldExpense.transaction, otherExpense.transaction],
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+            const updateCount = updateSpy.mock.calls.length;
+            const requests = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.HOLD_MONEY_REQUEST);
+            updateSpy.mockRestore();
+            writeSpy.mockRestore();
+            await waitForBatchedUpdates();
+
+            // Then both expenses change in one update, while each keeps its own request and failure data so that one failing doesn't undo the other
+            expect(updateCount).toBe(1);
+            expect(requests.map(([, params]) => params)).toEqual(transactionIDs.map((transactionID) => expect.objectContaining({transactionID})));
+            for (const [index, transactionID] of transactionIDs.entries()) {
+                const failureKeys = requests.at(index)?.[2]?.failureData?.map(({key}) => key);
+                expect(failureKeys).toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                expect(failureKeys).not.toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(1 - index)}`);
+                const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                expect(transaction?.comment?.hold).toBeDefined();
+            }
         });
 
         test('hands the report actions to every expense it puts on hold in bulk', async () => {
