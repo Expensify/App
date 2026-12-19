@@ -1,7 +1,8 @@
 import ModalContext from '@components/Modal/ModalContext';
+import {FullScreenActionsContext, FullScreenStateContext} from '@components/VideoPlayerContexts/FullScreenContextProvider';
+import type {FullScreenActionsContextType, FullScreenStateContextType, ResponsiveLayoutProperties} from '@components/VideoPlayerContexts/FullScreenContextProvider/types';
 
-import useWindowDimensions from '@hooks/useWindowDimensions';
-
+import {isMobile as isMobileBrowser} from '@libs/Browser';
 import isInLandscapeModeUtil from '@libs/isInLandscapeMode';
 
 import variables from '@styles/variables';
@@ -9,11 +10,163 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 
+import type {EventSubscription} from 'react-native';
+
 import {NavigationContainerRefContext, NavigationContext} from '@react-navigation/native';
-import {useContext} from 'react';
+import {useContext, useSyncExternalStore} from 'react';
 import {Dimensions} from 'react-native';
 
 import type ResponsiveLayoutResult from './types';
+
+type ResponsiveBreakpoints = Omit<ResponsiveLayoutResult, 'shouldUseNarrowLayout' | 'isInNarrowPaneModal'>;
+
+let cachedSnapshot: ResponsiveBreakpoints | undefined;
+let dimensionsSubscription: EventSubscription | undefined;
+const listeners = new Set<() => void>();
+
+function computeResponsiveBreakpoints(windowWidth: number, windowHeight: number, screenHeight: number): ResponsiveBreakpoints {
+    const isInLandscapeMode = isInLandscapeModeUtil(windowWidth, windowHeight);
+
+    // When the soft keyboard opens on mWeb, the window height changes. Use static screen height instead to get real screenHeight.
+    const isExtraSmallScreenHeight = screenHeight <= variables.extraSmallMobileResponsiveHeightBreakpoint;
+    const isSmallScreenWidth = windowWidth <= variables.mobileResponsiveWidthBreakpoint || isInLandscapeMode;
+    const isMediumScreenWidth = windowWidth > variables.mobileResponsiveWidthBreakpoint && windowWidth <= variables.tabletResponsiveWidthBreakpoint && !isInLandscapeMode;
+    const onboardingIsMediumOrLargerScreenWidth = !isInLandscapeMode && windowWidth > variables.mobileResponsiveWidthBreakpoint;
+    const isLargeScreenWidth = windowWidth > variables.tabletResponsiveWidthBreakpoint;
+    const isExtraLargeScreenWidth = windowWidth > variables.sidePanelResponsiveWidthBreakpoint;
+    const isExtraSmallScreenWidth = windowWidth <= variables.extraSmallMobileResponsiveWidthBreakpoint;
+
+    const lowerScreenDimension = Math.min(windowWidth, windowHeight);
+    const isSmallScreen = lowerScreenDimension <= variables.mobileResponsiveWidthBreakpoint;
+
+    return {
+        isInLandscapeMode,
+        isExtraSmallScreenHeight,
+        isSmallScreenWidth,
+        isMediumScreenWidth,
+        onboardingIsMediumOrLargerScreenWidth,
+        isLargeScreenWidth,
+        isExtraLargeScreenWidth,
+        isExtraSmallScreenWidth,
+        isSmallScreen,
+    };
+}
+
+function areBreakpointsEqual(a: ResponsiveBreakpoints, b: ResponsiveBreakpoints): boolean {
+    return (
+        a.isInLandscapeMode === b.isInLandscapeMode &&
+        a.isExtraSmallScreenHeight === b.isExtraSmallScreenHeight &&
+        a.isSmallScreenWidth === b.isSmallScreenWidth &&
+        a.isMediumScreenWidth === b.isMediumScreenWidth &&
+        a.onboardingIsMediumOrLargerScreenWidth === b.onboardingIsMediumOrLargerScreenWidth &&
+        a.isLargeScreenWidth === b.isLargeScreenWidth &&
+        a.isExtraLargeScreenWidth === b.isExtraLargeScreenWidth &&
+        a.isExtraSmallScreenWidth === b.isExtraSmallScreenWidth &&
+        a.isSmallScreen === b.isSmallScreen
+    );
+}
+
+function getResponsiveBreakpointsSnapshot(): ResponsiveBreakpoints {
+    const {width: windowWidth, height: windowHeight} = Dimensions.get('window');
+    const {height: screenHeight} = Dimensions.get('screen');
+    const next = computeResponsiveBreakpoints(windowWidth, windowHeight, screenHeight);
+
+    if (cachedSnapshot && areBreakpointsEqual(cachedSnapshot, next)) {
+        return cachedSnapshot;
+    }
+
+    cachedSnapshot = next;
+    return cachedSnapshot;
+}
+
+function handleDimensionsChange() {
+    const prev = cachedSnapshot;
+    const next = getResponsiveBreakpointsSnapshot();
+    if (next === prev) {
+        return;
+    }
+    for (const listener of listeners) {
+        listener();
+    }
+}
+
+function subscribeToResponsiveBreakpoints(listener: () => void) {
+    if (listeners.size === 0) {
+        getResponsiveBreakpointsSnapshot();
+        dimensionsSubscription = Dimensions.addEventListener('change', handleDimensionsChange);
+    }
+    listeners.add(listener);
+
+    return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) {
+            return;
+        }
+        dimensionsSubscription?.remove();
+        dimensionsSubscription = undefined;
+    };
+}
+
+function resolveFullScreenBreakpoints(
+    liveBreakpoints: ResponsiveBreakpoints,
+    isFullScreen: boolean,
+    fullScreenState: FullScreenStateContextType | null,
+    fullScreenActions: FullScreenActionsContextType | null,
+): ResponsiveBreakpoints {
+    if (!fullScreenState) {
+        return liveBreakpoints;
+    }
+
+    const lockedDimensions = fullScreenState.lockedWindowDimensionsRef.current;
+    if (!lockedDimensions && !isFullScreen) {
+        return liveBreakpoints;
+    }
+
+    const {width: windowWidth, height: windowHeight} = Dimensions.get('window');
+    const {height: screenHeight} = Dimensions.get('screen');
+
+    // useWindowDimensions writes to the same lock, so these mirror its width-only values instead of the landscape-adjusted ones from computeResponsiveBreakpoints.
+    const responsiveLayoutResults = {
+        isSmallScreenWidth: windowWidth <= variables.mobileResponsiveWidthBreakpoint,
+        isExtraSmallScreenHeight: screenHeight <= variables.extraSmallMobileResponsiveHeightBreakpoint,
+        isExtraSmallScreenWidth: windowWidth <= variables.extraSmallMobileResponsiveWidthBreakpoint,
+        isMediumScreenWidth: windowWidth > variables.mobileResponsiveWidthBreakpoint && windowWidth <= variables.tabletResponsiveWidthBreakpoint,
+        isLargeScreenWidth: windowWidth > variables.tabletResponsiveWidthBreakpoint,
+        isSmallScreen: Math.min(windowWidth, windowHeight) <= variables.mobileResponsiveWidthBreakpoint,
+    };
+
+    const windowDimensions: ResponsiveLayoutProperties = {
+        windowWidth,
+        windowHeight,
+        responsiveLayoutResults,
+    };
+
+    // A rotation during fullscreen keeps these breakpoints but changes both window dimensions, so the lock is retaken with the rotated size.
+    // Copied unchanged from useWindowDimensions so both hooks retake the shared lock under the same condition.
+    const didScreenChangeOrientation =
+        isMobileBrowser() &&
+        lockedDimensions !== null &&
+        responsiveLayoutResults.isExtraSmallScreenWidth === lockedDimensions.responsiveLayoutResults.isExtraSmallScreenHeight &&
+        responsiveLayoutResults.isSmallScreenWidth === lockedDimensions.responsiveLayoutResults.isSmallScreen &&
+        responsiveLayoutResults.isMediumScreenWidth === lockedDimensions.responsiveLayoutResults.isMediumScreenWidth &&
+        responsiveLayoutResults.isLargeScreenWidth === lockedDimensions.responsiveLayoutResults.isLargeScreenWidth &&
+        lockedDimensions.windowWidth !== windowWidth &&
+        lockedDimensions.windowHeight !== windowHeight;
+
+    // If video is in fullscreen mode, lock the window dimensions since they can change and cause the whole app to re-render
+    if (!lockedDimensions || didScreenChangeOrientation) {
+        fullScreenActions?.lockWindowDimensions(windowDimensions);
+        return liveBreakpoints;
+    }
+
+    // If video exits fullscreen mode, unlock the window dimensions and resume live breakpoints
+    if (!isFullScreen) {
+        fullScreenActions?.unlockWindowDimensions();
+        return liveBreakpoints;
+    }
+
+    return computeResponsiveBreakpoints(lockedDimensions.windowWidth, lockedDimensions.windowHeight, screenHeight);
+}
 
 /**
  * Hook to determine if we are on mobile devices or in the Modal Navigator. It also provides booleans for our breakpoints
@@ -31,22 +184,23 @@ import type ResponsiveLayoutResult from './types';
  * For more details on the various modal types we've defined for this app and implemented using react-native-reanimated, see `ModalType`.
  */
 export default function useResponsiveLayout(): ResponsiveLayoutResult {
-    const {windowWidth, windowHeight} = useWindowDimensions();
+    // Subscribe to a single shared breakpoint store so consumers only re-render when a breakpoint boolean changes, not on every pixel resize.
+    const liveBreakpoints = useSyncExternalStore(subscribeToResponsiveBreakpoints, getResponsiveBreakpointsSnapshot);
+    const fullScreenState = useContext(FullScreenStateContext);
+    const fullScreenActions = useContext(FullScreenActionsContext);
+    const isFullScreen = fullScreenState?.isFullScreen ?? false;
 
-    const isInLandscapeMode = isInLandscapeModeUtil(windowWidth, windowHeight);
-
-    // When the soft keyboard opens on mWeb, the window height changes. Use static screen height instead to get real screenHeight.
-    const screenHeight = Dimensions.get('screen').height;
-    const isExtraSmallScreenHeight = screenHeight <= variables.extraSmallMobileResponsiveHeightBreakpoint;
-    const isSmallScreenWidth = windowWidth <= variables.mobileResponsiveWidthBreakpoint || isInLandscapeMode;
-    const isMediumScreenWidth = windowWidth > variables.mobileResponsiveWidthBreakpoint && windowWidth <= variables.tabletResponsiveWidthBreakpoint && !isInLandscapeMode;
-    const onboardingIsMediumOrLargerScreenWidth = !isInLandscapeMode && windowWidth > variables.mobileResponsiveWidthBreakpoint;
-    const isLargeScreenWidth = windowWidth > variables.tabletResponsiveWidthBreakpoint;
-    const isExtraLargeScreenWidth = windowWidth > variables.sidePanelResponsiveWidthBreakpoint;
-    const isExtraSmallScreenWidth = windowWidth <= variables.extraSmallMobileResponsiveWidthBreakpoint;
-
-    const lowerScreenDimension = Math.min(windowWidth, windowHeight);
-    const isSmallScreen = lowerScreenDimension <= variables.mobileResponsiveWidthBreakpoint;
+    const {
+        isInLandscapeMode,
+        isExtraSmallScreenHeight,
+        isSmallScreenWidth,
+        isMediumScreenWidth,
+        onboardingIsMediumOrLargerScreenWidth,
+        isLargeScreenWidth,
+        isExtraLargeScreenWidth,
+        isExtraSmallScreenWidth,
+        isSmallScreen,
+    } = resolveFullScreenBreakpoints(liveBreakpoints, isFullScreen, fullScreenState, fullScreenActions);
 
     // Note: activeModalType refers to our react-native-reanimated component wrapper, not react-navigation's modal stack navigators.
     // This means it will only be defined if the component calling this hook is a child of a modal component. See BaseModal for the provider.

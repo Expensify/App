@@ -8,11 +8,13 @@ import CONST from '@src/CONST';
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
+import {Dimensions} from 'react-native';
+
 import createMock from '../../utils/createMock';
 
 let mockWindowHeight = 900;
 
-jest.mock('@hooks/useWindowDimensions', () => () => ({windowHeight: mockWindowHeight}));
+jest.spyOn(Dimensions, 'get').mockImplementation(() => ({width: 1440, height: mockWindowHeight, scale: 1, fontScale: 1}));
 
 // The hook opens the popover inside a requestAnimationFrame callback, so run it synchronously to keep the tests simple.
 jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
@@ -616,6 +618,33 @@ describe('usePopoverEditState', () => {
             // Then the popover is anchored to the right edge of the cell instead of the left
             expect(result.current.anchorAlignment.horizontal).toBe(CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT);
             expect(result.current.popoverPosition.horizontal).toBe(anchor.x + anchor.width);
+        });
+
+        it('reads the current window height imperatively without subscribing to resize events', () => {
+            const addEventListenerSpy = jest.spyOn(Dimensions, 'addEventListener');
+            let renderCount = 0;
+
+            const measureInWindow: MeasureInWindow = (callback) => callback(CELL.x, 300, CELL.width, CELL.height);
+            const {result} = renderHook(() => {
+                renderCount += 1;
+                return usePopoverEditState<string>({canEdit: true, value: 'hello'});
+            });
+
+            expect(addEventListenerSpy).not.toHaveBeenCalled();
+            expect(renderCount).toBe(1);
+
+            // When the window height shrinks before editing starts, the idle cell does not re-render,
+            // and opening the popover still positions against the updated height.
+            mockWindowHeight = 500;
+            expect(renderCount).toBe(1);
+
+            result.current.anchorRef.current = createMock<ComponentRef<typeof View>>({measureInWindow});
+            act(() => result.current.startEditing());
+
+            expect(result.current.shouldOpenAbove).toBe(true);
+            expect(result.current.popoverHeight).toBe(300 - PADDING - PADDING);
+
+            addEventListenerSpy.mockRestore();
         });
     });
 });
