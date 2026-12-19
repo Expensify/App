@@ -7,7 +7,8 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {navigationRef} from '@libs/Navigation/Navigation';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
@@ -15,6 +16,8 @@ import ActivatePhysicalCardPageBase from '@pages/settings/Wallet/ActivatePhysica
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Card} from '@src/types/onyx';
 
@@ -58,8 +61,16 @@ const card: Card = {
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
+// The card details route the activation screen was opened on. Each test sets it before rendering.
+let cardDetailsPath: Route | undefined;
+
 function ActivateScreen() {
-    return <ActivatePhysicalCardPageBase cardID={String(CARD_ID)} />;
+    return (
+        <ActivatePhysicalCardPageBase
+            cardID={String(CARD_ID)}
+            cardDetailsPath={cardDetailsPath}
+        />
+    );
 }
 
 function renderPage() {
@@ -79,6 +90,21 @@ function renderPage() {
     );
 }
 
+/** A card that activates without the personal details step, because it has no admin shipping address */
+async function setCardWithoutShippingAddress(cardData: Partial<Card> = {}) {
+    await act(async () => {
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: {...card, nameValuePairs: {}, ...cardData}});
+    });
+}
+
+/** Stands in for the server's response to the activation request, which the fetch mock doesn't send */
+async function mergeCard(cardData: Partial<Card>) {
+    await act(async () => {
+        await Onyx.merge(ONYXKEYS.CARD_LIST, {[CARD_ID]: cardData});
+    });
+    await waitForBatchedUpdatesWithAct();
+}
+
 async function enterLastFourDigits() {
     fireEvent.changeText(screen.getByLabelText(`${TestHelper.translateLocal('common.securityCode')}, 4 ${TestHelper.translateLocal('common.digits')}`), '1234');
     await waitForBatchedUpdatesWithAct();
@@ -92,6 +118,7 @@ describe('ActivatePhysicalCardPageBase', () => {
     });
 
     beforeEach(async () => {
+        cardDetailsPath = undefined;
         mockFetch.succeed();
         await act(async () => {
             await Onyx.clear();
@@ -180,5 +207,120 @@ describe('ActivatePhysicalCardPageBase', () => {
         // Then the card is activated without the details step, since the cardholder already gave their details to order it
         expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD)).toHaveLength(activateCallCount + 1);
         expect(screen.queryByText(TestHelper.translateLocal('activateCardPage.fillInAllDetails'))).toBeNull();
+    });
+
+    describe('activation success screen', () => {
+        const walletCardDetailsRoute = createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(CARD_ID)), ROUTES.SETTINGS_WALLET);
+        const homeCardDetailsRoute = createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(CARD_ID)), ROUTES.HOME);
+
+        // The test navigator only has the activation screen, so leaving it is checked through these calls
+        let goBackSpy: jest.SpyInstance;
+        let dismissModalSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            goBackSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        });
+
+        it('shows the success screen once the card is activated from this screen', async () => {
+            // Given a card waiting to be activated and a cardholder who entered its last four digits
+            await setCardWithoutShippingAddress();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await enterLastFourDigits();
+
+            // When the server confirms the activation by opening the card
+            await mergeCard({state: CONST.EXPENSIFY_CARD.STATE.OPEN, isLoading: false});
+
+            // Then the success screen replaces the form without leaving the flow, so the cardholder sees the confirmation
+            expect(screen.getByText(TestHelper.translateLocal('activateCardPage.success.title'))).toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('activateCardPage.success.description'))).toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('activateCardPage.pleaseEnterLastFour'))).toBeNull();
+            expect(goBackSpy).not.toHaveBeenCalled();
+        });
+
+        it('shows the success screen when the card is activated through the personal details step', async () => {
+            // Given a cardholder with no saved details who entered the last four digits and is on the details step
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await enterLastFourDigits();
+            expect(screen.getByText(TestHelper.translateLocal('activateCardPage.fillInAllDetails'))).toBeOnTheScreen();
+
+            // When the request that saves their details also activates the card
+            await mergeCard({state: CONST.EXPENSIFY_CARD.STATE.OPEN, isLoading: false});
+
+            // Then the success screen is shown, because both ways of activating a card end the same way
+            expect(screen.getByText(TestHelper.translateLocal('activateCardPage.success.title'))).toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('activateCardPage.fillInAllDetails'))).toBeNull();
+        });
+
+        it('keeps the error and shows no success screen when the activation fails', async () => {
+            // Given a card waiting to be activated and a cardholder who entered its last four digits
+            await setCardWithoutShippingAddress();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await enterLastFourDigits();
+
+            // When the request comes back saying the digits didn't match
+            await mergeCard({errors: {[Date.now()]: WRONG_DIGITS_ERROR}, isLoading: false});
+
+            // Then the form stays with the error, since only a confirmed activation is celebrated
+            expect(screen.getByText(WRONG_DIGITS_ERROR)).toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('activateCardPage.success.title'))).toBeNull();
+        });
+
+        it('goes to the card details without a success screen when the card is already active', async () => {
+            // Given a card that was activated before this screen opened, for example from a stale link
+            await setCardWithoutShippingAddress({state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+
+            // When the activation screen opens
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it returns to the card details as before, because nothing was activated here
+            expect(goBackSpy).toHaveBeenCalledWith(walletCardDetailsRoute, {compareParams: false});
+            expect(screen.queryByText(TestHelper.translateLocal('activateCardPage.success.title'))).toBeNull();
+        });
+
+        it('returns to Home when the success screen is dismissed in a flow started from Home', async () => {
+            // Given a card activated from the Home task, which opens the flow on a card details route over Home
+            cardDetailsPath = homeCardDetailsRoute;
+            await setCardWithoutShippingAddress();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await enterLastFourDigits();
+            await mergeCard({state: CONST.EXPENSIFY_CARD.STATE.OPEN, isLoading: false});
+
+            // When the cardholder dismisses the success screen
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the whole pane closes to reveal Home, instead of stopping on the card details in between
+            expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+            expect(goBackSpy).not.toHaveBeenCalled();
+        });
+
+        it('returns to the card details when the success screen is dismissed in a flow started from the Wallet', async () => {
+            // Given a card activated from its details page in the Wallet
+            cardDetailsPath = walletCardDetailsRoute;
+            await setCardWithoutShippingAddress();
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await enterLastFourDigits();
+            await mergeCard({state: CONST.EXPENSIFY_CARD.STATE.OPEN, isLoading: false});
+
+            // When the cardholder dismisses the success screen
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they land on the details of the card they just activated, where they started
+            expect(goBackSpy).toHaveBeenCalledWith(walletCardDetailsRoute, {compareParams: false});
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        });
     });
 });
