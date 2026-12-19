@@ -139,6 +139,12 @@ type SelectedTransactionInfo = {
      */
     uncheckedRows?: Record<string, SelectedTransactionInfo>;
 
+    /**
+     * Set on an expense unchecked out of a group once its delete is seen pending: the group's count then, which still holds it. The group leaves it out
+     * until that count falls, since the count and total keep it until the group's search runs again, even after the delete goes through.
+     */
+    groupCountBeforeDelete?: number;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
