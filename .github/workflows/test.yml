@@ -65,13 +65,11 @@ jobs:
           path: .jest-cache
           # Per-shard key: each shard only instruments the ~1/16 of suites it runs, so a single
           # shared key freezes one shard's partial cache for all shards. The hash refreshes the
-          # cache when dependencies or Babel config change; restore-keys warms it in between.
+          # cache when dependencies or Babel config change; a PR's first run starts from a main shard's cache.
           # The key includes the shard count: shard N of 16 runs different suites than shard N of 8, and an exact
           # match on another layout's cache would stop this shard from ever saving its own.
-          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsV-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
-          restore-keys: |
-            ${{ runner.os }}-jest-${{ strategy.job-total }}shardsV-${{ matrix.chunk }}-
-            ${{ runner.os }}-jest-33shardsZ-
+          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('{0}-jest-16shards-', runner.os) || '' }}
 
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
