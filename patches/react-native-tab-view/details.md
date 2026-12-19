@@ -75,6 +75,6 @@
     the same spring (restDisplacementThreshold: 10, restSpeedThreshold: 10), so the spring ends once the slide is
     visually settled. Native uses PagerViewAdapter and is not affected.
     ```
-- Upstream PR/issue: 🛑
+- Upstream PR/issue: https://github.com/react-navigation/react-navigation/pull/13372
 - E/App issue: https://github.com/Expensify/App/issues/110667
 - PR Introducing Patch: [#110669](https://github.com/Expensify/App/pull/110669)
