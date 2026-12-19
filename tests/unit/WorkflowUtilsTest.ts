@@ -3620,6 +3620,27 @@ describe('WorkflowUtils', () => {
                 expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers.at(0)?.isNotWorkspaceMember).toBeUndefined();
             });
 
+            it('Should preserve a shared rule and keep each member on their own approval chain', () => {
+                // Given two members share an approver who also submits reports through a separate workflow
+                const rules = structuredClone(sharedApproverRules);
+                const employees: PolicyEmployeeList = {
+                    '5@example.com': {email: '5@example.com'},
+                    '6@example.com': {email: '6@example.com'},
+                    '7@example.com': {email: '7@example.com'},
+                };
+                const policy = createPolicy(employees, '1@example.com');
+
+                // When the Members page resolves all three chains from the same rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules});
+
+                // Then the shared chain keeps its second approver and the original rules remain available for edits
+                for (const email of Object.keys(employees)) {
+                    const workflow = approvalWorkflows.find(({members}) => members.some((member) => member.email === email));
+                    expect(workflow?.approvers.map((approver) => approver.email)).toEqual(email === '6@example.com' ? ['1@example.com'] : ['1@example.com', '3@example.com']);
+                }
+                expect(rules).toEqual(sharedApproverRules);
+            });
+
             it('Should reconstruct a multi-approver chain from rules', () => {
                 const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [1, 2])));
                 const employees: PolicyEmployeeList = {'5@example.com': {email: '5@example.com', submitsTo: '1@example.com'}};
