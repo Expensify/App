@@ -27,12 +27,13 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {WorkspaceReportFieldForm} from '@src/types/form/WorkspaceReportFieldForm';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
-import type {Policy, PolicyReportField} from '@src/types/onyx';
+import type {Policy, PolicyReportField, Report} from '@src/types/onyx';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {deepEqual} from 'fast-equals';
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
@@ -72,6 +73,7 @@ type CreateReportFieldParams = Pick<WorkspaceReportFieldForm, 'name' | 'type' | 
 type DeleteReportFieldsParams = {
     reportFieldsToUpdate: string[];
     policy: OnyxEntry<Policy>;
+    reports: OnyxCollection<Report>;
     reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
@@ -324,7 +326,7 @@ function createReportField({
     API.write(createCommand, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
-function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettingsTaskData = {}}: DeleteReportFieldsParams) {
+function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorkspaceSettingsTaskData = {}}: DeleteReportFieldsParams) {
     if (!policy) {
         Log.warn('Policy data is not present');
         return;
@@ -354,6 +356,59 @@ function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettin
         return acc;
     }, {});
 
+    const optimisticReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const failureReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const listFieldsToDelete = resolvedReportFieldKeys
+        .map((key) => allReportFields[key])
+        .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE))
+        .map((field) => ({field, prefixedKey: ReportUtils.getReportFieldKey(field.fieldID)}));
+
+    // getAvailableReportFields overlays the workspace options onto every unsettled report, so once the policy
+    // field disappears those reports fall back to their own stale snapshot. Preserve the current options on
+    // each unsettled report; settled (reimbursed) reports are never overlaid, so leave them untouched.
+    if (listFieldsToDelete.length) {
+        for (const report of Object.values(reports ?? {})) {
+            if (!report || !report.reportID || report.policyID !== policy.id || !ReportUtils.isExpenseReport(report) || ReportUtils.isSettled(report)) {
+                continue;
+            }
+
+            const optimisticFieldList: Record<string, Partial<PolicyReportField>> = {};
+            const failureFieldList: Record<string, {values: string[]; keys: string[] | null; disabledOptions: boolean[] | null; externalIDs: string[] | null}> = {};
+            for (const {field, prefixedKey} of listFieldsToDelete) {
+                const fieldKey = report.fieldList?.[prefixedKey] ? prefixedKey : field.fieldID;
+                const reportField = report.fieldList?.[fieldKey];
+                if (!reportField) {
+                    continue;
+                }
+
+                const reportValues = reportField.values ?? [];
+                const reportDisabledByValue = new Map<string, boolean>();
+                for (let index = 0; index < reportValues.length; index++) {
+                    reportDisabledByValue.set(reportValues[index], reportField.disabledOptions?.[index] ?? false);
+                }
+                const disabledOptions = (field.values ?? []).map((value, index) => (field.disabledOptions?.[index] ?? false) || (reportDisabledByValue.get(value) ?? false));
+                const optimisticField = {values: field.values, keys: field.keys ?? [], disabledOptions, externalIDs: field.externalIDs ?? []};
+                if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
+                    continue;
+                }
+
+                optimisticFieldList[fieldKey] = optimisticField;
+                failureFieldList[fieldKey] = {
+                    values: reportField.values,
+                    keys: reportField.keys ?? null,
+                    disabledOptions: reportField.disabledOptions ?? null,
+                    externalIDs: reportField.externalIDs ?? null,
+                };
+            }
+
+            if (Object.keys(optimisticFieldList).length) {
+                const key = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+                optimisticReportUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {fieldList: optimisticFieldList}});
+                failureReportUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {fieldList: failureFieldList}});
+            }
+        }
+    }
+
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         optimisticData: [
             {
@@ -363,6 +418,7 @@ function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettin
                     fieldList: optimisticReportFields,
                 },
             },
+            ...optimisticReportUpdates,
         ],
         successData: [
             {
@@ -385,6 +441,7 @@ function deleteReportFields({policy, reportFieldsToUpdate, reviewWorkspaceSettin
                     },
                 },
             },
+            ...failureReportUpdates,
         ],
     };
 
