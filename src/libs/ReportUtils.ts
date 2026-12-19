@@ -1078,7 +1078,6 @@ type GetReportStatusParams = {
     stateNum?: number;
     statusNum?: number;
     isDeleted?: boolean;
-    reportType?: string;
     translate: LocaleContextProps['translate'];
 };
 
@@ -16460,7 +16459,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * State  |  Status  |  What to display?  |
  * 0	  |  0	     |  Draft             |
  * 1	  |  1	     |  Outstanding       |
- * 1	  |  2	     |  Done (bills only) |
+ * 1	  |  2	     |  Done              |
  * 2	  |  2	     |  Done              |
  * 2	  |  3	     |  Approved          |
  * 2	  |  4	     |  Paid              |
@@ -16469,7 +16468,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatus({stateNum, statusNum, isDeleted, reportType}: Omit<GetReportStatusParams, 'translate'>): ReportStatus | undefined {
+function getReportStatus({stateNum, statusNum, isDeleted}: Omit<GetReportStatusParams, 'translate'>): ReportStatus | undefined {
     if (isDeleted) {
         return CONST.SEARCH.STATUS.EXPENSE.DELETED;
     }
@@ -16483,7 +16482,8 @@ function getReportStatus({stateNum, statusNum, isDeleted, reportType}: Omit<GetR
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
         return CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING;
     }
-    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
+    // A canceled or bounced payment can leave any report submitted and closed, and the backend treats that as Done too
+    if (statusNum === CONST.REPORT.STATUS_NUM.CLOSED && (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED)) {
         return CONST.SEARCH.STATUS.EXPENSE.DONE;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
@@ -16527,15 +16527,8 @@ function getReportStatusTranslation({translate, ...params}: GetReportStatusParam
     return status ? translate(REPORT_STATUS_TRANSLATION_KEY[status]) : '';
 }
 
-/**
- * All Paid states share a rank. A submitted and closed report ranks as Done for every report type, matching the backend Search sort,
- * because a canceled or bounced ACH payment can leave any report in that state. Other unrecognized statuses get -1 so they sort before every known status.
- */
+/** All Paid states share a rank. Unrecognized statuses get -1 so they sort before every known status. */
 function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
-    if (!params.isDeleted && params.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && params.statusNum === CONST.REPORT.STATUS_NUM.CLOSED) {
-        return REPORT_STATUS_SORT_RANK[CONST.SEARCH.STATUS.EXPENSE.DONE];
-    }
-
     const status = getReportStatus(params);
     return status ? REPORT_STATUS_SORT_RANK[status] : -1;
 }
@@ -16562,46 +16555,20 @@ function getReportStatusTooltipTranslation({stateNum, statusNum, isDeleted, tran
     return '';
 }
 
-/** Canceling the payment of a bill on a policy with approvals turned off leaves the bill submitted and closed. */
-function isSubmittedAndClosedBill(reportType: string | undefined, stateNum: number | undefined, statusNum: number | undefined): boolean {
-    return reportType === CONST.REPORT.TYPE.BILL && stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
-}
+const REPORT_STATUS_BADGE_STYLE = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'paid',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'closed',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'deleted',
+} as const satisfies Record<ReportStatus, keyof ThemeColors['reportStatusBadge']>;
 
-function getReportStatusColorStyle(
-    theme: ThemeColors,
-    stateNum?: number,
-    statusNum?: number,
-    isDeleted?: boolean,
-    reportType?: string,
-): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
-    if (isDeleted) {
-        return theme.reportStatusBadge.deleted;
-    }
-    if (stateNum === undefined || statusNum === undefined) {
-        return theme.reportStatusBadge.unreported;
-    }
-
-    if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return theme.reportStatusBadge.draft;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return theme.reportStatusBadge.outstanding;
-    }
-    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return theme.reportStatusBadge.closed;
-    }
-    if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return theme.reportStatusBadge.approved;
-    }
-    if (
-        (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
-        (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
-    ) {
-        return theme.reportStatusBadge.paid;
-    }
-
-    return undefined;
+/** Returns the badge colors for the report status, using the same mapping as its label so a badge never shows without text or the other way around. */
+function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
+    const status = getReportStatus({stateNum, statusNum, isDeleted});
+    return status ? theme.reportStatusBadge[REPORT_STATUS_BADGE_STYLE[status]] : undefined;
 }
 
 function getStatusBadgeBackgroundColor(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean, isSelected?: boolean): ColorValue | undefined {
