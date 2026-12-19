@@ -1234,13 +1234,12 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         },
     ];
 
-    // A refresh after reconnecting can fail after an earlier success, so the failure clears the flag the success set.
-    // It's cleared to null, not set to false, so a failed first request changes nothing and focus doesn't request again at once.
+    // A failure lets a card tab fall back to cached feed data while leaving the next focus free to retry.
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
         {
             onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
-            value: null,
+            value: false,
         },
     ];
 

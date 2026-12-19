@@ -13,10 +13,21 @@ function useFilterFeedData(value: string[] | undefined) {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [domains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
     const [expensifyCardSettings] = useOnyx(ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS);
+    const [activeCardCountsByFeed] = useOnyx(ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED);
 
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
+    const feedKeysWithCards = useFeedKeysWithAssignedCards(activeCardCountsByFeed);
 
-    const feedOptions = getFeedOptions(allFeeds, personalAndWorkspaceCards, translate, localeCompare, feedKeysWithCards, policies, domains, expensifyCardSettings);
+    const feedOptions = getFeedOptions(
+        allFeeds,
+        personalAndWorkspaceCards,
+        translate,
+        localeCompare,
+        feedKeysWithCards,
+        policies,
+        domains,
+        expensifyCardSettings,
+        Object.keys(activeCardCountsByFeed ?? {}),
+    );
     const feedValue = value ? feedOptions.filter((option) => value.includes(option.value)) : [];
     return {feedOptions, feedValue};
 }

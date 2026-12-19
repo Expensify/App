@@ -1,3 +1,4 @@
+import invalidateSearchCardFeeds from '@libs/actions/invalidateSearchCardFeeds';
 import {prepareRequest, processRequest} from '@libs/API/makeRequest';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import discardStaleReadUpdates from '@libs/Middleware/DiscardStaleReadUpdates';
@@ -339,20 +340,63 @@ describe('Middleware', () => {
             expect(await getReportName()).toBe('from server');
         });
 
-        test('applies a READ that is not in the allowlist even when a WRITE changed its keys', async () => {
-            // Given a READ that is not known to bring back stale data, sent before a WRITE
+        test('does not resend OpenSearchPage for a write that did not change card counts', async () => {
+            // Given an OpenSearchPage response with report data that is still in flight
             const readRequest = prepareRequest(READ_COMMANDS.OPEN_SEARCH_PAGE, CONST.API_REQUEST_TYPE.READ, {});
             const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(buildResponse('from server', 'from server'));
             processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
 
-            // When its response arrives after the WRITE was made
+            // When the user changes a transaction description while waiting for the read
             prepareDescriptionWrite();
             await waitForBatchedUpdates();
             await waitForNetworkPromises();
 
-            // Then it is applied as today, because the check is scoped to the allowlisted commands only
+            // Then the read applies without downloading the workspaces again
             expect(xhrSpy).toHaveBeenCalledTimes(1);
             expect(await getComment()).toBe('from server');
+        });
+
+        test('waits for updated card counts when OpenSearchPage was sent before a card change', async () => {
+            // Given an OpenSearchPage request whose response holds the counts from before a card was deactivated
+            const countsKey = ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED;
+            const freshKey = ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA;
+            const firstFeed = '123_vcf';
+            const secondFeed = '456_vcf';
+            const staleCounts = {[firstFeed]: 2, [secondFeed]: 1};
+            const refreshedCounts = {[firstFeed]: 0, [secondFeed]: 1};
+            const refreshedResponse = Promise.withResolvers<Awaited<ReturnType<typeof HttpUtils.xhr>>>();
+            const readRequest = prepareRequest(READ_COMMANDS.OPEN_SEARCH_PAGE, CONST.API_REQUEST_TYPE.READ, {}, {successData: [{onyxMethod: Onyx.METHOD.SET, key: freshKey, value: true}]});
+            const xhrSpy = jest
+                .spyOn(HttpUtils, 'xhr')
+                .mockResolvedValueOnce({
+                    jsonCode: 200,
+                    onyxData: [
+                        {onyxMethod: Onyx.METHOD.SET, key: countsKey, value: staleCounts},
+                        {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName: 'from the first response'}},
+                    ],
+                })
+                .mockReturnValueOnce(refreshedResponse.promise);
+            processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
+
+            // When the deactivation is queued while the original refresh is in flight
+            prepareRequest(WRITE_COMMANDS.CARD_DEACTIVATE, CONST.API_REQUEST_TYPE.WRITE, {cardID: 1}, {successData: [invalidateSearchCardFeeds]});
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then only the counts are held back and Search won't use them to select the default feed
+            expect(xhrSpy).toHaveBeenCalledTimes(2);
+            expect(await getReportName()).toBe('from the first response');
+            expect(await getOnyxValue(countsKey)).toBeFalsy();
+            expect(await getOnyxValue(freshKey)).not.toBe(true);
+
+            // When the newer counts arrive
+            refreshedResponse.resolve({jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.SET, key: countsKey, value: refreshedCounts}]});
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+
+            // Then Search can rank the feeds using the newer counts
+            expect(await getOnyxValue(countsKey)).toEqual(refreshedCounts);
+            expect(await getOnyxValue(freshKey)).toBe(true);
         });
     });
 
