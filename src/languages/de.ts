@@ -39,15 +39,8 @@ const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         bill: 'Eingangsrechnung',
         bills: 'Eingangsrechnungen',
-        createBill: 'Eingangsrechnung erstellen',
-        vendorEmail: 'E-Mail des Lieferanten',
-        attachPDF: 'PDF anhängen',
-        markAsPaid: 'Als bezahlt markieren',
-        createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
         payBills: ({count}) => ({one: '1 Rechnung bezahlen', other: `${count} Rechnungen bezahlen`}),
         approveBills: ({count}) => ({one: '1 Rechnung genehmigen', other: `${count} Rechnungen genehmigen`}),
-        primaryContactHint: (domain) =>
-            `Der Hauptkontakt ist die zentrale Kontaktperson für ${domain} und erhält Rechnungen, die an die Rechnungsadresse dieser Domain ${domain}@expensify.cash gesendet werden.`,
         billCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         billSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,

@@ -24,15 +24,8 @@ const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         bill: 'Factura por pagar',
         bills: 'Facturas por pagar',
-        createBill: 'Crear factura por pagar',
-        vendorEmail: 'Correo del proveedor',
-        attachPDF: 'Adjuntar PDF',
-        markAsPaid: 'Marcar como pagada',
-        createFailed: 'No pudimos crear esta factura. Inténtalo de nuevo.',
         payBills: ({count}) => ({one: 'Pagar 1 factura', other: `Pagar ${count} facturas`}),
         approveBills: ({count}) => ({one: 'Aprobar 1 factura', other: `Aprobar ${count} facturas`}),
-        primaryContactHint: (domain) =>
-            `El contacto principal es el punto de contacto de ${domain} y recibirá las facturas enviadas a la dirección de pago de facturas del dominio ${domain}@expensify.cash.`,
         billCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,
         billSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
         invoiceCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,

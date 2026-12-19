@@ -47,15 +47,8 @@ const translations = {
     billPay: {
         bill: 'Bill',
         bills: 'Bills',
-        createBill: 'Create bill',
-        vendorEmail: 'Vendor email',
-        attachPDF: 'Attach PDF',
-        markAsPaid: 'Mark as paid',
-        createFailed: 'We couldn’t create this bill. Please try again.',
         payBills: ({count}: {count: number}) => ({one: 'Pay 1 bill', other: `Pay ${count} bills`}),
         approveBills: ({count}: {count: number}) => ({one: 'Approve 1 bill', other: `Approve ${count} bills`}),
-        primaryContactHint: (domain: string) =>
-            `The primary contact is the main point of contact for ${domain} and will receive bills sent to this domain's bill pay address ${domain}@expensify.cash.`,
         billCreated: ({sender}: {sender: string}) => `created this bill on behalf of ${sender}`,
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,

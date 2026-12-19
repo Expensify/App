@@ -9,7 +9,6 @@ import React, {useState} from 'react';
 import type {FABPopoverMenuProps} from './FABPopoverMenu';
 
 import FABPopoverMenu from './FABPopoverMenu';
-import CreateBillMenuItem from './menuItems/CreateBillMenuItem';
 import CreateReportMenuItem from './menuItems/CreateReportMenuItem';
 import ExpenseMenuItem from './menuItems/ExpenseMenuItem';
 import InvoiceMenuItem from './menuItems/InvoiceMenuItem';
@@ -35,7 +34,6 @@ function CreateMenuPopover(props: CreateMenuPopoverProps) {
             <ExpenseMenuItem reportID={reportID} />
             <CreateReportMenuItem />
             <TrackDistanceMenuItem reportID={reportID} />
-            <CreateBillMenuItem />
             <NewChatMenuItem />
             <InvoiceMenuItem reportID={reportID} />
             <TravelMenuItem />

@@ -281,7 +281,6 @@ const SENTRY_LABEL = {
         BOOK_TRAVEL: 'FABMenu-BookTravel',
         NEW_WORKSPACE: 'FABMenu-NewWorkspace',
         QUICK_ACTION: 'FABMenu-QuickAction',
-        CREATE_BILL: 'FABMenu-CreateBill',
     },
     ODOMETER_EXPENSE: {
         CAPTURE_IMAGE_START: 'IOURequestStepDistanceOdometer-CaptureStartImage',
@@ -876,7 +875,6 @@ const SENTRY_LABEL = {
             CREATE_EXPENSE: 'Search-CreateMenu-CreateExpense',
             TRACK_DISTANCE: 'Search-CreateMenu-TrackDistance',
             CREATE_REPORT: 'Search-CreateMenu-CreateReport',
-            CREATE_BILL: 'Search-CreateMenu-CreateBill',
         },
         EMPTY_STATE: {
             TAKE_TEST_DRIVE: 'Search-EmptyState-TakeTestDrive',
@@ -3497,9 +3495,6 @@ const SENTRY_LABEL = {
     },
     USER_LIST_ITEM: {
         CHECKBOX: 'UserListItem-Checkbox',
-    },
-    CREATE_BILL: {
-        ATTACH_PDF: 'CreateBill-AttachPDF',
     },
     UPLOAD_FILE: {
         UPLOAD_BUTTON: 'UploadFile-UploadButton',

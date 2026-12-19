@@ -35,15 +35,8 @@ const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         bill: 'Λογαριασμός',
         bills: 'Λογαριασμοί',
-        createBill: 'Δημιουργία λογαριασμού',
-        vendorEmail: 'Email προμηθευτή',
-        attachPDF: 'Επισύναψη PDF',
-        markAsPaid: 'Σήμανση ως πληρωμένο',
-        createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         payBills: ({count}) => ({one: 'Πληρωμή 1 λογαριασμού', other: `Πληρωμή ${count} λογαριασμών`}),
         approveBills: ({count}) => ({one: 'Έγκριση 1 λογαριασμού', other: `Έγκριση ${count} λογαριασμών`}),
-        primaryContactHint: (domain) =>
-            `Η κύρια επαφή είναι το βασικό σημείο επικοινωνίας για το ${domain} και θα λαμβάνει λογαριασμούς που αποστέλλονται στη διεύθυνση πληρωμών του τομέα ${domain}@expensify.cash.`,
         billCreated: ({sender}) => `δημιούργησε αυτόν τον λογαριασμό εκ μέρους του ${sender}`,
         billSubmitted: ({receiver}) => `έστειλε αυτόν τον λογαριασμό στον ${receiver}`,
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,

@@ -49,7 +49,6 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         wiseQuoteError: unknown;
         visibility: unknown;
         invoiceReceiver: unknown;
-        isBillPayReport: unknown;
         isHiddenForBillReceiver: unknown;
         isAwaitingActionFromCurrentUser: unknown;
         parentReportID: unknown;

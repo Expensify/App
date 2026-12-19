@@ -39,15 +39,8 @@ const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         bill: 'Te betalen factuur',
         bills: 'Te betalen facturen',
-        createBill: 'Te betalen factuur maken',
-        vendorEmail: 'E-mailadres leverancier',
-        attachPDF: 'PDF bijvoegen',
-        markAsPaid: 'Markeren als betaald',
-        createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
         payBills: ({count}) => ({one: '1 factuur betalen', other: `${count} facturen betalen`}),
         approveBills: ({count}) => ({one: '1 factuur goedkeuren', other: `${count} facturen goedkeuren`}),
-        primaryContactHint: (domain) =>
-            `De primaire contactpersoon is het aanspreekpunt voor ${domain} en ontvangt facturen die naar het factuuradres van dit domein ${domain}@expensify.cash worden gestuurd.`,
         billCreated: ({sender}) => `heeft deze factuur aangemaakt namens ${sender}`,
         billSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
         invoiceCreated: ({sender}) => `heeft deze factuur aangemaakt namens ${sender}`,

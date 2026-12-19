@@ -215,9 +215,6 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Invoice room receiver data */
         invoiceReceiver?: InvoiceReceiver;
 
-        /** Whether Auth treats this report as a bill or as an invoice the current user receives and pays through Bill Pay */
-        isBillPayReport?: boolean;
-
         /** Whether the receiver must not see this invoice, because they pay it through its linked bill */
         isHiddenForBillReceiver?: boolean;
 
