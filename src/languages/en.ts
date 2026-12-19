@@ -3692,6 +3692,10 @@ const translations = {
                 heading: 'Approved to pay worldwide',
                 description: 'Pay members wherever they are.',
             },
+            unsupportedIndustry: {
+                heading: "This industry isn't supported",
+                description: "Our payments partner doesn't usually support this industry. Chat with Concierge and we'll ask if an exception is possible.",
+            },
             rejected: {
                 title: 'Bank account rejected',
                 heading: 'Our partner rejected your bank account',

@@ -3581,6 +3581,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatea con Concierge',
             },
             approved: {title: 'Cuenta aprobada', heading: 'Aprobada para pagar en todo el mundo', description: 'Paga a los miembros estén donde estén.'},
+            unsupportedIndustry: {
+                heading: 'Este sector no es compatible',
+                description: 'Nuestro socio de pagos normalmente no admite este sector. Chatea con Concierge y le preguntaremos si es posible hacer una excepción.',
+            },
             rejected: {title: 'Cuenta bancaria rechazada', heading: 'Nuestro socio rechazó tu cuenta bancaria', description: 'Chatea con Concierge para más información.'},
             kycReviewError: {title: 'Problema de verificación', description: 'Algo ha fallado en nuestro proveedor de pagos. Por favor, inténtalo de nuevo.'},
             directDebitRequired: {
