@@ -1,12 +1,35 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {LoginToAccountIDMapDerivedValue, PersonalDetailsList, PolicyCategories, TransactionViolation} from '@src/types/onyx';
+import type {PolicyCategories, TransactionViolation} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {PersonalDetailsForLogin} from '@selectors/PersonalDetails';
 
+import {Str} from 'expensify-common';
+
+import {parsePhoneNumber} from './PhoneNumber';
 import sortAlphabetically from './sortAlphabetically';
+import {getLetterAvatarURLForName} from './UserAvatarUtils';
+
+/** Keeps guest names consistent across typed options, recents, and identity comparisons without changing capitalization. */
+function normalizeAttendeeName(displayName: string): string {
+    return displayName.trim().replace(CONST.REGEX.WHITESPACE, ' ');
+}
+
+/** Legacy guests stored their name as email. Persisted phone logins include a country code, so no viewer-specific region is needed. */
+function isNameOnlyAttendee(attendee: Attendee): boolean {
+    const login = attendee.email?.trim();
+    if (!login) {
+        return true;
+    }
+    if (Str.isValidEmail(login) && !Str.isDomainEmail(login) && !Str.endsWith(login, CONST.SMS.DOMAIN)) {
+        return false;
+    }
+
+    const phoneNumber = parsePhoneNumber(Str.removeSMSDomain(login));
+    return !phoneNumber.possible || !Str.isValidE164Phone(phoneNumber.number?.e164 ?? '');
+}
 
 function getNormalizedString(value?: string): string | undefined {
     const normalizedValue = value?.trim();
@@ -131,22 +154,25 @@ function syncMissingAttendeesViolation(
 
 type AttendeeWithAccountID = Attendee & {accountID?: number};
 
+function getAttendeeLogins(attendees: Attendee[] | undefined): Array<string | undefined> {
+    return Array.isArray(attendees) ? attendees.map((attendee) => attendee.email) : [];
+}
+
 /**
- * Enrich each attendee with live `personalDetails` and return them sorted alphabetically by displayName.
+ * Enrich each attendee with its live personal details (same order as `attendees`) and return them sorted alphabetically by displayName.
  */
 function enrichAndSortAttendees(
     attendees: Attendee[] | undefined,
-    loginToAccountIDMap: OnyxEntry<LoginToAccountIDMapDerivedValue>,
-    personalDetailsList: OnyxEntry<PersonalDetailsList>,
+    attendeePersonalDetails: Array<PersonalDetailsForLogin | undefined> | undefined,
     localeCompare: LocaleContextProps['localeCompare'],
 ): AttendeeWithAccountID[] | undefined {
     if (!Array.isArray(attendees)) {
         return attendees;
     }
     return sortAlphabetically(
-        attendees.map((a) => {
-            const accountID = loginToAccountIDMap?.[a.email ?? ''] ?? CONST.DEFAULT_NUMBER_ID;
-            const pd = personalDetailsList?.[accountID];
+        attendees.map((a, index) => {
+            const pd = attendeePersonalDetails?.at(index);
+            const accountID = pd?.accountID ?? CONST.DEFAULT_NUMBER_ID;
             const freshAvatar = typeof pd?.avatar === 'string' ? pd.avatar : undefined;
             return {
                 ...a,
@@ -154,7 +180,7 @@ function enrichAndSortAttendees(
                 // intentional || to fall back when personalDetails has an empty string
                 displayName: pd?.displayName || a?.displayName,
                 // intentional || to fall back when personalDetails has an empty string
-                avatarUrl: freshAvatar || a?.avatarUrl,
+                avatarUrl: freshAvatar || a?.avatarUrl || (isNameOnlyAttendee(a) ? getLetterAvatarURLForName(a.displayName) : '') || '',
             };
         }),
         'displayName',
@@ -162,4 +188,15 @@ function enrichAndSortAttendees(
     );
 }
 
-export {enrichAndSortAttendees, getAttendeesMinusOwnerCount, getIsMissingAttendeesViolation, normalizeAttendee, normalizeAttendees, syncMissingAttendeesViolation, convertAttendeesToArray};
+export {
+    enrichAndSortAttendees,
+    getAttendeeLogins,
+    getAttendeesMinusOwnerCount,
+    getIsMissingAttendeesViolation,
+    isNameOnlyAttendee,
+    normalizeAttendee,
+    normalizeAttendeeName,
+    normalizeAttendees,
+    syncMissingAttendeesViolation,
+    convertAttendeesToArray,
+};
