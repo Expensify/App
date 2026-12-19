@@ -49,6 +49,7 @@ import {
     getCoveredGroupCount,
     getGroupByCount,
     getGroupClaims,
+    getGroupViolation,
     getLowerCount,
     getOtherGroupChecksExcept,
     getOtherGroupChecksField,
@@ -873,6 +874,7 @@ function SearchWriteActionsProvider({
         childrenByGroupKey: childrenByGroupKeyRef.current,
         buildSelectedEntry,
         getGroupCount: (groupKey: string, group?: TransactionGroupListItemType) => resolveGroupCount(group ?? groupByKey.get(groupKey), searchResultsData, groupKey),
+        getGroupViolation: (groupKey: string) => (isGroupEntry(groupKey) ? getGroupViolation(searchResultsData?.[groupKey]) : undefined),
         getSharedGroupKeys,
     });
 
@@ -909,6 +911,7 @@ function SearchWriteActionsProvider({
         excludedTransactions,
         areAllMatchingItemsSelected,
         groupCount: groupKey ? lookups.getGroupCount(groupKey) : undefined,
+        violation: groupKey ? lookups.getGroupViolation(groupKey) : undefined,
     });
 
     const applyShiftRangeBatch = (batch: ShiftRangeBatch<SearchData[number]>) => {
@@ -1158,7 +1161,12 @@ function SearchWriteActionsProvider({
                         return selectedTransactions;
                     }
 
-                    if (selectedTransactions[reportKey]?.isSelected) {
+                    // Where groups share expenses, the group's checkbox also shows an expense it holds that was checked under another group, which the click clears with it
+                    const isCheckedThroughHeldRows =
+                        !!lookups.getSharedGroupKeys &&
+                        !areAllMatchingItemsSelected &&
+                        isGroupSelected(groupSelectionParams(reportKey, [], selectedTransactions, excludedTransactions, areAllMatchingItemsSelected, lookups));
+                    if (selectedTransactions[reportKey]?.isSelected || isCheckedThroughHeldRows) {
                         // Where groups share expenses, the group's check can also sit on expenses it holds by their violations, which go with it
                         if (lookups.getSharedGroupKeys) {
                             const deselection = deselectSharedGroup(selectedTransactions, reportKey, [], lookups.getSharedGroupKeys);

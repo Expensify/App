@@ -170,6 +170,7 @@ function getMissingCategoryCheckboxState(selectedTransactions: SelectedTransacti
         excludedTransactions: {},
         areAllMatchingItemsSelected: false,
         groupCount: missingCategoryCount,
+        violation: CONST.VIOLATIONS.MISSING_CATEGORY,
     });
 }
 
@@ -202,6 +203,20 @@ async function checkMissingCategoryAndUncheckXListedWithY() {
     await act(async () => waitForBatchedUpdatesWithAct());
     expect(rendered.result.current.selectedTransactions.Y).toEqual(expect.objectContaining({isSelected: true, groupKey: MISSING_CATEGORY_KEY}));
     await toggleRow(rendered.result, receiptRequiredGroup.transactions.at(0));
+    return rendered;
+}
+
+/**
+ * Checks Missing category while collapsed, unchecks X under Receipt required and checks it again, so X is checked on its own and carries Missing
+ * category's check.
+ */
+async function checkXOnItsOwnUnderCheckedMissingCategory() {
+    const rendered = await checkMissingCategoryAndUncheckX();
+    await toggleRow(rendered.result, receiptRequiredGroup.transactions.at(0));
+    expect(rendered.result.current.selectedTransactions.X).toEqual(
+        expect.objectContaining({groupKey: RECEIPT_REQUIRED_KEY, otherGroupChecks: {[MISSING_CATEGORY_KEY]: {claimedGroupCount: 2}}}),
+    );
+    expect(rendered.result.current.selectedTransactions.X?.isSelectedViaGroup).toBeFalsy();
     return rendered;
 }
 
@@ -606,61 +621,6 @@ describe('Selecting violation groups that share an expense', () => {
         expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([MISSING_CATEGORY_KEY]);
     });
 
-    it.each([
-        {
-            setup: 'collapsed',
-            claimedGroupCount: 2,
-            // Missing category collapsed, so none of its expenses are loaded
-            buildMissingCategory: () => buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true}),
-        },
-        {
-            setup: 'partly loaded',
-            claimedGroupCount: 3,
-            // Missing category expanded with more expenses to load, whose first page shows only Y
-            buildMissingCategory: () => {
-                missingCategoryCount = 3;
-                buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
-                missingCategoryGroup = {...missingCategoryGroup, transactions: [buildRow('Y', MISSING_CATEGORY_KEY)], hasMoreTransactions: true};
-            },
-        },
-    ])('counts an expense checked on its own once when a $setup group that holds it is checked afterwards', async ({claimedGroupCount, buildMissingCategory}) => {
-        // Given Missing category in this setup, and X checked on its own under Receipt required
-        buildMissingCategory();
-        const {result} = renderSelection();
-        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
-        expect(result.current.selectedTransactions.X?.isSelectedViaGroup).toBeFalsy();
-
-        // When Missing category's header is checked
-        await toggleGroup(result, missingCategoryGroup);
-
-        // Then X, which carries Missing category's violation, lists Missing category's check while staying checked on its own under Receipt required,
-        // so Receipt required's header still shows X checked, and the selection the footer and the bar count is Missing category alone, whose own
-        // figures already include X, rather than the group plus X a second time
-        expect(result.current.selectedTransactions.X).toEqual(expect.objectContaining({groupKey: RECEIPT_REQUIRED_KEY, otherGroupChecks: {[MISSING_CATEGORY_KEY]: {claimedGroupCount}}}));
-        expect(result.current.selectedTransactions.X?.isSelectedViaGroup).toBeFalsy();
-        expect(isGroupChecked(result.current.selectedTransactions, receiptRequiredGroup)).toBe(true);
-        expect(Object.keys(mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, buildSearchData(), false))).toEqual([MISSING_CATEGORY_KEY]);
-        expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([MISSING_CATEGORY_KEY]);
-    });
-
-    it('keeps an expense checked on its own when a collapsed group checked afterwards is unchecked', async () => {
-        // Given X checked on its own under Receipt required, then the collapsed Missing category checked, which lists its check on X
-        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
-        const {result} = renderSelection();
-        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
-        await toggleGroup(result, missingCategoryGroup);
-
-        // When Missing category's header is unchecked
-        await toggleGroup(result, missingCategoryGroup);
-
-        // Then only Missing category's check ends: X stays checked on its own under Receipt required, as the user checked it there
-        expect(result.current.selectedTransactions.X).toEqual(expect.objectContaining({groupKey: RECEIPT_REQUIRED_KEY, isSelected: true}));
-        expect(result.current.selectedTransactions.X?.otherGroupChecks).toBeUndefined();
-        expect(result.current.selectedTransactions[MISSING_CATEGORY_KEY]).toBeUndefined();
-        expect(isGroupChecked(result.current.selectedTransactions, receiptRequiredGroup)).toBe(true);
-        expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([]);
-    });
-
     it('adds a collapsed group checked afterwards to the checks of an expense another group already covers', async () => {
         // Given Receipt required loaded and checked through its header, and Missing category collapsed
         buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
@@ -676,11 +636,8 @@ describe('Selecting violation groups that share an expense', () => {
     });
 
     it('keeps the check of a collapsed group on an expense checked on its own when the group is expanded', async () => {
-        // Given X checked on its own under Receipt required, then the collapsed Missing category checked, which lists its check on X
-        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
-        const {result, rerender} = renderSelection();
-        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
-        await toggleGroup(result, missingCategoryGroup);
+        // Given X checked on its own under Receipt required while carrying the check of the collapsed Missing category
+        const {result, rerender} = await checkXOnItsOwnUnderCheckedMissingCategory();
 
         // When Missing category is expanded, loading its first page with Y, which was never selected on its own
         await refresh(rerender, {isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
@@ -692,11 +649,8 @@ describe('Selecting violation groups that share an expense', () => {
     });
 
     it('moves an expense checked on its own under the collapsed group that still covers it when its own group is unchecked', async () => {
-        // Given X checked on its own under Receipt required, then the collapsed Missing category checked, which lists its check on X
-        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
-        const {result} = renderSelection();
-        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
-        await toggleGroup(result, missingCategoryGroup);
+        // Given X checked on its own under Receipt required while carrying the check of the collapsed Missing category
+        const {result} = await checkXOnItsOwnUnderCheckedMissingCategory();
 
         // When Receipt required's header, which reads as checked through X, is unchecked
         await toggleGroup(result, receiptRequiredGroup);
@@ -715,11 +669,8 @@ describe('Selecting violation groups that share an expense', () => {
     });
 
     it('ends the check of a collapsed group whose count fell and rose again before it was expanded', async () => {
-        // Given X checked on its own under Receipt required, then the collapsed Missing category checked at a count of 2, which lists its check on X
-        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
-        const {result, rerender} = renderSelection();
-        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
-        await toggleGroup(result, missingCategoryGroup);
+        // Given X checked on its own under Receipt required while carrying the check of the collapsed Missing category, made at a count of 2
+        const {result, rerender} = await checkXOnItsOwnUnderCheckedMissingCategory();
 
         // When an expense leaves the collapsed group and another joins it, bringing its count back to 2, and the group is then expanded
         missingCategoryCount = 1;
@@ -732,21 +683,54 @@ describe('Selecting violation groups that share an expense', () => {
         expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([]);
     });
 
-    it('clears an expense checked on its own in another group when a loaded group listing it is unchecked, so its header can then be checked', async () => {
-        // Given both groups loaded and X checked on its own under Receipt required, which leaves Missing category partly checked through X
-        const {result} = renderSelection();
-        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
+    it.each([
+        {
+            setup: 'loaded',
+            countedKeys: ['X', 'Y'],
+            // Missing category expanded with every expense loaded, X among them
+            buildMissingCategory: () => buildGroups({isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true}),
+        },
+        {
+            setup: 'partly loaded',
+            countedKeys: [MISSING_CATEGORY_KEY],
+            // Missing category expanded with more expenses to load, whose first page shows only Y
+            buildMissingCategory: () => {
+                missingCategoryCount = 3;
+                buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+                missingCategoryGroup = {...missingCategoryGroup, transactions: [buildRow('Y', MISSING_CATEGORY_KEY)], hasMoreTransactions: true};
+            },
+        },
+        {
+            setup: 'collapsed',
+            countedKeys: [MISSING_CATEGORY_KEY],
+            // Missing category collapsed, so none of its expenses are loaded
+            buildMissingCategory: () => buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true}),
+        },
+    ])(
+        'clears an expense checked on its own in another group when a $setup group holding it is unchecked, so its header can then be checked',
+        async ({countedKeys, buildMissingCategory}) => {
+            // Given Missing category in this setup and X checked on its own under Receipt required
+            buildMissingCategory();
+            const {result} = renderSelection();
+            await toggleRow(result, receiptRequiredGroup.transactions.at(0));
 
-        // When Missing category's header is clicked, which unchecks a partly checked group
-        await toggleGroup(result, missingCategoryGroup);
+            // Then Missing category, which holds X by its violation, shows partly checked through X whether or not it lists X
+            expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: false, isIndeterminate: true});
 
-        // Then X unchecks with it, since Missing category's header counted X's check, so the next click checks the group rather than repeating the uncheck
-        expect(result.current.selectedTransactions.X).toBeUndefined();
+            // When Missing category's header is clicked, which unchecks a partly checked group
+            await toggleGroup(result, missingCategoryGroup);
 
-        // When Missing category's header is clicked again
-        await toggleGroup(result, missingCategoryGroup);
+            // Then X unchecks with it, since Missing category's header counted X's check, so the next click checks the group rather than repeating the uncheck
+            expect(result.current.selectedTransactions.X).toBeUndefined();
+            expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: false, isIndeterminate: false});
 
-        // Then every expense in Missing category is checked
-        expect(isGroupChecked(result.current.selectedTransactions, missingCategoryGroup)).toBe(true);
-    });
+            // When Missing category's header is clicked again
+            await toggleGroup(result, missingCategoryGroup);
+
+            // Then every expense in Missing category is checked, and the footer and the bar count X once: as a loaded row, or within the figures of a group
+            // that isn't fully loaded
+            expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
+            expect(Object.keys(mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, buildSearchData(), false)).sort()).toEqual(countedKeys);
+        },
+    );
 });
