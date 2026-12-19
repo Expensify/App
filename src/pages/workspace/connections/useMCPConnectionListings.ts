@@ -58,13 +58,13 @@ function useMCPConnectionListings(policy: OnyxEntry<Policy>): ConnectionListing[
         onConnect: () => openExternalLink(CONST.MCP_HELP_URL),
     };
 
-    // Copilot is set up from Microsoft's side, so its card only opens our setup guide and leaves MCP off
+    // Copilot connects through the MCP server like any other client, so its card opens the MCP guide and leaves MCP off
     const microsoftCopilotListing: ConnectionListing = {
         key: MCP_CONNECTOR.MICROSOFT_COPILOT,
         category: CONST.TAB.CONNECTIONS.AI,
         title: translate('workspace.mcp.microsoftCopilot.title'),
         icon: icons.MicrosoftCopilotSquare,
-        onConnect: () => openExternalLink(CONST.MICROSOFT_COPILOT_HELP_URL),
+        onConnect: () => openExternalLink(CONST.MCP_HELP_URL),
     };
 
     return [...assistantListings, microsoftCopilotListing, mcpGuideListing];
