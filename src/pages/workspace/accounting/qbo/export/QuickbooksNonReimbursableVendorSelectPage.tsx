@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -79,11 +80,13 @@ function QuickbooksNonReimbursableVendorSelectPage({policy, configKey, updateVen
         const isCurrentVendorNone = !currentVendor || currentVendor === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE;
         const isAlreadySelected = row.value === currentVendor || (row.value === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE && isCurrentVendorNone);
         if (isAlreadySelected) {
-            return;
+            return false;
         }
         updateVendor(policyID, row.value, currentVendor);
         Navigation.goBack();
     };
+
+    const draft = useAccountingSelectionDraft(data, selectVendor, searchableOptions);
 
     const listHeaderContent = (
         <View style={[styles.pb2, styles.ph5]}>
@@ -110,10 +113,10 @@ function QuickbooksNonReimbursableVendorSelectPage({policy, configKey, updateVen
             displayName={displayName}
             title="workspace.accounting.defaultVendor"
             headerContent={listHeaderContent}
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
-            onSelectRow={selectVendor}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={searchableOptions.find((mode) => mode.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}

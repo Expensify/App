@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -79,6 +80,8 @@ function DynamicQuickbooksCompanyCardExpenseAccountSelectPage({policy}: WithPoli
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExportAccount);
+
     const listEmptyContent = (
         <BlockingView
             icon={illustrations.Telescope}
@@ -101,9 +104,9 @@ function DynamicQuickbooksCompanyCardExpenseAccountSelectPage({policy}: WithPoli
                     <Text style={[styles.ph5, styles.pb5]}>{translate(`workspace.qbo.accounts.${qboConfig?.nonReimbursableExpensesExportDestination}AccountDescription`)}</Text>
                 ) : null
             }
-            data={data}
-            onSelectRow={selectExportAccount}
-            shouldSingleExecuteRowSelect
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}
