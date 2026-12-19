@@ -111,6 +111,7 @@ import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
 import {convertToDisplayStringEnLocale} from './CurrencyUtils';
 import DateUtils from './DateUtils';
+import DistanceRequestUtils from './DistanceRequestUtils';
 import {getEnvironmentURL} from './Environment/Environment';
 import {getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from './ErrorUtils';
 import {isSharedProductHost} from './ExperienceCookie';
@@ -7733,6 +7734,18 @@ function getModifiedExpenseOriginalMessage(
     if ('created' in transactionChanges) {
         originalMessage.oldCreated = getFormattedCreated(oldTransaction);
         originalMessage.created = transactionChanges?.created;
+
+        // The backend's date change message says how much commute distance a new date added back to the trip or took
+        // off it, so the optimistic message says it too when the new date changed the expense's commuter exclusion
+        const oldCustomUnit = oldTransaction?.comment?.customUnit;
+        const commuterExclusionChange = (updatedTransaction?.comment?.customUnit?.commuterExclusion ?? 0) - (oldCustomUnit?.commuterExclusion ?? 0);
+        if (updatedTransaction && commuterExclusionChange !== 0 && DistanceRequestUtils.canNewDateChangeCommuterExclusion(transactionChanges)) {
+            originalMessage.commuterExclusionChange = {
+                distance: Math.abs(commuterExclusionChange).toFixed(CONST.DISTANCE_DECIMAL_PLACES),
+                unit: oldCustomUnit?.distanceUnit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                isAddedBack: commuterExclusionChange < 0,
+            };
+        }
     }
     if ('merchant' in transactionChanges) {
         originalMessage.oldMerchant = getMerchant(oldTransaction);

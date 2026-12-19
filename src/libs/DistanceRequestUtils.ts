@@ -7,14 +7,14 @@ import type {LastSelectedDistanceRates, OnyxInputOrEntry, Transaction} from '@sr
 import type DefaultP2PMileageRate from '@src/types/onyx/DefaultP2PMileageRate';
 import type {RateAttributes, Unit} from '@src/types/onyx/Policy';
 import type Policy from '@src/types/onyx/Policy';
-import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
+import type {TransactionChanges, TransactionCustomUnit} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
-import {format, parseISO} from 'date-fns';
+import {format, isWeekend, parseISO} from 'date-fns';
 
 import DateUtils from './DateUtils';
 import {getDistanceUnitLabel, getFormattedDistanceInUnits} from './DistanceDisplayUtils';
@@ -354,6 +354,114 @@ function isCommuterExclusionApplicableToRequestType(iouRequestType: IOURequestTy
 }
 
 /**
+ * Whether the expense is dated on a Saturday or Sunday. The date is a calendar day with no time zone, so the answer is
+ * the same wherever the member is.
+ */
+function isTransactionDatedOnWeekend(transaction: OnyxEntry<Transaction>): boolean {
+    const created = getFormattedCreated(transaction);
+    return !!created && isWeekend(parseISO(created));
+}
+
+/**
+ * Whether an edit's new date is what decides a distance expense's commuter exclusion. An edit that also sets the
+ * amount, currency or merchant, or changes the trip or its rate, is priced by those changes instead.
+ */
+function canNewDateChangeCommuterExclusion(transactionChanges: TransactionChanges): boolean {
+    return Object.hasOwn(transactionChanges, 'created') && !['amount', 'currency', 'merchant', 'waypoints', 'customUnitRateID'].some((field) => Object.hasOwn(transactionChanges, field));
+}
+
+/**
+ * Whether a distance expense's home and office exclusion covers its whole trip, which is the case both for a trip
+ * straight between home and the office and for a trip shorter than the member's usual commute.
+ */
+function doesHomeAndOfficeExclusionCoverWholeTrip(customUnit: TransactionCustomUnit | undefined): boolean {
+    if (customUnit?.commuterExclusionMethod !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE) {
+        return false;
+    }
+    const quantity = customUnit.quantity ?? 0;
+    return quantity > 0 && (customUnit.commuterExclusion ?? 0) >= quantity;
+}
+
+/**
+ * Returns the commuter exclusion a distance expense has on its new date, in the expense's distance unit, or undefined
+ * when the new date leaves it as it is or the app can't tell. When a workspace only excludes home and office commutes
+ * on weekdays, a weekend trip is only a commute if it runs straight between home and the office, so any other trip
+ * loses its exclusion when it moves onto a weekend. A weekend trip that moves onto a weekday gets its commute taken off
+ * again, which needs the backend's preview of how much of the trip is the member's commute.
+ */
+function getCommuterExclusionForNewDate(transaction: OnyxEntry<Transaction>, updatedTransaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): number | undefined {
+    const commuterExclusions = policy?.commuterExclusions;
+    const customUnit = transaction?.comment?.customUnit;
+    const quantity = customUnit?.quantity;
+    const distanceUnit = customUnit?.distanceUnit;
+    if (
+        commuterExclusions?.method !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE ||
+        !commuterExclusions.isWeekdaysOnly ||
+        typeof quantity !== 'number' ||
+        quantity <= 0 ||
+        !distanceUnit
+    ) {
+        return undefined;
+    }
+
+    const isMovingOntoWeekend = isTransactionDatedOnWeekend(updatedTransaction);
+    if (isTransactionDatedOnWeekend(transaction) === isMovingOntoWeekend) {
+        return undefined;
+    }
+
+    const commuterExclusion = customUnit?.commuterExclusion ?? 0;
+    const commuterExclusionPreview = transaction?.commuterExclusionPreview;
+    if (isMovingOntoWeekend) {
+        if (customUnit?.commuterExclusionMethod !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE || commuterExclusion <= 0) {
+            return undefined;
+        }
+
+        // An exclusion that covers the whole trip belongs either to a trip straight between home and the office, which
+        // stays excluded on a weekend, or to a trip shorter than the member's usual commute, which doesn't. Only the
+        // backend's preview tells them apart.
+        if (doesHomeAndOfficeExclusionCoverWholeTrip(customUnit) && (!hasCommuterExclusionPreviewForPolicy(transaction, policy) || commuterExclusionPreview?.isWholeTripExcluded)) {
+            return undefined;
+        }
+        return 0;
+    }
+
+    // A weekend trip that is still excluded runs straight between home and the office, which stays excluded on a weekday
+    if (commuterExclusion > 0 || !hasCommuterExclusionPreviewForPolicy(transaction, policy) || !commuterExclusionPreview?.hasExclusion) {
+        return undefined;
+    }
+    if (commuterExclusionPreview.isWholeTripExcluded) {
+        return quantity;
+    }
+    return Math.min(quantity, convertRoundedDistanceUnit(commuterExclusionPreview.commuteDistanceMeters, distanceUnit));
+}
+
+/**
+ * Whether the app should read the backend's commuter exclusion preview of a saved distance expense before its owner
+ * picks a new date. On a workspace that only excludes home and office commutes on weekdays, a weekend trip that isn't
+ * excluded gets its commute taken off when it moves onto a weekday, and only the backend can tell how long that is. A
+ * weekday trip excluded in full only stays excluded on a weekend if it runs straight between home and the office,
+ * which only the backend can tell too. A split keeps the exclusion it was split with, so it never needs one.
+ */
+function shouldLoadCommuterExclusionPreviewForNewDate(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): boolean {
+    const commuterExclusions = policy?.commuterExclusions;
+    if (
+        commuterExclusions?.method !== CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE ||
+        !commuterExclusions.isWeekdaysOnly ||
+        transaction?.comment?.source === CONST.IOU.TYPE.SPLIT ||
+        !isCommuterExclusionApplicableToRequestType(transaction?.iouRequestType) ||
+        Object.keys(transaction?.comment?.waypoints ?? {}).length < 2
+    ) {
+        return false;
+    }
+
+    const customUnit = transaction?.comment?.customUnit;
+    if (!customUnit?.commuterExclusion) {
+        return isTransactionDatedOnWeekend(transaction);
+    }
+    return doesHomeAndOfficeExclusionCoverWholeTrip(customUnit) && !isTransactionDatedOnWeekend(transaction);
+}
+
+/**
  * Returns the distance a workspace excludes from a distance of `distance` units, expressed in that same unit.
  *
  * Returns 0 when the workspace excludes nothing, so callers can treat it as "no exclusion applies". The exclusion never
@@ -495,6 +603,10 @@ function getTransactionCommuterExclusionData({
             // The route distance here is the one to exclude, rather than the backend's copy of it, so the trip
             // still comes out at nothing reimbursable when the member picked a different alternate route.
             commuterExclusion = routeDistance;
+        } else if (policy.commuterExclusions.isWeekdaysOnly && isTransactionDatedOnWeekend(transaction)) {
+            // A straight trip between home and the office counts as commuting on any day, but any other weekend trip
+            // is reimbursed in full when the workspace only excludes commutes on weekdays.
+            commuterExclusion = 0;
         } else {
             commuterExclusion = Math.min(routeDistance, convertRoundedDistanceUnit(commuterExclusionPreview.commuteDistanceMeters, requestDistanceUnit));
         }
@@ -1147,6 +1259,9 @@ export default {
     getDistanceMerchant,
     getDistanceRequestAmount,
     getCommuterExclusionDisplayData,
+    canNewDateChangeCommuterExclusion,
+    getCommuterExclusionForNewDate,
+    shouldLoadCommuterExclusionPreviewForNewDate,
     getPolicyCommuterExclusionForDistance,
     getCommuterExclusionCustomUnitUpdate,
     isCommuterExclusionApplicableToRequestType,

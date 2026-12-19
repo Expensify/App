@@ -2286,6 +2286,7 @@ const SENTRY_LABEL = {
             AUTO_UPDATE_GOVERNMENT_RATE_SWITCH: 'WorkspaceDistanceRates-AutoUpdateGovernmentRateSwitch',
             TRACK_TAX_SWITCH: 'WorkspaceDistanceRates-TrackTaxSwitch',
             REQUIRE_MAP_OR_GPS_SWITCH: 'WorkspaceDistanceRates-RequireMapOrGPSSwitch',
+            COMMUTER_EXCLUSIONS_WEEKDAYS_ONLY_SWITCH: 'WorkspaceDistanceRates-CommuterExclusionsWeekdaysOnlySwitch',
             EMPTY_STATE_ADD_RATE: 'WorkspaceDistanceRates-EmptyStateAddRate',
             COMMUTER_EXCLUSIONS_WORKSPACE_ADDRESS_LINK: 'WorkspaceDistanceRates-CommuterExclusionsWorkspaceAddressLink',
         },

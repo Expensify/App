@@ -20,6 +20,7 @@ import {
     getParsedComment,
     getTransactionDetails,
     hasViolations as hasViolationsReportUtils,
+    isCurrentUserSubmitter,
     isExpenseOrBillReport,
     isExpenseReport,
     isInvoiceReport as isInvoiceReportReportUtils,
@@ -2163,6 +2164,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
               getCurrencySymbol,
               getCurrencyDecimals,
               rules,
+              isEditedByOwner: isCurrentUserSubmitter(iouReport, currentUserAccountIDParam),
           })
         : undefined;
 

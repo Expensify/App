@@ -1094,6 +1094,21 @@ type OriginalMessageModifiedExpense = {
     /** Edited creation date timestamp */
     created?: string;
 
+    /**
+     * The commute distance a date change added back to a distance expense or removed from it, when the new date moves
+     * the expense between a weekday and a weekend and the workspace only excludes commutes on weekdays
+     */
+    commuterExclusionChange?: {
+        /** The distance, formatted to 2 decimals (e.g. "1.00") */
+        distance: string;
+
+        /** Display unit ("mi" or "km") */
+        unit: string;
+
+        /** True when the commute was added back to the trip, false when it was removed from it */
+        isAddedBack: boolean;
+    };
+
     oldMerchant?: string;
 
     /** Old expense amount */
