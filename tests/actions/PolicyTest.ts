@@ -4,7 +4,7 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import GoogleTagManager from '@libs/GoogleTagManager';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
-import {isPolicyPayer, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
+import {getPolicyRole, isPolicyPayer, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
 
@@ -6260,7 +6260,7 @@ describe('actions/Policy', () => {
             mockFetch.pause?.();
 
             // Call askToJoinPolicy
-            askToJoinPolicy(policyID, undefined);
+            askToJoinPolicy(policyID, undefined, ESH_EMAIL);
             await waitForBatchedUpdates();
 
             // Simulate network failure
@@ -6298,7 +6298,7 @@ describe('actions/Policy', () => {
             mockFetch.pause?.();
 
             // When the user asks to join it
-            askToJoinPolicy(policyID, undefined);
+            askToJoinPolicy(policyID, undefined, ESH_EMAIL);
             await waitForBatchedUpdates();
 
             // Then the request is pending before the server responds, so nothing treats the user as having no company workspace
@@ -6319,11 +6319,11 @@ describe('actions/Policy', () => {
             // Given a first request that has not been answered yet, so the workspace is only pending on this device
             const policyID = 'askedTwicePolicy123';
             mockFetch.pause?.();
-            askToJoinPolicy(policyID, undefined);
+            askToJoinPolicy(policyID, undefined, ESH_EMAIL);
             await waitForBatchedUpdates();
 
             // When the user asks again and both requests fail
-            askToJoinPolicy(policyID, await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`));
+            askToJoinPolicy(policyID, await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`), ESH_EMAIL);
             await waitForBatchedUpdates();
             mockFetch.fail?.();
             await (mockFetch.resume?.() as Promise<unknown>);
@@ -6335,15 +6335,18 @@ describe('actions/Policy', () => {
             mockFetch.succeed?.();
         });
 
-        it('does not mark a workspace the user already belongs to as pending', async () => {
+        it.each<[string, Partial<PolicyType>]>([
+            ['on the workspace', {role: CONST.POLICY.ROLE.USER, employeeList: {}}],
+            ['only in the employee list', {role: undefined, employeeList: {[ESH_EMAIL]: {email: ESH_EMAIL, role: CONST.POLICY.ROLE.USER}}}],
+        ])('does not mark a workspace the user already belongs to as pending when their role is %s', async (_, membership) => {
             // Given a workspace the user joined after the list of joinable workspaces was loaded, so the list still offers it
-            const currentPolicy = {...createRandomPolicy(0), role: CONST.POLICY.ROLE.USER, isJoinRequestPending: false};
+            const currentPolicy = {...createRandomPolicy(0), isJoinRequestPending: false, ...membership};
             const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${currentPolicy.id}` as const;
             await Onyx.set(policyKey, currentPolicy);
             mockFetch.pause?.();
 
             // When the user asks to join it again
-            askToJoinPolicy(currentPolicy.id, currentPolicy);
+            askToJoinPolicy(currentPolicy.id, currentPolicy, ESH_EMAIL);
             await waitForBatchedUpdates();
 
             // Then it is not pending, because the app would stop treating them as a member
@@ -6355,7 +6358,7 @@ describe('actions/Policy', () => {
             await waitForBatchedUpdates();
 
             // Then they still belong to the workspace
-            expect((await getOnyxValue(policyKey))?.role).toBe(CONST.POLICY.ROLE.USER);
+            expect(getPolicyRole(await getOnyxValue(policyKey), ESH_EMAIL)).toBe(CONST.POLICY.ROLE.USER);
 
             mockFetch.succeed?.();
         });
@@ -6368,7 +6371,7 @@ describe('actions/Policy', () => {
 
             // When the user asks again and that request fails
             mockFetch.fail?.();
-            askToJoinPolicy(policyID, currentPolicy);
+            askToJoinPolicy(policyID, currentPolicy, ESH_EMAIL);
             await waitForBatchedUpdates();
 
             // Then the workspace is still pending, because the failure doesn't withdraw the earlier request

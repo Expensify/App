@@ -235,7 +235,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 currentUserAccountID,
             );
         } else {
-            askToJoinPolicy(policy.policyID, currentPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy.policyID}`]);
+            askToJoinPolicy(policy.policyID, currentPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy.policyID}`], session?.email);
         }
 
         if (isConciergeTaskFlow) {

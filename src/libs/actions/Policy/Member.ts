@@ -33,6 +33,7 @@ import {
     canRoleWriteAccounting,
     getDefaultApprover,
     getOwnerChangePayerSuccessData,
+    getPolicyRole,
     hasDynamicExternalWorkflow,
     isControlPolicy,
     isSubmitPolicy,
@@ -1510,7 +1511,7 @@ function joinAccessiblePolicy(
 /**
  * Ask the policy admin to add member to the selected private domain workspace based on policyID
  */
-function askToJoinPolicy(policyID: string, currentPolicy: OnyxEntry<Policy>) {
+function askToJoinPolicy(policyID: string, currentPolicy: OnyxEntry<Policy>, currentUserLogin: string | undefined) {
     const memberJoinKey = `${ONYXKEYS.COLLECTION.POLICY_JOIN_MEMBER}${policyID}` as const;
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
 
@@ -1531,7 +1532,7 @@ function askToJoinPolicy(policyID: string, currentPolicy: OnyxEntry<Policy>) {
     ];
 
     // An outdated list can offer a workspace the user already asked to join or belongs to, and asking again must not change its state.
-    if (!currentPolicy?.isJoinRequestPending && !currentPolicy?.role) {
+    if (!currentPolicy?.isJoinRequestPending && !getPolicyRole(currentPolicy, currentUserLogin)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,

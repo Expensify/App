@@ -1310,7 +1310,7 @@ describe('OnboardingWorkspaces Page', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then onboarding completes with the Submit intent whatever they picked before, and Concierge welcomes them because no new workspace does
-        expect(mockAskToJoinPolicy).toHaveBeenCalledWith('submit-policy-id', undefined);
+        expect(mockAskToJoinPolicy).toHaveBeenCalledWith('submit-policy-id', undefined, VALIDATED_EMAIL);
         expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
         expect(mockCompleteOnboarding).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -1361,7 +1361,7 @@ describe('OnboardingWorkspaces Page', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the request gets the workspace from Onyx, so a failure can keep the earlier request open
-        expect(mockAskToJoinPolicy).toHaveBeenCalledWith(policyID, expect.objectContaining({isJoinRequestPending: true}));
+        expect(mockAskToJoinPolicy).toHaveBeenCalledWith(policyID, expect.objectContaining({isJoinRequestPending: true}), VALIDATED_EMAIL);
 
         unmount();
         await waitForBatchedUpdatesWithAct();
