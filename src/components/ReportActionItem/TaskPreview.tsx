@@ -34,7 +34,7 @@ import {isCanceledTaskReport, isOpenTaskReport, isReportManager} from '@libs/Rep
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction} from '@src/types/onyx';
+import type {ReportAction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -81,15 +81,17 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
     const accountIDToName = useMentionedAccountIDToNameMap(taskTitle);
     const taskContextReport =
         taskReport ??
-        ({
-            reportID: taskReportID,
-            parentReportID: chatReportID,
-            parentReportActionID: action?.reportActionID,
-            ownerAccountID: action?.childOwnerAccountID,
-            managerID: action?.childManagerAccountID,
-            stateNum: action?.childStateNum,
-            statusNum: action?.childStatusNum,
-        } as Report);
+        (taskReportID
+            ? {
+                  reportID: taskReportID,
+                  parentReportID: chatReportID,
+                  parentReportActionID: action?.reportActionID,
+                  ownerAccountID: action?.childOwnerAccountID,
+                  managerID: action?.childManagerAccountID,
+                  stateNum: action?.childStateNum,
+                  statusNum: action?.childStatusNum,
+              }
+            : undefined);
 
     const taskTitleWithoutImage = Parser.replace(Parser.htmlToMarkdown(taskTitle, {accountIDToName}), {disabledRules: [...CONST.TASK_TITLE_DISABLED_RULES]});
 
