@@ -18,7 +18,7 @@ import {defaultExpensifyCardSelector} from '@selectors/Card';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {useEffect, useState} from 'react';
 
-import useBillPayCounts from './useBillPayCounts';
+import {useHasBills} from './useBillPayCounts';
 import useCardFeedsForDisplay from './useCardFeedsForDisplay';
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useHasReportAwaitingApproval from './useHasReportAwaitingApproval';
@@ -83,7 +83,7 @@ const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
  * draft transaction IDs still follow `isScreenFocused` alone.
  */
 const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
-    const {hasBills} = useBillPayCounts();
+    const hasBills = useHasBills();
     const defaultExpensifyCard = useNonPersonalAndWorkspaceCardList(defaultExpensifyCardSelector);
 
     const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();

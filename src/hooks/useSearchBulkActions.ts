@@ -65,7 +65,7 @@ import {setNameValuePair} from '@libs/actions/User';
 import {getWiseQuote} from '@libs/actions/Wise';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
-import {isBillReport} from '@libs/BillPayUtils';
+import {isBillReport} from '@libs/BillUtils';
 import {isSelectedReportBankPayBlocked} from '@libs/BulkPaySkippedReportsUtils';
 import {formatSearchFeedLabel} from '@libs/CardUtils';
 import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';

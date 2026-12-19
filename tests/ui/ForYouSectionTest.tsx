@@ -38,10 +38,10 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
 jest.mock('@hooks/useTodoCounts', () => jest.fn());
 
-let mockIsBillPayBetaEnabled = true;
+let mockEnabledBetas: string[] = [];
 jest.mock('@hooks/usePermissions', () =>
     jest.fn(() => ({
-        isBetaEnabled: (beta: string) => beta === 'newDotBillPay' && mockIsBillPayBetaEnabled,
+        isBetaEnabled: (beta: string) => mockEnabledBetas.includes(beta),
     })),
 );
 
@@ -280,7 +280,7 @@ describe('ForYouSection', () => {
     beforeEach(async () => {
         mockIsOffline = false;
         mockIsFocused = true;
-        mockIsBillPayBetaEnabled = true;
+        mockEnabledBetas = [CONST.BETAS.NEW_DOT_BILL_PAY];
         mockUseResponsiveLayout.mockReturnValue({
             shouldUseNarrowLayout: false,
             isSmallScreenWidth: false,
@@ -1191,7 +1191,10 @@ describe('ForYouSection', () => {
             const policy: Policy = {
                 ...createRandomPolicy(1),
                 id: BILL_POLICY_ID,
+                type: CONST.POLICY.TYPE.CORPORATE,
                 role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                preventSelfApproval: false,
                 reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
             };
             await act(async () => {
@@ -1201,6 +1204,7 @@ describe('ForYouSection', () => {
                     createMockReport({
                         reportID: 'bill1',
                         type: CONST.REPORT.TYPE.BILL,
+                        ownerAccountID: ACCOUNT_ID + 2,
                         policyID: BILL_POLICY_ID,
                         managerID: ACCOUNT_ID,
                         total: -100,
@@ -1208,6 +1212,14 @@ describe('ForYouSection', () => {
                         statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                     }),
                 );
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}billTx1`, {
+                    transactionID: 'billTx1',
+                    reportID: 'bill1',
+                    amount: -100,
+                    currency: CONST.CURRENCY.USD,
+                    created: '2026-10-01',
+                    merchant: 'Vendor',
+                });
                 await Onyx.set(
                     `${ONYXKEYS.COLLECTION.REPORT}bill2`,
                     createMockReport({
@@ -1239,7 +1251,7 @@ describe('ForYouSection', () => {
 
         it('hides the bill tasks from users without the newDotBillPay beta', async () => {
             // Given bills that wait for the user, but no newDotBillPay beta
-            mockIsBillPayBetaEnabled = false;
+            mockEnabledBetas = [];
             await seedBills();
 
             // When Home renders the For You tasks
@@ -1265,6 +1277,25 @@ describe('ForYouSection', () => {
                 ROUTES.SEARCH_ROOT.getRoute({
                     query: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action: CONST.SEARCH.ACTION_FILTERS.APPROVE, to: [`${ACCOUNT_ID}`]}),
                     searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+                }),
+            );
+        });
+
+        it('opens Spend > Bills > Ready to pay from the pay task', async () => {
+            // Given one bill that waits for approval and one approved bill that the user can pay
+            await seedBills();
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Begin on the second task, which is the pay task
+            const [, payButton] = screen.getAllByText('Begin');
+            fireEvent.press(payButton);
+
+            // Then Home opens the Bills search that lists the bills ready for the user to pay
+            expect(mockNavigate).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action: CONST.SEARCH.ACTION_FILTERS.PAY, payer: `${ACCOUNT_ID}`}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
                 }),
             );
         });

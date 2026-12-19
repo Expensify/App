@@ -5,7 +5,6 @@ import useBillPayCounts from '@hooks/useBillPayCounts';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
@@ -52,13 +51,7 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
     const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused, true);
-    const {billsApprove, billsPay} = useBillPayCounts();
-    const {isBetaEnabled} = usePermissions();
-
-    // Bills stay hidden from users without the newDotBillPay beta, so their tasks do too.
-    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
-    const billApproveCount = isBillPayBetaEnabled ? billsApprove : 0;
-    const billPayCount = isBillPayBetaEnabled ? billsPay : 0;
+    const {billsToApprove: billApproveCount, billsToPay: billPayCount} = useBillPayCounts();
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);

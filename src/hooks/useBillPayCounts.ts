@@ -1,25 +1,28 @@
-/** Derives Bills navigation from the same reports used by the Inbox. */
+/** Gives Spend > Bills and Home the current user's bills. Users without the newDotBillPay beta have none. */
 import type {BillPayCounts} from '@libs/BillPayUtils';
-import {getBillPayCounts} from '@libs/BillPayUtils';
+import {getBillPayCounts, getNoBillPayCounts, hasBillReports} from '@libs/BillPayUtils';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 
-import {emailAndAccountIDSelector} from '@selectors/Session';
+import useOnyxState from './useOnyxState';
+import usePermissions from './usePermissions';
 
-import useOnyx from './useOnyx';
+// The bills are the user's own, so the Search screen must not swap in its snapshot.
+const LIVE_DATA_OPTIONS = {shouldUseLiveData: true};
 
-const NO_BILLS: BillPayCounts = {hasBills: false, billsApprove: 0, billsPay: 0};
+const hasNoBills = () => false;
 
+/** Returns whether the user has bills and how many the user can approve or pay. */
 function useBillPayCounts(): BillPayCounts {
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: emailAndAccountIDSelector});
-    const accountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
-    const email = session?.email ?? '';
+    const {isBetaEnabled} = usePermissions();
+    return useOnyxState(isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY) ? getBillPayCounts : getNoBillPayCounts, LIVE_DATA_OPTIONS);
+}
 
-    // The selector reduces every report to three counts, so the hook re-renders only when a count changes
-    const [counts = NO_BILLS] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: (reports) => getBillPayCounts(reports, policies, accountID, email)});
-    return counts;
+/** Returns whether the user has bills, without the counts, for always mounted menus that don't show them. */
+function useHasBills(): boolean {
+    const {isBetaEnabled} = usePermissions();
+    return useOnyxState(isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY) ? hasBillReports : hasNoBills, LIVE_DATA_OPTIONS);
 }
 
 export default useBillPayCounts;
+export {useHasBills};
