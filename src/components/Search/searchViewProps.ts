@@ -61,6 +61,9 @@ type CommonSearchViewProps = {
     /** Fires when the list scrolls near its end (router's fetchMoreResults). */
     onEndReached: () => void;
 
+    /** Whether more rows can still come in: a page is loading or the server has more. */
+    canLoadMoreRows?: boolean;
+
     onLayout: () => void;
 
     /** Scroll handler forwarded to the list. */
