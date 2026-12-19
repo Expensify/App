@@ -29,6 +29,7 @@ import {
     getFilterDisplayValue,
     getFilterFormValues,
     getFilterFromQuery,
+    matchesSearchFilterClauses,
     getMerchantFilterFormValues,
     getFooterSelectionFromQuery,
     getQueryWithFooterSelection,
@@ -90,6 +91,33 @@ import createRandomPolicy from '../../utils/collections/policies';
 import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/TestHelper';
 
 const mockGetRootState = jest.fn();
+
+describe('matchesSearchFilterClauses', () => {
+    it.each<[string, boolean]>([
+        ['policyID:5678', true],
+        ['policyID:9999', false],
+        ['policyID:9999,5678', true],
+        ['policyID!=9999', true],
+        ['policyID!=5678', false],
+        ['policyID!=9999,5678', false],
+        ['policyID!=9999 policyID:5678', true],
+        ['policyID:5678 policyID!=5678', false],
+    ])('preserves equality and exclusion semantics for %s', (input, expected) => {
+        // Given parsed clauses, negation must apply to equality rather than be passed to an equality-only predicate.
+        const query = buildSearchQueryJSON(input);
+        if (!query) {
+            throw new Error('Expected a valid query');
+        }
+        const originalFilters = JSON.stringify(query.flatFilters);
+
+        // When the clauses are combined using the same predicate as the workspace matcher
+        const matches = matchesSearchFilterClauses(query.flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === '5678');
+
+        // Then all clauses apply without changing the parsed operators or values.
+        expect(matches).toBe(expected);
+        expect(JSON.stringify(query.flatFilters)).toBe(originalFilters);
+    });
+});
 
 describe('hidden unresolved rejection filter', () => {
     it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when switching from expenses to reports and back', (predicate) => {

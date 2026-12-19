@@ -1,6 +1,8 @@
 import {getAllPersonalDetails as getAllPersonalDetailsFromStore, getPersonalDetail} from '@libs/PersonalDetailsStore';
 import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
 
+import {getAllSnapshots} from '@userActions/SearchSnapshotCache';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -87,15 +89,6 @@ Onyx.connectWithoutView({
     callback: (value) => (recentAttendees = value),
 });
 
-let allSnapshots: OnyxCollection<OnyxTypes.SearchResults> = {};
-// Expense actions run outside React and use this cache to optimistically update loaded searches without a view subscription.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.SNAPSHOT,
-    callback: (value) => {
-        allSnapshots = value ?? {};
-    },
-});
-
 function getAllPersonalDetails(): OnyxTypes.PersonalDetailsList {
     return getAllPersonalDetailsFromStore();
 }
@@ -134,10 +127,6 @@ function getCurrentUserPersonalDetails(): OnyxEntry<OnyxTypes.PersonalDetails> {
 
 function getRecentAttendees(): OnyxEntry<Attendee[]> {
     return recentAttendees;
-}
-
-function getAllSnapshots(): OnyxCollection<OnyxTypes.SearchResults> {
-    return allSnapshots;
 }
 
 function getIOUAndChatReportForIOUAction(reportAction: OnyxEntry<OnyxTypes.ReportAction>, reports: OnyxCollection<OnyxTypes.Report>) {

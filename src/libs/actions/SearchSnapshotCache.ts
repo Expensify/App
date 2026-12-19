@@ -5,11 +5,24 @@ import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUti
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchSnapshotAccess} from '@src/types/onyx';
+import type {SearchResults, SearchSnapshotAccess} from '@src/types/onyx';
 
-import type {OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+
+let allSnapshots: OnyxCollection<SearchResults> = {};
+// Expense actions run outside React. Register at startup so their first lazy import can read hydrated searches.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.SNAPSHOT,
+    callback: (value) => {
+        allSnapshots = value ?? {};
+    },
+});
+
+function getAllSnapshots(): OnyxCollection<SearchResults> {
+    return allSnapshots;
+}
 
 /** How many mounted views show each snapshot. A frozen tab stays mounted, so what it shows survives a switch to another tab */
 const shownSnapshotCounts = new Map<string, number>();
@@ -121,4 +134,4 @@ function showSearchSnapshots(hashes: number[], isPinned = false) {
     };
 }
 
-export {trackSearchSnapshotAccess, showSearchSnapshots};
+export {getAllSnapshots, trackSearchSnapshotAccess, showSearchSnapshots};

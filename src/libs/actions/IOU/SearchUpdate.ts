@@ -1,10 +1,10 @@
 import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
-import {getCurrency, getMerchant} from '@libs/TransactionUtils';
+import {getCurrency, getMerchant, getTransactionFromAccountID} from '@libs/TransactionUtils';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -21,6 +21,13 @@ import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import {getAllSnapshots, getCurrentUserPersonalDetails} from './index';
+
+let allCards: OnyxEntry<OnyxTypes.CardList>;
+// Expense actions run outside React and need the same cardholder identity as the Search rows they update.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST,
+    callback: (cards) => (allCards = cards),
+});
 
 type ExpenseReportStatusPredicate = (expenseReport: OnyxEntry<OnyxTypes.Report>, transactionReportID?: string) => boolean;
 
@@ -69,6 +76,7 @@ function shouldOptimisticallyUpdateSearch(
     isInvoice: boolean | undefined,
     currentUserAccountID: number,
     transaction?: OnyxEntry<OnyxTypes.Transaction>,
+    transactionFromAccountID = currentUserAccountID,
 ) {
     if (
         currentSearchQueryJSON.type !== CONST.SEARCH.DATA_TYPES.INVOICE &&
@@ -78,17 +86,10 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
-    const currentSearchPolicyIDs = getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    if (currentSearchPolicyIDs.value?.length) {
-        if (!iouReport?.policyID) {
-            if (!currentSearchPolicyIDs.isNegated) {
-                return false;
-            }
-        } else if (!currentSearchPolicyIDs.isNegated && !currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
-            return false;
-        } else if (currentSearchPolicyIDs.isNegated && currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
-            return false;
-        }
+    const policyFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const matchesPolicyFilters = matchesSearchFilterClauses(policyFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && iouReport?.policyID === String(value));
+    if (!matchesPolicyFilters) {
+        return false;
     }
 
     const shouldOptimisticallyUpdateByStatus = isEligibleForStatus(currentSearchQueryJSON, iouReport, transaction?.reportID);
@@ -103,18 +104,12 @@ function shouldOptimisticallyUpdateSearch(
             return false;
         }
         const merchant = getMerchant(transaction).toLowerCase();
-        const matchesMerchantFilters = merchantFilters.every(({filters}) => {
-            // Values in a positive clause are alternatives; a negated clause must exclude every listed value.
-            if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
-                return filters.every((filter) => merchant !== String(filter.value).toLowerCase());
+        const matchesMerchantFilters = matchesSearchFilterClauses(merchantFilters, (value, operator) => {
+            const merchantFilter = String(value).toLowerCase();
+            if (operator === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
+                return merchant.includes(merchantFilter);
             }
-            return filters.some((filter) => {
-                const value = String(filter.value).toLowerCase();
-                if (filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
-                    return merchant.includes(value);
-                }
-                return filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && merchant === value;
-            });
+            return operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && merchant === merchantFilter;
         });
         if (!matchesMerchantFilters) {
             return false;
@@ -130,16 +125,26 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
-    const flatFilters = currentSearchQueryJSON.flatFilters.filter((filter) => !FOOTER_FILTER_KEYS.has(filter.key) && filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT);
-
     // `status` and `policyID` are regular filters now, but they used to be root keys. They are already accounted for by the
     // status/policyID checks above, so they don't count as restrictive flat filters when deciding whether to optimistically update.
-    const hasNoFlatFilters = flatFilters.every((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS || filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const flatFilters = currentSearchQueryJSON.flatFilters.filter(
+        (filter) =>
+            !FOOTER_FILTER_KEYS.has(filter.key) &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+    );
+    const hasNoFlatFilters = flatFilters.length === 0;
 
-    const onlyFromFilter = flatFilters.length === 1 ? flatFilters.at(0) : undefined;
+    // Admins can update another employee's expenses, so From filters must not use the acting user's identity.
+    const itemFromAccountID = isInvoice ? currentUserAccountID : transactionFromAccountID;
+    const fromAccountID = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : itemFromAccountID;
+    const fromAccountIDString = String(fromAccountID);
     const matchesFromQuery: boolean =
-        onlyFromFilter?.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM &&
-        onlyFromFilter.filters.some((f) => f.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(f.value) === String(currentUserAccountID));
+        fromAccountID !== undefined &&
+        flatFilters.length > 0 &&
+        flatFilters.every(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM) &&
+        matchesSearchFilterClauses(flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === fromAccountIDString);
 
     if (hasNoFlatFilters || matchesFromQuery) {
         return true;
@@ -214,6 +219,8 @@ function getSearchOnyxUpdate({
         return;
     }
 
+    const transactionFromAccountID = isInvoice ? fromAccountID : (getTransactionFromAccountID(transaction, iouAction, iouReport, allCards) ?? fromAccountID);
+
     // Common transaction payload merged into every matching snapshot.
     const baseSnapshotData: NullishDeep<SearchResultDataType> = {};
     baseSnapshotData[ONYXKEYS.PERSONAL_DETAILS_LIST] = {
@@ -285,7 +292,12 @@ function getSearchOnyxUpdate({
         if (writtenHashes.has(queryJSON.hash)) {
             return;
         }
-        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction)) {
+        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction, transactionFromAccountID)) {
+            return;
+        }
+
+        const groupFromAccountID = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : transactionFromAccountID;
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID === undefined) {
             return;
         }
 
@@ -293,15 +305,15 @@ function getSearchOnyxUpdate({
 
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
         const alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && !alreadyInSnapshot) {
-            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${fromAccountID}` as const;
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined && !alreadyInSnapshot) {
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${groupFromAccountID}` as const;
             const existingGroup = existingSnapshot?.data?.[groupKey];
 
             // The group total is in the group's currency, so we can't add an amount in a different currency to it
             const transactionCurrency = getCurrency(transaction);
             const isSameCurrencyAsGroup = !existingGroup?.currency || transactionCurrency === existingGroup.currency;
             snapshotData[groupKey] = {
-                accountID: fromAccountID,
+                accountID: groupFromAccountID,
                 count: (existingGroup?.count ?? 0) + 1,
                 total: (existingGroup?.total ?? 0) + (isSameCurrencyAsGroup ? getTransactionDisplayAmount(transaction, iouReport, policy) : 0),
                 currency: existingGroup?.currency ?? transactionCurrency,
@@ -352,14 +364,14 @@ function getSearchOnyxUpdate({
 
         // For a group-by:from view, also pre-populate the per-member transactions snapshot
         // so that opening the group row immediately shows the new transaction.
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM) {
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined) {
             const newFlatFilters = queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
             newFlatFilters.push({
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
                 filters: [
                     {
                         operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
-                        value: fromAccountID,
+                        value: groupFromAccountID,
                     },
                 ],
             });
