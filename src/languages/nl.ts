@@ -8846,6 +8846,14 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Belastingtarieven synchroniseren';
                         case 'odooSyncVendors':
                             return 'Leveranciers synchroniseren';
+                        case 'odooSyncJournals':
+                            return 'Journaals synchroniseren';
+                        case 'odooSyncPayments':
+                            return 'Leveranciersbetalingen synchroniseren';
+                        case 'odooSyncCardSettlements':
+                            return 'Kaartafrekeningen synchroniseren';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reisverrekeningen synchroniseren';
                         case 'odooSyncConnection':
                             return 'Verbinding met Odoo initialiseren';
                         case 'countSyncTitle':
@@ -10762,6 +10770,29 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             defaultCompanyCardVendor: {
                 label: 'Standaardleverancier voor bedrijfskaarten',
             },
+            noJournalsFound: 'Geen bankdagboeken gevonden',
+            noJournalsFoundDescription: 'Voeg een bankjournaal toe in Odoo en synchroniseer de verbinding opnieuw',
+            autoSyncDescription: 'Synchroniseer Odoo en Expensify automatisch, elke dag. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten wilt exporteren.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Opbouwbasis',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uitgaven uit eigen zak worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Declaraties uit eigen zak worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Vergoede rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in dit journaal een rekeningbetaling geregistreerd.',
+            billPaymentJournal: {label: 'Betalingsjournaal', description: 'Kies het bankjournaal waarin Odoo betaling van facturen registreert wanneer Expensify een rapport betaalt.'},
+            syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
+            settlementJournal: {label: 'Journaal voor afwikkeling Expensify Kaart', description: 'Kies je afwikkelingsjournaal en dan maken wij de betaling in Odoo aan.'},
+            syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementJournal: {label: 'Samengevoegde reiskostenafrekening journaal', description: 'Kies je afwikkelingsjournaal en dan maken wij de betaling in Odoo aan.'},
+            travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',

@@ -8522,6 +8522,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步税率';
                         case 'odooSyncVendors':
                             return '正在同步供应商';
+                        case 'odooSyncJournals':
+                            return '正在同步日记账';
+                        case 'odooSyncPayments':
+                            return '正在同步供应商付款';
+                        case 'odooSyncCardSettlements':
+                            return '正在同步信用卡结算';
+                        case 'odooSyncTravelSettlements':
+                            return '正在同步差旅结算';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
                         case 'countSyncTitle':
@@ -10343,6 +10351,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
             },
+            noJournalsFound: '未找到银行分录',
+            noJournalsFoundDescription: '请在 Odoo 中添加一条银行日记账，然后再次同步连接',
+            autoSyncDescription: '每天自动同步 Odoo 和 Expensify。报告实时同步。',
+            accountingMethods: {
+                label: '导出方式',
+                description: '选择何时导出报销。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '应计',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '现金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自付报销费用将在最终批准后导出',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '报销垫付费用将在支付后导出',
+                },
+            },
+            syncReimbursedReports: '同步已报销报表',
+            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此日记账中登记一笔账单付款。',
+            billPaymentJournal: {label: '账单付款分录', description: '选择当 Expensify 支付报销单时，Odoo 用于登记账单付款的银行日记账。'},
+            syncExpensifyCardSettlements: '同步 Expensify 卡结算',
+            settlementJournal: {label: 'Expensify 卡结算分录', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            syncTravelBillingSettlements: '同步合并差旅结算',
+            travelBillingSettlementJournal: {label: '合并差旅账单结算日记账', description: '选择您的结算日记账，我们会在 Odoo 中创建这笔付款。'},
+            travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',

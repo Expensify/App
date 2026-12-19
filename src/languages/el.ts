@@ -9032,6 +9032,14 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
                         case 'odooSyncVendors':
                             return 'Γίνεται συγχρονισμός προμηθευτών';
+                        case 'odooSyncJournals':
+                            return 'Γίνεται συγχρονισμός ημερολογίων';
+                        case 'odooSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
+                        case 'odooSyncCardSettlements':
+                            return 'Συγχρονισμός διακανονισμών κάρτας';
+                        case 'odooSyncTravelSettlements':
+                            return 'Συγχρονισμός εκκαθαρίσεων ταξιδιών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'countSyncTitle':
@@ -11006,6 +11014,35 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: 'Προεπιλεγμένος προμηθευτής εταιρικής κάρτας',
             },
+            noJournalsFound: 'Δεν βρέθηκαν τραπεζικά ημερολόγια',
+            noJournalsFoundDescription: 'Παρακαλούμε προσθέστε ένα τραπεζικό ημερολόγιο στο Odoo και συγχρονίστε ξανά τη σύνδεση',
+            autoSyncDescription: 'Συγχρονίστε αυτόματα το Odoo και το Expensify, κάθε μέρα. Οι αναφορές συγχρονίζονται σε πραγματικό χρόνο.',
+            accountingMethods: {
+                label: 'Μέθοδος εξαγωγής',
+                description: 'Επιλέξτε πότε θα γίνεται η εξαγωγή των εξόδων.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Δεδουλευμένη βάση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Μετρητά',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν λάβουν την τελική έγκριση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Οι προσωπικές δαπάνες θα εξαχθούν όταν εξοφληθούν',
+                },
+            },
+            syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα καταχωρίζεται μια πληρωμή λογαριασμού σε αυτό το ημερολόγιο.',
+            billPaymentJournal: {
+                label: 'Ημερολόγιο πληρωμής λογαριασμών',
+                description: 'Επιλέξτε το ημερολόγιο τράπεζας στο οποίο το Odoo καταχωρίζει τις πληρωμές λογαριασμών όταν το Expensify πληρώνει μια αναφορά.',
+            },
+            syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
+            settlementJournal: {label: 'Ημερολόγιο τακτοποίησης Κάρτας Expensify', description: 'Επιλέξτε το ημερολόγιο τακτοποίησης και θα δημιουργήσουμε την πληρωμή στο Odoo.'},
+            syncTravelBillingSettlements: 'Συγχρονισμός εκκαθαρίσεων ενοποιημένης τιμολόγησης ταξιδιών',
+            travelBillingSettlementJournal: {
+                label: 'ημερολόγιο εξόφλησης ενοποιημένης χρέωσης ταξιδιών',
+                description: 'Επιλέξτε το ημερολόγιο τακτοποίησης και θα δημιουργήσουμε την πληρωμή στο Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέος ενοποιημένης χρέωσης ταξιδιών'},
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',

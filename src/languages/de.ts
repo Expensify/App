@@ -8923,6 +8923,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Steuersätze werden synchronisiert';
                         case 'odooSyncVendors':
                             return 'Anbieter werden synchronisiert';
+                        case 'odooSyncJournals':
+                            return 'Journale werden synchronisiert';
+                        case 'odooSyncPayments':
+                            return 'Lieferantenzahlungen werden synchronisiert';
+                        case 'odooSyncCardSettlements':
+                            return 'Kartenausgleiche werden synchronisiert';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reiseabrechnungen werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
                         case 'countSyncTitle':
@@ -10860,6 +10868,32 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             defaultCompanyCardVendor: {
                 label: 'Standardlieferant für Firmenkarten',
             },
+            noJournalsFound: 'Keine Bankjournale gefunden',
+            noJournalsFoundDescription: 'Bitte fügen Sie ein Bankjournal in Odoo hinzu und synchronisieren Sie die Verbindung erneut',
+            autoSyncDescription: 'Synchronisieren Sie Odoo und Expensify automatisch, jeden Tag. Berichte werden in Echtzeit synchronisiert.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Wählen Sie, wann Ausgaben exportiert werden sollen.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Abgrenzung',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Barzahlung',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Auslagen aus eigener Tasche werden nach der endgültigen Genehmigung exportiert',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen werden beim Bezahlen exportiert',
+                },
+            },
+            syncReimbursedReports: 'Erstattete Berichte synchronisieren',
+            syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Journal eine Rechnungszahlung erfasst.',
+            billPaymentJournal: {label: 'Zahlungsjournal', description: 'Wählen Sie das Bankjournal aus, in dem Odoo Rechnungszahlungen erfasst, wenn Expensify einen Bericht bezahlt.'},
+            syncExpensifyCardSettlements: 'Abstimmungen der Expensify Karte synchronisieren',
+            settlementJournal: {label: 'Abrechnungssammelbuchung der Expensify Karte', description: 'Wählen Sie Ihr Verrechnungstjournal aus, und wir erstellen die Zahlung in Odoo.'},
+            syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reiseabrechnungen synchronisieren',
+            travelBillingSettlementJournal: {
+                label: 'Sammelreisekosten-Abrechnungserfassungsjournal',
+                description: 'Wählen Sie Ihr Verrechnungstjournal aus, und wir erstellen die Zahlung in Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Konsolidiertes Reisefakturierungs-Verbindlichkeitskonto'},
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
