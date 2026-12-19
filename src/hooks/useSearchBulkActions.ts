@@ -134,6 +134,7 @@ import playSound, {SOUNDS} from '@libs/Sound';
 import StringUtils from '@libs/StringUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
+    getChildTransactions,
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
     getOriginalTransactionWithSplitInfo,
@@ -3565,16 +3566,21 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const canSplitTransaction = selectedTransactionsKeys.length === 1 && !isAlreadySplit && isSplittable;
         const firstOriginalTransactionID = firstTransaction?.comment?.originalTransactionID;
+        const firstOnyxOriginalTransaction = firstOriginalTransactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined;
         const firstOriginalTransaction =
             (firstOriginalTransactionID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined) ??
-            (firstOriginalTransactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined) ??
+            firstOnyxOriginalTransaction ??
             (firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined);
         const {isExpenseSplit: isFirstTransactionExpenseSplit, originalTransaction: firstSourceTransaction} = getOriginalTransactionWithSplitInfo(firstTransaction, firstOriginalTransaction);
         const isFirstTransactionPerDiemSplit = selectedTransactionsKeys.length === 1 && isFirstTransactionExpenseSplit && isPerDiemRequest(firstSourceTransaction);
+        const {isExpenseSplit: isFirstTransactionOnyxExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, firstOnyxOriginalTransaction);
+        // The initializer reads live Onyx children, so search-only splits would open a new split instead of editing the existing ones.
+        const canEditPerDiemSplits =
+            isSplittable && isFirstTransactionPerDiemSplit && isFirstTransactionOnyxExpenseSplit && getChildTransactions(transactions, firstOriginalTransactionID).length > 1;
 
-        if (canSplitTransaction) {
+        if (canSplitTransaction || canEditPerDiemSplits) {
             options.push({
-                text: translate('iou.split'),
+                text: canEditPerDiemSplits ? translate('iou.editSplits') : translate('iou.split'),
                 icon: expensifyIcons.ArrowSplit,
                 value: CONST.SEARCH.BULK_ACTION_TYPES.SPLIT,
                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_SPLIT,
