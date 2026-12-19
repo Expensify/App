@@ -10,16 +10,11 @@ platform: new-expensify
 # Download Reports and Receipts
 
 Download a report as a PDF to keep a copy of it with all its expenses, attached receipts, and report notes. Or download just the receipts as image files. Both save to your device.
-
-Receipts always download as a ZIP file of JPEG images, even when there's only one receipt.
-
 ---
 
 ## Who can download reports and receipts
 
 Any member who can see a report can download it and its receipts. On a Draft report, only the submitter sees **Download report**. This includes reports that were rejected back to the submitter.
-
-You need an internet connection to start a download.
 
 ---
 
