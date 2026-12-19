@@ -134,7 +134,7 @@ To update your legal name, date of birth, phone number, or home address:
 2. Select **Profile**.
 3. Scroll to the **Private** section.
 4. Select **Legal name**, **Date of birth**, **Phone number**, or **Home address**.
-5. Enter the updated information.
+5. Enter the updated information. For your date of birth, select a date from the calendar or type it in YYYY-MM-DD format on devices without a touchscreen.
 6. Select **Save**.
 7. Enter the security code sent to your email or phone to verify the changes.
 
