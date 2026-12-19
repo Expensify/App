@@ -1,7 +1,3 @@
-import type CONST from '@src/CONST';
-
-type IncorporationType = keyof typeof CONST.INCORPORATION_TYPES;
-
 type BusinessTypeItemType = {
     value: string;
     text: string;
@@ -9,4 +5,5 @@ type BusinessTypeItemType = {
     isSelected: boolean;
 };
 
-export type {IncorporationType, BusinessTypeItemType};
+// eslint-disable-next-line import/prefer-default-export -- the picker and modal import this type by name
+export type {BusinessTypeItemType};
