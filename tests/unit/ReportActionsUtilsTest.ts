@@ -1686,6 +1686,47 @@ describe('ReportActionsUtils', () => {
         });
     });
 
+    describe('getLastVisibleActionIncludingTransactionThread', () => {
+        it('picks a whispered expense in the transaction thread only for the account it is whispered to', () => {
+            const reportID = '90212';
+            const transactionThreadReportID = '90213';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const reportComment: ReportAction = {
+                reportActionID: 'reportComment',
+                reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2023-08-01 16:00:00.000',
+                message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+            };
+            const whisperedExpense: ReportAction = {
+                reportActionID: 'threadWhisperedExpense',
+                reportID: transactionThreadReportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2023-08-01 18:00:00.000',
+                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report with a comment, and a newer expense whispered to one account in its transaction thread
+            const reportActions = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: {[reportComment.reportActionID]: reportComment},
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`]: {[whisperedExpense.reportActionID]: whisperedExpense},
+            };
+
+            // When the last visible action is picked for a given account
+            // Then the whisper's target gets the newer whispered expense from the thread
+            expect(
+                ReportActionsUtils.getLastVisibleActionIncludingTransactionThread(reportID, true, reportActions, undefined, transactionThreadReportID, WHISPER_TARGET_ACCOUNT_ID)
+                    ?.reportActionID,
+            ).toBe(whisperedExpense.reportActionID);
+
+            // Then anyone else gets the report's comment, because the expense is whispered to someone else
+            expect(
+                ReportActionsUtils.getLastVisibleActionIncludingTransactionThread(reportID, true, reportActions, undefined, transactionThreadReportID, WHISPER_TARGET_ACCOUNT_ID + 1)
+                    ?.reportActionID,
+            ).toBe(reportComment.reportActionID);
+        });
+    });
+
     describe('getLastVisibleMessage', () => {
         const REPORT_ID = '90301';
         const WHISPER_TARGET_ACCOUNT_ID = 111;

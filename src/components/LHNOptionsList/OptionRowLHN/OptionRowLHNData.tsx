@@ -232,6 +232,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         actionsCollection,
         visibleReportActionsData,
         reportAttributes?.oneTransactionThreadReportID,
+        currentUserAccountID,
     );
     // getLastMessageTextForReport swaps an IOU CREATE/TRACK last action of a one-transaction report for the report's own last action
     const ownLastAction =

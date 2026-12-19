@@ -339,7 +339,7 @@ async function computeBothSurfaces({
     for (const [reportID, actions] of Object.entries(lateReportActions)) {
         actionsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] = {...actionsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`], ...toReportActions(actions)};
     }
-    const lhnLastAction = getLastVisibleActionIncludingTransactionThread(report.reportID, canWrite, actionsCollection, undefined, oneTransactionThreadReportID);
+    const lhnLastAction = getLastVisibleActionIncludingTransactionThread(report.reportID, canWrite, actionsCollection, undefined, oneTransactionThreadReportID, CURRENT_USER_ACCOUNT_ID);
     let lastActionReport: OnyxEntry<Report>;
     if (isInviteOrRemovedAction(lhnLastAction)) {
         const originalMessage = getOriginalMessage(lhnLastAction);
