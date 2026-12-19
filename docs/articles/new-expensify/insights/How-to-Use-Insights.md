@@ -87,7 +87,7 @@ If you regularly review the same spending data, you can save a customized search
 
 You can start with an insight, open its results in **Spend**, and customize the search to match your reporting needs.
 
-[Learn how to create a saved search](/articles/new-expensify/reports-and-expenses/Using-Reports-in-New-Expensify).
+[Learn how to create a saved search](/articles/new-expensify/reports-and-expenses/Save-and-Share-Searches).
 
 ## How to export insight data
 

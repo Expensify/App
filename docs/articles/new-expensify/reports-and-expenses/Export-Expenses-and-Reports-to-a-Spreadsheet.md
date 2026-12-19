@@ -67,7 +67,7 @@ After you choose **Select all**, select **Export** and choose a template or **Cu
 3. Select the expenses or reports you want to export.
 4. Select **Export**, then select **Current view**.
 
-Choosing columns with **Edit columns** is only available on web. It isn't available on mobile.
+Choosing columns with **Edit columns** is only available on web. It isn't available on mobile. [Learn how to customize Spend page results](/articles/new-expensify/reports-and-expenses/Customize-Spend-Page-Results).
 
 ---
 
@@ -87,7 +87,7 @@ The group rows use the group columns shown on the page, and the column you group
 
 You can mix selections. If you select some whole groups and also expand another group to select only some of its expenses, the file includes every expense from the whole groups and only the expenses you picked from the expanded group.
 
-Export templates are also available for most groupings, such as category, merchant, tag, card, submitter, and approver. When you group by month, week, quarter, or year, only **Current view** and **Current view (groups only)** are available. **Basic export** isn't offered for grouped results.
+Export templates are also available when you group by **From**, **Approver**, **Card**, **Withdrawal ID**, **Category**, **Merchant**, **Tag**, or **Violation**. For other groupings, such as **Day**, **Week**, **Month**, **Quarter**, or **Year**, only **Current view** and **Current view (groups only)** are available. **Basic export** isn't offered for grouped results.
 
 ---
 

@@ -71,7 +71,7 @@ Not directly — the Violations by submitter report can’t be exported with its
 
 The **Violations** column is only available when your search filters for violations, because that’s the only time Expensify returns violation data. Add **Submitted violation**, **Approved violation**, or both under **Has** in **Filters**, and the column is added to the table and listed in **Display** > **Edit columns**. Removing both filters removes the column again.
 
-[Learn how to customize the columns in Spend](/articles/new-expensify/reports-and-expenses/Using-Reports-in-New-Expensify).
+[Learn how to customize the columns in Spend](/articles/new-expensify/reports-and-expenses/Customize-Spend-Page-Results#how-to-choose-which-columns-appear).
 
 ## How is the Violations by submitter report calculated?
 
