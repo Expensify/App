@@ -294,7 +294,7 @@ function SearchAutocompleteList({
     }, [isLoadingOptions]);
 
     // A split or track action's transaction isn't part of its chat, so read it here for the chat preview line.
-    const splitAndTrackTransactionIDs = listOptions === null ? undefined : getSplitAndTrackTransactionIDs(listOptions.reports, sortedActions, visibleReportActionsData);
+    const splitAndTrackTransactionIDs = listOptions === null ? undefined : getSplitAndTrackTransactionIDs(listOptions.reports, sortedActions, currentUserAccountID, visibleReportActionsData);
     const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
     const accountIDToName = useAccountIDToNameMap();
 

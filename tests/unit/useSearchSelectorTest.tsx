@@ -6,6 +6,7 @@ import useSearchSelectorBase from '@hooks/useSearchSelector/base';
 
 import type {SearchOption} from '@libs/OptionsListUtils';
 import {getSearchOptions, getValidOptions} from '@libs/OptionsListUtils';
+import * as ReportAlternateTextUtils from '@libs/ReportAlternateTextUtils';
 import type {OptionData} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -198,6 +199,26 @@ describe('useSearchSelector sortedActions integration', () => {
         // Then the list reaches getValidOptions so the preview line can look the account up
         const config = mockGetValidOptions.mock.calls.at(-1)?.[7];
         expect(config?.bankAccountList).toEqual(bankAccountList);
+    });
+
+    it('collects the split and track transactions for the signed-in account in the SHARE_DESTINATION context', async () => {
+        const getSplitAndTrackTransactionIDsSpy = jest.spyOn(ReportAlternateTextUtils, 'getSplitAndTrackTransactionIDs');
+
+        // Given the share destination selector
+        // When it builds its options
+        renderHook(() =>
+            useSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
+                searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION,
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the split and track transactions of the preview line are looked up for the signed-in account, so actions whispered to others are skipped
+        expect(getSplitAndTrackTransactionIDsSpy).toHaveBeenCalled();
+        expect(getSplitAndTrackTransactionIDsSpy.mock.calls.at(-1)?.[2]).toBe(MOCK_ACCOUNT_ID);
+
+        getSplitAndTrackTransactionIDsSpy.mockRestore();
     });
 
     it('passes sortedActions to getValidOptions for ATTENDEES context', async () => {

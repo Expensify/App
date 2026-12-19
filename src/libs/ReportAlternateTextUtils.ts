@@ -521,6 +521,7 @@ function getActorDetailsWithActionName(
 function getSplitAndTrackTransactionIDs(
     reportOptions: Array<{item: Report; private_isArchived?: boolean}>,
     sortedActions: Record<string, ReportAction[]> | undefined,
+    currentUserAccountID: number,
     visibleReportActionsData: VisibleReportActionsDerivedValue = {},
 ): string[] {
     const transactionIDs: string[] = [];
@@ -530,7 +531,7 @@ function getSplitAndTrackTransactionIDs(
             continue;
         }
         const canUserPerformWrite = canUserPerformWriteAction(report, isReportArchived);
-        const lastVisibleAction = actions.find((action) => isReportActionVisibleAsLastAction(action, canUserPerformWrite, visibleReportActionsData, report.reportID));
+        const lastVisibleAction = actions.find((action) => isReportActionVisibleAsLastAction(action, canUserPerformWrite, visibleReportActionsData, report.reportID, currentUserAccountID));
         if (!isSplitBillAction(lastVisibleAction) && !isTrackExpenseAction(lastVisibleAction)) {
             continue;
         }

@@ -116,7 +116,12 @@ function useComposerSubmit(reportID: string) {
         const conciergeThreadReportID = shouldRespondInThread ? generateReportID() : undefined;
         const isScrolledToBottom = scrollOffsetRef.current < CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD;
         if (isScrolledToBottom) {
-            const {reportActionCount, moneyRequestPreviewCount} = getSendMessageListWeight(getAllReportActions(reportID), reportID, canUserPerformWriteAction(report, isReportArchived));
+            const {reportActionCount, moneyRequestPreviewCount} = getSendMessageListWeight(
+                getAllReportActions(reportID),
+                currentUserPersonalDetails.accountID,
+                reportID,
+                canUserPerformWriteAction(report, isReportArchived),
+            );
             const attributes = {
                 [CONST.TELEMETRY.ATTRIBUTE_REPORT_ID]: reportID,
                 [CONST.TELEMETRY.ATTRIBUTE_MESSAGE_LENGTH]: draftMessageTrimmed.length,

@@ -925,7 +925,7 @@ describe('ReportAlternateTextUtils', () => {
             const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction1');
 
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [split]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [split]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then the split's transaction is returned
             expect(result).toEqual(['splitTransaction1']);
@@ -939,7 +939,7 @@ describe('ReportAlternateTextUtils', () => {
             });
 
             // When the transaction IDs are collected, with the newest action first like the sorted actions
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [deletedComment, split]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [deletedComment, split]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then the split's transaction is still returned, because the deleted comment isn't the last visible action
             expect(result).toEqual(['splitTransaction2']);
@@ -951,7 +951,7 @@ describe('ReportAlternateTextUtils', () => {
             const pendingDeleteComment = buildComment(groupChat, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
 
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [pendingDeleteComment, split]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [pendingDeleteComment, split]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then the split's transaction is still returned
             expect(result).toEqual(['splitTransaction3']);
@@ -963,7 +963,7 @@ describe('ReportAlternateTextUtils', () => {
             const failedComment = buildComment(groupChat, {errors: {error1: 'failed'}});
 
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [failedComment, split]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [failedComment, split]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then the split's transaction is still returned
             expect(result).toEqual(['splitTransaction4']);
@@ -975,10 +975,26 @@ describe('ReportAlternateTextUtils', () => {
             const comment = buildComment(groupChat);
 
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [comment, split]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [comment, split]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then no transaction is needed
             expect(result).toEqual([]);
+        });
+
+        it('returns the transaction of a whispered split only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+
+            // Given a group chat whose newest action is a split whispered to one account
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction6');
+            const whisperedSplit: ReportAction = {...split, message: [{type: 'COMMENT', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}]};
+            const sortedActions = {[groupChat.reportID]: [whisperedSplit]};
+
+            // When the transaction IDs are collected for a given account
+            // Then the whisper's target gets the split's transaction
+            expect(getSplitAndTrackTransactionIDs(toOptions(groupChat), sortedActions, WHISPER_TARGET_ACCOUNT_ID)).toEqual(['splitTransaction6']);
+
+            // Then anyone else gets nothing, because the split is whispered to someone else
+            expect(getSplitAndTrackTransactionIDs(toOptions(groupChat), sortedActions, WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
         });
 
         it('returns the transaction of a track action in the self DM', () => {
@@ -986,7 +1002,7 @@ describe('ReportAlternateTextUtils', () => {
             const track = buildIOUAction(selfDM, CONST.IOU.REPORT_ACTION_TYPE.TRACK, 'trackTransaction1');
 
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(selfDM), {[selfDM.reportID]: [track]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(selfDM), {[selfDM.reportID]: [track]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then the tracked transaction is returned
             expect(result).toEqual(['trackTransaction1']);
@@ -997,7 +1013,7 @@ describe('ReportAlternateTextUtils', () => {
             const create = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.CREATE, 'createTransaction1');
 
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [create]});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [create]}, CURRENT_USER_ACCOUNT_ID);
 
             // Then nothing is returned
             expect(result).toEqual([]);
@@ -1006,7 +1022,7 @@ describe('ReportAlternateTextUtils', () => {
         it('returns nothing for reports without actions', () => {
             // Given reports that have no sorted actions, or no entry at all
             // When the transaction IDs are collected
-            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat, selfDM), {[groupChat.reportID]: []});
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat, selfDM), {[groupChat.reportID]: []}, CURRENT_USER_ACCOUNT_ID);
 
             // Then nothing is returned
             expect(result).toEqual([]);
