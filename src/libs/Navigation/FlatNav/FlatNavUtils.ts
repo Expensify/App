@@ -9,6 +9,7 @@ import type {TodoCounts} from '@hooks/useTodoCounts';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 import {formatBadgeText, getItemBadgeText, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
@@ -283,6 +284,24 @@ function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: Sear
     return section.rowItem ?? section.items.find(canOpenFlatNavItem);
 }
 
+/**
+ * The remembered My reports a Reports section built from unconfirmed roles left out. Policies from the cache or OpenApp
+ * can lack their members and wrongly show no dual role, and opening all reports then would replace the remembered
+ * My reports for good, so until OpenSearchPage has returned it is still opened, as the native Reports tab does.
+ */
+function getUnconfirmedMyReportsItem(section: FlatNavSection, lastItemKey: SearchKey | undefined, hasFreshSearchPageData: boolean, accountID: number | undefined): FlatNavItem | undefined {
+    if (
+        hasFreshSearchPageData ||
+        !accountID ||
+        section.id !== FLAT_NAV.SECTION.REPORTS ||
+        lastItemKey !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS ||
+        section.items.some((item) => item.key === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)
+    ) {
+        return undefined;
+    }
+    return buildCannedSearchItem(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, getSuggestedSearches(accountID)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS], FLAT_NAV.SECTION.REPORTS);
+}
+
 /** Whether a saved search can be opened: one waiting to be deleted is shown greyed out, but leads nowhere. */
 function isSavedSearchOpenable(savedSearch: SaveSearchItem | undefined): boolean {
     return !!savedSearch && savedSearch.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
@@ -470,6 +489,7 @@ export {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
+    getUnconfirmedMyReportsItem,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
     isSavedSearchOpenable,

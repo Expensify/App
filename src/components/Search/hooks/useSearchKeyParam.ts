@@ -60,7 +60,7 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
 function useSearchKeyParam(
     currentSearchQueryJSON: SearchQueryJSON | undefined,
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
-    {shouldResolveMyExpensesFromQuery = true}: {shouldResolveMyExpensesFromQuery?: boolean} = {},
+    {shouldResolveOwnSearchesFromQuery = true}: {shouldResolveOwnSearchesFromQuery?: boolean} = {},
 ) {
     const navigation = useNavigation();
     const {accountID} = useCurrentUserPersonalDetails();
@@ -88,9 +88,9 @@ function useSearchKeyParam(
 
     // Their similarSearchHash ignores whose expenses or reports the From filter holds, so a plain hash match would take another person's for the user's own.
     // They are also tested before the other searches, because an Expenses or Reports last query with a From filter has the same hash.
-    // When the caller isn't sure the user has My expenses, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
+    // When the caller isn't sure the user has My expenses and My reports, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
     const isOwnSearchQuery = (searchKey: OwnSearchKey, queryJSON: SearchQueryJSON | undefined) => {
-        if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && !shouldResolveMyExpensesFromQuery) {
+        if (!shouldResolveOwnSearchesFromQuery) {
             return false;
         }
         const ownSearch = suggestedSearches[searchKey];
