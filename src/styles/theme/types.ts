@@ -117,6 +117,7 @@ type ThemeColors = {
     badgeOfferBG: Color;
     badgeOfferText: Color;
     bordersBold: Color;
+    checkboxBorder: Color;
     buttonIcon: Color;
     mentionText: Color;
     mentionBG: Color;

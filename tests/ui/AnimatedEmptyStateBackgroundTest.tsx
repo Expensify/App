@@ -1,6 +1,7 @@
-import {render} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ScreenVisibilityProvider from '@components/ScreenWrapper/ScreenVisibilityProvider';
+import Text from '@components/Text';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -11,7 +12,8 @@ import CONST from '@src/CONST';
 import type * as Reanimated from 'react-native-reanimated';
 
 import React from 'react';
-import {PixelRatio} from 'react-native';
+import {ErrorBoundary} from 'react-error-boundary';
+import {PixelRatio, View} from 'react-native';
 
 type MockSensorReading = {x: number; y: number; z: number; interfaceOrientation: number};
 
@@ -30,6 +32,8 @@ type MockSharedValueUpdater<Value> = (currentValue: Value) => Value;
 
 // How many gyroscope listeners are mounted, so a test can tell whether the background is still listening
 let mockSensorListenerCount = 0;
+const mockRegisterSensor = jest.fn();
+const mockLogWarn = jest.fn();
 const mockReactions = new Set<MockReaction>();
 let mockSensorReading: MockSensorReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
 let mockStyleUpdater: (() => {transform?: MockTransform}) | undefined;
@@ -66,6 +70,7 @@ jest.mock('react-native-reanimated', () => {
         },
         useAnimatedSensor: () => {
             useEffect(() => {
+                mockRegisterSensor();
                 mockSensorListenerCount++;
                 return () => {
                     mockSensorListenerCount--;
@@ -110,7 +115,19 @@ jest.mock('@hooks/useStyleUtils', () => () => ({
 }));
 jest.mock('@hooks/useThemeIllustrations', () => () => ({EmptyStateBackgroundImage: () => null}));
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: 300, windowHeight: 700}));
-jest.mock('@components/ImageSVG', () => () => null);
+jest.mock('@components/Text', () => {
+    const {Text: MockText} = jest.requireActual<{Text: typeof Text}>('react-native');
+    return MockText;
+});
+jest.mock('@components/ImageSVG', () => {
+    const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
+    return () => <MockView testID="background-image" />;
+});
+jest.mock('@libs/Log', () => ({
+    warn: (...args: unknown[]) => {
+        mockLogWarn(...args);
+    },
+}));
 
 // One screen pixel in the units of the style
 const ONE_PIXEL = 1 / PixelRatio.get();
@@ -150,6 +167,8 @@ function getReadingForShift(shift: number) {
 describe('AnimatedEmptyStateBackground', () => {
     beforeEach(() => {
         mockSensorListenerCount = 0;
+        mockRegisterSensor.mockReset();
+        mockLogWarn.mockClear();
         mockReactions.clear();
         mockSensorReading = {x: 0, y: 0, z: 0, interfaceOrientation: 0};
         mockStyleUpdater = undefined;
@@ -160,6 +179,82 @@ describe('AnimatedEmptyStateBackground', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    it('contains denied sensor registration without removing the background or blocking report actions, and does not retry on visibility changes', () => {
+        // Given a browser that exposes a gyroscope but refuses to register it in the sensor effect
+        const sensorError = new Error('Access to the gyroscope is denied');
+        sensorError.name = 'SecurityError';
+        mockRegisterSensor.mockImplementation(() => {
+            throw sensorError;
+        });
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const onReportAction = jest.fn();
+        const onAppError = jest.fn();
+        const report = (isVisible: boolean) => (
+            <ErrorBoundary
+                fallbackRender={() => <Text>App error page</Text>}
+                onError={onAppError}
+            >
+                <ScreenVisibilityProvider isVisible={isVisible}>
+                    <View>
+                        <AnimatedEmptyStateBackground />
+                        <Text
+                            onPress={onReportAction}
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_CREATED}
+                        >
+                            Report action
+                        </Text>
+                    </View>
+                </ScreenVisibilityProvider>
+            </ErrorBoundary>
+        );
+
+        // When the report mounts and sensor registration fails
+        const {rerender} = render(report(true));
+        fireEvent.press(screen.getByText('Report action'));
+
+        // Then only decorative motion is disabled; the report stays usable and the failure is nonfatal
+        expect(screen.getByTestId('background-image')).toBeOnTheScreen();
+        expect(onReportAction).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('App error page')).toBeNull();
+        expect(onAppError).not.toHaveBeenCalled();
+        expect(mockSensorListenerCount).toBe(0);
+        expect(mockReactions.size).toBe(0);
+        expect(mockStyleUpdater?.().transform).toEqual([{translateX: 0}, {translateY: 0}, {scale: 1.15}]);
+        expect(mockLogWarn).toHaveBeenCalledWith('[AnimatedEmptyStateBackground] Gyroscope unavailable, decorative motion disabled', {error: sensorError.message});
+        const registrationAttempts = mockRegisterSensor.mock.calls.length;
+        expect(registrationAttempts).toBeGreaterThan(0);
+
+        // When the report is covered and uncovered, or its layout changes
+        rerender(report(false));
+        rerender(report(true));
+        mockLayout(false);
+        rerender(report(true));
+        mockLayout(true);
+        rerender(report(true));
+
+        // Then the failed boundary stays mounted and denied access is not retried
+        expect(mockRegisterSensor).toHaveBeenCalledTimes(registrationAttempts);
+        expect(mockLogWarn).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('background-image')).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Report action'));
+        expect(onReportAction).toHaveBeenCalledTimes(2);
+        expect(onAppError).not.toHaveBeenCalled();
+    });
+
+    it('releases the sensor and animation reaction when the background unmounts', () => {
+        // Given working motion with an active sensor and reaction
+        const {unmount} = renderBackground();
+        expect(mockSensorListenerCount).toBe(1);
+        expect(mockReactions.size).toBe(1);
+
+        // When the report background is removed
+        unmount();
+
+        // Then no sensor listener or animation reaction remains active
+        expect(mockSensorListenerCount).toBe(0);
+        expect(mockReactions.size).toBe(0);
     });
 
     it('listens to the gyroscope on a narrow screen that the user can see', () => {

@@ -7,6 +7,8 @@
 import type {TupleToUnion, ValueOf} from 'type-fest';
 import type {UpperCaseCharacters} from 'type-fest/source/internal';
 
+import {SafeString} from 'expensify-common';
+
 import type {SearchFilterKey, SearchQueryString, UserFriendlyKey} from './components/Search/types';
 import type CONST from './CONST';
 import type {EnablePaymentsPageType, EnablePaymentsSubPageType, IOUAction, IOURequestType, IOUType, OdometerImageType} from './CONST';
@@ -2630,7 +2632,8 @@ const ROUTES = {
     SEARCH_ADVANCED_FILTERS_CONTENT: {
         route: 'search/filters/:filterKey',
         getRoute: (filterKey: SearchFilterKey | UserFriendlyKey, applyDirectly?: boolean) => {
-            const baseRoute = `search/filters/${filterKey}` as const;
+            // One template for every filter key, because a member per key pushes the Route union past the compiler's size limit (TS2590)
+            const baseRoute: `search/filters/${string}` = `search/filters/${filterKey}`;
             return applyDirectly ? (`${baseRoute}?applyDirectly=true` as const) : baseRoute;
         },
     },
@@ -4089,7 +4092,8 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_ACCOUNTING_CARD_RECONCILIATION route');
             }
 
-            return `workspaces/${policyID}/accounting/${connection as string}/card-reconciliation` as const;
+            // String() keeps the resulting template literal type simple and avoids TS2590 union complexity errors; the text is the same for every connection name and for undefined.
+            return `workspaces/${policyID}/accounting/${String(connection)}/card-reconciliation` as const;
         },
     },
     WORKSPACE_CATEGORIES: {
@@ -4283,6 +4287,10 @@ const ROUTES = {
     WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY: {
         route: 'workspaces/:policyID/members/:accountID/category-visibility',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/category-visibility` as const,
+    },
+    WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY: {
+        route: 'workspaces/:policyID/members/:accountID/tag-visibility/:orderWeight',
+        getRoute: (policyID: string, accountID: number, orderWeight: number) => `workspaces/${policyID}/members/${accountID}/tag-visibility/${orderWeight}` as const,
     },
     WORKSPACE_MEMBER_WORK_ARRANGEMENT: {
         route: 'workspaces/:policyID/members/:accountID/work-arrangement',
@@ -6554,7 +6562,7 @@ function getAttachmentModalScreenRoute(url: AttachmentRoutes, params?: ReportAtt
 
     const {source, attachmentID, type, reportID, reportActionID, accountID, isAuthTokenRequired, originalFileName, attachmentLink} = params;
 
-    const sourceParam = `?source=${encodeURIComponent(source as string)}`;
+    const sourceParam = `?source=${encodeURIComponent(SafeString(source))}`;
     const attachmentIDParam = attachmentID ? `&attachmentID=${attachmentID}` : '';
     const typeParam = type ? `&type=${type as string}` : '';
     const reportIDParam = reportID ? `&reportID=${reportID}` : '';

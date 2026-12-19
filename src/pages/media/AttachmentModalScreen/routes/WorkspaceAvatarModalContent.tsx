@@ -32,7 +32,7 @@ function WorkspaceAvatarModalContent({navigation, route}: AttachmentModalScreenP
     const originalFileName = policy?.originalFileName ?? policy?.id ?? policyID;
     const headerTitle = policy?.name ?? '';
 
-    const onDownloadAttachment = useDownloadAttachment();
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment();
 
     const contentProps: AttachmentModalBaseContentProps = {
         source,
@@ -43,6 +43,7 @@ function WorkspaceAvatarModalContent({navigation, route}: AttachmentModalScreenP
         isWorkspaceAvatar: true,
         maybeIcon: true,
         onDownloadAttachment,
+        downloadingSources,
         shouldCloseOnSwipeDown: true,
     };
 
