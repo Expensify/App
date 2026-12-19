@@ -65,8 +65,8 @@ The search field matches keywords only. To search with operators such as `mercha
 
 ## How to clear filters
 
-- **On web:** Select **X** in the search field to clear the keyword, then select **Reset** to clear the filters.
-- **On mobile:** Select **X** in the search field, select the **Filters** icon, then select **Reset**.
+- **On web:** Select the clear icon in the search field to clear the keyword, then select **Reset** to clear the filters.
+- **On mobile:** Select the clear icon in the search field, select the **Filters** icon, then select **Reset**.
 
 In a saved search, **Reset** returns to the filters that were originally saved.
 
