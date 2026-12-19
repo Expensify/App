@@ -135,6 +135,11 @@ function cancelSpanByInstance(target: Span, attributes?: Record<string, SpanAttr
     cancelSpan(spanID);
 }
 
+/** When the span started, on the `performance.now()` clock, so callers can split its duration into phases. */
+function getSpanStartTime(spanId: string) {
+    return activeSpans.get(spanId)?.startTimeForLog;
+}
+
 function getSpan(spanId: string) {
     return activeSpans.get(spanId)?.span;
 }
@@ -168,4 +173,17 @@ function endSpanWithAttributes(spanId: string, attributes: Record<string, SpanAt
     endSpan(spanId);
 }
 
-export {startSpan, endSpan, endSpanWithAttributes, getSpan, getSpanByPrefix, getUniqueSpanByPrefix, getSpanID, cancelSpan, cancelSpanByInstance, cancelAllSpans, cancelSpansByPrefix};
+export {
+    startSpan,
+    endSpan,
+    endSpanWithAttributes,
+    getSpan,
+    getSpanStartTime,
+    getSpanByPrefix,
+    getUniqueSpanByPrefix,
+    getSpanID,
+    cancelSpan,
+    cancelSpanByInstance,
+    cancelAllSpans,
+    cancelSpansByPrefix,
+};
