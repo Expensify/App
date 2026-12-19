@@ -6369,6 +6369,9 @@ ${amount} pour ${merchant} - ${date}`,
                 createEntities: 'Créer automatiquement les entités',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Créer automatiquement les fiches fournisseurs des employés dans ${integrationName} si elles n’existent pas déjà, et créer automatiquement les clients lors de l’exportation des factures.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Créer des fournisseurs ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Autoriser les administrateurs de l’espace de travail à créer de nouveaux fournisseurs ${integrationName} depuis Expensify. Nous les synchroniserons immédiatement.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Chaque fois qu’une note de frais est payée via Expensify ACH, le paiement de facture correspondant sera créé dans le compte ${integrationName} ci-dessous.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Compte de paiement de facture ${integrationName}`,
@@ -8198,6 +8201,13 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             emptySubtitle: 'Les fournisseurs apparaîtront ici une fois la synchronisation comptable terminée.',
             findVendor: 'Trouver un fournisseur',
             managedInAccountingSoftware: 'Les fournisseurs sont gérés dans votre',
+            addVendor: 'Ajouter un fournisseur',
+            createVendorFromSearch: (vendorName: string) => `Créer le fournisseur « ${vendorName} »`,
+            disabledVendorSearchMessage: (vendorName: string) => `« ${vendorName} » est désactivé. Activez-le sur la page Fournisseurs pour l’utiliser.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Nous allons créer ce fournisseur dans ${integrationName}.`,
+            vendorNameRequiredError: 'Le nom du fournisseur est obligatoire',
+            existingVendorError: 'Un fournisseur portant ce nom existe déjà',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Nous n’avons pas pu créer « ${vendorName} » dans ${integrationName}.`,
             enableVendor: 'Activer le fournisseur',
             enableVendors: 'Activer les fournisseurs',
             disableVendor: 'Désactiver le fournisseur',
