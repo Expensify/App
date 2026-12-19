@@ -183,4 +183,3 @@ function clearBillPaymentError(reportID: string) {
 }
 
 export {payBill, clearBillPaymentError};
-export type {PayBillParams};
