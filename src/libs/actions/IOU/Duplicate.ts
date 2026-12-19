@@ -714,6 +714,15 @@ function buildDuplicateTransactionParams(
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
     const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
+    // The API requires all three fields, even for name-only attendees, and rejects wholly blank placeholders.
+    const attendees = convertAttendeesToArray(transactionDetails?.attendees)
+        .filter((attendee) => !!(attendee.email?.trim() || attendee.displayName?.trim()))
+        .map((attendee) => ({
+            ...attendee,
+            email: attendee.email ?? '',
+            displayName: attendee.displayName ?? '',
+            avatarUrl: attendee.avatarUrl ?? '',
+        }));
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
@@ -723,7 +732,7 @@ function buildDuplicateTransactionParams(
         convertedAmount: undefined,
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
-        attendees: convertAttendeesToArray(transactionDetails?.attendees),
+        attendees,
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
