@@ -406,7 +406,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                             // Blanked while the bar stands in for it, so the two never paint on top of each other.
                             placeholder={shouldWithholdPlaceholderCopy ? '' : placeholder}
                             placeholderTextColor={theme.placeholderText}
-                            accessibilityLabel={placeholder}
+                            accessibilityLabel={translate('accessibilityHints.message')}
                         />
                         {/* Hidden probe stretched to the input's width. Its height reveals whether the long placeholder wraps past one line. */}
                         <View
