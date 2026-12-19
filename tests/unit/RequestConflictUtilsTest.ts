@@ -207,6 +207,23 @@ describe('RequestConflictUtils', () => {
         });
     });
 
+    it('resolveEditCommentWithNewAddCommentRequest should keep the report ID of the queued comment', () => {
+        // Given a queued comment that already has the ID of the preexisting report, because the server answered with it
+        const reportActionID = '2';
+        const persistedRequests = [{command: 'AddComment', data: {reportID: 'preexisting', reportActionID, reportComment: 'test'}}];
+
+        // When the comment is edited from a screen that still shows the optimistic report
+        const parameters = {reportID: 'optimistic', reportActionID, reportComment: 'edited'};
+        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0);
+
+        // Then the new text is sent to the preexisting report, because the server doesn't know the optimistic one
+        expect(result.conflictAction).toEqual({
+            type: 'replace',
+            index: 0,
+            request: {command: 'AddComment', data: {reportID: 'preexisting', reportActionID, reportComment: 'edited'}},
+        });
+    });
+
     it('resolveEditCommentWithNewAddCommentRequest should drop the queued attachment when the edit removed it', () => {
         const reportActionID = '2';
         const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local'}, attachmentID: '5'}}, {command: 'OpenReport'}];

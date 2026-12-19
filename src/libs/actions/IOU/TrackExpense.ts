@@ -224,6 +224,7 @@ type GetTrackExpenseInformationParams = {
     isSelfTourViewed: boolean;
     defaultWorkspaceName?: string;
     optimisticChatReportID?: string;
+    optimisticCreatedReportActionID?: string;
     currentUserLocalCurrency: string | undefined;
     delegateAccountID: number | undefined;
     isDraftChatReport: boolean;
@@ -261,6 +262,8 @@ type DeleteTrackExpenseParams = {
 
 type BuildOnyxDataForTrackExpenseParams = {
     chat: {report: OnyxInputValue<OnyxTypes.Report>; previewAction: OnyxInputValue<ReportAction>};
+    /** Whether this write also creates the chat report, so a failure removes it */
+    isNewChatReport: boolean;
     iou: {report: OnyxInputValue<OnyxTypes.Report>; createdAction: OptimisticCreatedReportAction; action: OptimisticIOUReportAction};
     transactionParams: {transaction: OnyxTypes.Transaction; threadReport: OptimisticChatReport | null; threadCreatedReportAction: OptimisticCreatedReportAction | null};
     shouldCreateNewMoneyRequestReport: boolean;
@@ -279,6 +282,7 @@ type BuildOnyxDataForTrackExpenseParams = {
 /** Builds the Onyx data for track expense */
 function buildOnyxDataForTrackExpense({
     chat,
+    isNewChatReport,
     iou,
     transactionParams,
     shouldCreateNewMoneyRequestReport,
@@ -624,8 +628,9 @@ function buildOnyxDataForTrackExpense({
         });
     }
 
-    onyxData.failureData?.push(
-        {
+    // Restoring these on a chat report whose creation failed would leave a partial report behind
+    if (!isNewChatReport) {
+        onyxData.failureData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport?.reportID}`,
             value: {
@@ -633,7 +638,10 @@ function buildOnyxDataForTrackExpense({
                 lastMessageText: chatReport?.lastMessageText,
                 lastMessageHtml: chatReport?.lastMessageHtml,
             },
-        },
+        });
+    }
+
+    onyxData.failureData?.push(
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReport?.reportID}`,
@@ -943,6 +951,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         isSelfTourViewed,
         defaultWorkspaceName,
         optimisticChatReportID,
+        optimisticCreatedReportActionID,
         delegateAccountID,
         isDraftChatReport,
         currentUserLocalCurrency,
@@ -989,7 +998,9 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
 
     // If no chat report is passed, defaults to the self-DM report
     if (!chatReport) {
-        chatReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`] ?? null;
+        const selfDMReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`];
+        // A self DM whose creation failed can leave a part of its report behind, which has no ID
+        chatReport = selfDMReport?.reportID ? selfDMReport : null;
     }
 
     // If we are still missing the chat report then optimistically create the self-DM report and use it
@@ -998,7 +1009,11 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
     if (!chatReport) {
         const currentTime = DateUtils.getDBTime();
         const selfDMReport = buildOptimisticSelfDMReport(currentTime, optimisticChatReportID);
-        const selfDMCreatedReportAction = buildOptimisticCreatedReportAction({emailCreatingAction: currentUserEmailParam, created: currentTime});
+        const selfDMCreatedReportAction = buildOptimisticCreatedReportAction({
+            emailCreatingAction: currentUserEmailParam,
+            created: currentTime,
+            optimisticReportActionID: optimisticCreatedReportActionID,
+        });
         optimisticReportID = selfDMReport.reportID;
         optimisticReportActionID = selfDMCreatedReportAction.reportActionID;
         chatReport = selfDMReport;
@@ -1025,7 +1040,8 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 value: {isOptimisticReport: true},
             },
             {
-                onyxMethod: Onyx.METHOD.SET,
+                // Expenses tracked together all create this self DM, so a SET would remove the expenses before it
+                onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${optimisticReportID}`,
                 value: {
                     [optimisticReportActionID]: selfDMCreatedReportAction,
@@ -1287,6 +1303,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
     const trackExpenseOnyxData = buildOnyxDataForTrackExpense({
         participant,
         chat: {report: chatReport, previewAction: reportPreviewAction},
+        isNewChatReport: !!optimisticReportID,
         iou: {report: iouReport, action: iouAction, createdAction: optimisticCreatedActionForIOUReport},
         transactionParams: {
             transaction: optimisticTransaction,
@@ -2604,6 +2621,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         accountantParams,
         shouldPlaySound = true,
         optimisticChatReportID,
+        optimisticCreatedReportActionID,
         optimisticTransactionID,
         currentReportActionID,
         existingTransactionThreadReportID,
@@ -2810,6 +2828,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         isSelfTourViewed,
         defaultWorkspaceName,
         optimisticChatReportID,
+        optimisticCreatedReportActionID,
         delegateAccountID,
         isDraftChatReport,
         currentUserLocalCurrency,

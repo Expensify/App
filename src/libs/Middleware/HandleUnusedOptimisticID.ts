@@ -3,6 +3,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import deepReplaceKeysAndValues from '@libs/deepReplaceKeysAndValues';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
+import {registerPreexistingReportID} from '@libs/PreexistingReportIDMapping';
 import type {Middleware} from '@libs/Request';
 
 import * as PersistedRequests from '@userActions/PersistedRequests';
@@ -88,6 +89,7 @@ function getRestoredPersonalDetails(
  * If that happens, this middleware checks for any serialized network requests that reference the unused optimistic ID.
  * If it finds any, it replaces the unused optimistic ID with the "real ID" from the server.
  * That way these serialized requests function as expected rather than returning a 404.
+ * It also registers the "real ID", so writes built after this response are sent with it too.
  */
 const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSequentialQueue) =>
     requestResponse.then((response) => {
@@ -121,6 +123,12 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 continue;
             }
             const oldReportID = key.slice(key.lastIndexOf(ONYXKEYS.COLLECTION.REPORT) + ONYXKEYS.COLLECTION.REPORT.length);
+            // A request already sent with the preexisting ID is answered with that same ID
+            if (oldReportID === preexistingReportID) {
+                continue;
+            }
+
+            registerPreexistingReportID(oldReportID, preexistingReportID);
 
             if (isCreatingNewReport && currentRequestReportID === oldReportID) {
                 // move optimistic data to preexisting reportID, so it'll be cleaned up after preexisting report is returned successfully
@@ -141,6 +149,10 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
             for (const [index, persistedRequest] of PersistedRequests.getAll().entries()) {
                 const persistedRequestClone = clone(persistedRequest);
                 persistedRequestClone.data = deepReplaceKeysAndValues(persistedRequest.data, oldReportID, preexistingReportID);
+                // The page is looked up in the answer by this ID
+                if ('resourceID' in persistedRequestClone && persistedRequestClone.resourceID === oldReportID) {
+                    persistedRequestClone.resourceID = preexistingReportID;
+                }
                 PersistedRequests.update(index, persistedRequestClone);
             }
         }

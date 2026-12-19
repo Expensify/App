@@ -8,8 +8,15 @@ import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import {WRITE_COMMANDS} from './API/types';
 import {getLatestStringErrorMessage, isReceiptError} from './ErrorUtils';
 import {isRecord} from './ObjectUtils';
+import {getAnsweredReportID} from './PreexistingReportIDMapping';
 
 const EXPENSE_CREATION_COMMANDS = new Set<string>([WRITE_COMMANDS.REQUEST_MONEY, WRITE_COMMANDS.TRACK_EXPENSE]);
+
+/** The server uses the ID of the preexisting report, while the failureData of a replaced report still has the optimistic one. */
+function getServerKey(key: string): string {
+    const collectionKey = ONYXKEYS.COLLECTION.REPORT_ACTIONS;
+    return key.startsWith(collectionKey) ? `${collectionKey}${getAnsweredReportID(key.slice(collectionKey.length))}` : key;
+}
 
 function reconcileErrorsField(record: Record<string, unknown>, serverError: string): Record<string, unknown> {
     if (!isRecord(record.errors)) {
@@ -102,7 +109,7 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
             continue;
         }
 
-        const actionServerErrors = reportActionErrors.get(update.key);
+        const actionServerErrors = reportActionErrors.get(update.key) ?? reportActionErrors.get(getServerKey(update.key));
         if (actionServerErrors) {
             const nextActions: Record<string, unknown> = {};
             for (const [actionID, actionValue] of Object.entries(value)) {

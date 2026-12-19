@@ -899,6 +899,7 @@ function createExpenseByType({
 type DuplicateExpenseTransactionParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     optimisticChatReportID: string;
+    optimisticCreatedReportActionID?: string;
     optimisticIOUReportID: string;
     isASAPSubmitBetaEnabled: boolean;
     introSelected: OnyxEntry<OnyxTypes.IntroSelected>;
@@ -941,6 +942,7 @@ type DuplicateExpenseTransactionParams = {
 function duplicateExpenseTransaction({
     transaction,
     optimisticChatReportID,
+    optimisticCreatedReportActionID,
     optimisticIOUReportID,
     isASAPSubmitBetaEnabled,
     introSelected,
@@ -994,7 +996,7 @@ function duplicateExpenseTransaction({
         report: targetReport,
         existingIOUReport,
         optimisticChatReportID,
-        optimisticCreatedReportActionID: NumberUtils.rand64(),
+        optimisticCreatedReportActionID: optimisticCreatedReportActionID ?? NumberUtils.rand64(),
         optimisticIOUReportID,
         optimisticReportPreviewActionID: externalReportPreviewActionID ?? NumberUtils.rand64(),
         participantParams: {
@@ -1495,6 +1497,7 @@ function bulkDuplicateExpenses({
 
     const accountIDToName = buildAccountIDToNameMap(personalDetails ?? undefined);
     const optimisticChatReportID = generateReportID();
+    const optimisticCreatedReportActionID = NumberUtils.rand64();
 
     // These are mutable: when the current IOU report can't accept more
     // transactions (e.g. instant-submit + submit-and-close with non-reimbursable
@@ -1577,6 +1580,7 @@ function bulkDuplicateExpenses({
             personalDetailsByLogins,
             transaction: item,
             optimisticChatReportID,
+            optimisticCreatedReportActionID,
             optimisticIOUReportID: currentOptimisticIOUReportID,
             isASAPSubmitBetaEnabled,
             introSelected,

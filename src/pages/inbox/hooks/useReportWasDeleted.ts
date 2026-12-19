@@ -1,3 +1,5 @@
+import {getMovedReportID} from '@libs/PreexistingReportIDMapping';
+
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -61,13 +63,15 @@ function useReportWasDeleted(
     }, [currentReportID, currentParentReportID, currentPreexistingReportID, reportIDFromRoute]);
 
     useEffect(() => {
-        if (!wasEverAccessibleRef.current || currentReportID || isOptimisticDelete || userLeavingStatus) {
+        // A replaced optimistic report lives on under the ID of the preexisting one
+        const isReplaced = getMovedReportID(reportIDFromRoute) !== reportIDFromRoute;
+        if (!wasEverAccessibleRef.current || currentReportID || isOptimisticDelete || userLeavingStatus || isReplaced) {
             return;
         }
         // guarded by if to prevent rerenders
 
         setWasDeleted(true);
-    }, [currentReportID, isOptimisticDelete, userLeavingStatus]);
+    }, [currentReportID, isOptimisticDelete, userLeavingStatus, reportIDFromRoute]);
 
     return {wasDeleted, parentReportID, preexistingReportID};
 }

@@ -2,6 +2,7 @@ import Log from '@libs/Log';
 import {recordWriteDuringReads, trackWritesDuringRead} from '@libs/Middleware/DiscardStaleReadUpdates';
 import {push as pushToSequentialQueue} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
+import {replaceMovedReportIDsInOnyxData, replaceReportIDsInRequestData} from '@libs/PreexistingReportIDMapping';
 import Pusher from '@libs/Pusher';
 import {processWithMiddleware} from '@libs/Request';
 import {sanitizeLogRecord} from '@libs/sanitizeLogParams';
@@ -48,14 +49,15 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
         shouldApplyOptimisticData = conflictAction.type !== 'noAction';
     }
 
-    const {optimisticData, successData, failureData, ...onyxDataWithoutOptimisticData} = onyxData;
+    const isWriteRequest = type === CONST.API_REQUEST_TYPE.WRITE;
+    const onyxDataToApply = isWriteRequest ? replaceMovedReportIDsInOnyxData(onyxData) : onyxData;
+    const {optimisticData, successData, failureData, ...onyxDataWithoutOptimisticData} = onyxDataToApply;
 
     if (optimisticData && shouldApplyOptimisticData) {
         Log.info('[API] Applying optimistic data', false, {command, type}, undefined, optimisticData);
         Onyx.update(optimisticData);
     }
 
-    const isWriteRequest = type === CONST.API_REQUEST_TYPE.WRITE;
     let pusherSocketID = Pusher.getPusherSocketID();
     if (pusherSocketID === 'null' && isWriteRequest) {
         Log.alert("Pusher socket ID is 'null'. This should not happen.", {command, pusherSocketID}, true);
@@ -75,7 +77,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     // Assemble all request metadata (used by middlewares, and for persisted requests stored in Onyx)
     const request: SetRequired<OnyxRequest<TKey>, 'data'> = {
         command,
-        data,
+        data: isWriteRequest ? replaceReportIDsInRequestData(data) : data,
         initiatedOffline: getIsOffline(),
         requestIndex: requestIndex++,
         ...onyxDataWithoutOptimisticData,
@@ -85,7 +87,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     };
 
     if (isWriteRequest) {
-        recordWriteDuringReads(command, onyxData);
+        recordWriteDuringReads(command, onyxDataToApply);
         // This should be removed once we are no longer using deprecatedAPI https://github.com/Expensify/Expensify/issues/215650
         request.data.shouldRetry ??= true;
         request.data.canCancel = true;

@@ -653,7 +653,12 @@ describe('Middleware', () => {
             expect(personalDetails?.[preexistingAccountID]).not.toBeUndefined();
         });
 
-        test('OpenReport to a new chat without preexistingReportID and clean up optimistic participant data', async () => {
+        test.each([
+            {title: 'without preexistingReportID', preexistingReportID: undefined},
+            // A request already sent with the preexisting ID is answered with that same ID
+            {title: 'with its own ID as preexistingReportID', preexistingReportID: '1234'},
+        ])('OpenReport to a new chat $title and clean up optimistic participant data', async ({preexistingReportID}) => {
+            // Given a chat with a participant the app made up, because the real account ID isn't known yet
             const optimisticReportID = '1234';
             const optimisticAccountID = 999;
             const preexistingAccountID = 333;
@@ -691,6 +696,7 @@ describe('Middleware', () => {
                         key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`,
                         value: {
                             reportID: optimisticReportID,
+                            preexistingReportID,
                             participants: {[preexistingAccountID]: {notificationPreference: 'always'}},
                         },
                     },
@@ -706,10 +712,12 @@ describe('Middleware', () => {
                 ],
             }));
 
+            // When the server answers with the real participant
             SequentialQueue.unpause();
             await SequentialQueue.waitForIdle();
             await waitForBatchedUpdates();
 
+            // Then the made up participant is removed, also when the answer repeats the ID of the chat, or the same person would be listed twice
             expect(global.fetch).toHaveBeenCalledTimes(1);
 
             const optimisticReportUpdated = await new Promise<OnyxEntry<OnyxReport>>((resolve) => {

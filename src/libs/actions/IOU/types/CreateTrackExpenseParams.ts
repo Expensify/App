@@ -43,6 +43,8 @@ type CreateTrackExpenseParams = {
     /** Retry-path cleanup only; the action itself never reads this. */
     draftTransactionIDs?: string[];
     optimisticChatReportID?: string;
+    /** Expenses tracked together share it with optimisticChatReportID, so the self DM they create has one created message. */
+    optimisticCreatedReportActionID?: string;
     optimisticTransactionID?: string;
     currentReportActionID?: string;
     existingTransactionThreadReportID?: string;

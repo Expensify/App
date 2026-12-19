@@ -3,6 +3,7 @@ import type {OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
 import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
+import {getAnsweredReportID} from '@libs/PreexistingReportIDMapping';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -101,9 +102,10 @@ function resolveOpenAppDuplicationConflictAction(persistedRequests: AnyRequest[]
 }
 
 function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: OpenReportParams): ConflictActionData {
+    const reportID = getAnsweredReportID(parameters.reportID);
     for (let index = 0; index < persistedRequests.length; index++) {
         const request = persistedRequests.at(index);
-        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === parameters.reportID && request.data?.emailList === parameters.emailList) {
+        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && request.data?.emailList === parameters.emailList) {
             // If the previous request had guided setup data, we can safely ignore the new request
             if (request.data.guidedSetupData) {
                 return {
@@ -327,7 +329,9 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
     const currentAddComment = persistedRequests.at(addCommentIndex);
     let nextAction: ConflictData | undefined;
     if (currentAddComment) {
-        currentAddComment.data = {...currentAddComment.data, ...parameters};
+        // The queued request may already have the ID of a preexisting report, while the edit still has the optimistic one
+        const reportID = currentAddComment.data?.reportID ?? parameters.reportID;
+        currentAddComment.data = {...currentAddComment.data, ...parameters, reportID};
 
         // The queued request keeps its own files, so without dropping them the server would re-add attachments the edit removed.
         if (removedAttachmentIDs.length > 0 || Object.keys(renamedAttachmentLabels).length > 0) {

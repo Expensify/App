@@ -213,6 +213,66 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(updatedReport?.participants).toEqual(existingReport.participants);
     });
 
+    it.each([
+        {name: 'should point the stored self DM ID to the preexisting self DM', chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, expectedSelfDMReportID: '2'},
+        {name: 'should leave the stored self DM ID alone when another kind of chat is replaced', chatType: undefined, expectedSelfDMReportID: '1'},
+    ])('$name', async ({chatType, expectedSelfDMReportID}) => {
+        // Given an optimistic chat that the server answered already exists, while the stored self DM ID points to it
+        const reportID = '1';
+        const preexistingReportID = '2';
+        const optimisticReport = {...createRandomReport(Number(reportID), chatType), reportID, preexistingReportID, parentReportID: undefined, parentReportActionID: undefined};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, optimisticReport);
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, reportID);
+        await waitForBatchedUpdates();
+
+        // When the optimistic chat is replaced with the preexisting one
+        replaceOptimisticReportWithActualReport(optimisticReport, undefined, 1);
+        await waitForBatchedUpdates();
+
+        // Then only a replaced self DM moves the stored ID, so later writes don't create another optimistic self DM
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(expectedSelfDMReportID);
+    });
+
+    it('should leave the child reports to the browser tab that moves the messages', async () => {
+        // Given a tab that learns about the replacement from Onyx, because another tab sent the requests
+        const reportID = '1';
+        const preexistingReportID = '2';
+        const childReportID = '3';
+        const optimisticReport = {...createRandomReport(Number(reportID), undefined), reportID, preexistingReportID, parentReportID: undefined, parentReportActionID: undefined};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, {...createRandomReport(Number(childReportID), undefined), reportID: childReportID, parentReportID: reportID});
+
+        // When the optimistic chat is replaced in this tab
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, optimisticReport);
+        await waitForBatchedUpdates();
+
+        // Then the child isn't saved from here, because that would write this tab's older copy over the newer one in every tab
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
+        expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`))?.parentReportID).toBe(reportID);
+    });
+
+    it('should keep the report, its preview and its draft when the server answers with the ID the report already has', async () => {
+        // Given an expense report with a preview and a draft comment
+        const reportID = '2';
+        const parentReportID = '3';
+        const preview = {...createRandomReportAction(1), actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, childReportID: reportID};
+        const report = {...createRandomReport(Number(reportID), undefined), reportID, type: CONST.REPORT.TYPE.EXPENSE, parentReportID, parentReportActionID: preview.reportActionID};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[preview.reportActionID]: preview});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, 'Draft');
+        await waitForBatchedUpdates();
+
+        // When a request that was already sent with the preexisting ID is answered with that same ID
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {preexistingReportID: reportID});
+        await waitForBatchedUpdates();
+
+        // Then nothing is removed, because the report is the preexisting one
+        const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+        expect(updatedReport?.reportID).toBe(reportID);
+        expect(updatedReport?.preexistingReportID).toBeUndefined();
+        expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`))?.[preview.reportActionID]).toBeDefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`)).toBe('Draft');
+    });
+
     it('should keep the preexisting report fields and errors when the optimistic report is sparse and has its own errors', async () => {
         // Given a preexisting Concierge chat loaded from the server
         const reportID = '1';
@@ -887,6 +947,30 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(mockSetParams).toHaveBeenCalledWith({reportID: preexistingReportID});
 
         subscription.remove();
+    });
+
+    it.each([
+        {title: 'with a saved draft', draft: 'Saved draft'},
+        {title: 'without a draft', draft: undefined},
+    ])('should replace the open optimistic report when it has no composer, $title', async ({draft}) => {
+        // Given the user is viewing an optimistic DM without a composer, for example because they are blocked from chat
+        const reportID = '1';
+        const preexistingReportID = '2';
+        mockIsReady.mockReturnValue(true);
+        mockGetActiveRoute.mockReturnValue(`/r/${reportID}`);
+        mockGetCurrentRoute.mockReturnValue({name: SCREENS.REPORT, params: {}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, {...createRandomReport(2, undefined), reportID: preexistingReportID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, draft ?? null);
+        await waitForBatchedUpdates();
+
+        // When the server says that the DM already exists
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {...createRandomReport(1, undefined), reportID, preexistingReportID});
+        await waitForBatchedUpdates();
+
+        // Then the user moves to the preexisting DM with their draft, because no composer will ever answer the event and they would stay on a dead chat
+        expect(mockSetParams).toHaveBeenCalledWith({reportID: preexistingReportID});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${preexistingReportID}`)).toBe(draft);
     });
 
     it('should navigate to parent IOU report when user is focused on transaction thread of one-transaction report', async () => {
