@@ -2265,6 +2265,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
               delegateAccountID,
               updatedTransaction,
               allowNegative,
+              undefined,
+              currentUserAccountIDParam,
           )
         : null;
     if (
