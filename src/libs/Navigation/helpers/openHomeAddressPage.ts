@@ -6,10 +6,8 @@ import ROUTES from '@src/ROUTES';
 import swapBackgroundTabForRHPTarget from './swapBackgroundTabForRHPTarget';
 
 /**
- * Opens the address-only home address RHP, first swapping the background tab to the preferences page so the
- * RHP does not open over whichever report or Home screen launched it. Commuter exclusion prompts use it
- * because they only need the home address, while the full private personal details form also requires a
- * legal name, date of birth, phone number and a magic code.
+ * Opens the private personal details form for commuter exclusion prompts, first swapping the background tab
+ * to Preferences so the RHP does not open over whichever report or Home screen launched it.
  */
 function openHomeAddressPage() {
     swapBackgroundTabForRHPTarget(navigationRef.getRootState(), ROUTES.SETTINGS_HOME_ADDRESS);

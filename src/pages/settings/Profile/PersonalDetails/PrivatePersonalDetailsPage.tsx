@@ -16,6 +16,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import StateSelector from '@components/StateSelector';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -35,17 +36,21 @@ import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type SCREENS from '@src/SCREENS';
+import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
-import {useRoute} from '@react-navigation/native';
+import {useFocusEffect, useRoute} from '@react-navigation/native';
 import {subYears} from 'date-fns';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 
 function PrivatePersonalDetailsPage() {
-    const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>>();
-    const fieldToFocus = route.params?.fieldToFocus;
+    const route = useRoute<
+        | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>
+        | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS>
+    >();
+    const fieldToFocus = route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS ? route.params?.fieldToFocus : INPUT_IDS.ADDRESS_LINE_1;
+    const {inputCallbackRef} = useAutoFocusInput();
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -80,6 +85,10 @@ function PrivatePersonalDetailsPage() {
     // payload as soon as we navigate to the confirm-validate-code RHP. Skip clearing in that case and let the confirm-validate-code
     // success path (or the next intentional back out) handle cleanup.
     const skipClearDraftOnUnmountRef = useRef(false);
+    // Returning from verification re-enables cleanup so abandoning the form later still clears its draft.
+    useFocusEffect(() => {
+        skipClearDraftOnUnmountRef.current = false;
+    });
     useEffect(
         () => () => {
             if (skipClearDraftOnUnmountRef.current) {
@@ -220,7 +229,9 @@ function PrivatePersonalDetailsPage() {
         // a field, so write the full form values to the draft before navigating so the confirm step submits them.
         setDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, normalizedValues);
         skipClearDraftOnUnmountRef.current = true;
-        Navigation.navigate(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE);
+        Navigation.navigate(
+            route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS ? ROUTES.SETTINGS_HOME_ADDRESS_CONFIRM_VALIDATE_CODE : ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE,
+        );
     };
 
     if (isLoadingApp) {
@@ -315,12 +326,12 @@ function PrivatePersonalDetailsPage() {
                             <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                                 <InputWrapper
                                     InputComponent={AddressSearch}
+                                    ref={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1 ? inputCallbackRef : undefined}
                                     inputID={INPUT_IDS.ADDRESS_LINE_1}
                                     label={translate('common.addressLine', 1)}
                                     defaultValue={initialStreet1}
                                     shouldSaveDraft
                                     autoComplete="address-line1"
-                                    autoFocus={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1}
                                     renamedInputKeys={{
                                         street: INPUT_IDS.ADDRESS_LINE_1,
                                         street2: INPUT_IDS.ADDRESS_LINE_2,

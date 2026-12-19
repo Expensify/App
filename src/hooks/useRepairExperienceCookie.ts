@@ -73,64 +73,67 @@ function useRepairExperienceCookie() {
     // Only the first server response for an account decides, so the user is never sent to Classic in the middle of a session
     const hasDecided = useRef(false);
 
-    useEffect(() => {
-        // Clearing Onyx, as an account switch does, resets the flag, so the next account's first response decides again
-        if (!hasFreshAppData) {
-            hasDecided.current = false;
-            return;
-        }
-        if (hasDecided.current || !isSharedProductHost()) {
-            return;
-        }
+    useEffect(
+        () => {
+            // Clearing Onyx, as an account switch does, resets the flag, so the next account's first response decides again
+            if (!hasFreshAppData) {
+                hasDecided.current = false;
+                return;
+            }
+            if (hasDecided.current || !isSharedProductHost()) {
+                return;
+            }
 
-        // In a Supportal, Copilot or anonymous session the cookie isn't the signed-in account's, so it is left as it is
-        const isCookieFromOtherUser = isSupportalSession || isDelegateSession || isAnonymousSession;
+            // In a Supportal, Copilot or anonymous session the cookie isn't the signed-in account's, so it is left as it is
+            const isCookieFromOtherUser = isSupportalSession || isDelegateSession || isAnonymousSession;
 
-        // The beta is known only once the betas and the beta configuration load, so the account must not be treated as outside the beta before that
-        const isInBeta = hasBetaConfiguration ? isBetaEnabledOrUnknown(CONST.BETAS.HYBRID_WEB) : undefined;
-        const cookie = readExperienceCookie();
-        const shouldUseClassic = shouldUseClassicOnWeb(tryNewDot);
+            // The beta is known only once the betas and the beta configuration load, so the account must not be treated as outside the beta before that
+            const isInBeta = hasBetaConfiguration ? isBetaEnabledOrUnknown(CONST.BETAS.HYBRID_WEB) : undefined;
+            const cookie = readExperienceCookie();
+            const shouldUseClassic = shouldUseClassicOnWeb(tryNewDot);
 
-        // Only a `new` cookie keeps the user away from Classic. Without it, the user opened a New Expensify link on purpose, and Classic handles the cookie on the next visit.
-        const isOutsideBeta = isInBeta === false;
-        const prefersClassic = isInBeta === true && shouldUseClassic;
-        // A secure link must reach its report. The URL the app opened with is checked, because the report screen removes the key from the current one.
-        const isOpenedViaSecureLink = hasSecureLinkKey(initialURL);
-        const shouldRepair = !isCookieFromOtherUser && !isOpenedViaSecureLink && cookie === CONST.EXPERIENCE_COOKIE.VALUES.NEW && (isOutsideBeta || prefersClassic);
+            // Only a `new` cookie keeps the user away from Classic. Without it, the user opened a New Expensify link on purpose, and Classic handles the cookie on the next visit.
+            const isOutsideBeta = isInBeta === false;
+            const prefersClassic = isInBeta === true && shouldUseClassic;
+            // A secure link must reach its report. The URL the app opened with is checked, because the report screen removes the key from the current one.
+            const isOpenedViaSecureLink = hasSecureLinkKey(initialURL);
+            const shouldRepair = !isCookieFromOtherUser && !isOpenedViaSecureLink && cookie === CONST.EXPERIENCE_COOKIE.VALUES.NEW && (isOutsideBeta || prefersClassic);
 
-        // Opening Classic leaves this page, so it waits while requests, such as changes made offline, are still queued
-        if (shouldRepair && (hasQueuedRequests || hasOngoingRequest)) {
-            return;
-        }
-        hasDecided.current = true;
+            // Opening Classic leaves this page, so it waits while requests, such as changes made offline, are still queued
+            if (shouldRepair && (hasQueuedRequests || hasOngoingRequest)) {
+                return;
+            }
+            hasDecided.current = true;
 
-        if (!shouldRepair) {
-            releaseRepairInThisTab();
-            return;
-        }
+            if (!shouldRepair) {
+                releaseRepairInThisTab();
+                return;
+            }
 
-        if (!claimRepairInThisTab()) {
-            return;
-        }
+            if (!claimRepairInThisTab()) {
+                return;
+            }
 
-        Log.info('[ExperienceCookie] Opening Classic to repair the experience cookie', false, {cookie, isInBeta, shouldUseClassic});
-        if (isOutsideBeta) {
-            clearExperienceCookie();
-        }
-        openClassic();
-    }, [
-        hasFreshAppData,
-        tryNewDot,
-        hasBetaConfiguration,
-        isDelegateSession,
-        isSupportalSession,
-        isAnonymousSession,
-        initialURL,
-        isBetaEnabledOrUnknown,
-        openClassic,
-        hasQueuedRequests,
-        hasOngoingRequest,
-    ]);
+            Log.info('[ExperienceCookie] Opening Classic to repair the experience cookie', false, {cookie, isInBeta, shouldUseClassic});
+            if (isOutsideBeta) {
+                clearExperienceCookie();
+            }
+            openClassic();
+        },
+        [
+            hasFreshAppData,
+            tryNewDot,
+            hasBetaConfiguration,
+            isDelegateSession,
+            isSupportalSession,
+            isAnonymousSession,
+            initialURL,
+            isBetaEnabledOrUnknown,
+            openClassic,
+            hasQueuedRequests,
+            hasOngoingRequest,
+        ] as const,
+    );
 }
 
 export default useRepairExperienceCookie;
