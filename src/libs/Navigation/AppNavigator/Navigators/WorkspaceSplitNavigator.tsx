@@ -10,6 +10,7 @@ import type {WorkspaceNavigatorParamList, WorkspaceSplitNavigatorParamList} from
 
 import type NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type ReactComponentModule from '@src/types/utils/ReactComponentModule';
 
 import React from 'react';
@@ -68,10 +69,10 @@ function WorkspaceSplitNavigator({route}: PlatformStackScreenProps<WorkspaceNavi
                         getComponent={loadWorkspaceInitialPage}
                         options={splitNavigatorScreenOptions.sidebarScreen}
                     />
-                    {Object.entries(CENTRAL_PANE_WORKSPACE_SCREENS).map(([screenName, componentGetter]) => (
+                    {ObjectUtils.typedEntries(CENTRAL_PANE_WORKSPACE_SCREENS).map(([screenName, componentGetter]) => (
                         <Split.Screen
                             key={screenName}
-                            name={screenName as keyof Screens}
+                            name={screenName}
                             getComponent={componentGetter}
                         />
                     ))}

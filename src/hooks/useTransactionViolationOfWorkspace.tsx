@@ -1,7 +1,6 @@
-import {extractCollectionItemID} from '@libs/CollectionUtils';
+import {extractCollectionItemID, isViolationEntry} from '@libs/CollectionUtils';
 import {isChatRoom, isPolicyExpenseChat, isPolicyRelatedReport, isTaskReport} from '@libs/ReportUtils';
 
-import type {OnyxCollectionKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {transactionsByReportIDSelector} from '@src/selectors/Transaction';
 import type {Report, TransactionViolations} from '@src/types/onyx';
@@ -34,7 +33,10 @@ function useTransactionViolationOfWorkspace(policyID?: string) {
             }
 
             const filteredViolationKeys = Object.keys(violations).filter((violationKey) => {
-                const transactionID = extractCollectionItemID(violationKey as `${OnyxCollectionKey}${string}`);
+                if (!isViolationEntry(violationKey)) {
+                    return false;
+                }
+                const transactionID = extractCollectionItemID(violationKey);
                 return transactionIDSet.has(transactionID);
             });
 

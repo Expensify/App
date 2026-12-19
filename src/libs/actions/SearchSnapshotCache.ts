@@ -1,6 +1,7 @@
 /** Keeps the Search snapshot cache bounded by evicting the least recently used snapshots past CONST.SEARCH.MAX_CACHED_SNAPSHOTS */
 import Log from '@libs/Log';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
+import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -19,10 +20,28 @@ const shownPinnedHashes = new Set<string>();
 /** Each update reads the access record the previous one wrote, so calls fired together don't overwrite each other */
 let accessQueue = Promise.resolve();
 
-/** Snapshots outside the most recently used ones of their kind. Pinned and ordinary snapshots are capped separately */
+/** Built on first use, so the query parser doesn't run when this module loads at startup */
+let submitDestinationHashes: Set<string> | undefined;
+
+/**
+ * The canned Expenses and Invoices searches a submitted expense lands on. Mostly reached by a submit, not by browsing,
+ * so other searches push them out, and a submit without them waits for a Search request before the list shows
+ */
+function getSubmitDestinationHashes(): Set<string> {
+    submitDestinationHashes ??= new Set(
+        [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE]
+            .map((type) => buildSearchQueryJSON(buildCannedSearchQuery({type}))?.hash)
+            .filter((hash): hash is number => hash !== undefined)
+            .map(String),
+    );
+    return submitDestinationHashes;
+}
+
+/** Snapshots past the cap of their kind, pinned and ordinary capped separately. Submit destinations are never evicted */
 function getEvictedHashes(access: SearchSnapshotAccess): string[] {
+    const keptHashes = getSubmitDestinationHashes();
     const newestFirst = Object.keys(access)
-        .filter((hash) => !shownSnapshotCounts.has(hash))
+        .filter((hash) => !shownSnapshotCounts.has(hash) && !keptHashes.has(hash))
         .sort((a, b) => access[b].lastAccessed - access[a].lastAccessed);
     const evictedPinned = newestFirst.filter((hash) => access[hash].isPinned).slice(CONST.SEARCH.MAX_CACHED_PINNED_SNAPSHOTS);
     const evictedOrdinary = newestFirst.filter((hash) => !access[hash].isPinned).slice(CONST.SEARCH.MAX_CACHED_SNAPSHOTS);

@@ -30,14 +30,14 @@ Because this error originates from NetSuite’s server response, additional revi
 
 ## How to Fix the NS0144 Export Error
 
-Please reach out to **Concierge** and provide:
+Select **Support > Talk to a human** to request an integration-log investigation and provide:
 
 - The Workspace name.
 - The report ID that failed to export.
 - The approximate time of the failed export.
 - Any recent changes made to NetSuite roles, tokens, or permissions.
 
-Concierge will review the integration logs and coordinate next steps if needed.
+The support team can review the integration logs and coordinate next steps if needed.
 
 ---
 
