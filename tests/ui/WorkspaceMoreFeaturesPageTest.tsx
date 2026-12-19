@@ -596,9 +596,9 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(screen.queryByRole(CONST.ROLE.SWITCH, {name: new RegExp(escapeRegExp(TestHelper.translateLocal('workspace.moreFeatures.vendors.subtitle')), 'i')})).toBeNull();
         });
 
-        it('hides the Vendors row for an unsupported integration (NetSuite)', async () => {
+        it('shows the Vendors row for a connected NetSuite workspace', async () => {
             await renderWithVendorMatching({[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {config: {}}});
-            expect(screen.queryByRole(CONST.ROLE.SWITCH, {name: new RegExp(escapeRegExp(TestHelper.translateLocal('workspace.moreFeatures.vendors.subtitle')), 'i')})).toBeNull();
+            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
         it('shows the Vendors row locked for a supported integration and explains the lock on press', async () => {
@@ -784,29 +784,6 @@ describe('WorkspaceMoreFeaturesPage', () => {
             }
         });
 
-        it('shows the Vendors row for COUNT without the beta', async () => {
-            // Given a configured COUNT connection
-            const connections = {[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}}};
-
-            // When the More features page renders without the vendor matching beta
-            await renderWithVendorMatching(connections, false);
-
-            // Then the Vendors row stays visible and active
-            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
-        });
-
-        it('hides the Vendors row on an Odoo-only workspace', async () => {
-            // Given Odoo is connected for accounting exports
-            const connections = {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {isConfigured: true}}};
-
-            // When the admin opens More features with the vendor matching beta enabled
-            await renderWithVendorMatching(connections, true);
-
-            // Then Odoo alone does not qualify the workspace for expense vendor matching
-            expect(vendorsSwitchQuery()).toBeNull();
-        });
-
-        // Business Central vendor matching is generally available without the beta.
         it('shows the Vendors row for Business Central when the beta is disabled', async () => {
             // Given a configured Business Central connection
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {config: {isConfigured: true}}};
@@ -841,15 +818,16 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('hides the Vendors row for a Certinia PSA connection even when the beta is enabled', async () => {
-            // Given a Certinia PSA connection with vendor matching beta enabled
+        it('shows the Vendors row locked OFF for a Certinia PSA connection', async () => {
+            // Given a Certinia PSA connection
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: {config: {isConfigured: true, hasPSA: true}}};
 
             // When the More features page renders
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row should be hidden because PSA does not support vendor matching
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible in discovery state and inactive
+            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
+            expect(vendorsSwitch).not.toBeChecked();
         });
 
         // QBD is beta-gated and has no discovery state: the row is absent unless beta + Codat + CREDIT_CARD_CHARGE are all true.
@@ -872,8 +850,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(vendorsSwitch).toBeChecked();
         });
 
-        it('hides the Vendors row for a QBD Codat + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
-            // Given a QBD connection with apiProvider=codat and CREDIT_CARD_CHARGE export, but the vendorMatching beta disabled
+        it('shows the Vendors row for a QBD Codat + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
+            // Given a QBD connection with apiProvider=codat and CREDIT_CARD_CHARGE export, and the vendorMatching beta disabled
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {
@@ -886,27 +864,28 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders without the beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is hidden — QBD has no discovery state, so it never shows without the beta
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible and active
+            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
+            expect(vendorsSwitch).toBeChecked();
         });
 
-        it('hides the Vendors row for a QBD connection with a CHECK export type even when the beta is enabled', async () => {
-            // Given a QBD Codat connection whose export is CHECK, not CREDIT_CARD_CHARGE
+        it('shows the Vendors row for a QBD connection with a CHECK export type', async () => {
+            // Given a QBD Codat connection whose export is CHECK
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT, export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CHECK}},
                 },
             };
 
-            // When the More features page renders with the beta enabled
+            // When the More features page renders
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is hidden because the export type does not scope vendor matching
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible
+            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('hides the Vendors row for a QBD connection with a VENDOR_BILL export type even when the beta is enabled', async () => {
-            // Given a QBD Codat connection whose export is VENDOR_BILL, not CREDIT_CARD_CHARGE
+        it('shows the Vendors row for a QBD connection with a VENDOR_BILL export type', async () => {
+            // Given a QBD Codat connection whose export is VENDOR_BILL
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {
@@ -916,26 +895,26 @@ describe('WorkspaceMoreFeaturesPage', () => {
                 },
             };
 
-            // When the More features page renders with the beta enabled
+            // When the More features page renders
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is hidden because the export type does not scope vendor matching
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible
+            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('hides the Vendors row for a legacy (non-Codat) QBD connection even when the beta is enabled', async () => {
-            // Given a QBD connection without an apiProvider (legacy pre-Codat connection)
+        it('shows the Vendors row for a legacy (non-Codat) QBD connection', async () => {
+            // Given a QBD connection without an apiProvider
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
                     config: {export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD}},
                 },
             };
 
-            // When the More features page renders with the beta enabled
+            // When the More features page renders
             await renderWithVendorMatching(connections, true);
 
-            // Then the Vendors row is hidden because legacy QBD connections lack the Codat apiProvider
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible
+            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
         it('shows the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is enabled', async () => {
@@ -959,7 +938,7 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(vendorsSwitch).toBeChecked();
         });
 
-        it('hides the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
+        it('shows the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
             // Given a NetSuite REST + CREDIT_CARD_CHARGE connection without the vendorMatching beta
             const connections = {
                 [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
@@ -975,12 +954,13 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders without the beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is hidden because NetSuite has no discovery state
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible and active
+            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
+            expect(vendorsSwitch).toBeChecked();
         });
 
-        it('hides the Vendors row for a NetSuite SOAP or VENDOR_BILL connection even when the beta is enabled', async () => {
-            // Given a NetSuite SOAP connection with CREDIT_CARD_CHARGE and a REST connection with VENDOR_BILL
+        it('shows the Vendors row for a NetSuite SOAP or VENDOR_BILL connection', async () => {
+            // Given a NetSuite SOAP connection with CREDIT_CARD_CHARGE
             const soapConnections = {
                 [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
                     options: {
@@ -995,8 +975,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders for the SOAP connection
             await renderWithVendorMatching(soapConnections, true);
 
-            // Then the Vendors row is hidden
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible
+            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
     });
 });

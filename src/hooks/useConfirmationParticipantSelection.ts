@@ -13,6 +13,7 @@ import {
     setMoneyRequestParticipants,
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
+    setMoneyRequestVendor,
 } from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
@@ -103,6 +104,7 @@ function useConfirmationParticipantSelection({
             for (const transactionToUpdate of transactions) {
                 setMoneyRequestParticipantsFromReport(transactionToUpdate.transactionID, selfDMReport, currentUserPersonalDetails.accountID);
                 setTransactionReport(transactionToUpdate.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+                setMoneyRequestVendor(transactionToUpdate.transactionID, '', '');
 
                 // A workspace rate doesn't exist on the self DM and would leave the Rate field "Pending...", so use the
                 // self DM's own rate.
@@ -162,6 +164,7 @@ function useConfirmationParticipantSelection({
                     }
                     setMoneyRequestCategory(transactionIDToUpdate, '', undefined);
                     setMoneyRequestTag(transactionIDToUpdate, '');
+                    setMoneyRequestVendor(transactionIDToUpdate, '', '');
                 } else {
                     const workspacePolicy = selectedPolicy;
                     if (isDistanceRequest) {
@@ -195,6 +198,7 @@ function useConfirmationParticipantSelection({
                         }
                         setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined);
                         setMoneyRequestTag(transactionIDToUpdate, '');
+                        setMoneyRequestVendor(transactionIDToUpdate, '', '');
                     }
                 }
             }
