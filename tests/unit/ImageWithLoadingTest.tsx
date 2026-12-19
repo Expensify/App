@@ -275,7 +275,7 @@ describe('ImageWithLoading', () => {
     });
 
     it('does not report a timeout while offline', () => {
-        // Given the device is offline, where the offline indicator owns the waiting state
+        // Given the device is offline, where a slow load is expected
         mockIsOffline = true;
         const {onError} = renderImage();
         startLoading();

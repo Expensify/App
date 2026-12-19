@@ -19,15 +19,19 @@ type ReceiptStatusPillProps = {
 
     /** Milliseconds before the pill fades in, so a status that clears quickly never flashes on screen */
     appearDelayMs?: number;
+
+    /** Shown after the message, such as a link the user can tap */
+    action?: ReactNode;
 };
 
-function ReceiptStatusPill({children, message, appearDelayMs = 0}: ReceiptStatusPillProps) {
+function ReceiptStatusPill({children, message, appearDelayMs = 0, action}: ReceiptStatusPillProps) {
     const styles = useThemeStyles();
 
     return (
         <View
             style={styles.receiptEnhancementToastContainer}
-            pointerEvents="none"
+            // Taps pass through to the camera, except on the action.
+            pointerEvents={action ? 'box-none' : 'none'}
         >
             <Animated.View
                 entering={FadeIn.delay(appearDelayMs)}
@@ -38,6 +42,7 @@ function ReceiptStatusPill({children, message, appearDelayMs = 0}: ReceiptStatus
             >
                 {children}
                 <Text style={styles.productTrainingTooltipText}>{message}</Text>
+                {action}
             </Animated.View>
         </View>
     );

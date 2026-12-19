@@ -13,6 +13,7 @@ import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
 import useLocalize from '@hooks/useLocalize';
 import useMarkPreloadedTabContentReady from '@hooks/useMarkPreloadedTabContentReady';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
@@ -227,7 +228,7 @@ function Search({
     const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const {accountID, email} = useCurrentUserPersonalDetails();
     const isActionLoadingSet = useActionLoadingReportIDs();
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
 
     const isExpenseReportType = isReportSearchType(type);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
@@ -1501,8 +1502,13 @@ function Search({
         );
     }
 
-    if (searchResults === undefined) {
-        Log.alert('[Search] Undefined search type');
+    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
+    // would fall through to the empty view and look like the search matched nothing.
+    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
+    if (searchResults === undefined || isInvalidQueryWhileOffline) {
+        if (searchResults === undefined) {
+            Log.alert('[Search] Undefined search type');
+        }
         cancelNavigationSpans();
         return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
     }

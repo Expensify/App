@@ -82,7 +82,7 @@ function getBillRows(data: SearchResults['data']) {
         approvalRulesByPolicyID: undefined,
         conciergeReportID: undefined,
         dateFnsLocale: undefined,
-        reportAttributesDerivedValue: {},
+        reportAttributes: undefined,
     });
     return sections.filter(isTransactionReportGroupListItemType);
 }
