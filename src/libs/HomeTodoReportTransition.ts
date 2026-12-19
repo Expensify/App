@@ -1,8 +1,9 @@
 import {makeMutable} from 'react-native-reanimated';
 
 /**
- * Plays the swap between two reports of a Home to-do review. The whole RHP panel fades and slides out, then fades and
- * slides back in with the next report, so the user can see that one report left and another arrived. The report screen
+ * Plays the swap between two reports of a Home to-do review when it advances on its own after the user acts on a report.
+ * The whole RHP panel fades and slides out, then fades and slides back in with the next report, so the user can see that
+ * one report left and another arrived. The prev/next arrows skip it and swap the report in place. The report screen
  * registers how to play it, and the RHP frame reads the panel values below.
  */
 
