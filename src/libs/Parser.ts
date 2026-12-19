@@ -1,31 +1,9 @@
-import ONYXKEYS from '@src/ONYXKEYS';
-
 // eslint-disable-next-line no-restricted-imports
 import {ExpensiMark} from 'expensify-common';
-import Onyx from 'react-native-onyx';
 
 import Log from './Log';
 import {getAccountIDToNameMap} from './PersonalDetailsStore';
-
-let reportIDToNameMap: Record<string, string> = {};
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.REPORT,
-    callback: (value) => {
-        // Clear the map so removed reports don’t linger
-        reportIDToNameMap = {};
-
-        if (!value) {
-            return;
-        }
-
-        for (const report of Object.values(value)) {
-            if (!report) {
-                continue;
-            }
-            reportIDToNameMap[report.reportID] = report.reportName ?? report.reportID;
-        }
-    },
-});
+import {getReportIDToNameMap} from './ReportStore';
 
 type Extras = {
     reportIDToName?: Record<string, string>;
@@ -45,7 +23,7 @@ class ExpensiMarkWithContext extends ExpensiMark {
 
     htmlToText(htmlString: string, extras?: Extras): string {
         return super.htmlToText(htmlString, {
-            reportIDToName: extras?.reportIDToName ?? reportIDToNameMap,
+            reportIDToName: extras?.reportIDToName ?? getReportIDToNameMap(),
             accountIDToName: extras?.accountIDToName ?? getAccountIDToNameMap(),
             cacheVideoAttributes: extras?.cacheVideoAttributes,
         });
