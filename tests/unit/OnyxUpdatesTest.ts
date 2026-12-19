@@ -1,6 +1,8 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {Pagination} from '@libs/Middleware/Pagination';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
+import registerReportActionsPagination from '@libs/registerReportActionsPagination';
 
 import CONST from '@src/CONST';
 import * as OnyxUpdates from '@src/libs/actions/OnyxUpdates';
@@ -41,6 +43,75 @@ describe('OnyxUpdatesTest', () => {
     afterEach(() => {
         releaseHeldApply?.();
         releaseHeldApply = undefined;
+    });
+
+    it.each([true, false])('keeps pages from earlier accepted WRITE responses until the queue drains (first response accepted: %s)', async (isFirstResponseAccepted) => {
+        // Given a client at update 100 with a cached action outside both pages between the linked and newest pages.
+        await registerReportActionsPagination();
+        const reportID = '1';
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        const createAction = (id: string) => ({reportActionID: id, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: `2026-08-21 12:00:0${id}.000`});
+        const actionIDs = {oldest: '1', linked: '3', cached: '4', newer: '5', newest: '7'};
+        await Onyx.merge(actionsKey, {[actionIDs.cached]: createAction(actionIDs.cached)});
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+        await waitForBatchedUpdates();
+        const linkedRequest = {command: WRITE_COMMANDS.OPEN_REPORT, resourceID: reportID, cursorID: '3', isPaginated: true as const, data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}};
+        const newestRequest = {...linkedRequest, cursorID: undefined};
+
+        // When both OpenReport responses pass through pagination and the real WRITE staging path before one flush.
+        const linkedResponse = await Pagination(
+            Promise.resolve({
+                jsonCode: 200,
+                hasNewerActions: true,
+                hasOlderActions: true,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: {[actionIDs.oldest]: createAction(actionIDs.oldest), [actionIDs.linked]: createAction(actionIDs.linked)}}],
+            }),
+            linkedRequest,
+            true,
+        );
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 100,
+            lastUpdateID: isFirstResponseAccepted ? 110 : 100,
+            request: linkedRequest,
+            response: linkedResponse ?? undefined,
+        });
+        const newestResponse = await Pagination(
+            Promise.resolve({
+                jsonCode: 200,
+                hasNewerActions: false,
+                hasOlderActions: true,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: {[actionIDs.newer]: createAction(actionIDs.newer), [actionIDs.newest]: createAction(actionIDs.newest)}}],
+            }),
+            newestRequest,
+            true,
+        );
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: isFirstResponseAccepted ? 110 : 100,
+            lastUpdateID: 120,
+            request: newestRequest,
+            response: newestResponse ?? undefined,
+        });
+        expect(await getOnyxValue(pagesKey)).toBeUndefined();
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(100);
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then every accepted slice keeps its page, a stale slice gets none, and the watermark advances only after the flush.
+        const storedActions = await getOnyxValue(actionsKey);
+        expect(storedActions?.['1']).toEqual(isFirstResponseAccepted ? createAction('1') : undefined);
+        expect(storedActions?.['7']).toEqual(createAction('7'));
+        expect(await getOnyxValue(pagesKey)).toEqual(
+            isFirstResponseAccepted
+                ? [
+                      [CONST.PAGINATION_START_ID, '7', '5'],
+                      ['3', '1'],
+                  ]
+                : [[CONST.PAGINATION_START_ID, '7', '5']],
+        );
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(120);
     });
 
     it('applies Airship Onyx updates correctly', () => {

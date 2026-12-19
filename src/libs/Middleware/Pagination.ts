@@ -1,3 +1,4 @@
+import {getQueuedOnyxValue} from '@libs/actions/QueuedOnyxUpdates';
 import type {ApiCommand} from '@libs/API/types';
 import Log from '@libs/Log';
 import {isRecord} from '@libs/ObjectUtils';
@@ -113,13 +114,14 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         }
 
         const resourceCollections = resources.get(resourceCollectionKey) ?? {};
-        const existingResource = resourceCollections[resourceKey];
+        // Earlier WRITE responses are staged until the queue drains, so the Onyx snapshots alone can miss their pages and actions.
+        const existingResource = getQueuedOnyxValue(resourceKey, resourceCollections[resourceKey]);
         const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
         const allItems = fastMerge(existingItems, pageItems, true);
         const sortedAllItems = sortItems(allItems, resourceID);
 
         const pagesCollections = pages.get(pageCollectionKey) ?? {};
-        const existingPages: Pages = pagesCollections[pageKey] ?? [];
+        const existingPages = getQueuedOnyxValue(pageKey, pagesCollections[pageKey]) ?? [];
 
         const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
 

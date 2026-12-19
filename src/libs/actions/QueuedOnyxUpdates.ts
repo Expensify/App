@@ -6,8 +6,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
-import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxKey, OnyxUpdate, OnyxValue} from 'react-native-onyx';
 
+import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 // In this file we manage a queue of Onyx updates while the SequentialQueue is processing. There are functions to get the updates and clear the queue after saving the updates in Onyx.
@@ -103,6 +104,23 @@ function flushQueue(): Promise<void> {
         });
 }
 
+/** Includes staged SET and MERGE updates for one key without storing a second copy of the queue. */
+function getQueuedOnyxValue<TKey extends OnyxKey>(key: TKey, cachedValue: OnyxValue<TKey>): OnyxValue<TKey> {
+    let value: unknown = cachedValue;
+    for (const update of queuedOnyxUpdates) {
+        if (update.key !== key || update.value === undefined) {
+            continue;
+        }
+        if (update.onyxMethod === Onyx.METHOD.SET) {
+            value = update.value;
+        } else if (update.onyxMethod === Onyx.METHOD.MERGE) {
+            value = fastMerge(value, update.value, true);
+        }
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- matching the key preserves its value type, but the queue's union type loses that relationship
+    return (value ?? undefined) as OnyxValue<TKey>;
+}
+
 function isEmpty() {
     return queuedOnyxUpdates.length === 0;
 }
@@ -111,4 +129,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedOnyxValue, isEmpty};

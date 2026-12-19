@@ -121,11 +121,15 @@ describe('Pagination middleware registration readiness', () => {
     });
 
     it('registers the report actions pagination config only once', async () => {
+        // Given module imports may register subscriptions unrelated to pagination readiness.
         const {default: registerReportActionsPaginationConfig} = await import('@libs/registerReportActionsPagination');
+        mockConnectWithoutView.mockClear();
 
+        // When registration is requested twice, both callers must share the same initialization.
         const firstReadyPromise = registerReportActionsPaginationConfig();
         const secondReadyPromise = registerReportActionsPaginationConfig();
 
+        // Then only the four pagination subscriptions are created.
         expect(secondReadyPromise).toBe(firstReadyPromise);
         await firstReadyPromise;
         expect(mockConnectWithoutView).toHaveBeenCalledTimes(4);
