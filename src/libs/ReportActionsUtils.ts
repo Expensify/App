@@ -2838,8 +2838,16 @@ function getOneTransactionThreadReportID(...args: Parameters<typeof getOneTransa
  * When we delete certain reports, we want to check whether there are any visible actions left to display.
  * If there are no visible actions left (including system messages), we can hide the report from view entirely
  */
-function doesReportHaveVisibleActions(reportID: string, reportActionsParam: OnyxEntry<ReportActions>, canUserPerformWriteAction?: boolean): boolean {
-    const visibleReportActions = Object.values(reportActionsParam ?? {}).filter((action) => isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, undefined, reportID));
+function doesReportHaveVisibleActions(
+    reportID: string,
+    reportActionsParam: OnyxEntry<ReportActions>,
+    canUserPerformWriteAction?: boolean,
+    /** ID of the current user, used to hide actions whispered to other accounts. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66408 */
+    currentUserAccountID?: number,
+): boolean {
+    const visibleReportActions = Object.values(reportActionsParam ?? {}).filter((action) =>
+        isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, undefined, reportID, currentUserAccountID),
+    );
 
     // Exclude the task system message and the created message
     const visibleReportActionsWithoutTaskSystemMessage = visibleReportActions.filter((action) => !isTaskAction(action) && !isCreatedAction(action));

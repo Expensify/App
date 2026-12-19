@@ -3737,6 +3737,7 @@ describe('ReportActionsUtils', () => {
 
     describe('doesReportHaveVisibleActions', () => {
         const reportID = 'report_1';
+        const currentUserAccountID = 1;
         const visibleComment: ReportAction = {
             reportActionID: '1',
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
@@ -3757,32 +3758,57 @@ describe('ReportActionsUtils', () => {
         };
 
         it('returns false when reportActions is undefined', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, undefined)).toBe(false);
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, undefined, undefined, currentUserAccountID)).toBe(false);
         });
 
         it('returns false when reportActions is empty', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {})).toBe(false);
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {}, undefined, currentUserAccountID)).toBe(false);
         });
 
         it('returns true when there is a visible comment action', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[visibleComment.reportActionID]: visibleComment})).toBe(true);
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[visibleComment.reportActionID]: visibleComment}, undefined, currentUserAccountID)).toBe(true);
         });
 
         it('returns false when the only action is the CREATED system message', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[createdAction.reportActionID]: createdAction})).toBe(false);
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[createdAction.reportActionID]: createdAction}, undefined, currentUserAccountID)).toBe(false);
         });
 
         it('returns false when the only action is a task system message', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[taskCompletedAction.reportActionID]: taskCompletedAction})).toBe(false);
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[taskCompletedAction.reportActionID]: taskCompletedAction}, undefined, currentUserAccountID)).toBe(false);
+        });
+
+        it('counts an expense whispered to one account only for that account', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisperedExpense: ReportAction = {
+                reportActionID: '4',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2025-01-01 00:00:03.000',
+                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action besides CREATED is an expense whispered to one account
+            const reportActions = {[createdAction.reportActionID]: createdAction, [whisperedExpense.reportActionID]: whisperedExpense};
+
+            // When checking for visible actions for a given account
+            // Then the whisper's target sees a visible action
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, reportActions, undefined, WHISPER_TARGET_ACCOUNT_ID)).toBe(true);
+
+            // Then anyone else does not, because the expense is whispered to someone else
+            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, reportActions, undefined, WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(false);
         });
 
         it('returns true when a visible comment coexists with system messages', () => {
             expect(
-                ReportActionsUtils.doesReportHaveVisibleActions(reportID, {
-                    [createdAction.reportActionID]: createdAction,
-                    [taskCompletedAction.reportActionID]: taskCompletedAction,
-                    [visibleComment.reportActionID]: visibleComment,
-                }),
+                ReportActionsUtils.doesReportHaveVisibleActions(
+                    reportID,
+                    {
+                        [createdAction.reportActionID]: createdAction,
+                        [taskCompletedAction.reportActionID]: taskCompletedAction,
+                        [visibleComment.reportActionID]: visibleComment,
+                    },
+                    undefined,
+                    currentUserAccountID,
+                ),
             ).toBe(true);
         });
     });
