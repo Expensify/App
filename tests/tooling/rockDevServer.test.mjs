@@ -87,9 +87,10 @@ mock.module('../../node_modules/@rock-js/platform-android/dist/src/lib/commands/
     },
 }));
 
-const {startDevServer} = await import('../../node_modules/@rock-js/plugin-repack/dist/src/lib/pluginRepack.js');
-const {createRun} = await import('../../node_modules/@rock-js/platform-apple-helpers/dist/src/lib/commands/run/createRun.js');
-const {runAndroid} = await import('../../node_modules/@rock-js/platform-android/dist/src/lib/commands/runAndroid/runAndroid.js');
+// These tests exercise Rock internals that are not exposed by the packages' export maps.
+const {startDevServer} = await import(new URL('./lib/pluginRepack.js', import.meta.resolve('@rock-js/plugin-repack')).href);
+const {createRun} = await import(new URL('./lib/commands/run/createRun.js', import.meta.resolve('@rock-js/platform-apple-helpers')).href);
+const {runAndroid} = await import(new URL('./lib/commands/runAndroid/runAndroid.js', import.meta.resolve('@rock-js/platform-android')).href);
 const runners = {
     iOS: (args) =>
         createRun({
