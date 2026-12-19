@@ -56,6 +56,8 @@ module.exports = {
         __CANVASKIT_WASM_URL__: '/canvaskit-test.wasm',
         // Build-time define from config/rsbuild/rsbuild.common.ts: the shared product host of the development environment.
         __SHARED_PRODUCT_HOST__: 'expensify.com.dev',
+        // Build-time define from config/rsbuild/rsbuild.common.ts: the first path segments of New Expensify's routes, for the service worker.
+        __ROUTE_FIRST_SEGMENTS__: ['r', 'workspaces'],
     },
     fakeTimers: {
         enableGlobally: true,

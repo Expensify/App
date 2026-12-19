@@ -1,10 +1,14 @@
 /** Regression coverage for navigation freshness and the worker's coherent offline fallback. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
-import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
 
 import createMock from '../utils/createMock';
+
+// A build define that jest.config.js sets for tests, so its name follows the build's define convention
+// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+declare const __ROUTE_FIRST_SEGMENTS__: string[];
 
 type NavigationOptions = {
     networkTimeoutSeconds?: number;
@@ -436,7 +440,7 @@ describe('service worker navigation', () => {
             // Then each kind of navigation has its own route, and all of them come before cache-first routes
             expect(mockRegistrationOrder).toEqual(['route', 'route', 'route', 'precache', 'route']);
             expect(getNavigationRoute(0).options.allowlist).toEqual(SIGN_OUT_NAVIGATION_PATHS);
-            expect(getNavigationRoute(1).options.allowlist).toEqual(APP_ONLY_NAVIGATION_PATHS);
+            expect(getNavigationRoute(1).options.allowlist).toEqual(createAppOnlyNavigationPaths(__ROUTE_FIRST_SEGMENTS__));
             expect(getNavigationRoute(2).options.allowlist).toEqual(SHARED_NAVIGATION_PATHS);
 
             // And precache does not answer /index with /index.html, so a Classic /index reaches the server
