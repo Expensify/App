@@ -359,10 +359,7 @@ function ExpenseReportListItemRowWide({
         ),
         [CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME]: (
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME)]}>
-                <WorkspaceCell
-                    policyID={item.policyID}
-                    report={item}
-                />
+                <WorkspaceCell report={item} />
             </View>
         ),
     };

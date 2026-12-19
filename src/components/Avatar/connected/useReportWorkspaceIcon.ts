@@ -11,12 +11,17 @@ import type {Icon} from '@src/types/onyx/OnyxCommon';
 
 import {policyAvatarFieldsSelector} from '@selectors/Policy';
 import {reportPolicyFieldsSelector} from '@selectors/Report';
+// eslint-disable-next-line no-restricted-imports -- Need the original useOnyx: the policy row must be read live, see the comment on the policy subscription below.
+import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 /** The report fields the workspace icon resolves from when the policy row can't provide them. */
 type WorkspaceIconReportFields = Pick<Report, 'policyID' | 'policyAvatar' | 'policyName' | 'oldPolicyName' | 'chatReportID' | 'parentReportID'>;
 
-/** Resolves a report's workspace icon from its policy row, falling back to the policy fields carried on the report and its workspace chat. */
-function useReportWorkspaceIcon(report: WorkspaceIconReportFields | undefined): Icon {
+/**
+ * Resolves a report's workspace icon from its policy row, falling back to the policy fields carried on the report and its workspace chat.
+ * `name` is narrowed to `string` because the chain below ends in a translated fallback, so callers never have to guard it.
+ */
+function useReportWorkspaceIcon(report: WorkspaceIconReportFields | undefined): Icon & {name: string} {
     const {translate} = useLocalize();
     // An expense report links its workspace chat via `chatReportID`. `parentReportID` covers shapes that only carry the parent link, which normally points at the same chat.
     const chatReportID = getNonEmptyStringOnyxID(report?.chatReportID) ?? getNonEmptyStringOnyxID(report?.parentReportID);
@@ -25,7 +30,9 @@ function useReportWorkspaceIcon(report: WorkspaceIconReportFields | undefined): 
     const parentChatPolicyID = parentChat?.policyID === CONST.POLICY.ID_FAKE ? undefined : parentChat?.policyID;
     const reportPolicyID = report?.policyID === CONST.POLICY.ID_FAKE ? undefined : report?.policyID;
     const policyID = getNonEmptyStringOnyxID(parentChatPolicyID) ?? getNonEmptyStringOnyxID(reportPolicyID);
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
+    // Read live. A search snapshot carries the policy as it was when the search ran and is never patched, so under
+    // SearchScopeProvider `useOnyx` would keep serving a renamed workspace or a since-uploaded avatar's absence.
+    const [policy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
 
     // Without a policy row, the chat's carried fields come before the report's, which can hold stale values mid-move. '' (no name) falls through.
     const workspaceName = policy?.name || parentChat?.policyName || parentChat?.oldPolicyName || report?.policyName || report?.oldPolicyName || translate('workspace.common.unavailable');

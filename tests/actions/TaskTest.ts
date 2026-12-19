@@ -2104,6 +2104,27 @@ describe('actions/Task', () => {
             expect(result.icons.length).toBeGreaterThan(0);
             expect(Array.isArray(result.displayNamesWithTooltips)).toBe(true);
         });
+
+        it('builds the workspace icon from the passed policy so an uploaded avatar survives', () => {
+            // Given a workspace room whose report carries no `policyAvatar`, so the icon can only come from the policy,
+            // and a policy that has an uploaded avatar. `getWorkspaceIcon` no longer reads the module-level policy
+            // cache, so forwarding the policy to `getIcons` is what keeps the uploaded avatar here.
+            // See https://github.com/Expensify/App/issues/66415.
+            const avatarURL = 'https://example.com/workspace-avatar.png';
+            const policyWithAvatar: Policy = {...policy, avatarURL};
+            const report = {
+                ...getFakeReport([CURRENT_USER_ACCOUNT_ID, OTHER_ACCOUNT_ID]),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_ADMINS,
+                policyID: policy.id,
+                policyAvatar: undefined,
+            };
+
+            // When the share destination is built with that policy
+            const result = getShareDestination(report, personalDetails, localeCompare, formatPhoneNumber, policyWithAvatar, undefined, translateLocal, undefined);
+
+            // Then the workspace icon shows the uploaded avatar rather than the generated fallback
+            expect(result.icons.at(0)?.source).toBe(avatarURL);
+        });
     });
 
     describe('getAssignee', () => {

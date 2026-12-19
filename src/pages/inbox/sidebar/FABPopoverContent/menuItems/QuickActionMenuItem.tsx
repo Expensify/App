@@ -78,6 +78,10 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const policyChatForActivePolicyPolicyID = getNonEmptyStringOnyxID(policyChatForActivePolicy?.policyID);
 
     const [policyChatForActivePolicyPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyChatForActivePolicyPolicyID ?? CONST.POLICY.ID_FAKE}`);
+    // The row's workspace avatar needs this during render, so unlike the billing-restriction read in `onPress` it
+    // can't be deferred to a one-shot. `quickActionPolicy` is not a substitute: for a per-diem quick action it is
+    // keyed by `perDiemPolicyID` rather than the report's own policy.
+    const [quickActionReportPolicyForIcon] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${quickActionReportPolicyID ?? CONST.POLICY.ID_FAKE}`);
 
     const [quickActionReportPendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(quickActionReport?.reportID)}`, {
         selector: pendingDeleteMemberAccountIDsSelector,
@@ -95,6 +99,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     if (isValidReport) {
         const avatars = getIcons({
             report: quickActionReport,
+            policy: quickActionReportPolicyForIcon,
             formatPhoneNumber,
             translate,
             personalDetails,
@@ -104,7 +109,15 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
         });
         quickActionAvatars = avatars.length <= 1 || isPolicyExpenseChat(quickActionReport) ? avatars : avatars.filter((avatar) => avatar.id !== currentUserPersonalDetails.accountID);
     } else if (!isEmptyObject(policyChatForActivePolicy)) {
-        quickActionAvatars = getIcons({report: policyChatForActivePolicy, formatPhoneNumber, translate, personalDetails, isReportArchived, conciergeReportID});
+        quickActionAvatars = getIcons({
+            report: policyChatForActivePolicy,
+            policy: policyChatForActivePolicyPolicy,
+            formatPhoneNumber,
+            translate,
+            personalDetails,
+            isReportArchived,
+            conciergeReportID,
+        });
     }
 
     let quickActionTitle = '';
