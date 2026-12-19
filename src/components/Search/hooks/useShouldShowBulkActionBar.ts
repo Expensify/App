@@ -12,12 +12,12 @@ import CONST from '@src/CONST';
  * Both the bar and the list underneath it depend on this: the list has to reserve the space the bar floats over, or its
  * last rows sit behind the bar once you scroll to the bottom. Keeping the rule here stops the two from drifting apart.
  *
- * Expense and expense-report searches ask the selection whether anything is selected rather than counting rows, because
- * selecting every matching item is recorded as a flag instead of a row per item, which a count cannot see.
+ * Expenses selected inside a report have their own toolbar. Count only Search rows here, including the case
+ * where selecting all matching expenses or reports sets a flag without selecting individual rows.
  */
 function useShouldShowBulkActionBar(queryJSON: SearchQueryJSON): boolean {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {hasSelectedTransactions} = useSearchSelectionContext();
+    const {areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {selected} = useSelectionCounts();
 
     if (shouldUseNarrowLayout) {
@@ -25,7 +25,7 @@ function useShouldShowBulkActionBar(queryJSON: SearchQueryJSON): boolean {
     }
 
     const supportsAllMatchingExclusions = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE || queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
-    return supportsAllMatchingExclusions ? hasSelectedTransactions : selected > 0;
+    return selected > 0 || (supportsAllMatchingExclusions && areAllMatchingItemsSelected);
 }
 
 export default useShouldShowBulkActionBar;

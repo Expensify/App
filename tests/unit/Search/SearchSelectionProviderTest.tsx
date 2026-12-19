@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import useShouldShowBulkActionBar from '@components/Search/hooks/useShouldShowBulkActionBar';
 import {useSearchSelectionActions, useSearchSelectionContext, useSelectionClearGeneration} from '@components/Search/SearchContext';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import {SearchSelectionProvider, useRowSelection} from '@components/Search/SearchSelectionProvider';
@@ -11,6 +12,8 @@ import CONST from '@src/CONST';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React from 'react';
+
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false}));
 
 const expenseQueryJSON = buildSearchQueryJSON('type:expense');
 const expenseReportQueryJSON = buildSearchQueryJSON('type:expense-report');
@@ -62,6 +65,39 @@ function wrapper({children}: {children: React.ReactNode}) {
         </SearchQueryContext>
     );
 }
+
+describe.each([expenseQueryJSON, expenseReportQueryJSON])('Search bulk action bar for $type', (query) => {
+    function renderToolbarVisibility() {
+        mockCurrentSearchQueryJSON = query;
+        return renderHook(() => ({actions: useSearchSelectionActions(), visible: useShouldShowBulkActionBar(query)}), {wrapper});
+    }
+
+    it('keeps the Search bar and its spacing independent of report selection', () => {
+        // Given an open report over Search
+        const {result} = renderToolbarVisibility();
+
+        // When the user checks an expense inside the report
+        act(() => result.current.actions.setSelectedTransactions(['tx_1']));
+
+        // Then only the report needs a bar, and a separate Search selection still controls its own bar
+        expect(result.current.visible).toBe(false);
+        act(() => result.current.actions.setSelectedTransactions(buildSelected('tx_2')));
+        expect(result.current.visible).toBe(true);
+        act(() => result.current.actions.clearSelectedTransactions());
+        expect(result.current.visible).toBe(false);
+    });
+
+    it('shows the bar for all matching items even without individual Search rows', () => {
+        // Given a Search with no explicitly selected rows
+        const {result} = renderToolbarVisibility();
+
+        // When the user selects all matching results
+        act(() => result.current.actions.selectAllMatchingItems(true));
+
+        // Then the user can still act on the full selection
+        expect(result.current.visible).toBe(true);
+    });
+});
 
 function renderSelection() {
     return renderHook(
