@@ -57,6 +57,9 @@ type QRShareProps = {
 
     size?: ValueOf<typeof CONST.QR_CODE_SIZE>;
     ref?: ForwardedRef<QRShareHandle>;
+
+    /** Optional content rendered below the QR code inside the bordered card */
+    children?: React.ReactNode;
 };
 
 type QRShareHandle = {

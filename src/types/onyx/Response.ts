@@ -184,6 +184,12 @@ type Response<TKey extends OnyxKey> = {
 
     /** Human-readable summary of the parsed filters returned by ParseExpenseFilters on success */
     humanReadableSummary?: string;
+
+    /** Epoch seconds when the WhatsApp connection token expires */
+    expiresAt?: number;
+
+    /** Pre-filled wa.me deep link returned by CreateWhatsAppConnectCode */
+    whatsAppURL?: string;
 };
 
 export default Response;

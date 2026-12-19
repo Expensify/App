@@ -310,6 +310,7 @@ import VideoSlash from '@assets/images/video-slash.svg';
 import VolumeHigh from '@assets/images/volume-high.svg';
 import VolumeLow from '@assets/images/volume-low.svg';
 import Wallet from '@assets/images/wallet.svg';
+import WhatsApp from '@assets/images/whatsapp.svg';
 import Workflows from '@assets/images/workflows.svg';
 import WorkspaceCopy from '@assets/images/workspace-copy.svg';
 import Workspace from '@assets/images/workspace-default-avatar.svg';
@@ -649,6 +650,7 @@ const Expensicons = {
     TreasureChestGreenWithSparkle,
     UserShield,
     Compass,
+    WhatsApp,
     ApplePayMark,
     Contactless,
     CampfireSquare,

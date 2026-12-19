@@ -85,6 +85,7 @@ function expensifyLoginsSelector(logins: OnyxEntry<Logins>): LoginList | undefin
             validateCodeSent: login.validateCodeSent,
             validateCodeRetryAt: login.validateCodeRetryAt,
             isAlertLogin: login.additionalData?.isAlertLogin,
+            isWhatsAppConnected: login.additionalData?.isWhatsAppConnected,
             errorFields: login.errorFields,
             pendingFields: login.pendingFields,
             pendingAction: login.pendingAction,
@@ -343,6 +344,7 @@ type ContactMethodListOption = ContactMethodOption & {
     isDefault: boolean;
     isAlert: boolean;
     isValidated: boolean;
+    isWhatsAppConnected: boolean;
 };
 
 /**
@@ -368,7 +370,14 @@ function getContactMethodListOptions(
             } else if (isDefault) {
                 description = translate('contacts.usedForNotifications');
             }
-            return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
+            return {
+                ...option,
+                description,
+                isDefault,
+                isAlert,
+                isValidated: !!loginList?.[option.partnerUserID]?.validatedDate,
+                isWhatsAppConnected: !!loginList?.[option.partnerUserID]?.isWhatsAppConnected,
+            };
         });
 
     // The sort is stable, so the other contact methods keep their order

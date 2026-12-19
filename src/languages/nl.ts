@@ -2712,6 +2712,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Valideer je account',
         helpText: ({email}: {email: string}) =>
             `Voeg meer manieren toe om in te loggen en bonnetjes naar Expensify te sturen.<br/><br/>Voeg een e-mailadres toe om bonnetjes door te sturen naar <a href="mailto:${email}">${email}</a> of voeg een telefoonnummer toe om bonnetjes te sms'en naar 47777 (alleen voor Amerikaanse nummers).`,
+        helpTextWhatsAppAddition: 'Verbind met WhatsApp om bonnetjes te sturen en rechtstreeks in de app met Concierge te chatten.',
         pleaseVerify: 'Verifieer deze contactmethode.',
         getInTouch: 'We gebruiken deze methode om contact met je op te nemen.',
         enterSecurityCode: (contactMethod: string) => `Voer de beveiligingscode in die is verstuurd naar ${contactMethod}. Die zou binnen één à twee minuten moeten aankomen.`,
@@ -2741,6 +2742,27 @@ const translations: TranslationDeepObject<typeof en> = {
         usedForNotificationsAndAlerts: `Gebruikt voor meldingen en <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
         useForAlerts: 'Gebruiken voor waarschuwingen',
         goBackContactMethods: 'Ga terug naar contactmethoden',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Verbinden met WhatsApp',
+            orConnectDescription: 'Of verbind met WhatsApp om bonnetjes te sturen en rechtstreeks in de app met Concierge te chatten.',
+            disclosureHeading: 'Expensify verbinden met WhatsApp',
+            disclosureBody:
+                'Door WhatsApp te verbinden kun je met Concierge chatten, foto’s van bonnetjes sturen en tijdgevoelige waarschuwingen ontvangen in WhatsApp. Er kunnen bericht- en datakosten van toepassing zijn. Antwoord op elk moment STOP om je af te melden.',
+            acceptAndContinue: 'Accepteren en doorgaan',
+            continueHeading: 'Doorgaan in WhatsApp',
+            continueDescription: 'Open je gepersonaliseerde link of scan de QR-code om de verbinding in WhatsApp te voltooien.',
+            tapSendHint: 'Tik in WhatsApp op <strong>Verzenden</strong> om aan de slag te gaan.',
+            openWhatsApp: 'WhatsApp openen',
+            codeExpiredDescription: 'Je WhatsApp-verbindingscode is verlopen. Maak een nieuwe code aan om door te gaan.',
+            connectedHeading: 'Het lijkt erop dat je bent verbonden!',
+            connectedDescription:
+                'Als alles in WhatsApp is ingesteld, kun je aan de slag. Hoera! Als je een nieuwe code nodig hebt om te verbinden, maak dan hieronder een nieuwe code aan om het verbindingsproces opnieuw te starten.',
+            createNewCode: 'Nieuwe code aanmaken',
+            allSet: 'Klaar!',
+            createCodeError: 'Het aanmaken van een WhatsApp-verbindingscode is mislukt. Probeer het opnieuw.',
+            missingValidateCodeError: 'Je beveiligingscode is verlopen. Maak een nieuwe code aan om door te gaan.',
+        },
         integrationServerLogin: {
             title: 'Integraties',
             description: 'Dit wordt gebruikt voor de Integration Server-API.',

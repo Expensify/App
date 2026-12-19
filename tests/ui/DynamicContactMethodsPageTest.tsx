@@ -244,4 +244,36 @@ describe('DynamicContactMethodsPage', () => {
         // Then the restricted switch message is no longer shown
         expect(screen.queryByText(restrictedMessage)).toBeNull();
     });
+
+    it('shows WhatsApp intro copy and badge for WhatsApp-connected logins when on the smsCardAlerts beta', async () => {
+        // Given a user on the smsCardAlerts beta with a default email and a WhatsApp-connected phone login
+        const defaultEmail = 'default@example.com';
+        const whatsAppPhone = '+15555551234@expensify.sms';
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {
+                partnerID: 1,
+                partnerUserID: defaultEmail,
+                validatedDate: '2024-01-01',
+            },
+            [`1_${whatsAppPhone}`]: {
+                partnerID: 1,
+                partnerUserID: whatsAppPhone,
+                validatedDate: '2024-01-02',
+                additionalData: {
+                    isWhatsAppConnected: true,
+                },
+            },
+        });
+        await waitForBatchedUpdates();
+
+        // When the contact methods page is rendered
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the beta help text includes the WhatsApp sentence and exactly one WhatsApp badge is shown
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.helpTextWhatsAppAddition'), {exact: false})).toBeOnTheScreen();
+        expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.badge'))).toHaveLength(1);
+    });
 });

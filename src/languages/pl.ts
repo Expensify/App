@@ -2807,6 +2807,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Zweryfikuj swoje konto',
         helpText: ({email}: {email: string}) =>
             `Dodaj więcej sposobów logowania i wysyłania paragonów do Expensify.<br/><br/>Dodaj adres e-mail, aby przekazywać paragony na <a href="mailto:${email}">${email}</a>, lub dodaj numer telefonu, aby wysyłać paragony SMS-em na 47777 (tylko numery z USA).`,
+        helpTextWhatsAppAddition: 'Połącz się z WhatsApp, aby wysyłać paragony i rozmawiać z Concierge bezpośrednio w aplikacji.',
         pleaseVerify: 'Zweryfikuj tę metodę kontaktu.',
         getInTouch: 'Użyjemy tej metody, aby się z Tobą skontaktować.',
         enterSecurityCode: (contactMethod: string) => `Wpisz kod bezpieczeństwa wysłany na ${contactMethod}. Powinien dotrzeć w ciągu minuty lub dwóch.`,
@@ -2835,6 +2836,27 @@ const translations: TranslationDeepObject<typeof en> = {
         usedForNotificationsAndAlerts: `Używane do powiadomień i <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
         useForAlerts: 'Używaj do alertów',
         goBackContactMethods: 'Wróć do metod kontaktu',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Połącz z WhatsApp',
+            orConnectDescription: 'Lub połącz się z WhatsApp, aby wysyłać paragony i rozmawiać z Concierge bezpośrednio w aplikacji.',
+            disclosureHeading: 'Połącz Expensify z WhatsApp',
+            disclosureBody:
+                'Połączenie z WhatsApp pozwala rozmawiać z Concierge, wysyłać zdjęcia paragonów i otrzymywać pilne alerty w WhatsApp. Mogą obowiązywać opłaty za wiadomości i transmisję danych. Odpowiedz STOP w dowolnym momencie, aby zrezygnować.',
+            acceptAndContinue: 'Zaakceptuj i kontynuuj',
+            continueHeading: 'Kontynuuj w WhatsApp',
+            continueDescription: 'Otwórz swój spersonalizowany link lub zeskanuj kod QR, aby zakończyć łączenie w WhatsApp.',
+            tapSendHint: 'Pamiętaj, aby dotknąć <strong>Wyślij</strong> w WhatsApp, aby rozpocząć.',
+            openWhatsApp: 'Otwórz WhatsApp',
+            codeExpiredDescription: 'Twój kod połączenia WhatsApp wygasł. Utwórz nowy kod, aby kontynuować.',
+            connectedHeading: 'Wygląda na to, że masz już połączenie!',
+            connectedDescription:
+                'Jeśli wszystko jest skonfigurowane w WhatsApp, możesz zaczynać. Hurra! Jeśli potrzebujesz nowego kodu do połączenia, utwórz nowy kod poniżej, aby ponownie uruchomić proces łączenia.',
+            createNewCode: 'Utwórz nowy kod',
+            allSet: 'Gotowe!',
+            createCodeError: 'Nie udało się utworzyć kodu połączenia WhatsApp. Spróbuj ponownie.',
+            missingValidateCodeError: 'Twój kod zabezpieczający wygasł. Utwórz nowy kod, aby kontynuować.',
+        },
         integrationServerLogin: {
             title: 'Integracje',
             description: 'Jest używane przez API Integration Server.',

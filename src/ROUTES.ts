@@ -177,6 +177,12 @@ const DYNAMIC_ROUTES = {
     NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE: {
         path: 'new/confirm-validate-code',
         entryScreens: [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS],
+        getRoute: (shouldConnectWhatsApp?: boolean) => getUrlWithParams('new/confirm-validate-code', {shouldConnectWhatsApp: shouldConnectWhatsApp ? 'true' : undefined}),
+        queryParams: ['shouldConnectWhatsApp'],
+    },
+    CONNECT_WHATSAPP: {
+        path: 'connect-whatsapp',
+        entryScreens: [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS],
     },
     TWO_FACTOR_AUTH_VERIFY_ACCOUNT: {
         path: 'two-factor-auth/verify-account',

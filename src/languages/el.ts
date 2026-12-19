@@ -2770,6 +2770,7 @@ const translations: TranslationDeepObject<typeof en> = {
         validateAccount: 'Επικυρώστε τον λογαριασμό σας',
         helpText: ({email}: {email: string}) =>
             `Προσθέστε περισσότερους τρόπους για να συνδέεστε και να στέλνετε αποδείξεις στο Expensify.<br/><br/>Προσθέστε μια διεύθυνση email για να προωθείτε αποδείξεις στο <a href="mailto:${email}">${email}</a> ή προσθέστε έναν αριθμό τηλεφώνου για να στέλνετε αποδείξεις με μήνυμα στο 47777 (μόνο για αριθμούς ΗΠΑ).`,
+        helpTextWhatsAppAddition: 'Συνδεθείτε με το WhatsApp για να στέλνετε αποδείξεις και να συνομιλείτε με το Concierge απευθείας στην εφαρμογή.',
         pleaseVerify: 'Παρακαλούμε επαληθεύστε αυτήν τη μέθοδο επικοινωνίας.',
         getInTouch: 'Θα χρησιμοποιήσουμε αυτήν τη μέθοδο για να επικοινωνήσουμε μαζί σας.',
         setAsDefault: 'Ορισμός ως προεπιλογή',
@@ -2799,6 +2800,27 @@ const translations: TranslationDeepObject<typeof en> = {
         usedForNotificationsAndAlerts: `Χρησιμοποιείται για ειδοποιήσεις και <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
         useForAlerts: 'Χρήση για προειδοποιήσεις',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
+        whatsApp: {
+            badge: 'WhatsApp',
+            connectTitle: 'Σύνδεση με το WhatsApp',
+            orConnectDescription: 'Ή συνδεθείτε με το WhatsApp για να στέλνετε αποδείξεις και να συνομιλείτε με το Concierge απευθείας στην εφαρμογή.',
+            disclosureHeading: 'Συνδέστε το Expensify με το WhatsApp',
+            disclosureBody:
+                'Η σύνδεση του WhatsApp σάς επιτρέπει να συνομιλείτε με το Concierge, να στέλνετε φωτογραφίες αποδείξεων και να λαμβάνετε επείγουσες προειδοποιήσεις στο WhatsApp. Ενδέχεται να ισχύουν χρεώσεις μηνυμάτων και δεδομένων. Απαντήστε STOP ανά πάσα στιγμή για εξαίρεση.',
+            acceptAndContinue: 'Αποδοχή και συνέχεια',
+            continueHeading: 'Συνέχεια στο WhatsApp',
+            continueDescription: 'Ανοίξτε τον εξατομικευμένο σύνδεσμό σας ή σαρώστε τον κωδικό QR για να ολοκληρώσετε τη σύνδεση στο WhatsApp.',
+            tapSendHint: 'Φροντίστε να πατήσετε <strong>Αποστολή</strong> στο WhatsApp για να ξεκινήσετε.',
+            openWhatsApp: 'Άνοιγμα WhatsApp',
+            codeExpiredDescription: 'Ο κωδικός σύνδεσης WhatsApp έληξε. Δημιουργήστε έναν νέο κωδικό για να συνεχίσετε.',
+            connectedHeading: 'Φαίνεται ότι συνδεθήκατε!',
+            connectedDescription:
+                'Αν ολοκληρώσατε τη ρύθμιση στο WhatsApp, είστε έτοιμοι! Αν χρειάζεστε νέο κωδικό για να συνδεθείτε, δημιουργήστε έναν νέο κωδικό παρακάτω για να επανεκκινήσετε τη διαδικασία σύνδεσης.',
+            createNewCode: 'Δημιουργία νέου κωδικού',
+            allSet: 'Έτοιμο!',
+            createCodeError: 'Αποτυχία δημιουργίας κωδικού σύνδεσης WhatsApp. Παρακαλούμε δοκιμάστε ξανά.',
+            missingValidateCodeError: 'Ο κωδικός ασφαλείας σας έληξε. Δημιουργήστε έναν νέο κωδικό για να συνεχίσετε.',
+        },
         integrationServerLogin: {
             title: 'Ενσωματώσεις',
             description: 'Χρησιμοποιείται για το Integration Server API.',

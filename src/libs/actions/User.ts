@@ -1994,6 +1994,63 @@ function verifyAddSecondaryLoginCode(validateCode: string) {
     API.write(WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE, parameters, {optimisticData, successData, failureData});
 }
 
+type CreateWhatsAppConnectCodeResult =
+    | {
+          isSuccess: true;
+          expiresAt: number;
+          whatsAppURL: string;
+      }
+    | {
+          isSuccess: false;
+          errorMessage?: string;
+          isCodeInvalid: boolean;
+      };
+
+/**
+ * Mints a single-use WhatsApp connection code using the already-verified ADD_CONTACT_METHOD validateCode.
+ */
+async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWhatsAppConnectCodeResult> {
+    const clearPendingCode = {
+        isVerifiedValidateActionCode: false,
+        validateActionCode: null,
+    };
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.PENDING_CONTACT_ACTION>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.PENDING_CONTACT_ACTION,
+            value: clearPendingCode,
+        },
+    ];
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- whatsAppURL carries a single-use transient token returned directly by the server and not stored in Onyx
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, {validateCode}, {successData});
+
+        if (response?.jsonCode === CONST.JSON_CODE.SUCCESS && response.whatsAppURL && typeof response.expiresAt === 'number') {
+            return {
+                isSuccess: true,
+                expiresAt: response.expiresAt,
+                whatsAppURL: response.whatsAppURL,
+            };
+        }
+
+        const isCodeInvalid = response?.jsonCode === CONST.JSON_CODE.INCORRECT_VALIDATE_CODE;
+        if (isCodeInvalid) {
+            await Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, clearPendingCode);
+        }
+        return {
+            isSuccess: false,
+            errorMessage: response?.message,
+            isCodeInvalid,
+        };
+    } catch {
+        return {
+            isSuccess: false,
+            isCodeInvalid: false,
+        };
+    }
+}
+
 function setServerErrorsOnForm(errors: Errors) {
     Onyx.set(ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM, {
         errors,
@@ -2330,6 +2387,7 @@ export {
     clearUnlockAccountError,
     respondToProactiveAppReview,
     verifyAddSecondaryLoginCode,
+    createWhatsAppConnectCode,
     updateIsVerifiedValidateActionCode,
     setDraftRule,
     updateDraftRule,
