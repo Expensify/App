@@ -20,6 +20,11 @@ type GetJoinWorkspaceMessageParams = {
     isValidated: boolean;
 };
 
+type JoinWorkspaceCompletion = {
+    engagementChoice: typeof CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE | typeof CONST.ONBOARDING_CHOICES.SUBMIT;
+    onboardingMessage: OnboardingMessage;
+};
+
 type OnboardingSessionState = {
     isSupportalSession: boolean;
     isActingAsDelegate: boolean;
@@ -62,11 +67,18 @@ function isSupportedPendingInviteOnboarding(introSelected: OnyxEntry<IntroSelect
     return isSupportedInviteOnboardingChoice(introSelected.choice) && !isInviteIOUorInvoice;
 }
 
-/** Selects the Join Workspace completion message for both saved-name and personal-details onboarding. */
+/**
+ * Returns true when the user joined the workspace they picked during onboarding.
+ * Asking to join also adds the workspace to Onyx, but that record only marks the request as pending.
+ */
+function hasJoinedOnboardingPolicy(onboardingPolicy: OnyxEntry<Policy>): boolean {
+    return !!onboardingPolicy && !onboardingPolicy.isJoinRequestPending;
+}
+
 function getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated}: GetJoinWorkspaceMessageParams): OnboardingMessage {
     if (onboardingPolicyID) {
-        // A workspace that is already in Onyx was joined directly, so its join task is done and the message drops it.
-        return onboardingPolicy ? {...joinWorkspaceMessages.joinWorkspace, tasks: []} : joinWorkspaceMessages.joinWorkspace;
+        // The join task is already done for a workspace the user joined, so the message drops it.
+        return hasJoinedOnboardingPolicy(onboardingPolicy) ? {...joinWorkspaceMessages.joinWorkspace, tasks: []} : joinWorkspaceMessages.joinWorkspace;
     }
     if (PUBLIC_DOMAINS_SET.has(getEmailDomain(workEmail))) {
         return joinWorkspaceMessages.addWorkEmail;
@@ -75,6 +87,17 @@ function getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onb
         return joinWorkspaceMessages.validateEmail;
     }
     return joinWorkspaceMessages.empty;
+}
+
+/**
+ * Selects the intent and message that complete Join Workspace onboarding, for both the saved-name and personal-details steps.
+ * Users waiting for an admin to approve their request will submit expenses to that workspace, so they complete with the Submit intent.
+ */
+function getJoinWorkspaceCompletion(messageParams: GetJoinWorkspaceMessageParams): JoinWorkspaceCompletion {
+    if (messageParams.onboardingPolicy?.isJoinRequestPending) {
+        return {engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT, onboardingMessage: messageParams.joinWorkspaceMessages.requested};
+    }
+    return {engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE, onboardingMessage: getJoinWorkspaceMessage(messageParams)};
 }
 
 /** Onboarding posts no Concierge message of its own when the server sends the Submit welcome instead. */
@@ -101,7 +124,8 @@ function isOnboardingSkippedForSession({isSupportalSession, isActingAsDelegate, 
 
 export {
     EMPTY_ONBOARDING_MESSAGE,
-    getJoinWorkspaceMessage,
+    getJoinWorkspaceCompletion,
+    hasJoinedOnboardingPolicy,
     isAutoJoinSubmitPolicy,
     isOnboardingSkippedForSession,
     isSupportedInviteOnboardingChoice,

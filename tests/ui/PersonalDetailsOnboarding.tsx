@@ -405,41 +405,6 @@ describe('OnboardingPersonalDetails Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should preserve a pending request through name collection without joining or creating a workspace', async () => {
-        // Given restored onboarding state after Ask to join, before the user has supplied their name
-        const policyID = 'pending-policy';
-        await TestHelper.signInWithTestUser();
-        await act(async () => {
-            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
-            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, policyID);
-            await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {
-                [policyID]: {policyID, hasPendingAccess: true, automaticJoiningEnabled: false},
-            });
-        });
-        const {unmount} = renderOnboardingPersonalDetailsPage(SCREENS.ONBOARDING.PERSONAL_DETAILS, {backTo: ''});
-        await waitForBatchedUpdatesWithAct();
-
-        // When they finish entering their name
-        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.firstName')), 'Test');
-        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.lastName')), 'User');
-        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
-
-        // Then completion records Submit but does not pass the unapproved policy as membership
-        await waitFor(() => {
-            expect(mockCompleteOnboarding).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
-                    shouldSkipConciergeOnboarding: false,
-                    shouldSkipTestDriveTask: true,
-                }),
-            );
-        });
-        expect(mockCompleteOnboarding.mock.calls.at(-1)?.[0]).not.toHaveProperty('onboardingPolicyID');
-        expect(mockCreateWorkspace).not.toHaveBeenCalled();
-        unmount();
-        await waitForBatchedUpdatesWithAct();
-    });
-
     it('should send no join message and land on Concierge when the joined Submit workspace has left the joinable list', async () => {
         jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
             afterTransition?.();
@@ -497,6 +462,49 @@ describe('OnboardingPersonalDetails Page', () => {
         await waitFor(() => {
             expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
         });
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        {requestState: 'pending', policy: {isJoinRequestPending: true}, engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT, taskType: CONST.ONBOARDING_TASK_TYPE.SUBMIT_EXPENSE},
+        {requestState: 'failed', policy: undefined, engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE, taskType: CONST.ONBOARDING_TASK_TYPE.JOIN_WORKSPACE},
+    ])('should complete onboarding with $engagementChoice when the join request is $requestState', async ({policy, engagementChoice, taskType}) => {
+        // Given a user who picked "Join workspace" and asked to join one before entering their name
+        const policyID = 'requested-policy-id';
+        const testEmail = 'test@user.com';
+        await TestHelper.signInWithTestUser(1, testEmail);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isFromPublicDomain: false, hasAccessibleDomainPolicies: true});
+            await Onyx.merge(ONYXKEYS.LOGINS, {
+                [`1_${testEmail}`]: {
+                    partnerID: 1,
+                    partnerUserID: testEmail,
+                    validatedDate: 'fake-validatedDate',
+                },
+            });
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, policyID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy ? createMock<Policy>(policy) : null);
+        });
+        const {unmount} = renderOnboardingPersonalDetailsPage(SCREENS.ONBOARDING.PERSONAL_DETAILS, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit their name
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.firstName')), 'Test');
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.lastName')), 'User');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then only a request an admin can still approve records the Submit intent, and neither claims a workspace the user never joined
+        await waitFor(() => {
+            expect(mockCompleteOnboarding).toHaveBeenCalledWith(expect.objectContaining({engagementChoice, shouldSkipConciergeOnboarding: false}));
+        });
+        const completeOnboardingArgs = mockCompleteOnboarding.mock.calls.at(-1)?.[0];
+        expect(completeOnboardingArgs).not.toHaveProperty('onboardingPolicyID');
+
+        // And the only task is the next useful step: creating an expense while they wait, or joining when they still have to ask again
+        expect(completeOnboardingArgs?.onboardingMessage.tasks.map((task) => task.type)).toEqual([taskType]);
 
         unmount();
         await waitForBatchedUpdatesWithAct();

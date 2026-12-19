@@ -26,7 +26,7 @@ type SubmitWithDismissFirstParams = {
     telemetryContext: SubmitExpenseContext;
     /** Whether the expense was initiated from the global FAB (no pre-existing report context). */
     isFromGlobalCreate?: boolean;
-    /** Whether the user onboarded as "Something else" (LOOKING_AROUND) - they have no workspace. */
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
     isLookingAroundUser?: boolean;
     /** Whether the sole destination for this expense is the current user's self-DM (Personal Space). */
     isSelfDMDestination?: boolean;

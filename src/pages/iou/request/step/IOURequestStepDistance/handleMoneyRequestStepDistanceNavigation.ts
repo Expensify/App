@@ -7,14 +7,7 @@ import {setCustomUnitRateID, setMoneyRequestDistance, setMoneyRequestMerchant, s
 import {commitDistanceRequest, planDistanceRequest, resetSplitShares} from '@libs/actions/IOU/Split';
 import {trackExpense} from '@libs/actions/IOU/TrackExpense';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
-import {
-    calculateDefaultReimbursable,
-    getExistingTransactionID,
-    isLookingAroundSearchRoutingActive,
-    isSelfDMSoleDestination,
-    navigateToConfirmationPage,
-    navigateToParticipantPage,
-} from '@libs/IOUUtils';
+import {calculateDefaultReimbursable, getExistingTransactionID, isSelfDMSoleDestination, navigateToConfirmationPage, navigateToParticipantPage} from '@libs/IOUUtils';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
 import cleanupAfterSkipConfirmSubmit from '@libs/Navigation/helpers/cleanupAfterSkipConfirmSubmit';
 import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
@@ -88,8 +81,8 @@ type MoneyRequestStepDistanceNavigationParams = {
     quickAction: OnyxEntry<QuickAction>;
     policyRecentlyUsedCurrencies?: string[];
     introSelected?: IntroSelected;
-    /** Whether the app is offline. Offline suppresses the LOOKING_AROUND self-DM -> Search routing. */
-    isOffline?: boolean;
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
+    isLookingAroundUser: boolean;
     draftTransactionIDs: string[] | undefined;
     selfDMReport: OnyxEntry<Report>;
     gpsCoordinates?: string;
@@ -238,7 +231,7 @@ function handleMoneyRequestStepDistanceNavigation({
     getCurrencyDecimals,
     participants,
     participantsPolicyTags,
-    isOffline = false,
+    isLookingAroundUser,
     rules,
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
@@ -250,8 +243,6 @@ function handleMoneyRequestStepDistanceNavigation({
     const isOdometerDistance = odometerDistance !== undefined;
     const isGPSDistance = gpsDistance !== undefined && gpsCoordinates !== undefined;
     const distanceRequestType = getDistanceRequestType(transaction);
-    // Derived here (rather than read from Onyx) from the onboarding choice the calling component/hook already passes in.
-    const isLookingAroundUser = isLookingAroundSearchRoutingActive(introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND, isOffline);
     // Whether this expense's sole destination is the current user's self-DM. Scopes the LOOKING_AROUND
     // "route to Spend > Expenses" behaviour to the self-DM case (matches the confirmation step).
     const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserAccountID);

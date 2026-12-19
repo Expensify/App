@@ -116,37 +116,25 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         expect(result.type).toBe('ALLOW');
     });
 
-    it('should suppress both redirects for a restored pending request and allow the prompt after it clears', async () => {
-        // Given persisted pending access, without relying on a local POLICY_JOIN_MEMBER entry
-        await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {policy1: {policyID: 'policy1', hasPendingAccess: true}});
+    it('should allow while a join request is pending and redirect once it no longer is', async () => {
+        // Given an eligible user who asked to join a company workspace, so the modal would contradict their request
         await setUpEligibleUser();
-
-        // When the session becomes ready and a navigation action is evaluated
-        await markSessionReady({authToken: 'test-token', accountID: 123});
-        const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
-
-        // Then neither path displays the free plan prompt
-        expect(mockNavigate).not.toHaveBeenCalled();
-        expect(result.type).toBe('ALLOW');
-
-        // When the pending request clears, the original Employer eligibility still applies
-        await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {policy1: {hasPendingAccess: false}});
-        await waitForBatchedUpdates();
-        expect(SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext).type).toBe('REDIRECT');
-    });
-
-    it('should allow Submit intent without any local pending-request state', async () => {
-        // Given a restored Submit intent and no workspace membership
-        await setUpEligibleUser();
-        await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.SUBMIT});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {isJoinRequestPending: true});
         await waitForBatchedUpdates();
 
-        // When startup and navigation evaluate eligibility
-        await markSessionReady({authToken: 'test-token', accountID: 123});
+        // When they navigate while the request is pending
+        const resultWhilePending = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
 
-        // Then the saved intent alone excludes the user from the Employer-only prompt
-        expect(mockNavigate).not.toHaveBeenCalled();
-        expect(SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext).type).toBe('ALLOW');
+        // Then the modal stays closed
+        expect(resultWhilePending.type).toBe('ALLOW');
+
+        // When the request is no longer pending and they navigate again
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {isJoinRequestPending: null});
+        await waitForBatchedUpdates();
+        const resultAfterwards = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
+
+        // Then the modal opens, because the request only suppresses it for as long as it is pending
+        expect(resultAfterwards.type).toBe('REDIRECT');
     });
 
     it('should allow when the modal has already been shown', async () => {
@@ -326,6 +314,22 @@ describe('SubmitPlanWelcomeModalGuard', () => {
             await waitForBatchedUpdates();
 
             // Then the modal is not opened, because the user can still create reports
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('should not navigate when a pending join request arrives', async () => {
+            // Given a fully loaded user with a pending join request, which is not a workspace they can report on
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {isJoinRequestPending: true});
+            await setUpEligibleUser();
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+
+            // When the server response for the request updates the workspace, which re-checks the modal
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+                policyDetailsForNonMembers: {policy1: {name: 'Company', ownerAccountID: 1, ownerEmail: 'owner@company.com', type: CONST.POLICY.TYPE.TEAM}},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the modal doesn't open on top of the request the user just made
             expect(mockNavigate).not.toHaveBeenCalled();
         });
 

@@ -15,7 +15,6 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestParticipantsPolicyTags from '@hooks/useMoneyRequestParticipantsPolicyTags';
 import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTagsForReport';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
@@ -27,6 +26,7 @@ import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSelfDMReport from '@hooks/useSelfDMReport';
+import useShouldOpenSelfDMExpenseInSpend from '@hooks/useShouldOpenSelfDMExpenseInSpend';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setMoneyRequestDistance} from '@libs/actions/IOU/MoneyRequest';
@@ -86,7 +86,7 @@ function DynamicIOURequestStepDistanceManual({
     // The page is also mounted on the static distance create screen, where there is nothing to go back to within the flow.
     const backTo = name === SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL ? backPath : undefined;
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
-    const {isOffline} = useNetwork();
+    const isLookingAroundUser = useShouldOpenSelfDMExpenseInSpend();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const styles = useThemeStyles();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
@@ -351,7 +351,7 @@ function DynamicIOURequestStepDistanceManual({
             quickAction,
             policyRecentlyUsedCurrencies,
             introSelected,
-            isOffline,
+            isLookingAroundUser,
             selfDMReport,
             policyForMovingExpenses,
             recentWaypoints,

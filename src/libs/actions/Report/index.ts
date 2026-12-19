@@ -7055,8 +7055,6 @@ type CompleteOnboardingProps = {
     selfDMReport?: OnyxEntry<Report>;
     /** Whether onboarding is handled outside the Concierge DM, so no message, tasks, or sign-off should be posted there. */
     shouldSkipConciergeOnboarding?: boolean;
-    /** Applicants already found their company's workspace and should not get the admin test drive task. */
-    shouldSkipTestDriveTask?: boolean;
     /** The domain of the user's company, used by the join-workspace onboarding tasks. */
     companyDomain?: string;
     /** The user's work email, used by the join-workspace onboarding tasks. */
@@ -7090,7 +7088,6 @@ async function completeOnboarding({
     adminsChatReport,
     selfDMReport,
     shouldSkipConciergeOnboarding,
-    shouldSkipTestDriveTask,
     companyDomain,
     workEmail,
     currentUserAccountID,
@@ -7112,7 +7109,6 @@ async function completeOnboarding({
         adminsChatReport,
         selfDMReport,
         shouldSkipConciergeOnboarding,
-        shouldSkipTestDriveTask,
         companyDomain,
         workEmail,
         currentUserAccountID,

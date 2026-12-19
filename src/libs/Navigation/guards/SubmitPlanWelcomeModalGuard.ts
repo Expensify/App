@@ -3,7 +3,7 @@ import createScheduleOnce from '@libs/Navigation/helpers/createScheduleOnce';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getValidDynamicRouteBasePath from '@libs/Navigation/helpers/getValidDynamicRouteBasePath';
 import Navigation from '@libs/Navigation/Navigation';
-import {getGroupPoliciesWhereReportCanBeCreated} from '@libs/PolicyUtils';
+import {getGroupPoliciesWhereReportCanBeCreated, hasPendingJoinRequest} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -17,7 +17,6 @@ import type {NavigationAction, NavigationState} from '@react-navigation/native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute} from '@react-navigation/native';
-import hasPendingJoinRequestSelector from '@selectors/JoinablePolicies';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {isSupportalSessionSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
@@ -33,8 +32,6 @@ let hasShownSubmitMigrationModal: OnyxEntry<boolean>;
 let myDomainSecurityGroups: OnyxEntry<Record<string, DomainSecurityGroupMembership>>;
 let securityGroups: OnyxCollection<SecurityGroup>;
 let isSubmitMigrationModalShownLoaded = false;
-let isJoinablePoliciesLoaded = false;
-let hasPendingJoinRequest = false;
 let hasLoadedApp = false;
 
 let hasRedirectedToSubmitPlanModal = false;
@@ -76,20 +73,16 @@ function resetSessionFlag() {
 }
 
 /**
- * Returns true when the current user matches the "existing Get paid back intent" audience:
- * they picked the EMPLOYER onboarding intent, completed onboarding, haven't seen the modal yet,
- * and don't already belong to any workspace where they can submit reports.
- *
- * The last check uses `getGroupPoliciesWhereReportCanBeCreated` (paid Team/Corporate AND free Submit
- * workspaces) rather than only paid policies. This intentionally excludes users who just created a
- * Submit workspace through the EMPLOYER onboarding flow, so the modal never collides with (or duplicates)
- * that flow.
+ * Returns true for users who completed onboarding with the EMPLOYER intent, haven't seen the modal, and have no workspace to submit reports to.
+ * Free Submit workspaces and pending join requests count as having one.
  */
 function shouldShowSubmitPlanWelcomeModal(): boolean {
     const hasEmployerIntent = introSelected?.choice === CONST.ONBOARDING_CHOICES.EMPLOYER;
     const groupPolicies = getGroupPoliciesWhereReportCanBeCreated(policies, session?.email);
 
-    return hasEmployerIntent && !!hasCompletedGuidedSetupFlow && groupPolicies.length === 0 && !hasPendingJoinRequest && !isPolicyCreationRestricted() && !hasShownSubmitMigrationModal;
+    return (
+        hasEmployerIntent && !!hasCompletedGuidedSetupFlow && groupPolicies.length === 0 && !isPolicyCreationRestricted() && !hasShownSubmitMigrationModal && !hasPendingJoinRequest(policies)
+    );
 }
 
 /**
@@ -116,7 +109,6 @@ function navigateToSubmitPlanWelcomeModalIfReady() {
         !hasLoadedApp ||
         hasRedirectedToSubmitPlanModal ||
         !isSubmitMigrationModalShownLoaded ||
-        !isJoinablePoliciesLoaded ||
         !shouldShowSubmitPlanWelcomeModal()
     ) {
         return;
@@ -135,19 +127,6 @@ function navigateToSubmitPlanWelcomeModalIfReady() {
  * has loaded, covering the sign-in race where eligibility NVPs arrive before the shown-flag.
  */
 const scheduleSubmitPlanWelcomeModalEvaluation = createScheduleOnce(navigateToSubmitPlanWelcomeModalIfReady);
-
-// The guard runs outside React. Wait for persisted requests before either redirect path can decide eligibility.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.JOINABLE_POLICIES,
-    callback: (value) => {
-        hasPendingJoinRequest = hasPendingJoinRequestSelector(value);
-        const wasLoaded = isJoinablePoliciesLoaded;
-        isJoinablePoliciesLoaded = true;
-        if (!wasLoaded) {
-            scheduleSubmitPlanWelcomeModalEvaluation();
-        }
-    },
-});
 
 // Session/app-load state drive the one-shot proactive redirect: they are the boot-time signal by which point
 // every eligibility value below has already landed in the same OpenApp batch, so re-evaluating here is safe.
@@ -298,7 +277,7 @@ const SubmitPlanWelcomeModalGuard: NavigationGuard = {
         // where SignInUser authenticates and delivers the eligibility NVPs before OpenApp fetches the
         // shown-flag — a navigation firing in that window would otherwise read a stale (undefined) flag and
         // redirect a user who already saw the modal.
-        if (!hasLoadedApp || !isSubmitMigrationModalShownLoaded || !isJoinablePoliciesLoaded) {
+        if (!hasLoadedApp || !isSubmitMigrationModalShownLoaded) {
             return {type: 'ALLOW'};
         }
 

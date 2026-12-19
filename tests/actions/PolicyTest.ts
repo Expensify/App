@@ -6254,35 +6254,13 @@ describe('actions/Policy', () => {
             mockFetch?.resume?.();
         });
 
-        it.each([false, true])('restores previous pending access (%s) after a failed request', async (previousHasPendingAccess) => {
-            // Given a listed workspace and a paused request
-            const policyID = 'pending-policy';
-            await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {[policyID]: {policyID, policyName: 'Company', hasPendingAccess: previousHasPendingAccess}});
-            mockFetch.pause?.();
-
-            // When access is requested, it is immediately marked pending without granting membership
-            askToJoinPolicy(policyID, previousHasPendingAccess);
-            await waitForBatchedUpdates();
-            expect((await getOnyxValue(ONYXKEYS.JOINABLE_POLICIES))?.[policyID]?.hasPendingAccess).toBe(true);
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`)).toBeFalsy();
-
-            // When the request fails
-            mockFetch.fail?.();
-            await (mockFetch.resume?.() as Promise<unknown>);
-            await waitForBatchedUpdates();
-
-            // Then only the optimistic pending field is restored, leaving workspace details intact
-            expect((await getOnyxValue(ONYXKEYS.JOINABLE_POLICIES))?.[policyID]).toEqual({policyID, policyName: 'Company', hasPendingAccess: previousHasPendingAccess});
-            mockFetch.succeed?.();
-        });
-
         it('correctly implements RedBrickRoad error handling for askToJoinPolicy when the request fails', async () => {
             const policyID = 'policy123';
 
             mockFetch.pause?.();
 
             // Call askToJoinPolicy
-            askToJoinPolicy(policyID);
+            askToJoinPolicy(policyID, undefined);
             await waitForBatchedUpdates();
 
             // Simulate network failure
@@ -6304,6 +6282,98 @@ describe('actions/Policy', () => {
             // The policy join should have the genericAdd error
             expect(policyJoinData?.errors).toBeTruthy();
             expect(Object.values(policyJoinData?.errors ?? {}).at(0)).toEqual(TestHelper.translateLocal('workspace.people.error.genericAdd'));
+
+            mockFetch.succeed?.();
+        });
+    });
+
+    describe('askToJoinPolicy pending request', () => {
+        afterEach(() => {
+            mockFetch?.resume?.();
+        });
+
+        it('marks the request as pending right away and clears it when the request fails', async () => {
+            // Given a workspace the user is not a member of, and a request that has not been answered yet
+            const policyID = 'pendingPolicy123';
+            mockFetch.pause?.();
+
+            // When the user asks to join it
+            askToJoinPolicy(policyID, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the request is pending before the server responds, so nothing treats the user as having no company workspace
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`))?.isJoinRequestPending).toBe(true);
+
+            // When the request fails
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is removed, because an empty record would count as a workspace the user belongs to
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`)).toBeUndefined();
+
+            mockFetch.succeed?.();
+        });
+
+        it('removes the workspace when the user asks twice before the first answer and both requests fail', async () => {
+            // Given a first request that has not been answered yet, so the workspace is only pending on this device
+            const policyID = 'askedTwicePolicy123';
+            mockFetch.pause?.();
+            askToJoinPolicy(policyID, undefined);
+            await waitForBatchedUpdates();
+
+            // When the user asks again and both requests fail
+            askToJoinPolicy(policyID, await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`));
+            await waitForBatchedUpdates();
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is not pending, because no admin received either request
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`)).toBeUndefined();
+
+            mockFetch.succeed?.();
+        });
+
+        it('does not mark a workspace the user already belongs to as pending', async () => {
+            // Given a workspace the user joined after the list of joinable workspaces was loaded, so the list still offers it
+            const currentPolicy = {...createRandomPolicy(0), role: CONST.POLICY.ROLE.USER, isJoinRequestPending: false};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${currentPolicy.id}` as const;
+            await Onyx.set(policyKey, currentPolicy);
+            mockFetch.pause?.();
+
+            // When the user asks to join it again
+            askToJoinPolicy(currentPolicy.id, currentPolicy);
+            await waitForBatchedUpdates();
+
+            // Then it is not pending, because the app would stop treating them as a member
+            expect((await getOnyxValue(policyKey))?.isJoinRequestPending).toBe(false);
+
+            // When the request fails
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then they still belong to the workspace
+            expect((await getOnyxValue(policyKey))?.role).toBe(CONST.POLICY.ROLE.USER);
+
+            mockFetch.succeed?.();
+        });
+
+        it('keeps an earlier request pending when asking again fails', async () => {
+            // Given a workspace with a request that an admin has not answered yet
+            const policyID = 'askedAgainPolicy123';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {isJoinRequestPending: true});
+            const currentPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+
+            // When the user asks again and that request fails
+            mockFetch.fail?.();
+            askToJoinPolicy(policyID, currentPolicy);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is still pending, because the failure doesn't withdraw the earlier request
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_JOIN_MEMBER}${policyID}`))?.errors).toBeTruthy();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`))?.isJoinRequestPending).toBe(true);
 
             mockFetch.succeed?.();
         });

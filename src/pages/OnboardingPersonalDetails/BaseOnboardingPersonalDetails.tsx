@@ -24,7 +24,7 @@ import Log from '@libs/Log';
 import {getEmailDomain} from '@libs/LoginUtils';
 import {navigateAfterOnboardingWithMicrotaskQueue, navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
-import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceCompletion, hasJoinedOnboardingPolicy, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasURL} from '@libs/Url';
 import {expensifyLoginsSelector, isCurrentUserValidated} from '@libs/UserUtils';
@@ -55,9 +55,6 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
     const [onboardingAdminsChatReportID] = useOnyx(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID);
     const [isOnboardingPolicyAutoJoinSubmit = false] = useOnyx(ONYXKEYS.JOINABLE_POLICIES, {
         selector: (joinablePolicies) => !!onboardingPolicyID && isAutoJoinSubmitPolicy(joinablePolicies?.[onboardingPolicyID]),
-    });
-    const [hasPendingAccessForOnboardingPolicy = false] = useOnyx(ONYXKEYS.JOINABLE_POLICIES, {
-        selector: (joinablePolicies) => !!onboardingPolicyID && !!joinablePolicies?.[onboardingPolicyID]?.hasPendingAccess,
     });
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const delegateAccountID = useDelegateAccountID();
@@ -93,7 +90,6 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
 
     const isVsb = onboardingValues?.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB;
     const isSmb = onboardingValues?.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB;
-    const hasRequestedToJoin = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !onboardingPolicy && hasPendingAccessForOnboardingPolicy;
 
     useEffect(() => {
         setOnboardingErrorMessage(null);
@@ -107,13 +103,13 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
         setIsLoading(true);
         try {
             // The join response can drop the workspace from the joinable list before the name is submitted, so a joined Submit workspace also counts.
-            // Asking to join doesn't add the workspace to Onyx, so onboardingPolicy is only a Submit workspace once the user is a member.
             const isJoiningSubmitPolicy = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && (isOnboardingPolicyAutoJoinSubmit || isSubmitPolicy(onboardingPolicy));
-            const engagementChoice = hasRequestedToJoin ? CONST.ONBOARDING_CHOICES.SUBMIT : onboardingPurposeSelected;
-            let onboardingMessage =
-                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !hasRequestedToJoin
-                    ? getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
-                    : onboardingMessages[engagementChoice];
+            const completion =
+                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE
+                    ? getJoinWorkspaceCompletion({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
+                    : {engagementChoice: onboardingPurposeSelected, onboardingMessage: onboardingMessages[onboardingPurposeSelected]};
+            const {engagementChoice} = completion;
+            let {onboardingMessage} = completion;
             if (isJoiningSubmitPolicy) {
                 onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
             }
@@ -132,7 +128,6 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
                 currentUserAccountID,
                 delegateAccountID,
                 shouldSkipConciergeOnboarding: isJoiningSubmitPolicy,
-                shouldSkipTestDriveTask: hasRequestedToJoin,
             });
 
             setOnboardingAdminsChatReportID();
@@ -150,7 +145,7 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
                 conciergeChatReportID,
                 reportNameValuePairs,
                 isAnonymousUser,
-                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !onboardingPolicy ? undefined : onboardingPolicyID,
+                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !hasJoinedOnboardingPolicy(onboardingPolicy) ? undefined : onboardingPolicyID,
                 mergedAccountConciergeReportID,
                 false,
             );
@@ -172,11 +167,6 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
         setDisplayName(firstName, lastName, formatPhoneNumber, currentUserPersonalDetails);
         clearPersonalDetailsDraft();
         setPersonalDetails(firstName, lastName);
-
-        if (hasRequestedToJoin) {
-            completeOnboarding(firstName, lastName);
-            return;
-        }
 
         if (onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.EMPLOYER) {
             if (isPrivateDomainAndHasAccessiblePolicies && isValidated) {

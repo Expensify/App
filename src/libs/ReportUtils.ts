@@ -14693,8 +14693,6 @@ type PrepareOnboardingOnyxDataParams = {
     currentUserAccountID?: number;
     /** Whether onboarding is handled outside the Concierge DM, so no message, tasks, or sign-off should be posted there. */
     shouldSkipConciergeOnboarding?: boolean;
-    /** Applicants already found their company's workspace and should not get the admin test drive task. */
-    shouldSkipTestDriveTask?: boolean;
     /** The domain of the user's company, used by the join-workspace onboarding tasks. */
     companyDomain?: string;
     /** The user's work email, used by the join-workspace onboarding tasks. */
@@ -14740,7 +14738,6 @@ function prepareOnboardingOnyxData({
     delegateAccountID,
     currentUserAccountID,
     shouldSkipConciergeOnboarding = false,
-    shouldSkipTestDriveTask = false,
     companyDomain,
     workEmail,
     shouldResumeAccountMerge = false,
@@ -14751,9 +14748,14 @@ function prepareOnboardingOnyxData({
         onboardingMessage = buildOnboardingMessagesWithoutManageTeam().onboardingMessages[CONST.ONBOARDING_CHOICES.PERSONAL_SPEND];
     }
 
-    if (engagementChoice === CONST.ONBOARDING_CHOICES.EMPLOYER || engagementChoice === CONST.ONBOARDING_CHOICES.SUBMIT) {
+    if (engagementChoice === CONST.ONBOARDING_CHOICES.EMPLOYER) {
         // eslint-disable-next-line no-param-reassign
-        onboardingMessage = shouldSkipConciergeOnboarding ? {message: '', tasks: []} : buildOnboardingMessagesWithoutManageTeam().onboardingMessages[CONST.ONBOARDING_CHOICES.SUBMIT];
+        onboardingMessage = buildOnboardingMessagesWithoutManageTeam().onboardingMessages[CONST.ONBOARDING_CHOICES.SUBMIT];
+    }
+
+    if (shouldSkipConciergeOnboarding && (engagementChoice === CONST.ONBOARDING_CHOICES.EMPLOYER || engagementChoice === CONST.ONBOARDING_CHOICES.SUBMIT)) {
+        // eslint-disable-next-line no-param-reassign
+        onboardingMessage = {message: '', tasks: []};
     }
 
     const shouldPostTasksInAdminsRoom = isPostingTasksInAdminsRoom(engagementChoice);
@@ -14847,10 +14849,6 @@ function prepareOnboardingOnyxData({
     const tasks = onboardingMessage.tasks;
     const tasksData = tasks
         .filter((task) => {
-            if (shouldSkipTestDriveTask && task.type === CONST.ONBOARDING_TASK_TYPE.VIEW_TOUR) {
-                return false;
-            }
-
             if (([CONST.ONBOARDING_TASK_TYPE.SETUP_CATEGORIES, CONST.ONBOARDING_TASK_TYPE.SETUP_TAGS] as string[]).includes(task.type) && userReportedIntegration) {
                 return false;
             }
@@ -15247,6 +15245,7 @@ function prepareOnboardingOnyxData({
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.NVP_INTRO_SELECTED,
             value: {
+                choice: introSelected?.choice ?? null,
                 createWorkspace: null,
                 addExpenseApprovals: null,
                 setupCategoriesAndTags: null,
