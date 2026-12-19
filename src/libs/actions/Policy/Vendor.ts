@@ -355,7 +355,7 @@ function setPolicyVendorsEnabled({policyID, vendorIDs, enabled, policyVendors, p
 
 function clearVendorErrors(policyID: string, vendorID: string) {
     // Failed optimistic vendor creations are removed from the list when the admin dismisses the error.
-    if (vendorID.startsWith(OPTIMISTIC_VENDOR_ID_PREFIX)) {
+    if (isOptimisticVendorID(vendorID)) {
         Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`, {
             [vendorID]: null,
         });
