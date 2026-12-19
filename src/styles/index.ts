@@ -7551,6 +7551,35 @@ const dynamicStyles = (theme: ThemeColors) =>
                 justifyContent: 'flex-end',
             }) satisfies ViewStyle,
 
+        // The backdrop of the More menu under a tab bar drawn at the top of the window, which starts at the bar's bottom edge.
+        moreMenuBackdropBelowTopTabBar: (top: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                top,
+            }) satisfies ViewStyle,
+
+        // The backdrop of the More menu beside a tab bar drawn at the top of the window, from one side of the menu's area to the bar.
+        moreMenuBackdropBesideTopTabBar: (side: 'left' | 'right', width: number, height: number) =>
+            ({
+                position: 'absolute',
+                top: 0,
+                [side]: 0,
+                width,
+                height,
+            }) satisfies ViewStyle,
+
+        // Under a tab bar drawn at the top of the window the card hangs from the bar, as wide as the bar, and grows out of the
+        // More item above its top right corner. The offsets count from the edges of the area the card sits in. It goes after
+        // the style of a card above the bar, whose margins and corner it replaces.
+        moreMenuCardBelowTopTabBar: (tabBarBottom: number, leftOffset: number, rightOffset: number) =>
+            ({
+                marginLeft: leftOffset,
+                marginRight: rightOffset,
+                marginTop: tabBarBottom + variables.moreMenuCardGap,
+                marginBottom: 0,
+                transformOrigin: 'top right',
+            }) satisfies ViewStyle,
+
         // The card is as wide as the bar under it, short of the inset a floating bar keeps from the screen's sides where the bar
         // spans the window. The area the card sits in can already keep out of a side inset, so the card's margins count from
         // the area's edges.

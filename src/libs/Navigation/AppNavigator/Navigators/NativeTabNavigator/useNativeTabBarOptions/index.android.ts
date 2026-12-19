@@ -12,7 +12,7 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTopTabBarFrame} from './types';
 
 /** Material's bar sits above the system gesture inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativeTabBarFloatingButtonsBottom + bottomInset;
@@ -22,6 +22,9 @@ const getTabBarTop = (bottomInset: number) => variables.androidNativeTabBarHeigh
 
 /** Material's bar spans the window. */
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => 0;
+
+/** The bar is never drawn at the top of the window here. */
+const getTopTabBarFrame: GetTopTabBarFrame = () => undefined;
 
 /**
  * Material draws each icon in its icon slot, with a label of its own. The status dot is drawn into the icon rather than
@@ -70,4 +73,4 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset, getTopTabBarFrame};

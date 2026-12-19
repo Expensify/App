@@ -53,9 +53,11 @@ function startMoreMenuCardExit({entry, exit}: MoreMenuCardVisibility, onEnd: Mor
 /**
  * iOS hides the blur of liquid glass under a parent that is not fully opaque, so a fading glass card would show the screen's
  * rows through its own. The glass card grows from smaller and fades only at the very start of the entry and the end of the
- * exit, while its rows fade on their own as the glass is opaque.
+ * exit, while its rows fade on their own as the glass is opaque. The card moves away from the bar as it comes in, which is
+ * up from a bar under it and down from a bar above it.
  */
-function getMoreMenuCardMotionStyles({entry, exit}: MoreMenuCardVisibility, isGlass: boolean) {
+function getMoreMenuCardMotionStyles({entry, exit}: MoreMenuCardVisibility, isGlass: boolean, isBelowTabBar = false) {
+    const hiddenOffset = isBelowTabBar ? -variables.moreMenuCardHiddenOffset : variables.moreMenuCardHiddenOffset;
     const hiddenScale = isGlass ? variables.moreMenuCardGlassHiddenScale : variables.moreMenuCardHiddenScale;
     const fadeShare = isGlass ? variables.moreMenuCardGlassFadeShare : variables.moreMenuCardFadeShare;
     const exitFadeStart = 1 - variables.moreMenuCardExitFadeShare;
@@ -70,8 +72,8 @@ function getMoreMenuCardMotionStyles({entry, exit}: MoreMenuCardVisibility, isGl
             transform: [
                 {
                     translateY: NativeDrivenAnimated.add(
-                        entry.interpolate({inputRange: [0, 1], outputRange: [variables.moreMenuCardHiddenOffset, 0]}),
-                        exit.interpolate({inputRange: [0, 1], outputRange: [0, variables.moreMenuCardHiddenOffset]}),
+                        entry.interpolate({inputRange: [0, 1], outputRange: [hiddenOffset, 0]}),
+                        exit.interpolate({inputRange: [0, 1], outputRange: [0, hiddenOffset]}),
                     ),
                 },
                 {

@@ -157,3 +157,10 @@
 - Upstream PR/issue: https://github.com/software-mansion/react-native-screens/issues/5137#issuecomment-6715750171
 - E/App issue: https://github.com/Expensify/App/issues/101427
 - PR introducing patch: https://github.com/Expensify/App/pull/108858
+
+### [react-native-screens+4.31.0+017+ios-floating-tab-bar-prevented-selection-touches.patch](react-native-screens+4.31.0+017+ios-floating-tab-bar-prevented-selection-touches.patch)
+
+- Reason: iOS only, extends patch 013 to the floating tab bar. On iPadOS 18 and later the tab bar controller draws a floating bar in place of its `tabBar`, which is then outside the window, so patch 013 found no `_UITabButton` item views and made no views over the items with `preventNativeSelection`. A tap on the More item of the flat nav bar pulled the selection lens to it and let it spring back to the selected tab. When `tabBar` is outside the window, the items are now read from the cells of the floating bar's private collection view, whose class name starts with `_UIFloatingTabBar`, in the order of their index paths, which is the order of the tabs. The view over each item is placed and kept the same way as in patch 013. If the collection view is not found, any of its views is hidden, a cell is not loaded, or the cells do not match the tabs one to one, no view is made and the bar handles the taps itself as before.
+- Upstream PR/issue: not reported yet.
+- E/App issue: [#110029](https://github.com/Expensify/App/issues/110029)
+- PR introducing patch: [#110072](https://github.com/Expensify/App/pull/110072)

@@ -62,6 +62,9 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // out is drawn afresh and plays its entrance again, and the end of the stopped exit, which native reports later, lands
     // on the values of the old menu.
     const [moreMenuVisibility, setMoreMenuVisibility] = useState(createMoreMenuCardVisibility);
+    // Presses can come faster than the menu renders, so each one reads the menu the press before it left, not the rendered
+    // one. Read from the render, a second press on More made before the menu is drawn would open it again instead of closing it.
+    const pressedMoreMenu = useRef({state: moreMenuState, visibility: moreMenuVisibility});
     const [moreMenuOpeningCount, setMoreMenuOpeningCount] = useState(0);
     // The tab the menu was opened over. A bar press switches the tab while the menu animates out, and the menu keeps
     // highlighting the entry it was opened on until it is gone.
@@ -131,8 +134,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     const openMoreMenu = () => {
         // A menu opened again while it animates out stops the exit, so its end does not unmount the menu.
-        moreMenuVisibility.exit.stopAnimation();
-        setMoreMenuVisibility(createMoreMenuCardVisibility());
+        pressedMoreMenu.current.visibility.exit.stopAnimation();
+        const visibility = createMoreMenuCardVisibility();
+        pressedMoreMenu.current = {state: 'open', visibility};
+        setMoreMenuVisibility(visibility);
         setMoreMenuFocusedTabRouteName(state.routes.at(state.index)?.name);
         setMoreMenuOpeningCount((count) => count + 1);
         setMoreMenuState('open');
@@ -141,14 +146,22 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
     const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>, openPickedItem?: () => Promise<void> | void) => {
-        if (moreMenuState !== 'open') {
+        const pressedMenu = pressedMoreMenu.current;
+        if (pressedMenu.state !== 'open') {
             openPickedItem?.();
             return;
         }
-        // This can run after the menu was opened again, so it unmounts only the menu this exit closed.
-        const unmountClosedMoreMenu = () => setMoreMenuState((previousState) => (previousState === closingState ? 'closed' : previousState));
+        pressedMenu.state = closingState;
+        // The end of a finished exit can arrive after the menu was opened again, so it unmounts only the menu this exit closed.
+        const unmountClosedMoreMenu = () => {
+            if (pressedMoreMenu.current !== pressedMenu || pressedMenu.state !== closingState) {
+                return;
+            }
+            pressedMenu.state = 'closed';
+            setMoreMenuState('closed');
+        };
         let pickedItemOpening: Promise<void> | void;
-        startMoreMenuCardExit(moreMenuVisibility, ({finished}) => {
+        startMoreMenuCardExit(pressedMenu.visibility, ({finished}) => {
             if (!finished) {
                 return;
             }
@@ -194,7 +207,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
             }),
             // A remembered Reports search is resolved and opened by the listener that mounts for it below.
             rememberedReportsSearchKey ? undefined : reportsNavigation?.addListener('tabPress', openListedReportsSearch),
-            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
+            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (pressedMoreMenu.current.state === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
             ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
         ];
         return () => {
