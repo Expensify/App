@@ -1,0 +1,343 @@
+/* eslint-disable @typescript-eslint/naming-convention -- Onyx keys like 'GL Code' and email-keyed employee lists are not camelCase. */
+import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
+import {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
+import {getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';
+import type {ControlRuleSource} from '@libs/CopyPolicySettingsControlRules';
+import {getCollectTargetsToUpgrade, getControlOnlyLabelKeys} from '@libs/CopyPolicySettingsUtils';
+
+import CONST from '@src/CONST';
+import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
+
+import createRandomPolicy from '../utils/collections/policies';
+
+const usdTarget = {currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', isSubmit: false};
+const gbpTarget = {currency: 'GBP', ownerEmail: 'target-owner@test.com', isSubmit: false};
+
+const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
+
+function makeSource(policy: Record<string, unknown> = {}, categories?: PolicyCategories, tagLists?: PolicyTagLists): ControlRuleSource {
+    return {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- partial test fixture
+        policy: {id: '1', name: 'Source', type: CONST.POLICY.TYPE.CORPORATE, ...policy} as unknown as Policy,
+        categories,
+        tagLists,
+        collectTargets: [usdTarget],
+    };
+}
+
+function getReasons(source: ControlRuleSource, parts: Part[] = ALL_PARTS): string[] {
+    return getControlOnlyCopyReasons(source, parts).map(({reason}) => reason);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- partial test fixture
+const category = (fields: Record<string, unknown>) => ({Plain: {name: 'Plain', enabled: true, ...fields}}) as unknown as PolicyCategories;
+
+const tagList = (tags: Array<Record<string, unknown>>, name = 'Tag') => ({
+    name,
+    required: false,
+    orderWeight: 0,
+    tags: Object.fromEntries(tags.map((tag, index) => [`t${index}`, {name: `t${index}`, enabled: true, ...tag}])),
+});
+
+describe('getControlOnlyCopyReasons', () => {
+    it('returns nothing for a Control workspace that keeps the upgrade defaults', () => {
+        // Given a Control source that only holds the values the Control upgrade writes on its own, which a Collect workspace also has
+        const source = makeSource(
+            {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                autoApproval: {limit: 0, auditRate: 0.05},
+                employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.ADMIN}, 'b@test.com': {role: CONST.POLICY.ROLE.USER}},
+                taxRates: {taxes: {ID_TAX_RATE_1: {name: 'Rate', value: '5%', code: 'ID_TAX_RATE_1'}}},
+            },
+            category({'GL Code': '', maxExpenseAmount: CONST.DISABLED_MAX_EXPENSE_VALUE, maxAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE, areCommentsRequired: false}),
+            {Tag: tagList([{'GL Code': ''}])},
+        );
+
+        // When the Control-only reasons are collected for every part
+        const reasons = getReasons(source);
+
+        // Then none are reported, so copying a workspace nobody customized never asks for an upgrade
+        expect(reasons).toEqual([]);
+    });
+
+    it('returns nothing when the source is missing', () => {
+        // Given no source policy, as while the workspace is still loading
+        // When the Control-only reasons are collected
+        // Then none are reported, so the gate does not block on data that has not arrived
+        expect(getControlOnlyCopyReasons(undefined, ALL_PARTS)).toEqual([]);
+    });
+
+    it.each<[string, ControlRuleSource]>([
+        ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
+        ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: 'integrationAdmin'}}})],
+        [
+            'members.customRoles',
+            {
+                ...makeSource({ruleBotAccountID: 7, employeeList: {'rulebot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}),
+                ruleBotEmail: 'rulebot@test.com',
+                collectTargets: [{...usdTarget, ruleBotAccountID: 7}],
+            },
+        ],
+        ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
+        ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
+        ['workflows.autoApproval', makeSource({autoApproval: {limit: 10000}})],
+        ['workflows.autoPay', makeSource({areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
+        [
+            'workflows.autoPay',
+            {...makeSource({outputCurrency: 'GBP', areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}}), collectTargets: [usdTarget, gbpTarget]},
+        ],
+        ['categories.codes', makeSource({}, category({'GL Code': '6000'}))],
+        ['categories.codes', makeSource({}, category({'Payroll Code': 'P1'}))],
+        ['categories.codes', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'Payroll Code': 'P1'}))],
+        ['categories.limitsAndRequirements', makeSource({}, category({maxExpenseAmount: 5000}))],
+        ['categories.limitsAndRequirements', makeSource({}, category({maxAmountNoReceipt: 0}))],
+        ['categories.limitsAndRequirements', makeSource({}, category({areCommentsRequired: true}))],
+        ['categories.limitsAndRequirements', makeSource({}, category({areAttendeesRequired: true}))],
+        ['categories.limitsAndRequirements', makeSource({}, category({commentHint: 'Add a note'}))],
+        ['tags.glCodes', makeSource({}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
+        ['tags.multiLevel', makeSource({}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
+        ['tags.multiLevel', makeSource({connections: {exactOnline: {config: {credentialOwnerID: ''}}}}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
+        ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
+        ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
+        ['accounting.controlConnection', makeSource({connections: {rillet: {config: {subsidiaryID: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}}})],
+    ])('returns %s when the source uses it', (reason, source) => {
+        // Given a Control source that holds a value Collect has no way to set
+        // When the Control-only reasons are collected for every part
+        const reasons = getReasons(source);
+
+        // Then the matching reason is reported, because copying that value to a Collect workspace needs an upgrade
+        expect(reasons).toContain(reason);
+    });
+
+    it.each<[string, ControlRuleSource]>([
+        ['an audit rate without an auto-approval limit', makeSource({autoApproval: {limit: 0, auditRate: 0.5}})],
+        ['an older enabled flag without a limit, which the copy does not carry', makeSource({autoApproval: {auditRate: 0.5}, isAutoApprovalEnabled: true})],
+        ['a custom role held only by the Collect target owner', makeSource({employeeList: {'Target-Owner@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
+        [
+            'a custom role held only by the source RuleBot, which the copy drops',
+            {...makeSource({ruleBotAccountID: 7, employeeList: {'RuleBot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), ruleBotEmail: 'rulebot@test.com'},
+        ],
+        ['auto-pay with a limit but no bank account', makeSource({autoReimbursement: {limit: 10000}})],
+        [
+            'auto-pay after the bank account was disconnected, which keeps only the reimburser',
+            makeSource({areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {reimburser: 'reimburser@test.com'}}),
+        ],
+        ['advanced approval on a Submit workspace', makeSource({type: CONST.POLICY.TYPE.SUBMIT, approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
+        ['a connection with no company ID', makeSource({connections: {netsuite: {}}})],
+        [
+            'several tag levels synced by Exact Online once a grant is linked',
+            makeSource({connections: {exactOnline: {config: {credentialOwnerID: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
+        ],
+        ['a Collect-friendly connection', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}})],
+        [
+            'several tag levels synced by an accounting connection',
+            makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
+        ],
+        ['GL codes an integration imported on categories', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'GL Code': '6000'}))],
+        ['GL codes an integration imported on tags', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
+        ['an imported tax code that maps to itself', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: ['A']}}}})],
+        [
+            'leftovers of a downgrade on a Collect source',
+            makeSource({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL}, category({areAttendeesRequired: true})),
+        ],
+        ['auto-approval while approvals are optional', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, autoApproval: {limit: 10000}})],
+        ['auto-pay while workflows are off', makeSource({areWorkflowsEnabled: false, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
+        ['category GL codes while categories are off', makeSource({areCategoriesEnabled: false}, category({'GL Code': '6000'}))],
+        ['category limits while rules are off', makeSource({areRulesEnabled: false}, category({maxExpenseAmount: 5000}))],
+        ['required attendees while attendee tracking is off', makeSource({isAttendeeTrackingEnabled: false}, category({areAttendeesRequired: true}))],
+        ['tag GL codes while tags are off', makeSource({areTagsEnabled: false}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
+        [
+            'renamed tax codes while tax tracking is off',
+            makeSource({tax: {trackingEnabled: false}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}}),
+        ],
+        [
+            'a custom role copied to a Submit workspace, which turns every role into Editor',
+            {...makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), collectTargets: [{...usdTarget, isSubmit: true}]},
+        ],
+        ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
+    ])('ignores %s', (_description, source) => {
+        // Given a source whose value is a default, is switched off, or never reaches a Collect target
+        // When the Control-only reasons are collected for every part
+        const reasons = getReasons(source);
+
+        // Then nothing is reported, so the user is not asked to upgrade for a setting that would do nothing on Collect
+        expect(reasons).toEqual([]);
+    });
+
+    it('ignores deleted categories and tags', () => {
+        // Given a category and a tag with a GL code that were deleted while offline
+        const source = makeSource({}, category({'GL Code': '6000', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}), {
+            Tag: tagList([{'GL Code': '7000', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}]),
+        });
+
+        // When the Control-only reasons are collected
+        const reasons = getReasons(source);
+
+        // Then nothing is reported, because the copy leaves deleted items out
+        expect(reasons).toEqual([]);
+    });
+
+    it('only reports the selected parts', () => {
+        // Given a source that uses Control-only settings in two different parts
+        const source = makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED}, category({'GL Code': '6000'}));
+
+        // When only some parts are selected
+        const categoriesOnly = getReasons(source, ['categories']);
+        const unrelatedParts = getReasons(source, ['overview', 'currency']);
+
+        // Then only the selected parts report, so an unrelated setting cannot block the copy
+        expect(categoriesOnly).toEqual(['categories.codes']);
+        expect(unrelatedParts).toEqual([]);
+    });
+});
+
+describe('source data the copy sends', () => {
+    it('ignores a category limit that was removed while offline', () => {
+        // Given a category whose limit was cleared offline, so the old value stays with a queued field deletion
+        const categories = category({maxExpenseAmount: 5000, pendingFields: {maxExpenseAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+
+        // When the reasons are collected from the categories the copy sends
+        const reasons = getReasons(makeSource({}, buildCopyPolicySettingsCategories(categories)), ['categories']);
+
+        // Then nothing is reported, because the copy does not send the removed limit and an offline upgrade step would block the queued copy
+        expect(reasons).toEqual([]);
+    });
+
+    it('ignores a tag GL code that was removed while offline', () => {
+        // Given a tag whose GL code was cleared offline, so the old value stays with a queued field deletion
+        const tagLists = {Tag: tagList([{'GL Code': '7000', pendingFields: {'GL Code': CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}])};
+
+        // When the reasons are collected from the tag lists the copy sends
+        const reasons = getReasons(makeSource({}, undefined, buildCopyPolicySettingsTagLists(tagLists)), ['tags']);
+
+        // Then nothing is reported, for the same reason as for categories
+        expect(reasons).toEqual([]);
+    });
+});
+
+describe('auto-pay', () => {
+    const autoPaySource = {outputCurrency: 'USD', areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}};
+
+    it('is not reported when every Collect target is in another currency, because the copy skips it', () => {
+        // Given a USD source with auto-pay and a GBP Collect target
+        // When the reasons are collected
+        const reasons = getReasons({...makeSource(autoPaySource), collectTargets: [gbpTarget]});
+
+        // Then auto-pay is not reported, because the copy skips it for a different currency
+        expect(reasons).toEqual([]);
+    });
+
+    it('is reported for a target in another currency when the currency is copied first', () => {
+        // Given a GBP Collect target that receives the source currency in the same copy
+        const gbpPolicy = {...createRandomPolicy(2), type: CONST.POLICY.TYPE.TEAM, outputCurrency: 'GBP', owner: 'target-owner@test.com'};
+        const target = getCollectTarget(gbpPolicy, CONST.CURRENCY.USD, true);
+
+        // When the reasons are collected
+        const reasons = getReasons({...makeSource(autoPaySource), collectTargets: [target]});
+
+        // Then auto-pay is reported, because the target ends up in the source currency before the workflows are copied
+        expect(reasons).toContain('workflows.autoPay');
+    });
+
+    it('is not reported when a linked withdrawal account keeps the target currency', () => {
+        const linkedPolicy = {
+            ...createRandomPolicy(3),
+            type: CONST.POLICY.TYPE.TEAM,
+            outputCurrency: 'GBP',
+            achAccount: {bankAccountID: 5, accountNumber: '', routingNumber: '', addressName: '', bankName: '', reimburser: ''},
+        };
+        // Given a target with a linked withdrawal account, which blocks the currency change
+        const target = getCollectTarget(linkedPolicy, CONST.CURRENCY.USD, true);
+
+        // When the reasons are collected
+        const reasons = getReasons({...makeSource(autoPaySource), collectTargets: [target]});
+
+        // Then auto-pay is not reported, because the target keeps its own currency
+        expect(reasons).toEqual([]);
+    });
+
+    it('is reported when a Collect target shares the source currency', () => {
+        // Given Collect targets in the source currency and in another one
+        // When the reasons are collected
+        const reasons = getReasons({...makeSource(autoPaySource), collectTargets: [gbpTarget, usdTarget]});
+
+        // Then auto-pay is reported, because one target receives it
+        expect(reasons).toContain('workflows.autoPay');
+    });
+});
+
+describe('Control-only reasons in the upgrade gate', () => {
+    const collectTarget = createRandomPolicy(2, CONST.POLICY.TYPE.TEAM);
+    const controlTarget = createRandomPolicy(3, CONST.POLICY.TYPE.CORPORATE);
+
+    it('upgrades Collect targets for a part the source uses a Control-only setting in', () => {
+        // Given a source with a category GL code and one Collect and one Control target
+        const reasons = getControlOnlyCopyReasons(makeSource({}, category({'GL Code': '6000'})), ['categories']);
+
+        // When the targets to upgrade are chosen
+        const targets = getCollectTargetsToUpgrade([collectTarget, controlTarget], ['categories'], undefined, reasons);
+
+        // Then only the Collect target needs the upgrade
+        expect(targets).toEqual([collectTarget]);
+    });
+
+    it('does not upgrade when the source only has default settings', () => {
+        // Given a source whose categories hold no Control-only values
+        const reasons = getControlOnlyCopyReasons(makeSource({}, category({})), ['categories']);
+
+        // When the targets to upgrade are chosen
+        const targets = getCollectTargetsToUpgrade([collectTarget], ['categories'], undefined, reasons);
+
+        // Then no target needs the upgrade
+        expect(targets).toEqual([]);
+    });
+});
+
+describe('getControlOnlyLabelKeys', () => {
+    const collectTarget = createRandomPolicy(2, CONST.POLICY.TYPE.TEAM);
+
+    it('names the setting, not the part, when only a setting inside the part needs Control', () => {
+        // Given a source with an Auditor member, selecting the members part
+        const reasons = getControlOnlyCopyReasons(makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), ['members']);
+
+        // When the upgrade labels are built
+        const labelKeys = getControlOnlyLabelKeys([collectTarget], ['members'], undefined, reasons);
+
+        // Then the label names custom roles, because members themselves copy to Collect
+        expect(labelKeys).toEqual(['workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles']);
+    });
+
+    it('lists each setting the selected parts use', () => {
+        // Given a source that uses auto-approval and category GL codes
+        const source = makeSource({autoApproval: {limit: 10000}}, category({'GL Code': '6000'}));
+        const reasons = getControlOnlyCopyReasons(source, ['workflows', 'categories']);
+
+        // When the upgrade labels are built for both parts
+        const labelKeys = getControlOnlyLabelKeys([collectTarget], ['workflows', 'categories'], undefined, reasons);
+
+        // Then each setting is named once
+        expect(labelKeys).toEqual(['workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes']);
+    });
+
+    it('names the part when the part needs Control on its own', () => {
+        // Given a Control source selecting the rules part, which Collect cannot hold at all
+        const reasons = getControlOnlyCopyReasons(makeSource({autoApproval: {limit: 10000}}), ['rules']);
+
+        // When the upgrade labels are built
+        const labelKeys = getControlOnlyLabelKeys([collectTarget], ['rules'], undefined, reasons);
+
+        // Then the part name is shown, because no single setting inside it explains the upgrade
+        expect(labelKeys).toEqual(['workspace.common.rules']);
+    });
+
+    it('returns nothing when no target is Collect', () => {
+        // Given a source with a GL code and only a Control target
+        const reasons = getControlOnlyCopyReasons(makeSource({}, category({'GL Code': '6000'})), ['categories']);
+
+        // When the upgrade labels are built
+        const labelKeys = getControlOnlyLabelKeys([createRandomPolicy(3, CONST.POLICY.TYPE.CORPORATE)], ['categories'], undefined, reasons);
+
+        // Then there are no labels, because a Control target can hold every setting
+        expect(labelKeys).toEqual([]);
+    });
+});
