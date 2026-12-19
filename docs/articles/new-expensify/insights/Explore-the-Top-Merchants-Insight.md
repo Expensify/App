@@ -104,7 +104,7 @@ When you open **Explain** from a visualization, Concierge receives the selected 
 
 On a loaded visualization, select **More (⋮) > Download CSV** to download its data. You can also export the underlying expenses from **Spend**.
 
-[Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
+[Learn how to export expenses](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ## What other insights are available?
 

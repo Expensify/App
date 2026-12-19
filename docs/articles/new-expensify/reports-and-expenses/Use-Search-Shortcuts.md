@@ -9,7 +9,7 @@ internalScope: Audience is all members. Covers using search shortcuts on the Spe
 
 Search shortcuts on the **Spend** page apply pre-built filters that help you quickly find expense reports that need action. These shortcuts are automatically tailored to your role and show only the reports that require your attention.
 
-To create your own custom searches with advanced filtering, [learn how to use search operators](/articles/new-expensify/reports-and-expenses/Using-search-operators). 
+To create your own custom searches with advanced filtering, [learn how to use search operators](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze). 
 
 ---
 
@@ -60,4 +60,4 @@ Yes. Search shortcuts update in real time as reports are submitted, approved, pa
 
 ## Can I customize the search shortcuts?
 
-No. Search shortcuts are automatically generated. To create custom searches, [learn how to use search operators](/articles/new-expensify/reports-and-expenses/Using-search-operators). 
+No. Search shortcuts are automatically generated. To create custom searches, [learn how to use search operators](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze). 

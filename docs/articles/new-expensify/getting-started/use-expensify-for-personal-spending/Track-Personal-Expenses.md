@@ -98,7 +98,7 @@ On web:
 
 Learn more about [creating expenses](https://help.expensify.com/articles/new-expensify/reports-and-expenses/Create-an-Expense)
 
-View expenses in your Expense chat or the **Spend** page. [Export to CSV](https://help.expensify.com/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses) for tax or accountant use.
+View expenses in your Expense chat or the **Spend** page. [Export to a spreadsheet](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet) for tax or accountant use.
 
 ---
 

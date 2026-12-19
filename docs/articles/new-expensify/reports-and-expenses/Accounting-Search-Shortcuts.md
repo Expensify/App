@@ -30,7 +30,7 @@ Payments admins can use the **Cash accruals** and **Bank reconciliation** shortc
 3. Use filters like **Date**, **Feed**, or **Posted** to refine your view.
 4. Review the **Total** in the footer to understand the amount for that view.
 
-Once you’ve reviewed the expenses, you can export them to a CSV if you need to share or work with the data outside of Expensify. Learn how to [export expenses to a CSV](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses#how-to-export-multiple-expenses).
+Once you’ve reviewed the expenses, you can export them to a CSV if you need to share or work with the data outside of Expensify. Learn how to [export expenses to a CSV](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet#how-to-export-expenses-or-reports-to-a-spreadsheet).
 
 ---
 
