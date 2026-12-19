@@ -186,6 +186,19 @@ describe('Accounting subtabs', () => {
             expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT)]);
         });
 
+        it('should list Missing receipt and Missing coding as the Exceptions tabs', async () => {
+            // Given a user on Missing coding who also sees the other Accounting searches
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.MISSING_CODING, SEARCH_KEYS.OUT_OF_POLICY]);
+            mockCurrentSearch(SEARCH_KEYS.MISSING_CODING);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the page is titled Exceptions and lists both of its searches in subtab order
+            expect(screen.getByText(`title:${FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS}`)).toBeOnTheScreen();
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT), label(SEARCH_KEYS.MISSING_CODING)]);
+        });
+
         it('should title the Out of policy page Audit, with Out of policy as its only tab', async () => {
             // Given a user on Out of policy who also sees the other Accounting searches
             mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.OUT_OF_POLICY]);

@@ -172,6 +172,7 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.STATEMENTS, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.RECONCILIATION, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.SECTION.ACCOUNTING],
+            [SEARCH_KEYS.MISSING_CODING, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.TRIPS, FLAT_NAV.SECTION.TRAVEL],
         ])('should map %s to the %s section', (searchKey, expectedSectionID) => {
@@ -1118,6 +1119,7 @@ describe('FlatNavUtils', () => {
 
         it.each([
             [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS],
+            [SEARCH_KEYS.MISSING_CODING, FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS],
             [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT],
         ])('should map %s to the %s subtab', (searchKey, expectedSubtabID) => {
             // Given a search of the Exceptions or Audit subtab
@@ -1143,6 +1145,7 @@ describe('FlatNavUtils', () => {
                 SEARCH_KEYS.STATEMENTS,
                 SEARCH_KEYS.RECONCILIATION,
                 SEARCH_KEYS.MISSING_RECEIPT,
+                SEARCH_KEYS.MISSING_CODING,
                 SEARCH_KEYS.OUT_OF_POLICY,
             ]);
         });
