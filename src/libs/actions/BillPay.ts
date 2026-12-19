@@ -10,6 +10,7 @@ import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getReimbursableTotal} from '@libs/ReportUtils';
+import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -20,6 +21,9 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+
+import mergeAdditionalPayOnyxData from './IOU/mergeAdditionalPayOnyxData';
+import {getSearchPayOnyxData} from './Search';
 
 type PayBillParams = {
     /** The bill to pay */
@@ -45,9 +49,15 @@ type PayBillParams = {
 
     /** The approval workflow rules, which the optimistic next step reads */
     rules: OnyxCollection<Rule>;
+
+    /** Hash of the Search snapshot to update when the user pays from Search */
+    searchHash?: number;
+
+    /** Key of the Search the user pays from */
+    searchKey?: SearchKey;
 };
 
-function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCurrencyDecimals, delegateAccountID, isTrackIntentUser, rules}: PayBillParams) {
+function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCurrencyDecimals, delegateAccountID, isTrackIntentUser, rules, searchHash, searchKey}: PayBillParams) {
     const isMarkedAsPaid = paymentMethodType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE;
     if (!report || !isBillReport(report) || (!isMarkedAsPaid && !bankAccountID)) {
         Log.warn('[BillPay] Not paying the bill, because the bill or the bank account for an ACH payment is missing', {reportID: report?.reportID, paymentMethodType});
@@ -163,7 +173,8 @@ function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCu
         amount: Math.abs(total),
         ...(isMarkedAsPaid ? {} : {bankAccountID}),
     };
-    write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, onyxData);
+    const searchData = searchHash ? getSearchPayOnyxData(searchHash, report.reportID, searchKey) : undefined;
+    write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, mergeAdditionalPayOnyxData(onyxData, searchData));
 }
 
 /** Dismisses the error that a failed payment left on the bill's Pay button. */

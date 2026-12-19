@@ -37,6 +37,10 @@ type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
+        bill: 'Eingangsrechnung',
+        bills: 'Eingangsrechnungen',
+        payBills: ({count}) => ({one: '1 Rechnung bezahlen', other: `${count} Rechnungen bezahlen`}),
+        approveBills: ({count}) => ({one: '1 Rechnung genehmigen', other: `${count} Rechnungen genehmigen`}),
         billCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         billSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,

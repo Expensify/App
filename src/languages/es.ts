@@ -22,6 +22,10 @@ import type {AllConnectionName, ReportNextStepMessageParams, PolicyConnectionSyn
 import type {TranslationDeepObject} from './types';
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
+        bill: 'Factura por pagar',
+        bills: 'Facturas por pagar',
+        payBills: ({count}) => ({one: 'Pagar 1 factura', other: `Pagar ${count} facturas`}),
+        approveBills: ({count}) => ({one: 'Aprobar 1 factura', other: `Aprobar ${count} facturas`}),
         billCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,
         billSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
         invoiceCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,

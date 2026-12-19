@@ -10,6 +10,7 @@ import useBulkPayOptions from '@hooks/useBulkPayOptions';
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
 import type {SearchHeaderOptionValue} from '@hooks/useSearchBulkActions';
 
+import {payBill} from '@libs/actions/BillPay';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest';
@@ -41,6 +42,10 @@ jest.mock('@libs/actions/IOU/PayMoneyRequest', () => ({
     payMoneyRequest: jest.fn(),
     payInvoice: jest.fn(),
     getBankAccountToSetUpBeforePaying: jest.requireActual<typeof PayMoneyRequestActions>('@libs/actions/IOU/PayMoneyRequest').getBankAccountToSetUpBeforePaying,
+}));
+
+jest.mock('@libs/actions/BillPay', () => ({
+    payBill: jest.fn(),
 }));
 
 // On iOS the offline modal is deferred until the payment popover finishes dismissing (via TransitionTracker),
@@ -815,6 +820,42 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
             false,
             expect.objectContaining({reportID: '1', isItemInvoice: true}),
         );
+    });
+
+    it('marks a bill as paid without a parent chat when paying in bulk', async () => {
+        // Given a payable bill, which has no parent chat report
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1'});
+        mockSelectedReports = [makeSelectedReport({chatReportID: undefined})];
+
+        // When the user selects Mark as paid from the bulk Pay menu
+        await selectBulkPay();
+
+        // Then the bill should use the bill payment action instead of the money request action
+        expect(payBill).toHaveBeenCalledWith(
+            expect.objectContaining({
+                report: expect.objectContaining({reportID: '1', type: CONST.REPORT.TYPE.BILL}),
+                paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                bankAccountID: undefined,
+                searchHash: 12345,
+            }),
+        );
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not pay a bill in another currency by ACH when paying in bulk', async () => {
+        // Given a EUR bill on a workspace with a business bank account, paid with that account
+        const BANK_ACCOUNT_ID = 1;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {achAccount: {bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN}});
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID}}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1', currency: 'EUR'});
+        mockSelectedReports = [makeSelectedReport({chatReportID: undefined})];
+        jest.mocked(getLastPolicyPaymentMethod).mockReturnValue(CONST.IOU.PAYMENT_TYPE.VBBA);
+
+        // When the user pays the selection in bulk
+        await selectBulkPay();
+
+        // Then the bill is skipped, because ReimburseReport pays bills by ACH only in USD
+        expect(payBill).not.toHaveBeenCalled();
     });
 
     it('skips a report when the chat is not loaded and no chatReportID is available', async () => {

@@ -45,6 +45,10 @@ type AllCountries = Record<Country, string>;
 
 const translations = {
     billPay: {
+        bill: 'Bill',
+        bills: 'Bills',
+        payBills: ({count}: {count: number}) => ({one: 'Pay 1 bill', other: `Pay ${count} bills`}),
+        approveBills: ({count}: {count: number}) => ({one: 'Approve 1 bill', other: `Approve ${count} bills`}),
         billCreated: ({sender}: {sender: string}) => `created this bill on behalf of ${sender}`,
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,

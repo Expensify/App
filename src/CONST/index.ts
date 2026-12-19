@@ -9115,6 +9115,7 @@ const CONST = {
         DATA_TYPES: {
             EXPENSE: 'expense',
             EXPENSE_REPORT: 'expense-report',
+            BILL: 'bill',
             INVOICE: 'invoice',
             TASK: 'task',
             TRIP: 'trip',
@@ -10277,6 +10278,9 @@ const CONST = {
             MY_EXPENSES: 'myExpenses',
             REPORTS: 'reports',
             MY_REPORTS: 'myReports',
+            BILLS: 'bills',
+            BILLS_APPROVE: 'billsApprove',
+            BILLS_PAY: 'billsPay',
             SUBMIT: 'submit',
             APPROVE: 'approve',
             PAY: 'pay',

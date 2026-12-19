@@ -1,6 +1,7 @@
 import BaseWidgetItem from '@components/BaseWidgetItem';
 import WidgetContainer from '@components/WidgetContainer';
 
+import useBillPayCounts from '@hooks/useBillPayCounts';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -12,12 +13,16 @@ import {startHomeTodoReview} from '@libs/actions/HomeTodoReview';
 import {setHasSeenForYouTodo} from '@libs/actions/Todos';
 import {getHomeTodoReportRoute} from '@libs/HomeTodoReviewUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import type {SearchKey} from '@libs/SearchKeyUtils';
+import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 
 import useTimeSensitiveItems from '@pages/home/TimeSensitiveSection/useTimeSensitiveItems';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import {hasCompletedGuidedSetupFlowSelector} from '@src/selectors/Onboarding';
+import {accountIDSelector} from '@src/selectors/Session';
 import type {HomeTodoSearchKey} from '@src/types/onyx';
 
 import {useIsFocused} from '@react-navigation/native';
@@ -46,6 +51,8 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
     const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused, true);
+    const {billsToApprove: billApproveCount, billsToPay: billPayCount} = useBillPayCounts();
+    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
     const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding);
@@ -73,6 +80,16 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
         }
         startHomeTodoReview(searchKey, reportIDs);
         Navigation.navigate(getHomeTodoReportRoute(firstReportID, shouldUseNarrowLayout));
+    };
+
+    // Bills have no report review flow, so their tasks open the matching Spend > Bills search.
+    const createBillSearchHandler = (action: string, queryParams: Record<string, unknown>, searchKey: SearchKey) => () => {
+        Navigation.navigate(
+            ROUTES.SEARCH_ROOT.getRoute({
+                query: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action, ...queryParams}),
+                searchKey,
+            }),
+        );
     };
 
     const todoItems = [
@@ -142,8 +159,6 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
         },
     ].filter((item) => item.count > 0);
 
-    const hasAnyTodos = todoItems.length > 0;
-
     const forYouRows: React.ReactNode[] = todoItems.map(({key, count, icon, translationKey, handler, buttonVariant, sentryLabel, buttonSentryLabel}) => (
         <BaseWidgetItem
             key={key}
@@ -156,6 +171,38 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
             buttonVariant={buttonVariant ?? CONST.BUTTON_VARIANT.SUCCESS}
         />
     ));
+
+    if (billApproveCount > 0) {
+        forYouRows.push(
+            <BaseWidgetItem
+                key="billsApprove"
+                sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.APPROVE_BILLS}
+                buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.APPROVE_BILLS}
+                icon={icons.ThumbsUp}
+                title={translate('billPay.approveBills', {count: billApproveCount})}
+                ctaText={translate('homePage.forYouSection.begin')}
+                onCtaPress={createBillSearchHandler(CONST.SEARCH.ACTION_FILTERS.APPROVE, {to: [`${accountID}`]}, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE)}
+                buttonVariant={CONST.BUTTON_VARIANT.SUCCESS}
+            />,
+        );
+    }
+
+    if (billPayCount > 0) {
+        forYouRows.push(
+            <BaseWidgetItem
+                key="billsPay"
+                sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.PAY_BILLS}
+                buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.PAY_BILLS}
+                icon={icons.MoneyBag}
+                title={translate('billPay.payBills', {count: billPayCount})}
+                ctaText={translate('homePage.forYouSection.begin')}
+                onCtaPress={createBillSearchHandler(CONST.SEARCH.ACTION_FILTERS.PAY, {payer: accountID?.toString()}, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY)}
+                buttonVariant={CONST.BUTTON_VARIANT.SUCCESS}
+            />,
+        );
+    }
+
+    const hasAnyTodos = forYouRows.length > 0;
 
     // Persist a one-time flag the first time a to-do appears so the section stays visible even when later empty.
     useEffect(() => {
