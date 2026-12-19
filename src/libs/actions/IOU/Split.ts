@@ -343,6 +343,11 @@ type SplitBillWithDraftParams = SplitBillActionsParams & {
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
+type SplitBillWithPolicyDraftParams = SplitBillWithDraftParams & {
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
+};
+
 /**
  * @param amount - always in smallest currency unit
  * @param existingSplitChatReportID - Either a group DM or a expense chat
@@ -384,7 +389,8 @@ function splitBill({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     existingTransactionDraft,
-}: SplitBillWithDraftParams) {
+    policyDraft,
+}: SplitBillWithPolicyDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
         participants,
@@ -424,6 +430,7 @@ function splitBill({
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         existingTransactionDraft,
+        policyDraft,
     });
 
     const parameters: SplitBillParams = {

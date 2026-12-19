@@ -417,6 +417,7 @@ describe('split expense', () => {
                 splitBill(
                     // TODO: Migrate after the backend accepts accountIDs
                     {
+                        policyDraft: undefined,
                         existingTransactionDraft: undefined,
                         personalDetailsByLogins: mockPersonalDetailsByLogins,
                         isVendorMatchingBetaEnabled: false,
@@ -758,6 +759,7 @@ describe('split expense', () => {
 
         // When the user split bill on the workspace
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -815,6 +817,7 @@ describe('split expense', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {reportID: workspaceReportID, isOwnPolicyExpenseChat: true});
 
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -846,6 +849,7 @@ describe('split expense', () => {
         expect(await getOnyxValue(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE)).toHaveProperty('isFirstQuickAction', true);
 
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -884,6 +888,7 @@ describe('split expense', () => {
         await Onyx.set(ONYXKEYS.RECENTLY_USED_CURRENCIES, initialCurrencies);
 
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -927,6 +932,7 @@ describe('split expense', () => {
 
         // When the user split bill twice on the DM
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -956,6 +962,7 @@ describe('split expense', () => {
         await waitForBatchedUpdates();
 
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -1031,6 +1038,7 @@ describe('split expense', () => {
 
         // When doing a distance split expense
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: {
                 ...draftTransaction,
                 transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
@@ -1083,6 +1091,7 @@ describe('split expense', () => {
 
         // When doing a manual split expense
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -1145,6 +1154,7 @@ describe('split expense', () => {
 
         // When the user split bill on the group chat
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -1210,6 +1220,7 @@ describe('split expense', () => {
 
         // When doing a split bill
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -1506,6 +1517,66 @@ describe('split expense', () => {
         });
     });
 
+    it('creates a submitted expense report when splitting in a workspace chat whose workspace draft has instant submit enabled', async () => {
+        // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+        const policyID = 'split_bill_policy_draft';
+        const expenseChatReportID = rand64();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReportID}`, {
+            reportID: expenseChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            policyID,
+            isOwnPolicyExpenseChat: true,
+            participants: {[RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+        });
+        await waitForBatchedUpdates();
+        const policyDraft = createMock<Policy>({
+            id: policyID,
+            type: CONST.POLICY.TYPE.TEAM,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        // When a bill is split in that chat without the ASAP submit beta
+        splitBill({
+            policyDraft,
+            existingTransactionDraft: undefined,
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants: [{reportID: expenseChatReportID, policyID, isPolicyExpenseChat: true}],
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            existingSplitChatReportID: expenseChatReportID,
+            amount: 100,
+            comment: '',
+            currency: CONST.CURRENCY.USD,
+            merchant: 'test',
+            created: '',
+            isASAPSubmitBetaEnabled: false,
+            transactionViolations: {},
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+            participantsPolicyTags: {},
+            rules: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the new expense report for the workspace is submitted right away, because instant submit comes from the draft workspace settings
+        const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+        const expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report.policyID === policyID);
+        expect(expenseReport).toMatchObject({
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+    });
+
     it('should calculate proportional convertedAmount for split transactions with foreign currency', async () => {
         jest.setTimeout(10 * 1000);
 
@@ -1695,6 +1766,7 @@ describe('split expense', () => {
 
         // When splitting a bill with explicit personalDetails
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: testPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
@@ -1761,6 +1833,7 @@ describe('split expense', () => {
 
         // When splitting a bill among multiple participants with explicit personalDetails
         splitBill({
+            policyDraft: undefined,
             existingTransactionDraft: undefined,
             personalDetailsByLogins: participantPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
