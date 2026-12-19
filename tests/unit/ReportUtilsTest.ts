@@ -35758,6 +35758,49 @@ describe('buildOptimisticModifiedExpenseReportAction sets delegateAccountID', ()
     });
 });
 
+describe('buildOptimisticModifiedExpenseReportAction newest thread action', () => {
+    const THREAD_REPORT_ID = 'modified-expense-whisper-thread';
+    const WHISPER_TARGET_ACCOUNT_ID = 959;
+
+    afterEach(async () => {
+        jest.useRealTimers();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, null);
+        await waitForBatchedUpdates();
+    });
+
+    it('places the edit after an expense whispered in the thread only for the account it is whispered to', async () => {
+        const olderComment: ReportAction = {
+            reportActionID: 'olderComment',
+            reportID: THREAD_REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2026-10-14 12:00:00.000',
+            message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+        };
+        const whisperedExpense: ReportAction = {
+            reportActionID: 'whisperedExpense',
+            reportID: THREAD_REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2026-10-14 12:05:00.000',
+            message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+        };
+
+        // Given a thread with a comment and a newer expense whispered to one account, while the device clock is behind both
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[olderComment.reportActionID]: olderComment, [whisperedExpense.reportActionID]: whisperedExpense});
+        await waitForBatchedUpdates();
+        jest.useFakeTimers({now: new Date('2026-10-14T11:00:00.000Z')});
+        const thread = {reportID: THREAD_REPORT_ID};
+
+        // When an edit is built for a given account
+        const buildFor = (accountID: number) => buildOptimisticModifiedExpenseReportAction(thread, undefined, {}, false, undefined, undefined, undefined, false, accountID, accountID);
+
+        // Then for the whisper's target, the edit comes right after the whispered expense
+        expect(buildFor(WHISPER_TARGET_ACCOUNT_ID).created).toBe('2026-10-14 12:05:00.001');
+
+        // Then for anyone else, the edit comes right after the comment, because the expense is whispered to someone else
+        expect(buildFor(WHISPER_TARGET_ACCOUNT_ID + 1).created).toBe('2026-10-14 12:00:00.001');
+    });
+});
+
 describe.each([false, true])('buildOptimisticModifiedExpenseReportAction clock skew, newest first: %s', (isNewestFirst) => {
     afterEach(async () => {
         jest.useRealTimers();

@@ -981,6 +981,131 @@ describe('actions/Transaction', () => {
             expect(updated?.modifiedMerchant).toContain('mi');
         });
 
+        it('places the rate change in the expense thread after an expense whispered there only for the account it is whispered to', async () => {
+            const policyID = generatePolicyID();
+            const distanceCustomUnitID = 'CU_DISTANCE';
+            const workspaceRateID = 'RATE_GBP';
+            const mockPolicy: Policy = {
+                ...createRandomPolicy(3, CONST.POLICY.TYPE.TEAM, 'Distance Workspace'),
+                id: policyID,
+                outputCurrency: CONST.CURRENCY.USD,
+                customUnits: {
+                    [distanceCustomUnitID]: {
+                        customUnitID: distanceCustomUnitID,
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        enabled: true,
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {
+                            [workspaceRateID]: {customUnitRateID: workspaceRateID, currency: 'GBP', rate: 200, enabled: true, name: 'Default Rate', subRates: []},
+                        },
+                    },
+                },
+            };
+            const sourceReportID = 'whisper-source-report';
+            const threadReportID = 'whisper-expense-thread';
+            const transactionID = 'txn-distance-whisper-move';
+            const transaction: Transaction = {
+                transactionID,
+                reportID: sourceReportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: '10.00 mi @ $1.00 / mi',
+                created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitRateID: 'rate-not-on-destination-workspace',
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        quantity: 10,
+                    },
+                },
+            };
+            const iouAction: ReportAction = {
+                reportActionID: 'whisper-move-iou-action',
+                reportID: sourceReportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2026-01-01 10:00:00.000',
+                childReportID: threadReportID,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- changeTransactionsReport finds the expense's action by the transaction ID read through getOriginalMessage, which needs this field
+                originalMessage: {IOUTransactionID: transactionID, IOUReportID: sourceReportID, amount: 1000, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                message: [{type: 'COMMENT', html: '$10.00', text: '$10.00'}],
+            };
+            const threadComment: ReportAction = {
+                reportActionID: 'whisper-thread-comment',
+                reportID: threadReportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2099-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+            };
+            const whisperedExpense: ReportAction = {
+                reportActionID: 'whisper-thread-expense',
+                reportID: threadReportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2099-01-01 12:05:00.000',
+                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
+            };
+            const destinationReport = {
+                reportID: 'whisper-dest-expense-report',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID,
+                chatReportID: 'whisper-dest-chat-report',
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            } as Report;
+
+            const moveAsAndReadRateChangeCreated = async (accountID: number) => {
+                // Given a distance expense whose thread has a comment and a newer expense whispered to one account, both later than the device clock
+                await Onyx.clear();
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, mockPolicy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${sourceReportID}`, {
+                    reportID: sourceReportID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    policyID,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                });
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`, destinationReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceReportID}`, {[iouAction.reportActionID]: iouAction});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {
+                    [threadComment.reportActionID]: threadComment,
+                    [whisperedExpense.reportActionID]: whisperedExpense,
+                });
+                await waitForBatchedUpdates();
+
+                // When a given account moves it to an open report on a workspace without its distance rate
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled: false,
+                    transactionIDs: [transactionID],
+                    isASAPSubmitBetaEnabled: false,
+                    accountID,
+                    email: RORY_EMAIL,
+                    currentUserPersonalDetails,
+                    newReport: destinationReport,
+                    policy: mockPolicy,
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                    policyTagList: undefined,
+                    transactionViolations: {},
+                    personalPolicyOutputCurrency: 'EUR',
+                    reports: undefined,
+                    isTrackIntentUser: false,
+                    cardList: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                const threadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`);
+                return Object.values(threadActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE)?.created;
+            };
+
+            // Then for the whisper's target, the rate change comes right after the whispered expense
+            expect(await moveAsAndReadRateChangeCreated(RORY_ACCOUNT_ID)).toBe('2099-01-01 12:05:00.001');
+
+            // Then for anyone else, the rate change comes right after the comment, because the expense is whispered to someone else
+            expect(await moveAsAndReadRateChangeCreated(CARLOS_ACCOUNT_ID)).toBe('2099-01-01 12:00:00.001');
+        });
+
         it('does not save Search row display fields on the moved transaction', async () => {
             // Given an unreported expense selected from Search, which hands over the whole row item with its display-only fields
             const policyID = generatePolicyID();
