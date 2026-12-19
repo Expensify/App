@@ -5,6 +5,8 @@ import useTravelBookingDecision from '@hooks/useTravelBookingDecision';
 import {approveTravelBookings, rejectTravelBooking} from '@libs/actions/Travel';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getOriginalMessage} from '@libs/ReportActionsUtils';
+import {isActionOfType} from '@libs/ReportActionTypeGuards';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
 
 import CONST from '@src/CONST';
@@ -89,7 +91,11 @@ describe('Travel booking decisions', () => {
         await applyOnyxData('optimisticData');
 
         // Then only that booking is sent, and it shows approved and pending before the server answers
-        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, {reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify([HOTEL_PNR_ID])}, expect.anything());
+        expect(mockWrite).toHaveBeenCalledWith(
+            WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS,
+            expect.objectContaining({reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify([HOTEL_PNR_ID])}),
+            expect.anything(),
+        );
         let reportNameValuePairs = await getOnyxValue(reportNameValuePairsKey);
         expect(reportNameValuePairs?.tripData?.bookingApprovalState?.[HOTEL_PNR_ID]).toMatchObject({status: 'approved', pendingAction: 'update'});
 
@@ -154,9 +160,9 @@ describe('Travel booking decisions', () => {
         await applyOnyxData('optimisticData');
 
         // Then the reason shows in the trip room as a pending comment with the ID that was sent, so the backend's comment replaces it
-        const [reasonReportActionID = ''] = Object.keys((await getOnyxValue(reportActionsKey)) ?? {});
-        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_TRAVEL_BOOKING, expect.objectContaining({reasonReportActionID}), expect.anything());
-        expect((await getOnyxValue(reportActionsKey))?.[reasonReportActionID]).toMatchObject({
+        const reasonReportAction = Object.values((await getOnyxValue(reportActionsKey)) ?? {}).find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT);
+        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_TRAVEL_BOOKING, expect.objectContaining({reasonReportActionID: reasonReportAction?.reportActionID}), expect.anything());
+        expect(reasonReportAction).toMatchObject({
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             message: [expect.objectContaining({text: 'Too expensive'})],
@@ -167,7 +173,8 @@ describe('Travel booking decisions', () => {
         await applyOnyxData('failureData');
 
         // Then the comment goes away with it, since the booking is outstanding again
-        expect((await getOnyxValue(reportActionsKey))?.[reasonReportActionID]).toBeUndefined();
+        const reportActionsAfterFailure = Object.values((await getOnyxValue(reportActionsKey)) ?? {});
+        expect(reportActionsAfterFailure.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT)).toBeUndefined();
     });
 
     it.each([
@@ -182,9 +189,85 @@ describe('Travel booking decisions', () => {
         rejectTravelBooking({tripRoomReport, tripData, currentUserAccountID: APPROVER_ACCOUNT_ID}, HOTEL_PNR_ID, reason);
         await applyOnyxData('optimisticData');
 
-        // Then nothing is posted, so no comment ID is sent and the trip room has no comment
-        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_TRAVEL_BOOKING, {reportID: TRIP_ROOM_ID, pnrID: HOTEL_PNR_ID}, expect.anything());
-        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TRIP_ROOM_ID}`)).toBeUndefined();
+        // Then nothing is posted, so no comment ID is sent and the trip room only gets the decision message
+        const params = mockWrite.mock.calls.at(0)?.[1];
+        expect(params).toMatchObject({reportID: TRIP_ROOM_ID, pnrID: HOTEL_PNR_ID});
+        expect(params).not.toHaveProperty('reason');
+        expect(params).not.toHaveProperty('reasonReportActionID');
+        const reportActions = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TRIP_ROOM_ID}`)) ?? {});
+        expect(reportActions.map((action) => action.actionName)).toEqual([CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION]);
+    });
+
+    it('posts a decision message for each approved booking right away, and removes them when the approval fails', async () => {
+        // Given an approver with two outstanding bookings
+        const tripData = buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+        await setUpTrip(tripData);
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TRIP_ROOM_ID}` as const;
+        const bookingTitles = {[HOTEL_PNR_ID]: '2 nights in Oslo', [FLIGHT_PNR_ID]: 'Flight to Oslo'};
+
+        // When they approve both
+        approveTravelBookings({tripRoomReport, tripData, currentUserAccountID: APPROVER_ACCOUNT_ID, bookingTitles}, [HOTEL_PNR_ID, FLIGHT_PNR_ID]);
+        await applyOnyxData('optimisticData');
+
+        // Then the trip room shows a pending message from the approver for each booking, under the IDs sent to the backend so its messages replace them
+        let reportActions = await getOnyxValue(reportActionsKey);
+        const decisionActions = Object.values(reportActions ?? {}).filter((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION));
+        expect(decisionActions).toHaveLength(2);
+        expect(decisionActions.map((action) => getOriginalMessage(action))).toEqual(
+            expect.arrayContaining([
+                {pnrID: HOTEL_PNR_ID, bookingTitle: '2 nights in Oslo', decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED},
+                {pnrID: FLIGHT_PNR_ID, bookingTitle: 'Flight to Oslo', decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED},
+            ]),
+        );
+        for (const action of decisionActions) {
+            expect(action).toMatchObject({actorAccountID: APPROVER_ACCOUNT_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+        }
+        const getDecisionReportActionID = (pnrID: string) =>
+            Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION) && getOriginalMessage(action)?.pnrID === pnrID)
+                ?.reportActionID;
+        expect(mockWrite).toHaveBeenCalledWith(
+            WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS,
+            expect.objectContaining({
+                optimisticReportActionIDs: JSON.stringify({[HOTEL_PNR_ID]: getDecisionReportActionID(HOTEL_PNR_ID), [FLIGHT_PNR_ID]: getDecisionReportActionID(FLIGHT_PNR_ID)}),
+            }),
+            expect.anything(),
+        );
+
+        // When the approval fails
+        await applyOnyxData('failureData');
+
+        // Then the messages go away, since the bookings are outstanding again
+        reportActions = await getOnyxValue(reportActionsKey);
+        expect(Object.keys(reportActions ?? {})).toHaveLength(0);
+    });
+
+    it('posts the rejection message before the reason comment, and keeps it once the server confirms', async () => {
+        // Given an approver with an outstanding flight
+        const tripData = buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+        await setUpTrip(tripData);
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TRIP_ROOM_ID}` as const;
+
+        // When they reject it with a reason
+        rejectTravelBooking({tripRoomReport, tripData, currentUserAccountID: APPROVER_ACCOUNT_ID, bookingTitles: {[FLIGHT_PNR_ID]: 'Flight to Oslo'}}, FLIGHT_PNR_ID, 'Too expensive');
+        await applyOnyxData('optimisticData');
+
+        // Then the rejection message is sent with its ID and reads before the reason, like a rejected expense
+        const reportActions = Object.values((await getOnyxValue(reportActionsKey)) ?? {});
+        const decisionAction = reportActions.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION);
+        const reasonAction = reportActions.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT);
+        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_TRAVEL_BOOKING, expect.objectContaining({optimisticReportActionID: decisionAction?.reportActionID}), expect.anything());
+        expect(decisionAction).toMatchObject({
+            originalMessage: {pnrID: FLIGHT_PNR_ID, bookingTitle: 'Flight to Oslo', decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED},
+        });
+        expect((decisionAction?.created ?? '') < (reasonAction?.created ?? '')).toBe(true);
+
+        // When the server confirms
+        await applyOnyxData('successData');
+
+        // Then the message stays and stops showing as pending
+        const confirmedDecisionAction = Object.values((await getOnyxValue(reportActionsKey)) ?? {}).find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION);
+        expect(confirmedDecisionAction).toBeDefined();
+        expect(confirmedDecisionAction?.pendingAction).toBeFalsy();
     });
 
     it('puts the trip back to outstanding when the first of two back-to-back approvals fails', async () => {
@@ -238,7 +321,11 @@ describe('Travel booking decisions', () => {
         result.current.approveBookings([HOTEL_PNR_ID, FLIGHT_PNR_ID]);
 
         // Then both bookings are sent and no offline message shows
-        expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, {reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify([HOTEL_PNR_ID, FLIGHT_PNR_ID])}, expect.anything());
+        expect(mockWrite).toHaveBeenCalledWith(
+            WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS,
+            expect.objectContaining({reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify([HOTEL_PNR_ID, FLIGHT_PNR_ID])}),
+            expect.anything(),
+        );
         expect(mockShowDecisionModal).not.toHaveBeenCalled();
     });
 });
