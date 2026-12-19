@@ -22,7 +22,7 @@ import type {
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as CardUtils from '@libs/CardUtils';
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
-import parseCSVDate, {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
+import parseCSVDate, {createCSVCalendarDateValidator} from '@libs/CSVDateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
@@ -1455,16 +1455,11 @@ function importCSVCompanyCards({
     existingInstanceID,
 }: ImportCSVCompanyCardsData): Promise<ImportFinalModal> {
     const originalTransactionDateIndex = getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE);
-    const dateColumnIndexes = [getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.POSTED_DATE), originalTransactionDateIndex].filter((index) => index >= 0);
+    const dateColumns = [getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.POSTED_DATE), originalTransactionDateIndex]
+        .filter((index) => index >= 0)
+        .map((index) => ({index, isInvalidDate: createCSVCalendarDateValidator(index === originalTransactionDateIndex)}));
     // Company-card imports include a header. Reject invalid data rows before the raw CSV reaches backend date parsing.
-    const hasInvalidDate = csvData.some(
-        (row, rowIndex) =>
-            rowIndex > 0 &&
-            dateColumnIndexes.some((index) => {
-                const value = row.at(index)?.trim();
-                return !!value && hasInvalidCSVCalendarDate(value, index === originalTransactionDateIndex);
-            }),
-    );
+    const hasInvalidDate = csvData.some((row, rowIndex) => rowIndex > 0 && dateColumns.some(({index, isInvalidDate}) => isInvalidDate(row.at(index))));
     if (hasInvalidDate) {
         return Promise.resolve(getImportFailedFinalModal());
     }
