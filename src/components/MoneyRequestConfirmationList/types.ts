@@ -108,9 +108,6 @@ type MoneyRequestConfirmationListProps = {
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
 
-    /** Called when the user confirms a valid expense, right before `onConfirm` or `onSendMoney` runs */
-    onSubmitWillStart?: () => void;
-
     /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
     onActiveFieldChange?: OnActiveFieldChange;
 

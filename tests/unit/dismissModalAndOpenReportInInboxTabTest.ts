@@ -1,4 +1,5 @@
 import {mergeExpenseAddedGrowlTransactionIDs} from '@libs/actions/Transaction';
+import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
 import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismissModalAndOpenReportInInboxTab';
 import type isReportOpenInRHP from '@libs/Navigation/helpers/isReportOpenInRHP';
 import Navigation from '@libs/Navigation/Navigation';
@@ -108,5 +109,35 @@ describe('dismissModalAndOpenReportInInboxTab', () => {
 
         // Then the pending growl is kept
         expect(mergeExpenseAddedGrowlTransactionIDs).not.toHaveBeenCalled();
+    });
+
+    describe('discard prompt mute', () => {
+        let muteStatesWhenClosing: boolean[];
+
+        const recordMuteStateWhenClosing = () => {
+            muteStatesWhenClosing.push(isFlowDiscardPromptSuppressed());
+        };
+
+        beforeEach(() => {
+            releaseFlowDiscardPromptSuppression();
+            muteStatesWhenClosing = [];
+            jest.mocked(Navigation.dismissModalWithReport).mockImplementation(recordMuteStateWhenClosing);
+        });
+
+        afterEach(() => {
+            releaseFlowDiscardPromptSuppression();
+        });
+
+        it('mutes the prompt before opening the report in the Inbox', () => {
+            // Given the expense was created for a report that isn't open in the RHP, so the flow closes and the report opens
+            const reportID = 'report-123';
+
+            // When the flow is closed after the expense was created
+            dismissModalAndOpenReportInInboxTab(reportID, undefined, false);
+
+            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a created expense
+            expect(Navigation.dismissModalWithReport).toHaveBeenCalledWith({reportID});
+            expect(muteStatesWhenClosing).toEqual([true]);
+        });
     });
 });

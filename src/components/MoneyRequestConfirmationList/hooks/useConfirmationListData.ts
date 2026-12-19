@@ -80,7 +80,6 @@ function useConfirmationListDataWithPolicy({
     isScanRequest: isScanRequestProp = false,
     distanceState,
     onUnsavedAmountInputChange,
-    onSubmitWillStart,
     isDiscardModalVisible,
     onActiveFieldChange,
 }: UseConfirmationListDataParams): ConfirmationListData {
@@ -298,18 +297,8 @@ function useConfirmationListDataWithPolicy({
         revealFieldErrors,
         setDidConfirmSplit,
         showDelegateNoAccessModal,
-        onConfirm:
-            onConfirm &&
-            (() => {
-                onSubmitWillStart?.();
-                return onConfirm();
-            }),
-        onSendMoney:
-            onSendMoney &&
-            ((paymentMethod) => {
-                onSubmitWillStart?.();
-                return onSendMoney(paymentMethod);
-            }),
+        onConfirm,
+        onSendMoney,
     });
 
     const amountDisplay = {amount: amountToBeUsed, formattedAmount, formattedAmountPerAttendee};
