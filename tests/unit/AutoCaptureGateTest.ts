@@ -1,9 +1,12 @@
 import {
+    AUTO_CAPTURE_GUIDANCE,
     AUTO_CAPTURE_PHASE,
     getNextAutoCaptureGate,
+    getNextAutoCaptureGuidanceState,
     getQuadArea,
     getVisiblePreviewArea,
     IDLE_AUTO_CAPTURE_GATE,
+    INITIAL_AUTO_CAPTURE_GUIDANCE_STATE,
 } from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
 import type {AutoCaptureGate, AutoCaptureSample} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
 import type DocumentQuad from '@pages/iou/request/step/IOURequestStepScan/documentDetection/types';
@@ -224,8 +227,10 @@ describe('getNextAutoCaptureGate', () => {
         // When the gate sees it
         const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, cutOff);
 
-        // Then nothing is pending, since a cut-off receipt would be captured incomplete
+        // Then nothing is pending, since a cut-off receipt would be captured incomplete, and the user is asked to point the
+        // camera at the receipt
         expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT);
     });
 
     it('stays idle while the receipt fills less than a quarter of the frame', () => {
@@ -242,8 +247,10 @@ describe('getNextAutoCaptureGate', () => {
         // When the gate sees it
         const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, smallReceipt);
 
-        // Then nothing is pending, so a receipt the user is still walking toward isn't captured
+        // Then nothing is pending, so a receipt the user is still walking toward isn't captured, and the user is asked to
+        // move closer
         expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER);
     });
 
     it('stays idle before the preview has a size', () => {
@@ -255,5 +262,91 @@ describe('getNextAutoCaptureGate', () => {
 
         // Then nothing is pending, since the corners can't be checked against the screen edges yet
         expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+    });
+});
+
+describe('auto-capture guidance', () => {
+    it('asks the user to hold steady once a big enough receipt is in view, while it is still moving', () => {
+        // Given a receipt that fills enough of the frame and moves between two detections
+        // When the gate sees both
+        const gate = runDetections([makeSample(0), makeSample(100, {viewCorners: shiftCorners(VIEW_CORNERS, 60, 0)})]);
+
+        // Then nothing is pending yet, and the hint only asks the user to stop moving, since size and framing are fine
+        expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.HOLD_STEADY);
+    });
+
+    it('asks the user to point the camera at a receipt after a missed detection', () => {
+        // Given an idle gate, since a missed frame has no receipt to judge
+        // When the gate sees no receipt
+        const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, null);
+
+        // Then the hint asks the user to find a receipt
+        expect(gate.guidance).toBe(AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT);
+    });
+});
+
+describe('getNextAutoCaptureGuidanceState', () => {
+    it('switches the shown hint only once the new one has held for 400 ms', () => {
+        // Given a shown hint to point at a receipt, then a receipt that asks to move closer from 1000 ms on
+        const pointing = {shown: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidate: AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, candidateSince: 0};
+        const started = getNextAutoCaptureGuidanceState(pointing, AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, 1000);
+
+        // When the same hint is seen 300 ms and then 400 ms later
+        const early = getNextAutoCaptureGuidanceState(started, AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, 1300);
+        const settled = getNextAutoCaptureGuidanceState(early, AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, 1400);
+
+        // Then the old hint stays up at first, so a passing reading doesn't flash on screen, and the new one shows after the wait
+        expect(early.shown).toBe(AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT);
+        expect(settled.shown).toBe(AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER);
+    });
+
+    it('keeps the shown hint when the readings flip back and forth', () => {
+        // Given a receipt near the size limit, read as too small and fine in turn every 100 ms
+        let state = getNextAutoCaptureGuidanceState(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 0);
+        state = getNextAutoCaptureGuidanceState(state, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 400);
+        const readings = [AUTO_CAPTURE_GUIDANCE.MOVE_CLOSER, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY];
+
+        // When a second of those readings comes in
+        for (let index = 1; index <= 10; index++) {
+            state = getNextAutoCaptureGuidanceState(state, readings.at(index % 2) ?? AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 400 + index * 100);
+        }
+
+        // Then the hint stays the same, since neither reading held long enough to replace it
+        expect(state.shown).toBe(AUTO_CAPTURE_GUIDANCE.HOLD_STEADY);
+    });
+
+    it('shows no hint until the first one has held', () => {
+        // Given a camera that has just opened on a receipt
+        const first = getNextAutoCaptureGuidanceState(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 1000);
+
+        // When the receipt is seen again 200 ms later
+        const next = getNextAutoCaptureGuidanceState(first, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 1200);
+
+        // Then no hint shows yet, so the camera doesn't open asking for a receipt that is already in view
+        expect(next.shown).toBeNull();
+    });
+
+    it('waits before asking for a receipt on the first frames without one', () => {
+        // Given a camera that has just opened, before its preview has a layout, so the first frames have no receipt
+        const first = getNextAutoCaptureGuidanceState(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE, AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, 1000);
+
+        // When the receipt is still missing 200 ms later
+        const next = getNextAutoCaptureGuidanceState(first, AUTO_CAPTURE_GUIDANCE.POINT_AT_RECEIPT, 1200);
+
+        // Then no hint shows yet, so a receipt that is found a moment later is never asked for
+        expect(first.shown).toBeNull();
+        expect(next.shown).toBeNull();
+    });
+
+    it('returns the same state when nothing changes', () => {
+        // Given a settled hint
+        const settled = {shown: AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, candidate: AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, candidateSince: 0};
+
+        // When the same hint is seen again
+        const next = getNextAutoCaptureGuidanceState(settled, AUTO_CAPTURE_GUIDANCE.HOLD_STEADY, 500);
+
+        // Then the state object is kept, so the frame thread writes nothing and the screen doesn't render
+        expect(next).toBe(settled);
     });
 });
