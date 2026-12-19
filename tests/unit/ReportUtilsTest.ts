@@ -1312,6 +1312,30 @@ describe('ReportUtils', () => {
             expect(result?.guidedSetupData.filter((d) => d.type === 'message').length).toBeGreaterThan(0);
         });
 
+        it.each([false, true])('should keep the Submit welcome and expense task when skipping the test drive is %s', (shouldSkipTestDriveTask) => {
+            // Given Submit onboarding, optionally for an applicant whose company already uses Expensify
+            const result = prepareOnboardingOnyxData({
+                conciergeChat: conciergeChatReport,
+                introSelected: undefined,
+                engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                onboardingMessage: {message: 'Overridden by the standard Submit welcome', tasks: []},
+                companySize: undefined,
+                delegateAccountID: undefined,
+                shouldSkipTestDriveTask,
+            });
+
+            // When the client and server onboarding tasks are prepared
+            const tasks = result?.guidedSetupData.filter((item) => item.type === 'task');
+            const optimisticTasks = result?.optimisticData.filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.REPORT) && update.onyxMethod === Onyx.METHOD.SET);
+
+            // Then both keep Create an expense, but applicants get no admin test drive
+            expect(tasks).toEqual(expect.arrayContaining([expect.objectContaining({task: CONST.ONBOARDING_TASK_TYPE.SUBMIT_EXPENSE})]));
+            expect(tasks?.some((task) => task.task === CONST.ONBOARDING_TASK_TYPE.VIEW_TOUR)).toBe(!shouldSkipTestDriveTask);
+            expect(tasks).toHaveLength(shouldSkipTestDriveTask ? 1 : 2);
+            expect(optimisticTasks).toHaveLength(tasks?.length ?? 0);
+            expect(result?.guidedSetupData.some((item) => item.type === 'message')).toBe(true);
+        });
+
         it('should send nothing to the Concierge DM for EMPLOYER when onboarding is handled elsewhere', () => {
             const result = prepareOnboardingOnyxData({
                 conciergeChat: conciergeChatReport,

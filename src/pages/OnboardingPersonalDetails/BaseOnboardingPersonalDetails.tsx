@@ -56,6 +56,9 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
     const [isOnboardingPolicyAutoJoinSubmit = false] = useOnyx(ONYXKEYS.JOINABLE_POLICIES, {
         selector: (joinablePolicies) => !!onboardingPolicyID && isAutoJoinSubmitPolicy(joinablePolicies?.[onboardingPolicyID]),
     });
+    const [hasPendingAccessForOnboardingPolicy = false] = useOnyx(ONYXKEYS.JOINABLE_POLICIES, {
+        selector: (joinablePolicies) => !!onboardingPolicyID && !!joinablePolicies?.[onboardingPolicyID]?.hasPendingAccess,
+    });
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const delegateAccountID = useDelegateAccountID();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -90,6 +93,7 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
 
     const isVsb = onboardingValues?.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB;
     const isSmb = onboardingValues?.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB;
+    const hasRequestedToJoin = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !onboardingPolicy && hasPendingAccessForOnboardingPolicy;
 
     useEffect(() => {
         setOnboardingErrorMessage(null);
@@ -105,15 +109,16 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
             // The join response can drop the workspace from the joinable list before the name is submitted, so a joined Submit workspace also counts.
             // Asking to join doesn't add the workspace to Onyx, so onboardingPolicy is only a Submit workspace once the user is a member.
             const isJoiningSubmitPolicy = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && (isOnboardingPolicyAutoJoinSubmit || isSubmitPolicy(onboardingPolicy));
+            const engagementChoice = hasRequestedToJoin ? CONST.ONBOARDING_CHOICES.SUBMIT : onboardingPurposeSelected;
             let onboardingMessage =
-                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE
+                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !hasRequestedToJoin
                     ? getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
-                    : onboardingMessages[onboardingPurposeSelected];
+                    : onboardingMessages[engagementChoice];
             if (isJoiningSubmitPolicy) {
                 onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
             }
             await completeOnboardingReport({
-                engagementChoice: onboardingPurposeSelected,
+                engagementChoice,
                 onboardingMessage,
                 firstName,
                 lastName,
@@ -127,6 +132,7 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
                 currentUserAccountID,
                 delegateAccountID,
                 shouldSkipConciergeOnboarding: isJoiningSubmitPolicy,
+                shouldSkipTestDriveTask: hasRequestedToJoin,
             });
 
             setOnboardingAdminsChatReportID();
@@ -166,6 +172,11 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
         setDisplayName(firstName, lastName, formatPhoneNumber, currentUserPersonalDetails);
         clearPersonalDetailsDraft();
         setPersonalDetails(firstName, lastName);
+
+        if (hasRequestedToJoin) {
+            completeOnboarding(firstName, lastName);
+            return;
+        }
 
         if (onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.EMPLOYER) {
             if (isPrivateDomainAndHasAccessiblePolicies && isValidated) {

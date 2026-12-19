@@ -116,6 +116,39 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         expect(result.type).toBe('ALLOW');
     });
 
+    it('should suppress both redirects for a restored pending request and allow the prompt after it clears', async () => {
+        // Given persisted pending access, without relying on a local POLICY_JOIN_MEMBER entry
+        await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {policy1: {policyID: 'policy1', hasPendingAccess: true}});
+        await setUpEligibleUser();
+
+        // When the session becomes ready and a navigation action is evaluated
+        await markSessionReady({authToken: 'test-token', accountID: 123});
+        const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
+
+        // Then neither path displays the free plan prompt
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(result.type).toBe('ALLOW');
+
+        // When the pending request clears, the original Employer eligibility still applies
+        await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {policy1: {hasPendingAccess: false}});
+        await waitForBatchedUpdates();
+        expect(SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext).type).toBe('REDIRECT');
+    });
+
+    it('should allow Submit intent without any local pending-request state', async () => {
+        // Given a restored Submit intent and no workspace membership
+        await setUpEligibleUser();
+        await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.SUBMIT});
+        await waitForBatchedUpdates();
+
+        // When startup and navigation evaluate eligibility
+        await markSessionReady({authToken: 'test-token', accountID: 123});
+
+        // Then the saved intent alone excludes the user from the Employer-only prompt
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext).type).toBe('ALLOW');
+    });
+
     it('should allow when the modal has already been shown', async () => {
         await setUpEligibleUser();
         await Onyx.merge(ONYXKEYS.NVP_SUBMIT_MIGRATION_MODAL_SHOWN, true);

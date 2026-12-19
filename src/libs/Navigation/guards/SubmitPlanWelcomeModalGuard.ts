@@ -17,6 +17,7 @@ import type {NavigationAction, NavigationState} from '@react-navigation/native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute} from '@react-navigation/native';
+import hasPendingJoinRequestSelector from '@selectors/JoinablePolicies';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {isSupportalSessionSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
@@ -32,6 +33,8 @@ let hasShownSubmitMigrationModal: OnyxEntry<boolean>;
 let myDomainSecurityGroups: OnyxEntry<Record<string, DomainSecurityGroupMembership>>;
 let securityGroups: OnyxCollection<SecurityGroup>;
 let isSubmitMigrationModalShownLoaded = false;
+let isJoinablePoliciesLoaded = false;
+let hasPendingJoinRequest = false;
 let hasLoadedApp = false;
 
 let hasRedirectedToSubmitPlanModal = false;
@@ -86,7 +89,7 @@ function shouldShowSubmitPlanWelcomeModal(): boolean {
     const hasEmployerIntent = introSelected?.choice === CONST.ONBOARDING_CHOICES.EMPLOYER;
     const groupPolicies = getGroupPoliciesWhereReportCanBeCreated(policies, session?.email);
 
-    return hasEmployerIntent && !!hasCompletedGuidedSetupFlow && groupPolicies.length === 0 && !isPolicyCreationRestricted() && !hasShownSubmitMigrationModal;
+    return hasEmployerIntent && !!hasCompletedGuidedSetupFlow && groupPolicies.length === 0 && !hasPendingJoinRequest && !isPolicyCreationRestricted() && !hasShownSubmitMigrationModal;
 }
 
 /**
@@ -113,6 +116,7 @@ function navigateToSubmitPlanWelcomeModalIfReady() {
         !hasLoadedApp ||
         hasRedirectedToSubmitPlanModal ||
         !isSubmitMigrationModalShownLoaded ||
+        !isJoinablePoliciesLoaded ||
         !shouldShowSubmitPlanWelcomeModal()
     ) {
         return;
@@ -131,6 +135,19 @@ function navigateToSubmitPlanWelcomeModalIfReady() {
  * has loaded, covering the sign-in race where eligibility NVPs arrive before the shown-flag.
  */
 const scheduleSubmitPlanWelcomeModalEvaluation = createScheduleOnce(navigateToSubmitPlanWelcomeModalIfReady);
+
+// The guard runs outside React. Wait for persisted requests before either redirect path can decide eligibility.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.JOINABLE_POLICIES,
+    callback: (value) => {
+        hasPendingJoinRequest = hasPendingJoinRequestSelector(value);
+        const wasLoaded = isJoinablePoliciesLoaded;
+        isJoinablePoliciesLoaded = true;
+        if (!wasLoaded) {
+            scheduleSubmitPlanWelcomeModalEvaluation();
+        }
+    },
+});
 
 // Session/app-load state drive the one-shot proactive redirect: they are the boot-time signal by which point
 // every eligibility value below has already landed in the same OpenApp batch, so re-evaluating here is safe.
@@ -281,7 +298,7 @@ const SubmitPlanWelcomeModalGuard: NavigationGuard = {
         // where SignInUser authenticates and delivers the eligibility NVPs before OpenApp fetches the
         // shown-flag — a navigation firing in that window would otherwise read a stale (undefined) flag and
         // redirect a user who already saw the modal.
-        if (!hasLoadedApp || !isSubmitMigrationModalShownLoaded) {
+        if (!hasLoadedApp || !isSubmitMigrationModalShownLoaded || !isJoinablePoliciesLoaded) {
             return {type: 'ALLOW'};
         }
 

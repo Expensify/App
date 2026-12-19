@@ -14693,6 +14693,8 @@ type PrepareOnboardingOnyxDataParams = {
     currentUserAccountID?: number;
     /** Whether onboarding is handled outside the Concierge DM, so no message, tasks, or sign-off should be posted there. */
     shouldSkipConciergeOnboarding?: boolean;
+    /** Applicants already found their company's workspace and should not get the admin test drive task. */
+    shouldSkipTestDriveTask?: boolean;
     /** The domain of the user's company, used by the join-workspace onboarding tasks. */
     companyDomain?: string;
     /** The user's work email, used by the join-workspace onboarding tasks. */
@@ -14738,6 +14740,7 @@ function prepareOnboardingOnyxData({
     delegateAccountID,
     currentUserAccountID,
     shouldSkipConciergeOnboarding = false,
+    shouldSkipTestDriveTask = false,
     companyDomain,
     workEmail,
     shouldResumeAccountMerge = false,
@@ -14844,6 +14847,10 @@ function prepareOnboardingOnyxData({
     const tasks = onboardingMessage.tasks;
     const tasksData = tasks
         .filter((task) => {
+            if (shouldSkipTestDriveTask && task.type === CONST.ONBOARDING_TASK_TYPE.VIEW_TOUR) {
+                return false;
+            }
+
             if (([CONST.ONBOARDING_TASK_TYPE.SETUP_CATEGORIES, CONST.ONBOARDING_TASK_TYPE.SETUP_TAGS] as string[]).includes(task.type) && userReportedIntegration) {
                 return false;
             }

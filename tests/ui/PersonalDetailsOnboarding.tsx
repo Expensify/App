@@ -405,6 +405,41 @@ describe('OnboardingPersonalDetails Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('should preserve a pending request through name collection without joining or creating a workspace', async () => {
+        // Given restored onboarding state after Ask to join, before the user has supplied their name
+        const policyID = 'pending-policy';
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, policyID);
+            await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {
+                [policyID]: {policyID, hasPendingAccess: true, automaticJoiningEnabled: false},
+            });
+        });
+        const {unmount} = renderOnboardingPersonalDetailsPage(SCREENS.ONBOARDING.PERSONAL_DETAILS, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they finish entering their name
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.firstName')), 'Test');
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.lastName')), 'User');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then completion records Submit but does not pass the unapproved policy as membership
+        await waitFor(() => {
+            expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                    shouldSkipConciergeOnboarding: false,
+                    shouldSkipTestDriveTask: true,
+                }),
+            );
+        });
+        expect(mockCompleteOnboarding.mock.calls.at(-1)?.[0]).not.toHaveProperty('onboardingPolicyID');
+        expect(mockCreateWorkspace).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('should send no join message and land on Concierge when the joined Submit workspace has left the joinable list', async () => {
         jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
             afterTransition?.();

@@ -1510,22 +1510,32 @@ function joinAccessiblePolicy(
 /**
  * Ask the policy admin to add member to the selected private domain workspace based on policyID
  */
-function askToJoinPolicy(policyID: string) {
+function askToJoinPolicy(policyID: string, previousHasPendingAccess = false) {
     const memberJoinKey = `${ONYXKEYS.COLLECTION.POLICY_JOIN_MEMBER}${policyID}` as const;
 
-    const optimisticData: Array<OnyxUpdate<typeof memberJoinKey>> = [
+    const optimisticData: Array<OnyxUpdate<typeof memberJoinKey | typeof ONYXKEYS.JOINABLE_POLICIES>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: memberJoinKey,
             value: {policyID},
         },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.JOINABLE_POLICIES,
+            value: {[policyID]: {hasPendingAccess: true}},
+        },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof memberJoinKey>> = [
+    const failureData: Array<OnyxUpdate<typeof memberJoinKey | typeof ONYXKEYS.JOINABLE_POLICIES>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: memberJoinKey,
             value: {policyID, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericAdd')},
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.JOINABLE_POLICIES,
+            value: {[policyID]: {hasPendingAccess: previousHasPendingAccess}},
         },
     ];
 

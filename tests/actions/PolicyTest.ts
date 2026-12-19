@@ -6254,6 +6254,28 @@ describe('actions/Policy', () => {
             mockFetch?.resume?.();
         });
 
+        it.each([false, true])('restores previous pending access (%s) after a failed request', async (previousHasPendingAccess) => {
+            // Given a listed workspace and a paused request
+            const policyID = 'pending-policy';
+            await Onyx.merge(ONYXKEYS.JOINABLE_POLICIES, {[policyID]: {policyID, policyName: 'Company', hasPendingAccess: previousHasPendingAccess}});
+            mockFetch.pause?.();
+
+            // When access is requested, it is immediately marked pending without granting membership
+            askToJoinPolicy(policyID, previousHasPendingAccess);
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(ONYXKEYS.JOINABLE_POLICIES))?.[policyID]?.hasPendingAccess).toBe(true);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`)).toBeFalsy();
+
+            // When the request fails
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then only the optimistic pending field is restored, leaving workspace details intact
+            expect((await getOnyxValue(ONYXKEYS.JOINABLE_POLICIES))?.[policyID]).toEqual({policyID, policyName: 'Company', hasPendingAccess: previousHasPendingAccess});
+            mockFetch.succeed?.();
+        });
+
         it('correctly implements RedBrickRoad error handling for askToJoinPolicy when the request fails', async () => {
             const policyID = 'policy123';
 

@@ -149,7 +149,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         returnToOriginReport();
     };
 
-    const finishOnboarding = (policy: JoinablePolicy) => {
+    const finishOnboarding = (policy: JoinablePolicy, hasRequestedToJoin = false) => {
         if (isFinishingOnboarding.current) {
             return;
         }
@@ -159,11 +159,12 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
 
         // Auto-joining finishes the join-workspace task immediately, so the welcome message drops its task list.
         const joinWorkspaceOnboardingMessage = policy.automaticJoiningEnabled ? {...joinWorkspaceMessages.joinWorkspace, tasks: []} : joinWorkspaceMessages.joinWorkspace;
-        const completionIntent =
+        const originalCompletionIntent =
             onboardingIntent === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE || onboardingIntent === CONST.ONBOARDING_CHOICES.EMPLOYER
                 ? onboardingIntent
                 : CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
-        let onboardingMessage = isJoiningCompanyWorkspace ? joinWorkspaceOnboardingMessage : onboardingMessages[completionIntent];
+        const completionIntent = hasRequestedToJoin ? CONST.ONBOARDING_CHOICES.SUBMIT : originalCompletionIntent;
+        let onboardingMessage = isJoiningCompanyWorkspace && !hasRequestedToJoin ? joinWorkspaceOnboardingMessage : onboardingMessages[completionIntent];
         if (shouldUseSubmitFlow) {
             onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
         }
@@ -189,7 +190,8 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             workEmail: session?.email ?? '',
             currentUserAccountID,
             delegateAccountID,
-            shouldSkipConciergeOnboarding: completionIntent === CONST.ONBOARDING_CHOICES.EMPLOYER || shouldUseSubmitFlow,
+            shouldSkipConciergeOnboarding: (!hasRequestedToJoin && isEmployerWithSubmit) || shouldUseSubmitFlow,
+            shouldSkipTestDriveTask: hasRequestedToJoin,
         });
 
         if (shouldUseSubmitFlow) {
@@ -221,7 +223,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 currentUserAccountID,
             );
         } else {
-            askToJoinPolicy(policy.policyID);
+            askToJoinPolicy(policy.policyID, policy.hasPendingAccess);
         }
 
         if (isConciergeTaskFlow) {
@@ -229,7 +231,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             return;
         }
 
-        finishOnboarding(policy);
+        finishOnboarding(policy, !policy.automaticJoiningEnabled);
     };
 
     const allPolicyIDItems = Object.values(joinablePolicies ?? {})
