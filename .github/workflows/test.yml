@@ -45,7 +45,7 @@ jobs:
       - name: Pick shard count
         id: shards
         env:
-          MAX_SHARDS: ${{ github.event_name == 'pull_request' && 32 || 16 }}
+          MAX_SHARDS: ${{ github.event_name == 'pull_request' && 16 || 16 }}
           SELECTIVE: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' }}
         run: |
           total=$MAX_SHARDS
@@ -68,8 +68,8 @@ jobs:
           # cache when dependencies or Babel config change; restore-keys warms it in between.
           # The key includes the shard count: shard N of 16 runs different suites than shard N of 8, and an exact
           # match on another layout's cache would stop this shard from ever saving its own.
-          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsY-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
-          restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsY-${{ matrix.chunk }}-
+          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsZ-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
+          restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shardsZ-${{ matrix.chunk }}-
 
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
