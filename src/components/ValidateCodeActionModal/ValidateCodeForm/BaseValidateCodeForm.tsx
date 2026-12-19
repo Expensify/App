@@ -71,6 +71,12 @@ type ValidateCodeFormProps = {
     validateCodeActionErrorField: string;
 
     validateError?: Errors;
+
+    /** Shown under the input when the form mounts, like the form's own validation errors, until the user types a digit or submits. It stays when a new
+     * code is sent. Unlike `validateError`, it shows before the user has submitted this form, e.g. when an earlier step rejected the code and this form
+     * was opened to ask for a new one. */
+    initialValidateCodeError?: TranslationPaths;
+
     /** Send failures are displayed without marking the code input invalid. */
     resendError?: Errors;
 
@@ -104,6 +110,7 @@ function BaseValidateCodeForm({
     validateCodeActionErrorField,
     validatePendingAction,
     validateError,
+    initialValidateCodeError,
     resendError,
     resendAvailableAt,
     handleSubmitForm,
@@ -125,6 +132,7 @@ function BaseValidateCodeForm({
     const StyleUtils = useStyleUtils();
     const navigation = useNavigation<PlatformStackNavigationProp<RootNavigatorParamList>>();
     const [formError, setFormError] = useState<ValidateCodeFormError>({});
+    const [shouldShowInitialValidateCodeError, setShouldShowInitialValidateCodeError] = useState(!!initialValidateCodeError);
     const [validateCode, setValidateCode] = useState('');
 
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
@@ -284,6 +292,11 @@ function BaseValidateCodeForm({
         setValidateCode(text);
         setFormError({});
 
+        // Sending a new code clears the input with an empty value, and the initial error has to stay then because it explains why a new code was sent
+        if (text) {
+            setShouldShowInitialValidateCodeError(false);
+        }
+
         if (!isEmptyObject(validateError) || !isEmptyObject(latestValidateCodeError)) {
             // Clear flow specific error
             clearError();
@@ -305,6 +318,7 @@ function BaseValidateCodeForm({
 
         clearDefaultValidationCodeError();
         setCanShowError(true);
+        setShouldShowInitialValidateCodeError(false);
         if (!validateCode.trim()) {
             setFormError({validateCode: 'validateCodeForm.error.pleaseFillSecurityCode'});
             return;
@@ -321,7 +335,12 @@ function BaseValidateCodeForm({
 
     // Only this form's own input validation goes under the input. Server errors from the flow are shown above the submit button, and `account.errors` belongs to sign-in, so a
     // stale sign-in error would otherwise show up here in an unrelated flow.
-    const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
+    let errorText = '';
+    if (canShowError && formError?.validateCode) {
+        errorText = translate(formError.validateCode);
+    } else if (shouldShowInitialValidateCodeError && initialValidateCodeError) {
+        errorText = translate(initialValidateCodeError);
+    }
 
     // The server rejects new codes until resendAvailableAt, so the countdown is stopped and the disabled link shows instead.
     // Stopping it, rather than only hiding it, lets the link become usable as soon as the server accepts new codes again.

@@ -2,6 +2,7 @@ import expensifyLogo from '@assets/images/expensify-logo-round-transparent.png';
 
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import PressableWithDelayToggle from '@components/Pressable/PressableWithDelayToggle';
 import QRCode from '@components/QRCode';
 import ScrollView from '@components/ScrollView';
@@ -10,6 +11,7 @@ import TextLink from '@components/TextLink';
 import type {BaseTwoFactorAuthFormRef} from '@components/TwoFactorAuthForm/types';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useEnteredSecurityCode from '@hooks/useEnteredSecurityCode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -22,6 +24,7 @@ import {getContactMethod} from '@libs/UserUtils';
 import createDynamicRoute from '@navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 
 import {clearAccountMessages} from '@userActions/Session';
+import {rejectEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,6 +34,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
+import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
@@ -45,15 +49,40 @@ function DynamicVerifyPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const icons = useMemoizedLazyExpensifyIcons(['Copy']);
+    const {securityCode: validateCode} = useEnteredSecurityCode();
     const contactMethod = getContactMethod(account?.primaryLogin, session?.email);
     const formRef = useRef<BaseTwoFactorAuthFormRef>(null);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_VERIFY.path);
+    const navigation = useNavigation();
 
     useEffect(() => {
         clearAccountMessages();
         return () => {
             clearAccountMessages();
         };
+    }, []);
+
+    const openSecurityCodeStep = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, backPath), {forceReplace: true});
+
+    // The security code is only kept in memory, so it is gone when this page opens after a reload. The security code step
+    // emails a new one and brings the user back here.
+    useEffect(() => {
+        if (validateCode) {
+            return;
+        }
+
+        // Cancelled on cleanup, so a mount that React undoes before navigation is ready doesn't navigate a second time
+        let isCancelled = false;
+        Navigation.isNavigationReady().then(() => {
+            if (isCancelled) {
+                return;
+            }
+            openSecurityCodeStep();
+        });
+        return () => {
+            isCancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- Only the code this page opened with matters, a rejected code opens the step from its own handler
     }, []);
 
     useEffect(() => {
@@ -89,14 +118,19 @@ function DynamicVerifyPage() {
         });
     };
 
+    // The effect above opens the security code step in place of this page
+    if (!validateCode) {
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
+    }
+
     return (
         <TwoFactorAuthWrapper
             stepName={CONST.TWO_FACTOR_AUTH_STEPS.VERIFY}
             title={translate('twoFactorAuth.headerTitle')}
             stepCounter={{
-                step: 2,
+                step: 3,
                 text: translate('twoFactorAuth.stepVerify'),
-                total: 2,
+                total: 3,
             }}
             onBackButtonPress={() => Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path, backPath))}
             shouldEnableMaxHeight={false}
@@ -151,6 +185,19 @@ function DynamicVerifyPage() {
                 <View style={[styles.mh5, styles.mb4, styles.mt3]}>
                     <ToggleTwoFactorAuthForm
                         ref={formRef}
+                        validateCode={validateCode}
+                        onInvalidValidateCode={() => {
+                            // The request keeps this callback until the response arrives. If the user left setup in the meantime, it must
+                            // not open the security code step over whatever they opened next, or email them another code. The page can
+                            // still be mounted while it closes, so this checks focus, which ends as soon as the route is removed.
+                            if (!navigation.isFocused()) {
+                                return;
+                            }
+
+                            // The security code step emails a new code, since the rejected one may have expired
+                            rejectEnteredSecurityCode();
+                            openSecurityCodeStep();
+                        }}
                         shouldAutoFocusOnMobile={false}
                         onFocus={handleInputFocus}
                     />
