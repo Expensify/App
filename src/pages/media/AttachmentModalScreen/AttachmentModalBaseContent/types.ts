@@ -102,6 +102,9 @@ type AttachmentModalBaseContentProps = {
     /** Callback triggered when the download button is pressed */
     onDownloadAttachment?: DownloadAttachmentCallback;
 
+    /** Sources still downloading; the download button shows a spinner while the attachment on screen is one of them */
+    downloadingSources?: AvatarSource[];
+
     /**
      * When true, allows the download button to appear even when there is no report context (e.g. the report is empty
      * and the type is not SEARCH). Use this for standalone document viewers like WorkspaceDocumentModalContent that

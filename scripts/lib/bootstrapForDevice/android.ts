@@ -35,7 +35,7 @@ async function bootstrapAndroidForDevice(options: AndroidBootstrapOptions): Prom
     const baseIdentifier = validateAndroidApplicationID(options.bundleIdentifier);
     const applicationIDs = androidApplicationIDs(baseIdentifier, androidIdentifierSuffix);
 
-    const buildGradlePath = resolve(androidDirectory, 'build.gradle');
+    const buildGradlePath = resolve(androidDirectory, 'build.gradle.kts');
     const buildGradle = await file(buildGradlePath).text();
     await write(buildGradlePath, patchAndroidBuildGradle(buildGradle, applicationIDs.release, buildVariants));
 
@@ -101,9 +101,9 @@ function patchGoogleServicesConfig(config: JsonValue, applicationIDs: AndroidApp
 
 /** Changes the shared base application ID and makes the selected release-derived build types locally signable without minification. */
 function patchAndroidBuildGradle(buildGradle: string, baseIdentifier: string, buildVariants: BuildVariants = DEFAULT_BUILD_VARIANTS): string {
-    const applicationIDPattern = /(defaultConfig\s*\{[\s\S]*?applicationId\s+)["'][^"']+["']/;
+    const applicationIDPattern = /(defaultConfig\s*\{[\s\S]*?applicationId\s*=\s*)"[^"]+"/;
     if (!applicationIDPattern.test(buildGradle)) {
-        throw new Error('Could not find defaultConfig.applicationId in Mobile-Expensify/Android/build.gradle.');
+        throw new Error('Could not find defaultConfig.applicationId in Mobile-Expensify/Android/build.gradle.kts.');
     }
 
     let patched = buildGradle.replace(applicationIDPattern, `$1"${baseIdentifier}"`);
@@ -163,37 +163,38 @@ function patchAndroidBuildType(buildGradle: string, buildVariant: BuildVariant):
         return buildGradle;
     }
 
-    const blockPattern = new RegExp(`buildTypes\\s*\\{[\\s\\S]*?(^\\s*${buildVariant}\\s*\\{[\\s\\S]*?^\\s*\\})`, 'm');
+    const blockPattern = new RegExp(`buildTypes\\s*\\{[\\s\\S]*?(^\\s*(?:getByName|create)\\("${buildVariant}"\\)\\s*\\{[\\s\\S]*?^\\s*\\})`, 'm');
     const block = buildGradle.match(blockPattern)?.at(1);
     if (!block) {
-        throw new Error(`Could not find the ${buildVariant} build type in Mobile-Expensify/Android/build.gradle.`);
+        throw new Error(`Could not find the ${buildVariant} build type in Mobile-Expensify/Android/build.gradle.kts.`);
     }
 
-    let patchedBlock = setGradleSetting(block, 'signingConfig', 'signingConfigs.debug');
-    patchedBlock = setGradleSetting(patchedBlock, 'minifyEnabled', 'false');
+    let patchedBlock = setGradleSetting(block, 'signingConfig', 'signingConfigs.getByName("debug")');
+    patchedBlock = setGradleSetting(patchedBlock, 'isMinifyEnabled', 'false');
     if (buildVariant === 'release') {
-        patchedBlock = patchedBlock.replace(/^(\s*)(?!\/\/)(proguardFiles\s+.+)$/m, '$1// $2');
+        patchedBlock = patchedBlock.replace(/^(\s*)(?!\/\/)(proguardFiles\(.+)$/m, '$1// $2');
     }
     return buildGradle.replace(block, patchedBlock);
 }
 
 /** Replaces a Gradle build-type setting or adds it after the inherited build type so the override wins. */
 function setGradleSetting(block: string, key: string, value: string): string {
-    const settingPattern = new RegExp(`^(\\s*)${key}\\s+.*$`, 'm');
+    const setting = `${key} = ${value}`;
+    const settingPattern = new RegExp(`^(\\s*)${key}\\s*=.*$`, 'm');
     if (settingPattern.test(block)) {
-        return block.replace(settingPattern, `$1${key} ${value}`);
+        return block.replace(settingPattern, `$1${setting}`);
     }
 
-    const inheritedBuildTypePattern = /^(\s*)initWith\s+\w+\s*$/m;
+    const inheritedBuildTypePattern = /^(\s*)initWith\(.*\)\s*$/m;
     if (inheritedBuildTypePattern.test(block)) {
-        return block.replace(inheritedBuildTypePattern, `$&\n$1${key} ${value}`);
+        return block.replace(inheritedBuildTypePattern, `$&\n$1${setting}`);
     }
 
-    const openingPattern = /^(\s*)\w+\s*\{\s*$/m;
+    const openingPattern = /^(\s*)(?:getByName|create)\("\w+"\)\s*\{\s*$/m;
     if (!openingPattern.test(block)) {
         throw new Error(`Could not add ${key} to an Android build type.`);
     }
-    return block.replace(openingPattern, `$&\n$1    ${key} ${value}`);
+    return block.replace(openingPattern, `$&\n$1    ${setting}`);
 }
 
 /** Clones a registered Firebase client for a synthetic package and removes OAuth clients that cannot work with its unregistered package and certificate pair. */
