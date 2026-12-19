@@ -6261,6 +6261,7 @@ const translations = {
             auditorAlternateText: 'View and comment on reports.',
             guestAlternateText: 'Submit reports with limited visibility.',
             cardAdminAlternateText: 'Manage workspace cards.',
+            integrationAdminAlternateText: 'Manage connections and exports.',
             peopleAdminAlternateText: 'Manage members and approval workflows.',
             paymentsAdminAlternateText: 'Manage workflow payments.',
             approveOnlyAlternateText: 'Approve reports only.',
