@@ -111,11 +111,11 @@ describe('useLifecycleActions', () => {
             const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
             mockShowConfirmModal.mockReturnValue(modalAnswer);
             const startApprovedAnimation = jest.fn();
-            const startAnimation = jest.fn();
-            const startSubmittingAnimation = jest.fn();
+            const startPaidAnimation = jest.fn();
+            const startSubmittedAnimation = jest.fn();
             const onCleanup = jest.fn();
             const {result} = renderHook(() =>
-                useLifecycleActions({reportID: REPORT_ID, startApprovedAnimation, startAnimation, startSubmittingAnimation, onHoldMenuOpen: jest.fn(), onCleanup}),
+                useLifecycleActions({reportID: REPORT_ID, startApprovedAnimation, startPaidAnimation, startSubmittedAnimation, onHoldMenuOpen: jest.fn(), onCleanup}),
             );
             await act(waitForBatchedUpdates);
 
@@ -138,11 +138,11 @@ describe('useLifecycleActions', () => {
             // Then cancellation preserves selection, while confirmation retains each caller's animation and cleanup behavior
             const isConfirmed = action === ModalActions.CONFIRM;
             expect(mockedApproveMoneyRequest).toHaveBeenCalledTimes(isConfirmed ? 1 : 0);
-            expect(startApprovedAnimation).toHaveBeenCalledTimes(isConfirmed && !skipAnimation ? 1 : 0);
+            expect(startApprovedAnimation).not.toHaveBeenCalled();
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(isConfirmed && skipAnimation ? 1 : 0);
             expect(onCleanup).toHaveBeenCalledTimes(isConfirmed && skipAnimation ? 1 : 0);
-            expect(startAnimation).not.toHaveBeenCalled();
-            expect(startSubmittingAnimation).not.toHaveBeenCalled();
+            expect(startPaidAnimation).not.toHaveBeenCalled();
+            expect(startSubmittedAnimation).not.toHaveBeenCalled();
             if (!isConfirmed) {
                 return;
             }
@@ -150,8 +150,13 @@ describe('useLifecycleActions', () => {
             if (skipAnimation) {
                 expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
             }
-            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.());
-            expect(startApprovedAnimation).toHaveBeenCalledTimes(skipAnimation ? 0 : 2);
+            act(() =>
+                mockedApproveMoneyRequest.mock.calls
+                    .at(0)
+                    ?.at(0)
+                    ?.onApproved?.({reportID: report.reportID, reportActionID: 'attempt', requiresServerValidation: false, previousFailureActionIDs: []}),
+            );
+            expect(startApprovedAnimation).toHaveBeenCalledTimes(skipAnimation ? 0 : 1);
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
         });
@@ -178,8 +183,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -238,7 +243,12 @@ describe('useHoldMenuSubmit', () => {
                 return;
             }
             expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReport: report, full}));
-            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.());
+            act(() =>
+                mockedApproveMoneyRequest.mock.calls
+                    .at(0)
+                    ?.at(0)
+                    ?.onApproved?.({reportID: report.reportID, reportActionID: 'attempt', requiresServerValidation: false, previousFailureActionIDs: []}),
+            );
             expect(onConfirm).toHaveBeenCalledTimes(1);
             expect(onConfirm).toHaveBeenCalledWith(full);
         });

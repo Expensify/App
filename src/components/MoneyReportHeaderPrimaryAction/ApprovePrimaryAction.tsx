@@ -28,7 +28,7 @@ type ApprovePrimaryActionProps = {
 };
 
 function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrimaryActionProps) {
-    const {isPaidAnimationRunning, startApprovedAnimation} = usePaymentAnimationsContext();
+    const {startApprovedAnimation} = usePaymentAnimationsContext();
     const currentUserDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserDetails.accountID;
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
@@ -80,7 +80,7 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
             isChatReportArchived,
             invoiceReceiverPolicy,
         );
-    const shouldShowPayButton = isPaidAnimationRunning || canIOUBePaid || onlyShowPayElsewhere;
+    const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
 
     const {onApprove} = useConfirmApproval(reportID, startApprovedAnimation, isChatReportArchived);
 

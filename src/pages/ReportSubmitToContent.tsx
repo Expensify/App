@@ -44,6 +44,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Policy from '@src/types/onyx/Policy';
 import type Report from '@src/types/onyx/Report';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {RefObject} from 'react';
@@ -63,7 +64,7 @@ type ReportSubmitToContentProps = {
     isLoadingReportData: OnyxEntry<boolean>;
     onDismiss: () => void;
     /** Called after submit API path invokes success (e.g. primary-action payment animation). */
-    onSubmitSuccess?: () => void;
+    onSubmitSuccess?: (attempt?: ReportActionAttempt) => void;
     /** When false, skips closing the RHP stack after submit (e.g. submit-to popover on report screen). */
     shouldDismissRHPAfterSubmit?: boolean;
     /** When set (e.g. Search row submit), called with the selected submit-to email instead of `submitReport`. */
@@ -320,7 +321,7 @@ function ReportSubmitToContent({
             managerEmail: trimmed,
             managerAccountID: resolvedManagerAccountID,
             isTrackIntentUser,
-            onSubmitted: () => {
+            onSubmitted: (attempt) => {
                 if (currentSearchQueryJSON && !isOffline) {
                     search({
                         searchKey: currentSearchKey,
@@ -330,7 +331,7 @@ function ReportSubmitToContent({
                         isLoading: !!currentSearchResults?.search?.isLoading,
                     });
                 }
-                onSubmitSuccess?.();
+                onSubmitSuccess?.(attempt);
                 onDismiss();
                 if (shouldDismissRHPAfterSubmit) {
                     Navigation.dismissToPreviousRHP();
