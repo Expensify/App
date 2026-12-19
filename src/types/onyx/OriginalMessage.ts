@@ -1615,6 +1615,12 @@ type OriginalMessageExportIntegration = {
      * The type of the export action
      */
     type?: string;
+
+    /**
+     * Raw X-NetSuite-PropertyValidation header value. Present only on NetSuite REST
+     * exports where one or more fields were silently ignored by NetSuite.
+     */
+    droppedFields?: string;
 };
 
 /** Model of `unapproved` report action */
