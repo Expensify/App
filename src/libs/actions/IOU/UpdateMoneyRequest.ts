@@ -759,6 +759,7 @@ type UpdateMoneyRequestVendorParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     delegateAccountID: number | undefined;
     transactionViolations: OnyxEntry<OnyxTypes.TransactionViolations>;
+    currentUserAccountID: number;
 };
 
 /**
@@ -779,6 +780,7 @@ function updateMoneyRequestVendor({
     policy,
     delegateAccountID,
     transactionViolations,
+    currentUserAccountID,
 }: UpdateMoneyRequestVendorParams) {
     // The caller passes the transaction so failureData can restore the actual previous vendor on API
     // failure instead of clearing it.
@@ -793,7 +795,18 @@ function updateMoneyRequestVendor({
     // optimistic action mirrors that so the local render matches the eventual server payload.
     const optimisticModifiedExpense =
         transaction && transactionThreadReport?.reportID
-            ? buildOptimisticModifiedExpenseReportAction(transactionThreadReport, transaction, {vendor: newVendorOptimisticValue}, isExpenseReport(parentReport), policy, delegateAccountID)
+            ? buildOptimisticModifiedExpenseReportAction(
+                  transactionThreadReport,
+                  transaction,
+                  {vendor: newVendorOptimisticValue},
+                  isExpenseReport(parentReport),
+                  policy,
+                  delegateAccountID,
+                  undefined,
+                  false,
+                  undefined,
+                  currentUserAccountID,
+              )
             : null;
     const optimisticReportActionID = optimisticModifiedExpense?.reportActionID ?? rand64();
 
