@@ -4,9 +4,9 @@ import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
+import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -39,10 +39,9 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
     const {canWrite: canWriteMoreFeatures, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const icons = useMemoizedLazyExpensifyIcons(['LuggageWithLines']);
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
-    const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
     const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
-    const isPreventSpotnanaTravelEnabled = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
+    const isPreventSpotnanaTravelEnabled = useIsTravelOptedOut();
 
     const autoAddTripName = policy?.travelSettings?.autoAddTripName !== false;
 

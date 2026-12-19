@@ -2,6 +2,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
 import useEnvironment from '@hooks/useEnvironment';
+import useIsTravelOptedOut from '@hooks/useIsTravelOptedOut';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -74,6 +75,7 @@ function BookTravelButton({
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
     const primaryContactMethod = usePrimaryContactMethod();
     const {isBetaEnabled} = usePermissions();
+    const isTravelOptedOut = useIsTravelOptedOut();
     const {showConfirmModal} = useConfirmModal();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
@@ -137,7 +139,7 @@ function BookTravelButton({
     const bookATrip = () => {
         setErrorMessage('');
 
-        if (isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL)) {
+        if (isTravelOptedOut) {
             showConfirmModal({
                 title: translate('travel.blockedFeatureModal.title'),
                 titleStyles: styles.textHeadlineH1,
