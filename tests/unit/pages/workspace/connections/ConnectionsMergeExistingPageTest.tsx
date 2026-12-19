@@ -38,6 +38,7 @@ import createMock from '../../../../utils/createMock';
 
 const MockText = Text;
 const mockShowReadOnlyModal = jest.fn();
+let mockWrapperPolicyFeature: string | undefined;
 let mockMenuItems: MenuItemWithLink[] = [];
 let mockRows: Array<{name: string; description: string; source: unknown; isDisabled?: boolean}> = [];
 let mockPolicies: OnyxCollection<Policy>;
@@ -81,12 +82,10 @@ jest.mock('@components/Header', () => {
     MockHeader.Title = () => null;
     return MockHeader;
 });
-jest.mock(
-    '@pages/workspace/AccessOrNotFoundWrapper',
-    () =>
-        ({children, shouldBeBlocked}: React.PropsWithChildren<{shouldBeBlocked?: boolean}>) =>
-            shouldBeBlocked ? <MockText>Not found</MockText> : children,
-);
+jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => ({children, shouldBeBlocked, policyFeature}: React.PropsWithChildren<{shouldBeBlocked?: boolean; policyFeature?: string}>) => {
+    mockWrapperPolicyFeature = policyFeature;
+    return shouldBeBlocked ? <MockText>Not found</MockText> : children;
+});
 jest.mock('@components/MenuItemList', () => ({menuItems}: {menuItems: MenuItemWithLink[]}) => {
     mockMenuItems = menuItems;
     return menuItems.map((item) => (
@@ -364,6 +363,16 @@ describe('ConnectionsMergeExistingPage', () => {
         // Then the rows are disabled and nothing is copied
         expect(mockRows.every((row) => row.isDisabled) && mockMenuItems.every((item) => item.disabled)).toBe(true);
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
+    });
+
+    it('gates the page and the write access on the accounting feature, like the Connections page', () => {
+        // Given the reuse page
+        // When it renders
+        renderPage();
+
+        // Then both the wrapper and the write-access check use the accounting feature, so an Integration Admin who can Connect is not sent to Not found
+        expect(mockWrapperPolicyFeature).toBe(CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+        expect(usePolicyFeatureWriteAccess).toHaveBeenCalledWith(expect.anything(), CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     });
 
     it('shows the read-only modal instead of copying without write access', () => {

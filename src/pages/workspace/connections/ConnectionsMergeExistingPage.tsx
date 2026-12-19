@@ -94,7 +94,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const {isOffline} = useNetwork();
     const {singleExecution} = useSingleExecution();
     const {isBetaEnabled} = usePermissions();
-    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const [hasConnectionsDataBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${policyID}`);
     const [setupFlowAttempt, setSetupFlowAttempt] = useState(0);
     const [hasStartedCopy, setHasStartedCopy] = useState(false);
@@ -175,7 +175,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             shouldBeBlocked={shouldBeBlocked}
             fullPageNotFoundViewProps={{onBackButtonPress: goBackToConnections}}
         >
