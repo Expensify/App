@@ -368,4 +368,4 @@ function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts:
 }
 
 export {getControlOnlyCopyReasons, getCollectTarget};
-export type {CollectTarget, ControlOnlyCopyReason, ControlRuleSource};
+export type {ControlOnlyCopyReason, ControlRuleSource};

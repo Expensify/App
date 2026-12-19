@@ -355,8 +355,10 @@ type OriginalMessageCreated = {
 
 /** Model of `created report for unapproved transactions` report action */
 type OriginalMessageCreatedReportForUnapprovedTransactions = {
-    /** The original report ID that the held expenses were moved from */
+    /** The original report ID that the expenses were moved from */
     originalID?: string;
+    /** Whether the expenses were moved because only selected expenses were approved */
+    isPartialApproval?: boolean;
 };
 
 /** Model of `closed` report action */
@@ -1681,8 +1683,11 @@ type OriginalMessageExportFailed = {
     /** How many of the workspace's reports are currently failing to export */
     failedReportCount: number;
 
-    /** The reports to re-export, capped server-side, so the batch does not depend on what the client has loaded */
+    /** The failed reports to view or re-export, capped server-side */
     failedReportIDs?: number[];
+
+    /** Whether retries must be started from the individual reports */
+    isManualRetryOnly?: boolean;
 };
 
 /**
@@ -2124,5 +2129,4 @@ export type {
     OriginalMessageMergedReports,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
-    ViolationsSnapshot,
 };

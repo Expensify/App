@@ -1,3 +1,4 @@
+import {ConciergeDraftProvider} from '@pages/inbox/ConciergeDraftContext';
 import ReportActionsSkeletonGuard from '@pages/inbox/report/ReportActionsSkeletonGuard';
 
 import React from 'react';
@@ -12,13 +13,17 @@ import ReportActionsListContent from './ReportActionsListContent';
  */
 function ReportActionsList({reportID, onLayout}: ReportActionsListProps) {
     return (
-        <ReportActionsSkeletonGuard reportID={reportID}>
-            <ReportActionsListContent
-                key={reportID}
-                reportID={reportID}
-                onLayout={onLayout}
-            />
-        </ReportActionsSkeletonGuard>
+        <ConciergeDraftProvider
+            key={reportID}
+            reportID={reportID}
+        >
+            <ReportActionsSkeletonGuard reportID={reportID}>
+                <ReportActionsListContent
+                    reportID={reportID}
+                    onLayout={onLayout}
+                />
+            </ReportActionsSkeletonGuard>
+        </ConciergeDraftProvider>
     );
 }
 

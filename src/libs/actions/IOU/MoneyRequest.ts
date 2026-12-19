@@ -308,6 +308,7 @@ function createTransaction({
                 getCurrencyDecimals,
                 rules,
                 personalDetailsByLogins,
+                currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan);
