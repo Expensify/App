@@ -24,7 +24,9 @@ import ROUTES from '@src/ROUTES';
 import type {BankAccountList, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -41,6 +43,18 @@ type BillPaymentButtonProps = {
     report: OnyxEntry<Report>;
 
     isDisabled?: boolean;
+
+    /** Shows "Pay" instead of "Pay $amount", so the button fits inside a narrow Search row */
+    shouldUseShortForm?: boolean;
+
+    size?: ValueOf<typeof CONST.BUTTON_SIZE>;
+
+    style?: StyleProp<ViewStyle>;
+
+    /** Applied to both OfflineWithFeedback and ButtonWithDropdownMenu so the button fills its cell */
+    wrapperStyle?: StyleProp<ViewStyle>;
+
+    stayNormalOnDisable?: boolean;
 
     /** Extra Onyx updates for the payment, built when the user pays, such as the updates of the Search row that pays the bill */
     getAdditionalOnyxData?: () => AdditionalPayOnyxData;
@@ -70,7 +84,7 @@ function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): 
     );
 }
 
-function BillPaymentButton({report, isDisabled = false, getAdditionalOnyxData}: BillPaymentButtonProps) {
+function BillPaymentButton({report, isDisabled = false, shouldUseShortForm = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -183,6 +197,7 @@ function BillPaymentButton({report, isDisabled = false, getAdditionalOnyxData}: 
         <OfflineWithFeedback
             errors={report?.errorFields?.reimbursed}
             pendingAction={report?.pendingFields?.reimbursed}
+            style={wrapperStyle}
             onClose={() => {
                 if (!report?.reportID) {
                     return;
@@ -191,7 +206,12 @@ function BillPaymentButton({report, isDisabled = false, getAdditionalOnyxData}: 
             }}
         >
             <ButtonWithDropdownMenu
-                customText={translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                customText={shouldUseShortForm ? translate('iou.pay') : translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
+                shouldUseShortForm={shouldUseShortForm}
+                size={size}
+                style={style}
+                wrapperStyle={wrapperStyle}
+                stayNormalOnDisable={stayNormalOnDisable}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 isSplitButton={false}
                 shouldAlwaysShowDropdownMenu

@@ -250,7 +250,12 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
         return (
             <BillPaymentButton
                 report={iouReport}
+                shouldUseShortForm
+                size={CONST.BUTTON_SIZE.SMALL}
+                style={[styles.w100, shouldDisablePointerEvents && styles.pointerEventsNone]}
+                wrapperStyle={[styles.w100]}
                 isDisabled={shouldDisablePointerEvents}
+                stayNormalOnDisable={shouldDisablePointerEvents}
                 getAdditionalOnyxData={hash === undefined ? undefined : () => getSearchPayOnyxData(hash, reportID, currentSearchKey)}
             />
         );

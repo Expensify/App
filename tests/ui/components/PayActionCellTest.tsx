@@ -63,10 +63,10 @@ jest.mock('@components/SettlementButton', () => ({
 }));
 
 // Capture the props PayActionCell passes to the bill payment button, so a test can build the Search updates of a bill row.
-const mockBillPaymentButtonProps: {current?: {report?: Report; getAdditionalOnyxData?: () => AdditionalPayOnyxData}} = {current: undefined};
+const mockBillPaymentButtonProps: {current?: {report?: Report; shouldUseShortForm?: boolean; size?: string; getAdditionalOnyxData?: () => AdditionalPayOnyxData}} = {current: undefined};
 jest.mock('@components/BillPaymentButton', () => ({
     __esModule: true,
-    default: (props: {report?: Report; getAdditionalOnyxData?: () => AdditionalPayOnyxData}) => {
+    default: (props: {report?: Report; shouldUseShortForm?: boolean; size?: string; getAdditionalOnyxData?: () => AdditionalPayOnyxData}) => {
         mockBillPaymentButtonProps.current = props;
         return null;
     },
@@ -478,6 +478,8 @@ describe('PayActionCell', () => {
 
         // Then the row renders the bill payment button instead of the settlement button, and the payment updates this Search, so Ready to pay drops the paid bill
         expect(mockBillPaymentButtonProps.current?.report).toBe(bill);
+        expect(mockBillPaymentButtonProps.current?.shouldUseShortForm).toBe(true);
+        expect(mockBillPaymentButtonProps.current?.size).toBe(CONST.BUTTON_SIZE.SMALL);
         expect(mockOnPressHolder.current).toBeUndefined();
         expect(getSearchPayOnyxData).toHaveBeenCalledWith(TEST_HASH, TEST_EXPENSE_REPORT_ID, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY);
     });
