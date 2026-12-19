@@ -113,10 +113,11 @@ jest.mock('@components/Search/primitives/SelectionTopBar', () => ({
 const mockToggle = jest.fn();
 const mockToggleAll = jest.fn();
 const mockSelectedTransactions: {current: Record<string, {isSelected: boolean}>} = {current: {}};
+const mockCurrentSearchHash = {current: 0};
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchRowSelectionActions: () => ({toggle: mockToggle, toggleAll: mockToggleAll}),
     useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions.current}),
-    useSearchQueryContext: () => ({currentSearchKey: undefined}),
+    useSearchQueryContext: () => ({currentSearchKey: undefined, currentSearchHash: mockCurrentSearchHash.current}),
 }));
 
 function selectKeys(...keys: string[]): Record<string, {isSelected: boolean}> {
@@ -189,21 +190,22 @@ type RenderOverrides = {
 };
 
 function renderView(overrides: RenderOverrides = {}) {
-    const data = overrides.data ?? createMockData(3);
+    let data = overrides.data ?? createMockData(3);
+    let queryJSON = STABLE_QUERY_JSON;
+    let activeRole: string | null = null;
 
-    function Wrapper() {
+    function Wrapper({rows, query}: {rows: SearchListItem[]; query: SearchQueryJSON}) {
         const onSelectRow = useCallback((item: SearchListItem) => overrides.onSelectRow?.(item), []);
         const onEndReached = useCallback(() => {}, []);
         const onLayout = useCallback(() => {}, []);
-        const queryJSON = useMemo(() => STABLE_QUERY_JSON, []);
         const columns = useMemo(() => STABLE_COLUMNS, []);
         const contentContainerStyle = useMemo(() => ({}), []);
         const containerStyle = useMemo(() => ({}), []);
 
         const view = (
             <ExpenseFlatSearchView
-                queryJSON={queryJSON}
-                data={data}
+                queryJSON={query}
+                data={rows}
                 columns={columns}
                 canSelectMultiple={overrides.canSelectMultiple ?? false}
                 isActionColumnWide={false}
@@ -233,15 +235,29 @@ function renderView(overrides: RenderOverrides = {}) {
         );
     }
 
-    const renderWithActiveRole = (role: string | null) => (
-        <ActiveElementRoleContext.Provider value={{role}}>
+    const renderWithCurrentSearch = () => (
+        <ActiveElementRoleContext.Provider value={{role: activeRole}}>
             <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider, OnyxListItemProvider, LocaleContextProvider, ScrollOffsetContextProvider]}>
-                <Wrapper />
+                <Wrapper
+                    rows={data}
+                    query={queryJSON}
+                />
             </ComposeProviders>
         </ActiveElementRoleContext.Provider>
     );
-    const result = render(renderWithActiveRole(null));
-    return {...result, setActiveRole: (role: string | null) => result.rerender(renderWithActiveRole(role))};
+    const result = render(renderWithCurrentSearch());
+    return {
+        ...result,
+        setActiveRole: (role: string | null) => {
+            activeRole = role;
+            result.rerender(renderWithCurrentSearch());
+        },
+        setSearch: (query: SearchQueryJSON, rows: SearchListItem[]) => {
+            queryJSON = query;
+            data = rows;
+            result.rerender(renderWithCurrentSearch());
+        },
+    };
 }
 
 function pressEnter() {
@@ -261,6 +277,7 @@ beforeEach(() => {
     mockToggle.mockClear();
     mockToggleAll.mockClear();
     mockSelectedTransactions.current = {};
+    mockCurrentSearchHash.current = STABLE_QUERY_JSON.hash;
     mockTopBar.current = null;
     jest.mocked(useKeyboardShortcut).mockClear();
     for (const key of Object.keys(mockRowSelect)) {
@@ -311,6 +328,42 @@ describe('ExpenseFlatSearchView', () => {
 
         // Then the list opens that row itself, as it does for a row reached with the arrow keys
         expect(onSelectRow).toHaveBeenCalledTimes(1);
+        expect(onSelectRow).toHaveBeenCalledWith(data.at(1));
+    });
+
+    it('clears the remembered row focus when a sort reuses the expense list', async () => {
+        // Given a focused row whose position will change when the expenses are sorted
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        const {setSearch, setActiveRole} = renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+        await waitForBatchedUpdates();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-0`)).toBe(true);
+
+        // When the sort header requests a new order while the previous results are still displayed
+        const sortedQuery = {...STABLE_QUERY_JSON, hash: 1, sortBy: CONST.SEARCH.TABLE_COLUMNS.TAX_RATE};
+        mockCurrentSearchHash.current = sortedQuery.hash;
+        setActiveRole(CONST.ROLE.BUTTON);
+        pressEnter();
+
+        // Then Enter is available to the header instead of opening the remembered expense
+        expect(onSelectRow).not.toHaveBeenCalled();
+        await waitForBatchedUpdates();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-0`)).toBeFalsy();
+
+        // When the user focuses a row again before the new order arrives, and then the same list displays it
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+        setSearch(sortedQuery, data.toReversed());
+        pressEnter();
+
+        // Then neither the old row nor the expense now at its index steals focus, and row navigation still works afterwards
+        expect(onSelectRow).not.toHaveBeenCalled();
+        await waitForBatchedUpdates();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-0`)).toBeFalsy();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-1`)).toBeFalsy();
+        fireEvent(screen.getByTestId('row-transaction-1'), 'focus', {nativeEvent: {}});
+        pressEnter();
         expect(onSelectRow).toHaveBeenCalledWith(data.at(1));
     });
 

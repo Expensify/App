@@ -3,6 +3,7 @@
  * or Tab moves it.
  */
 import {useEditingCellState} from '@components/EditableCell';
+import {useSearchQueryContext} from '@components/Search/SearchContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
@@ -24,22 +25,24 @@ import {isModalActiveSelector} from '@src/selectors/Modal';
 import type {GestureResponderEvent, NativeSyntheticEvent} from 'react-native';
 
 import {useIsFocused} from '@react-navigation/native';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import type BaseSearchListProps from './types';
 
-type UseSearchListFocusParams = Pick<BaseSearchListProps, 'data' | 'onSelectRow' | 'ref' | 'scrollToIndex' | 'flattenedItemsLength' | 'disabledIndexes'>;
+type UseSearchListFocusParams = Pick<BaseSearchListProps, 'data' | 'resultsHash' | 'onSelectRow' | 'ref' | 'scrollToIndex' | 'flattenedItemsLength' | 'disabledIndexes'>;
 
 type UseSearchListFocus = {
     /** The focus handler for the row at an index, which stays the same between renders */
     getOnFocus: (index: number) => (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => void;
 };
 
-function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedItemsLength, disabledIndexes}: UseSearchListFocusParams): UseSearchListFocus {
+function useSearchListFocus({data, resultsHash, onSelectRow, ref, scrollToIndex, flattenedItemsLength, disabledIndexes}: UseSearchListFocusParams): UseSearchListFocus {
     const hasKeyBeenPressed = useRef(false);
     const isFocused = useIsFocused();
     const activeElementRole = useActiveElementRole();
     const {focusedCellId, isEditingCell} = useEditingCellState();
+    const {currentSearchHash} = useSearchQueryContext();
+    const [focusSearch, setFocusSearch] = useState({currentSearchHash, resultsHash});
 
     const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
 
@@ -67,6 +70,13 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
         captureOnInputs: false,
         ...(disabledIndexes ? {disabledIndexes} : {}),
     });
+
+    // A reused expense list can change row order without remounting. Clear its positional cursor when the sort is
+    // requested and again when the displayed results change, so a row cannot take focus away from the sort header.
+    if (resultsHash !== undefined && (focusSearch.currentSearchHash !== currentSearchHash || focusSearch.resultsHash !== resultsHash)) {
+        setFocusSearch({currentSearchHash, resultsHash});
+        setFocusedIndex(-1);
+    }
 
     const handleFocusByIndex = (index: number, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
         // The focus-return restore shouldn't move the keyboard cursor here, or the row gets highlighted and scrolled into view on back nav. The .focus() still restores DOM focus for screen readers.
