@@ -1,6 +1,7 @@
 import {useAttachmentCarouselPagerActions, useAttachmentCarouselPagerState} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
 import LoadingIndicator from '@components/LoadingIndicator';
 import MultiGestureCanvas from '@components/MultiGestureCanvas';
+import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
@@ -14,6 +15,7 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {isMobile} from '@libs/Browser';
 import isHTMLElement from '@libs/isHTMLElement';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import variables from '@styles/variables';
 
@@ -27,6 +29,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 import type {ComponentRef, CSSProperties, ReactNode} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
+import {authTokenSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {PDFPreviewer} from 'react-fast-pdf';
 import {View} from 'react-native';
@@ -169,8 +172,11 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [maxCanvasArea] = useOnyx(ONYXKEYS.MAX_CANVAS_AREA);
     const [maxCanvasHeight] = useOnyx(ONYXKEYS.MAX_CANVAS_HEIGHT);
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const httpHeaders = getAPIAuthorizationHeader(sourceURL, authToken);
+    const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.
@@ -261,6 +267,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 <PDFPreviewer
                     contentContainerStyle={contentContainerStyle}
                     file={file}
+                    options={documentOptions}
                     pageMaxWidth={variables.pdfPageMaxWidth}
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}

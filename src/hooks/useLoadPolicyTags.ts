@@ -33,6 +33,9 @@ function useLoadPolicyTags(policyID: string | undefined) {
         // A picker shows a skeleton only while there is nothing to render yet, rather than an empty list
         isLoadingPolicyTags: isLoading && !hasTags,
 
+        // Onyx can hold only the tags already on expenses, so a screen that saves a full tag list waits for the read to settle
+        isLoadingCompletePolicyTags: isLoading,
+
         // Only a completed read guarantees the collection holds every tag list, so callers that rely on the full list count check this
         hasLoadedPolicyTags: hasLoaded,
         hasFailedToLoadPolicyTags: hasFailed,

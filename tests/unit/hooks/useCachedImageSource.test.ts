@@ -1,6 +1,8 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
-import useCachedImageSource from '@hooks/useCachedImageSource.web';
+import useCachedImageSource, {clearAuthImagesCache} from '@hooks/useCachedImageSource.web';
+
+import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 
@@ -183,5 +185,20 @@ describe('useCachedImageSource', () => {
 
         // Old URL should be revoked during cleanup
         expect(mockRevokeObjectURL).toHaveBeenCalledWith(MOCK_BLOB_URL);
+    });
+
+    it.each([
+        ['Error rejection', new Error('delete failed'), 'delete failed'],
+        ['non-Error rejection', 'storage locked', 'storage locked'],
+    ])('should log the failure message when clearing the cache hits a %s', async (_label, rejection, expectedMessage) => {
+        // Given caches.delete rejects with either an Error or a plain value
+        const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+        mockCachesDelete.mockRejectedValue(rejection);
+
+        // When clearing the auth images cache
+        await clearAuthImagesCache();
+
+        // Then Log.alert records the message without throwing
+        expect(alertSpy).toHaveBeenCalledWith('[AuthImageCache] Error clearing auth image cache:', {message: expectedMessage});
     });
 });
