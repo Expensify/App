@@ -103,6 +103,69 @@ describe('PreexistingReportIDMapping', () => {
         ]);
     });
 
+    it.each([Onyx.METHOD.SET, Onyx.METHOD.MERGE])('undoes only what a rejected write changed, when its rollback saves a copy of the replaced report with %s', (onyxMethod) => {
+        // Given a deletion built before the report was replaced, which puts back its own copy of the report and messages after a rejection
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${OPTIMISTIC_REPORT_ID}`;
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OPTIMISTIC_REPORT_ID}`;
+        const reportCopy = {
+            reportID: OPTIMISTIC_REPORT_ID,
+            reportName: 'Optimistic',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+        };
+        const errorUpdate = {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {errorFields: {preview: {[`1`]: 'Failed'}}}};
+        const onyxData = {
+            optimisticData: [
+                {onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: null},
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: reportKey,
+                    value: {reportID: null, stateNum: CONST.REPORT.STATE_NUM.APPROVED, pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                },
+            ],
+            failureData: [
+                {onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: {[`1`]: {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}}},
+                {onyxMethod, key: reportKey, value: reportCopy},
+                errorUpdate,
+            ],
+        };
+
+        // When it is saved after the report was replaced
+        const replaced = replaceMovedReportIDsInOnyxData(onyxData);
+
+        // Then the name and messages of the preexisting report stay, because the write never changed them, and the error is still shown
+        const preexistingKey = `${ONYXKEYS.COLLECTION.REPORT}${PREEXISTING_REPORT_ID}`;
+        expect(replaced.failureData).toEqual([
+            {onyxMethod: Onyx.METHOD.MERGE, key: preexistingKey, value: {reportID: PREEXISTING_REPORT_ID, stateNum: CONST.REPORT.STATE_NUM.OPEN, pendingFields: {preview: null}}},
+            {...errorUpdate, key: preexistingKey},
+        ]);
+    });
+
+    it('undoes every change of a rejected write once, when one rollback restores the total and another one the report ID', () => {
+        // Given a split that changes the total of the replaced report and deletes it, with a separate rollback for each
+        const key = `${ONYXKEYS.COLLECTION.REPORT}${OPTIMISTIC_REPORT_ID}`;
+        const onyxData = {
+            optimisticData: [
+                {onyxMethod: Onyx.METHOD.MERGE, key, value: {total: 0}},
+                {onyxMethod: Onyx.METHOD.MERGE, key, value: {reportID: null, pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+            ],
+            failureData: [
+                {onyxMethod: Onyx.METHOD.MERGE, key, value: {total: 100}},
+                {onyxMethod: Onyx.METHOD.MERGE, key, value: {reportID: OPTIMISTIC_REPORT_ID, pendingFields: null}},
+            ],
+        };
+
+        // When it is saved after the report was replaced
+        const replaced = replaceMovedReportIDsInOnyxData(onyxData);
+
+        // Then the rollback of the ID leaves the total alone, because clearing it would remove the total that was just restored
+        const preexistingKey = `${ONYXKEYS.COLLECTION.REPORT}${PREEXISTING_REPORT_ID}`;
+        expect(replaced.failureData).toEqual([
+            {onyxMethod: Onyx.METHOD.MERGE, key: preexistingKey, value: {total: 100}},
+            {onyxMethod: Onyx.METHOD.MERGE, key: preexistingKey, value: {reportID: PREEXISTING_REPORT_ID, pendingFields: null}},
+        ]);
+    });
+
     it('saves no empty message list when a write only adds the created message', () => {
         // Given a write that creates the replaced report, and only has its created message
         const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OPTIMISTIC_REPORT_ID}`;

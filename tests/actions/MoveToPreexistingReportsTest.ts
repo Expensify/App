@@ -4,13 +4,13 @@ import type {CreateTrackExpenseParams} from '@libs/actions/IOU/types/CreateTrack
 import moveToPreexistingReports from '@libs/actions/moveToPreexistingReports';
 import * as PersistedRequests from '@libs/actions/PersistedRequests';
 import {flushQueue, queueOnyxUpdates, registerPreexistingReportsMove} from '@libs/actions/QueuedOnyxUpdates';
-import {deleteAppReport, openReport, readNewestAction} from '@libs/actions/Report';
+import {deleteAppReport, leaveGroupChat, openReport, readNewestAction} from '@libs/actions/Report';
 import {paginate, write} from '@libs/API';
 import type {AddCommentOrAttachmentParams, OpenReportParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
 import {setForceOffline} from '@libs/NetworkState';
-import {registerPreexistingReportID} from '@libs/PreexistingReportIDMapping';
+import {registerMovedReportID, registerPreexistingReportID} from '@libs/PreexistingReportIDMapping';
 import {isActionableTrackExpense, isCreatedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticAddCommentReportAction} from '@libs/ReportUtils';
 
@@ -34,8 +34,10 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@src/libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
+    goBack: jest.fn(),
     getActiveRoute: jest.fn(() => ''),
     getTopmostReportId: jest.fn(),
+    getTopmostSuperWideRHPReportID: jest.fn(),
     isNavigationReady: jest.fn(() => Promise.resolve()),
     navigationRef: {
         isReady: () => false,
@@ -788,6 +790,84 @@ describe('moving the data of optimistic reports to the preexisting reports', () 
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`)).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`)).toBeUndefined();
         expect(await getReportActions(preexistingReportID)).toHaveLength(0);
+    });
+
+    it('leaves the preexisting report as it was when the server rejects a deletion confirmed after the move', async () => {
+        // Given an optimistic expense report that was replaced while the user was confirming its deletion
+        const reportID = generateTestReportID();
+        const preexistingReportID = generateTestReportID();
+        const optimisticReport: Report = {
+            ...createRandomReport(1, undefined),
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            reportName: 'Optimistic',
+            pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+        };
+        const preexistingReport: Report = {...optimisticReport, reportID: preexistingReportID, reportName: 'Preexisting', pendingFields: {}};
+        const comment: ReportAction = {...createRandomReportAction(1), reportActionID: '404', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, pendingAction: undefined};
+        await setReportData({reports: [preexistingReport], reportActions: {[preexistingReportID]: [comment]}});
+        registerMovedReportID(reportID, preexistingReportID);
+        const reportBeforeDeletion = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`);
+        const actionsBeforeDeletion = await getReportActions(preexistingReportID);
+
+        // When the confirmation deletes the copy it was opened with, and the server rejects it
+        const deletedReportIDs: unknown[] = [];
+        jest.spyOn(HttpUtils, 'xhr').mockImplementation((command, data) => {
+            deletedReportIDs.push(data?.reportID);
+            return Promise.resolve({jsonCode: 402});
+        });
+        deleteAppReport({
+            report: optimisticReport,
+            reportActions: {[comment.reportActionID]: {...comment, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
+            parentReportAction: undefined,
+            selfDMReport: undefined,
+            currentUserEmailParam: EMAIL,
+            currentUserAccountIDParam: ACCOUNT_ID,
+            reportTransactions: {},
+            allTransactionViolations: {},
+            bankAccountList: {},
+            delegateAccountID: undefined,
+            isChatReportArchived: false,
+        });
+        await waitForQueue();
+
+        // Then nothing is left of the deletion or of the older copy, because both would hide the report or show it as not sent yet
+        expect(deletedReportIDs).toEqual([preexistingReportID]);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`)).toEqual(reportBeforeDeletion);
+        expect(await getReportActions(preexistingReportID)).toEqual(actionsBeforeDeletion);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
+    });
+
+    it('leaves the preexisting chat as it was when the server refuses to let the user leave it', async () => {
+        // Given an optimistic group chat that was replaced while its details page was open
+        const reportID = generateTestReportID();
+        const preexistingReportID = generateTestReportID();
+        const optimisticReport: Report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.GROUP),
+            reportID,
+            reportName: 'Optimistic',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            participants: {[ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+        };
+        await setReportData({reports: [{...optimisticReport, reportID: preexistingReportID, reportName: 'Preexisting', pendingFields: {}}], reportActions: {}});
+        registerMovedReportID(reportID, preexistingReportID);
+        const reportBeforeLeaving = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`);
+
+        // When the user leaves from that page, and the server rejects it
+        const leftReportIDs: unknown[] = [];
+        jest.spyOn(HttpUtils, 'xhr').mockImplementation((command, data) => {
+            leftReportIDs.push(data?.reportID);
+            return Promise.resolve({jsonCode: 402});
+        });
+        leaveGroupChat(optimisticReport, false, ACCOUNT_ID, undefined, undefined, true, true, {}, generateTestReportID());
+        await waitForQueue();
+
+        // Then the chat is open again with its own name, and isn't shown as not sent yet like the older copy was
+        expect(leftReportIDs).toEqual([preexistingReportID]);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`)).toEqual(reportBeforeLeaving);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
     });
 
     it('queues one read and one open request for a chat that the server already answered', async () => {

@@ -50,3 +50,4 @@ function getTransactionRevertValues(transaction: OnyxEntry<Transaction>, optimis
 }
 
 export default getTransactionRevertValues;
+export {getRevertValues};

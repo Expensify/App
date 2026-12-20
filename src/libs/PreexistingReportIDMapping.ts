@@ -7,6 +7,7 @@ import Onyx from 'react-native-onyx';
 
 import deepReplaceKeysAndValues from './deepReplaceKeysAndValues';
 import {filterObject, isRecord} from './ObjectUtils';
+import {getRevertValues} from './TransactionUtils/getTransactionRevertValues';
 
 /**
  * In-memory record of the optimistic reports the server answered with a preexisting report. The server only knows the preexisting
@@ -122,14 +123,33 @@ function getCreatedActionIDsOfMovedReports(updates: AnyOnyxUpdate[]): string[] {
         .map(([reportActionID]) => reportActionID);
 }
 
+/** A rollback that saves a copy of a moved report undoes only what the write changed, because the preexisting report has data of its own. */
+function replaceReportCopiesWithRevertValues(failureData: AnyOnyxUpdate[] | undefined, optimisticData: AnyOnyxUpdate[]): AnyOnyxUpdate[] | undefined {
+    return failureData?.flatMap((update) => {
+        const reportCopy: unknown = update.value;
+        // Every copy has the report ID in it, and rollbacks without one only contain what they have to undo
+        if (!isRecord(reportCopy) || !reportCopy.reportID || !isUpdateOfReports(update, ONYXKEYS.COLLECTION.REPORT, movedReportIDs)) {
+            return update;
+        }
+        return optimisticData
+            .filter(({key}) => key === update.key)
+            .map(({value}): unknown => value)
+            .filter(isRecord)
+            .map((writtenValue) => (update.onyxMethod === Onyx.METHOD.SET ? writtenValue : filterObject(writtenValue, (key) => key in reportCopy)))
+            .map((writtenValue) => ({...update, onyxMethod: Onyx.METHOD.MERGE, value: getRevertValues(reportCopy, writtenValue, false)}))
+            .filter(({value}) => !isEmptyObject(value));
+    });
+}
+
 function replaceMovedReportIDsInOnyxData<TOnyxData extends AnyOnyxData>(onyxData: TOnyxData): TOnyxData {
     if (movedReportIDs.size === 0) {
         return onyxData;
     }
     const createdReportIDs = getCreatedReportIDs(onyxData.optimisticData ?? []);
     const createdActionIDs = getCreatedActionIDsOfMovedReports(onyxData.optimisticData ?? []);
-    // A rejected deletion can't bring back the messages of the preexisting report, so they are removed once the server confirms it
+    // The messages of the preexisting report are only removed once the server confirms the deletion, so a rejected one has none to bring back
     const removedActions = onyxData.optimisticData?.filter((update) => update.value === null && isUpdateOfReports(update, ONYXKEYS.COLLECTION.REPORT_ACTIONS, movedReportIDs)) ?? [];
+    const failureData = onyxData.failureData?.filter((update) => !removedActions.some(({key}) => key === update.key));
     const replaceInUpdates = (updates: AnyOnyxUpdate[] | undefined) =>
         updates?.flatMap((update) => {
             const value: unknown = update.value;
@@ -148,7 +168,7 @@ function replaceMovedReportIDsInOnyxData<TOnyxData extends AnyOnyxData>(onyxData
         ...onyxData,
         optimisticData: replaceInUpdates(onyxData.optimisticData?.filter((update) => !isStateOfNewReport(update, createdReportIDs))),
         successData: replaceInUpdates(replaceMovedReportIDsInRemovals([...removedActions, ...(onyxData.successData ?? [])])),
-        failureData: replaceInUpdates(onyxData.failureData),
+        failureData: replaceInUpdates(replaceReportCopiesWithRevertValues(failureData, onyxData.optimisticData ?? [])),
         finallyData: replaceInUpdates(onyxData.finallyData),
         queueFlushedData: replaceInUpdates(onyxData.queueFlushedData),
     };
