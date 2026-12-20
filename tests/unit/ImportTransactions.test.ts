@@ -202,7 +202,7 @@ describe('ImportTransactions', () => {
         });
 
         it('only parses dates for oversized tags until the first importable match', () => {
-            // Given a headerless file with reordered columns, a missing amount and two importable oversized tags
+            // Given a file without headers and with reordered columns, a missing amount and two importable oversized tags
             const longTag = 'a'.repeat(CONST.API_TRANSACTION_TAG_MAX_LENGTH + 1);
             const spreadsheet = createMock<ImportedSpreadsheet>({
                 data: [
