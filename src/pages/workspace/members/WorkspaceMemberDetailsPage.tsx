@@ -121,6 +121,7 @@ import MemberDetailsSections from './memberDetails/MemberDetailsSections';
 import MemberLocalTimePill from './memberDetails/MemberLocalTimePill';
 import MemberOfficeLocationField from './memberDetails/MemberOfficeLocationField';
 import MemberRoleField from './memberDetails/MemberRoleField';
+import MemberTagVisibilityFields from './memberDetails/MemberTagVisibilityFields';
 import MemberTravelAccessField from './memberDetails/MemberTravelAccessField';
 import MemberWorkArrangementField from './memberDetails/MemberWorkArrangementField';
 
@@ -256,6 +257,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const shouldShowOfficeLocation = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS) && hasOfficeLocations(policy);
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
+    const {canWrite: canWriteTags} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
     const shouldShowTravelSettings = isWorkspaceProvisionedForTravel(policy?.travelSettings) && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
 
@@ -292,6 +294,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             visibleCategoriesCount === enabledCategoriesCount ? translate('workspace.people.allCategories') : translate('workspace.people.categoriesCount', {count: visibleCategoriesCount});
     }
     const canEditCategoryVisibility = canWriteMembers && canWriteCategories && !!memberPersonalDetails?.accountID;
+    const shouldShowTagVisibility = isBetaEnabled(CONST.BETAS.TAG_VISIBILITY) && isControlPolicy(policy) && !!policy?.areTagsEnabled;
+    const canEditTagVisibility = canWriteMembers && canWriteTags && !!memberPersonalDetails?.accountID;
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const isCustomAgent = !!details.isCustomAgent;
@@ -808,6 +812,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 testID="member-category-visibility-menu-item"
                                             />
                                         </OfflineWithFeedback>
+                                    )}
+                                    {shouldShowTagVisibility && (
+                                        <MemberTagVisibilityFields
+                                            policyID={policyID}
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            member={member}
+                                            canEdit={canEditTagVisibility}
+                                        />
                                     )}
                                     {isControlPolicy(policy) && (
                                         <>

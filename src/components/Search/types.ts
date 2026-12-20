@@ -133,6 +133,12 @@ type SelectedTransactionInfo = {
      * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
     groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
 
+    /**
+     * Set on a group checked while collapsed whose expenses were then unchecked one by one under other groups, keyed like their rows, each as it was when
+     * unchecked. The group's entry stands for every other expense in it, so its count and total leave these out.
+     */
+    uncheckedRows?: Record<string, SelectedTransactionInfo>;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
@@ -457,7 +463,8 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS;
 
 /** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
 type SearchQueryTextKey =
@@ -500,6 +507,9 @@ type SearchQueryAST = {
 
     /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
     tagParent?: string;
+
+    /** Violation names left out of each expense's violations, so an expense still matches through its other violations */
+    excludedViolations?: string[];
 };
 
 type SearchQueryJSON = {

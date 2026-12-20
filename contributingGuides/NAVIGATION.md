@@ -1563,7 +1563,7 @@ const SESSION_STORAGE_KEYS = {
 } as const;
 ```
 
-Functions that read saved paths and build state from them can be found in `src/libs/Navigation/helpers/lastVisitedTabPathUtils/index.ts`.
+Functions that read saved paths and build state from them can be found in `src/libs/Navigation/helpers/lastVisitedTabPathUtils/index.web.ts`.
 
 We have the same functions for native platforms without implementations to avoid errors (session storage is only available in browsers).
 
