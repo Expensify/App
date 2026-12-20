@@ -59,8 +59,8 @@ type ControlCopyRule = {
     isFeatureEnabled: (policy: Policy) => boolean;
     isUsed: (source: ControlRuleSource) => boolean;
 
-    /** Whether the setting reaches some targets and not others, so the rule is checked against each target on its own. */
-    isPerTarget?: boolean;
+    /** Set when the setting reaches some targets and not others. It returns the targets the setting reaches, in one pass over the source. */
+    getReachedTargets?: (source: ControlRuleSource) => readonly CollectTarget[];
 };
 
 const CORPORATE_ONLY_ROLES = new Set<string>([
@@ -214,15 +214,29 @@ function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopi
     };
 }
 
-function hasCustomRoles({policy, collectTargets, ruleBotEmail}: ControlRuleSource): boolean {
+function getCustomRoleTargets({policy, collectTargets, ruleBotEmail}: ControlRuleSource): readonly CollectTarget[] {
     const customRoleEmails = Object.entries(policy.employeeList ?? {}).flatMap(([email, employee]) =>
         isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? '') ? [email.toLowerCase()] : [],
     );
+    if (customRoleEmails.length === 0) {
+        return [];
+    }
+    // The source RuleBot's role reaches a target only when it keeps the same RuleBot, so it is kept apart from the members' roles.
     const sourceRuleBotEmail = ruleBotEmail?.toLowerCase();
-    return collectTargets.some(
-        ({ownerEmail, ruleBotAccountID, isSubmit}) =>
-            !isSubmit && customRoleEmails.some((email) => email !== ownerEmail.toLowerCase() && (email !== sourceRuleBotEmail || ruleBotAccountID === policy.ruleBotAccountID)),
-    );
+    const memberEmails = new Set(customRoleEmails.filter((email) => email !== sourceRuleBotEmail));
+    const isRuleBotHoldingRole = sourceRuleBotEmail !== undefined && customRoleEmails.includes(sourceRuleBotEmail);
+    return collectTargets.filter(({ownerEmail, ruleBotAccountID, isSubmit}) => {
+        if (isSubmit) {
+            return false;
+        }
+        const owner = ownerEmail.toLowerCase();
+        const memberRolesReachingTarget = memberEmails.size - (memberEmails.has(owner) ? 1 : 0);
+        return memberRolesReachingTarget > 0 || (isRuleBotHoldingRole && ruleBotAccountID === policy.ruleBotAccountID && sourceRuleBotEmail !== owner);
+    });
+}
+
+function hasCustomRoles(source: ControlRuleSource): boolean {
+    return getCustomRoleTargets(source).length > 0;
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
@@ -237,13 +251,17 @@ function hasAutoApproval({policy}: ControlRuleSource): boolean {
     return isPositiveNumber(policy.autoApproval.limit);
 }
 
-function hasAutoPay({policy, collectTargets}: ControlRuleSource): boolean {
+function getAutoPayTargets({policy, collectTargets}: ControlRuleSource): readonly CollectTarget[] {
     // Auto-pay is copied only together with its bank account, and pays only while workflows are on. Disconnecting the bank account keeps the reimburser but clears the ID.
     if (!policy.areWorkflowsEnabled || !policy.autoReimbursement || !isPositiveNumber(policy.achAccount?.bankAccountID) || !isPositiveNumber(policy.autoReimbursement.limit)) {
-        return false;
+        return [];
     }
     const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;
-    return collectTargets.some(({currency}) => currency === sourceCurrency);
+    return collectTargets.filter(({currency}) => currency === sourceCurrency);
+}
+
+function hasAutoPay(source: ControlRuleSource): boolean {
+    return getAutoPayTargets(source).length > 0;
 }
 
 function hasCategoryCodes({policy, categories}: ControlRuleSource): boolean {
@@ -320,7 +338,7 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles',
         isFeatureEnabled: isAlwaysEnabled,
         isUsed: hasCustomRoles,
-        isPerTarget: true,
+        getReachedTargets: getCustomRoleTargets,
     },
     {
         part: 'workflows',
@@ -342,7 +360,7 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay',
         isFeatureEnabled: isAlwaysEnabled,
         isUsed: hasAutoPay,
-        isPerTarget: true,
+        getReachedTargets: getAutoPayTargets,
     },
     {
         part: 'categories',
@@ -388,9 +406,9 @@ function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts:
         return [];
     }
     return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isFeatureEnabled(source.policy)).flatMap((rule) => {
-        const {part, reason, labelKey, isPerTarget, isUsed} = rule;
-        if (isPerTarget) {
-            const policyIDs = source.collectTargets.filter((target) => isUsed({...source, collectTargets: [target]})).map(({policyID}) => policyID);
+        const {part, reason, labelKey, getReachedTargets, isUsed} = rule;
+        if (getReachedTargets) {
+            const policyIDs = getReachedTargets(source).map(({policyID}) => policyID);
             return policyIDs.length > 0 ? [{part, reason, labelKey, policyIDs}] : [];
         }
         return isUsed(source) ? [{part, reason, labelKey, policyIDs: source.collectTargets.map(({policyID}) => policyID)}] : [];

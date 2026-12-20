@@ -148,7 +148,7 @@ describe('getControlOnlyCopyReasons', () => {
         ],
         ['GL codes an integration imported on categories', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'GL Code': '6000'}))],
         ['GL codes an integration imported on tags', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
-        ['an imported tax code that maps to itself', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: ['A']}}}})],
+        ['an imported tax code that maps to itself', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: ['A']}}}})],
         [
             'leftovers of a downgrade on a Collect source',
             makeSource({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL}, category({areAttendeesRequired: true})),
@@ -167,7 +167,10 @@ describe('getControlOnlyCopyReasons', () => {
             'a custom role copied to a Submit workspace, which turns every role into Editor',
             {...makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), collectTargets: [{...usdTarget, isSubmit: true}]},
         ],
-        ['a tax whose scalar previous code is its own code', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCode: 'A'}}}})],
+        [
+            'a tax whose scalar previous code is its own code',
+            makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCode: 'A'}}}}),
+        ],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
     ])('ignores %s', (_description, source) => {
         // Given a source whose value is a default, is switched off, or never reaches a Collect target

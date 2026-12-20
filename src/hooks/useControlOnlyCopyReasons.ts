@@ -16,20 +16,22 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
     const isCurrencyCopied = parts.includes('currency');
     const [ruleBotEmail] = usePersonalDetail(sourcePolicy?.ruleBotAccountID, (personalDetail) => personalDetail?.login);
     const collectTargets = targetPolicies.flatMap((policy) => (policy && policy.type !== CONST.POLICY.TYPE.CORPORATE ? [getCollectTarget(policy, sourceCurrency, isCurrencyCopied)] : []));
-    return useOnyxState((state) =>
-        getControlOnlyCopyReasons(
-            sourcePolicy
-                ? {
-                      policy: sourcePolicy,
-                      categories: buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`]),
-                      tagLists: buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]),
-                      collectTargets,
-                      ruleBotEmail,
-                  }
-                : undefined,
+    return useOnyxState((state) => {
+        // Only a Control source is checked, so a Collect source skips reading and copying its categories and tags.
+        if (sourcePolicy?.type !== CONST.POLICY.TYPE.CORPORATE) {
+            return [];
+        }
+        return getControlOnlyCopyReasons(
+            {
+                policy: sourcePolicy,
+                categories: buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`]),
+                tagLists: buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]),
+                collectTargets,
+                ruleBotEmail,
+            },
             parts,
-        ),
-    );
+        );
+    });
 }
 
 export default useControlOnlyCopyReasons;
