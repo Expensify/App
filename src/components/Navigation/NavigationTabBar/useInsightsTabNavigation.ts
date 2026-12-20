@@ -3,6 +3,7 @@ import useOnyx from '@hooks/useOnyx';
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 import {startNavigateToInsightsTabSpan} from '@libs/telemetry/startTabNavigationSpans';
 
 import navigationRef from '@navigation/navigationRef';
@@ -20,8 +21,9 @@ import getInsightsTabRoute from './getInsightsTabRoute';
  * Returns the handler that opens the Insights tab.
  * @param isInsightsSelected - Whether the press would only reopen what is on screen, which does nothing
  * @param dashboardID - The dashboard to open. Without it the handler opens the dashboard the user last had open in the tab.
+ * @param isInsightsTabOpen - Whether the Insights tab is already on screen, so opening a dashboard is a switch inside the tab and not a tab switch
  */
-function useInsightsTabNavigation(isInsightsSelected: boolean, dashboardID?: InsightsDashboardID) {
+function useInsightsTabNavigation(isInsightsSelected: boolean, dashboardID?: InsightsDashboardID, isInsightsTabOpen = false) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [accessibleDashboards = getEmptyArray<InsightsDashboardID>()] = useAccessibleDashboards();
 
@@ -31,7 +33,11 @@ function useInsightsTabNavigation(isInsightsSelected: boolean, dashboardID?: Ins
         }
         clearSelectedText();
         interceptAnonymousUser(() => {
-            startNavigateToInsightsTabSpan();
+            if (isInsightsTabOpen) {
+                startInsightsDashboardContentLoadSpan();
+            } else {
+                startNavigateToInsightsTabSpan();
+            }
             if (dashboardID) {
                 Navigation.navigate(ROUTES.INSIGHTS.getRoute(dashboardID));
                 return;

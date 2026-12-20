@@ -1,0 +1,180 @@
+diff --git a/node_modules/@legendapp/list/react-native.web.js b/node_modules/@legendapp/list/react-native.web.js
+index f30f58f..53c267d 100644
+--- a/node_modules/@legendapp/list/react-native.web.js
++++ b/node_modules/@legendapp/list/react-native.web.js
+@@ -7332,7 +7332,11 @@ var ListComponentScrollView = React3.forwardRef(function ListComponentScrollView
+         if (!target || typeof target.scrollBy !== "function") {
+           return;
+         }
+-        target.scrollBy({ behavior: "auto", left: x, top: y });
++        if (isWindowTarget(target)) {
++          target.scrollBy({ behavior: "auto", left: x, top: y });
++        } else {
++          scrollElementBy(target, x, y);
++        }
+       },
+       scrollTo: (options) => {
+         const { x = 0, y = 0, animated = true } = options;
+@@ -7772,16 +7776,25 @@ function getScrollAdjustTarget(ctx, contentNode) {
+   }
+   return scrollElement ? { contentNode: resolvedContentNode, scrollElement } : null;
+ }
++function scrollElementBy(element, left, top) {
++  var _a3, _b;
++  const doc = element.ownerDocument;
++  if (element !== (doc == null ? void 0 : doc.scrollingElement) && ((_b = (_a3 = doc == null ? void 0 : doc.defaultView) == null ? void 0 : _a3.CSS) == null ? void 0 : _b.supports("-webkit-touch-callout", "none"))) {
++    element.scrollTo({ behavior: "auto", left: element.scrollLeft + left, top: element.scrollTop + top });
++    return;
++  }
++  element.scrollBy({ behavior: "auto", left, top });
++}
+ function scrollAdjustBy(el, left, top, interruptMomentum = false) {
+   if (!interruptMomentum) {
+-    el.scrollBy({ behavior: "auto", left, top });
++    scrollElementBy(el, left, top);
+     return;
+   }
+   const before = el.scrollTop;
+   const previousOverflow = el.style.overflowY;
+   el.style.overflowY = "hidden";
+   try {
+-    el.scrollBy({ behavior: "auto", left, top: top + before - el.scrollTop });
++    scrollElementBy(el, left, top + before - el.scrollTop);
+     void el.offsetHeight;
+   } finally {
+     el.style.overflowY = previousOverflow;
+diff --git a/node_modules/@legendapp/list/react-native.web.mjs b/node_modules/@legendapp/list/react-native.web.mjs
+index 1705bf0..88f0d6d 100644
+--- a/node_modules/@legendapp/list/react-native.web.mjs
++++ b/node_modules/@legendapp/list/react-native.web.mjs
+@@ -7311,7 +7311,11 @@ var ListComponentScrollView = forwardRef(function ListComponentScrollView2({
+         if (!target || typeof target.scrollBy !== "function") {
+           return;
+         }
+-        target.scrollBy({ behavior: "auto", left: x, top: y });
++        if (isWindowTarget(target)) {
++          target.scrollBy({ behavior: "auto", left: x, top: y });
++        } else {
++          scrollElementBy(target, x, y);
++        }
+       },
+       scrollTo: (options) => {
+         const { x = 0, y = 0, animated = true } = options;
+@@ -7751,16 +7755,25 @@ function getScrollAdjustTarget(ctx, contentNode) {
+   }
+   return scrollElement ? { contentNode: resolvedContentNode, scrollElement } : null;
+ }
++function scrollElementBy(element, left, top) {
++  var _a3, _b;
++  const doc = element.ownerDocument;
++  if (element !== (doc == null ? void 0 : doc.scrollingElement) && ((_b = (_a3 = doc == null ? void 0 : doc.defaultView) == null ? void 0 : _a3.CSS) == null ? void 0 : _b.supports("-webkit-touch-callout", "none"))) {
++    element.scrollTo({ behavior: "auto", left: element.scrollLeft + left, top: element.scrollTop + top });
++    return;
++  }
++  element.scrollBy({ behavior: "auto", left, top });
++}
+ function scrollAdjustBy(el, left, top, interruptMomentum = false) {
+   if (!interruptMomentum) {
+-    el.scrollBy({ behavior: "auto", left, top });
++    scrollElementBy(el, left, top);
+     return;
+   }
+   const before = el.scrollTop;
+   const previousOverflow = el.style.overflowY;
+   el.style.overflowY = "hidden";
+   try {
+-    el.scrollBy({ behavior: "auto", left, top: top + before - el.scrollTop });
++    scrollElementBy(el, left, top + before - el.scrollTop);
+     void el.offsetHeight;
+   } finally {
+     el.style.overflowY = previousOverflow;
+diff --git a/node_modules/@legendapp/list/react.js b/node_modules/@legendapp/list/react.js
+index f30f58f..53c267d 100644
+--- a/node_modules/@legendapp/list/react.js
++++ b/node_modules/@legendapp/list/react.js
+@@ -7332,7 +7332,11 @@ var ListComponentScrollView = React3.forwardRef(function ListComponentScrollView
+         if (!target || typeof target.scrollBy !== "function") {
+           return;
+         }
+-        target.scrollBy({ behavior: "auto", left: x, top: y });
++        if (isWindowTarget(target)) {
++          target.scrollBy({ behavior: "auto", left: x, top: y });
++        } else {
++          scrollElementBy(target, x, y);
++        }
+       },
+       scrollTo: (options) => {
+         const { x = 0, y = 0, animated = true } = options;
+@@ -7772,16 +7776,25 @@ function getScrollAdjustTarget(ctx, contentNode) {
+   }
+   return scrollElement ? { contentNode: resolvedContentNode, scrollElement } : null;
+ }
++function scrollElementBy(element, left, top) {
++  var _a3, _b;
++  const doc = element.ownerDocument;
++  if (element !== (doc == null ? void 0 : doc.scrollingElement) && ((_b = (_a3 = doc == null ? void 0 : doc.defaultView) == null ? void 0 : _a3.CSS) == null ? void 0 : _b.supports("-webkit-touch-callout", "none"))) {
++    element.scrollTo({ behavior: "auto", left: element.scrollLeft + left, top: element.scrollTop + top });
++    return;
++  }
++  element.scrollBy({ behavior: "auto", left, top });
++}
+ function scrollAdjustBy(el, left, top, interruptMomentum = false) {
+   if (!interruptMomentum) {
+-    el.scrollBy({ behavior: "auto", left, top });
++    scrollElementBy(el, left, top);
+     return;
+   }
+   const before = el.scrollTop;
+   const previousOverflow = el.style.overflowY;
+   el.style.overflowY = "hidden";
+   try {
+-    el.scrollBy({ behavior: "auto", left, top: top + before - el.scrollTop });
++    scrollElementBy(el, left, top + before - el.scrollTop);
+     void el.offsetHeight;
+   } finally {
+     el.style.overflowY = previousOverflow;
+diff --git a/node_modules/@legendapp/list/react.mjs b/node_modules/@legendapp/list/react.mjs
+index 1705bf0..88f0d6d 100644
+--- a/node_modules/@legendapp/list/react.mjs
++++ b/node_modules/@legendapp/list/react.mjs
+@@ -7311,7 +7311,11 @@ var ListComponentScrollView = forwardRef(function ListComponentScrollView2({
+         if (!target || typeof target.scrollBy !== "function") {
+           return;
+         }
+-        target.scrollBy({ behavior: "auto", left: x, top: y });
++        if (isWindowTarget(target)) {
++          target.scrollBy({ behavior: "auto", left: x, top: y });
++        } else {
++          scrollElementBy(target, x, y);
++        }
+       },
+       scrollTo: (options) => {
+         const { x = 0, y = 0, animated = true } = options;
+@@ -7751,16 +7755,25 @@ function getScrollAdjustTarget(ctx, contentNode) {
+   }
+   return scrollElement ? { contentNode: resolvedContentNode, scrollElement } : null;
+ }
++function scrollElementBy(element, left, top) {
++  var _a3, _b;
++  const doc = element.ownerDocument;
++  if (element !== (doc == null ? void 0 : doc.scrollingElement) && ((_b = (_a3 = doc == null ? void 0 : doc.defaultView) == null ? void 0 : _a3.CSS) == null ? void 0 : _b.supports("-webkit-touch-callout", "none"))) {
++    element.scrollTo({ behavior: "auto", left: element.scrollLeft + left, top: element.scrollTop + top });
++    return;
++  }
++  element.scrollBy({ behavior: "auto", left, top });
++}
+ function scrollAdjustBy(el, left, top, interruptMomentum = false) {
+   if (!interruptMomentum) {
+-    el.scrollBy({ behavior: "auto", left, top });
++    scrollElementBy(el, left, top);
+     return;
+   }
+   const before = el.scrollTop;
+   const previousOverflow = el.style.overflowY;
+   el.style.overflowY = "hidden";
+   try {
+-    el.scrollBy({ behavior: "auto", left, top: top + before - el.scrollTop });
++    scrollElementBy(el, left, top + before - el.scrollTop);
+     void el.offsetHeight;
+   } finally {
+     el.style.overflowY = previousOverflow;

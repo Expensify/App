@@ -8,7 +8,7 @@ import {Element, Text} from 'domhandler';
 
 // cspell:ignore mtext
 // Selection scraping only exists in the web implementation. The native variant always returns an empty string.
-const {default: SelectionScraper} = jest.requireActual<typeof SelectionScraperWebModule>('@libs/SelectionScraper/index.ts');
+const {default: SelectionScraper} = jest.requireActual<typeof SelectionScraperWebModule>('@libs/SelectionScraper/index.web.ts');
 const {default: getClipboardText} = jest.requireActual<typeof ClipboardTextWebModule>('@libs/Clipboard/getClipboardText/index.ts');
 
 const copyableRowAttribute = `data-${CONST.COPYABLE_ROW_ELEMENT}`;

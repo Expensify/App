@@ -250,7 +250,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 card,
                 cardholder?.login ?? '',
                 currency,
-                getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID,
+                getSpendRuleByCardID(expensifyCardSettings, cardID)?.formValues,
                 cardholder?.timezone?.selected,
             );
 

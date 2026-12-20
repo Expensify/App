@@ -403,7 +403,7 @@ PODS:
   - libwebp/webp (1.5.0):
     - libwebp/sharpyuv
   - lottie-ios (4.6.0)
-  - lottie-react-native (7.5.1):
+  - lottie-react-native (7.5.2):
     - hermes-engine
     - lottie-ios (= 4.6.0)
     - RCTRequired
@@ -2380,7 +2380,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-wallet (0.3.7):
+  - react-native-wallet (0.3.9):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3321,7 +3321,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNSentry (8.32.0):
+  - RNSentry (8.38.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4188,7 +4188,7 @@ SPEC CHECKSUMS:
   libdav1d: 23581a4d8ec811ff171ed5e2e05cd27bad64c39f
   libwebp: 02b23773aedb6ff1fd38cec7a77b81414c6842a8
   lottie-ios: 8f959969761e9c45d70353667d00af0e5b9cadb3
-  lottie-react-native: f4648abcf4590871eea8f7be70a2a62b7e7c899b
+  lottie-react-native: f73f2c6be2c345195ecabc854537e2d65064521d
   MapboxCommon: d006256c4643860a7b3046af45d1671569b6c5ac
   MapboxCoreMaps: de1a4461d0ab5d65d907f06e8d82fdbe06bb3213
   MapboxMaps: 22340ae0e0d47b2e4761019b1d6c569ab04e088d
@@ -4261,7 +4261,7 @@ SPEC CHECKSUMS:
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
   react-native-skia: e5555b61c7dac011c26de8d91318d45d19c4e60f
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
-  react-native-wallet: 5afb1e6a3640c74ab153e6f777d4d7ec54a155f5
+  react-native-wallet: a481223cb65533466ff68345415fb742e762f6dd
   react-native-webview: 55736f4d580fbfe0fef21558c3a90793ee38f261
   React-NativeModulesApple: 8cfb2f308f48c48068c96b932e7f0e4297c23342
   React-networking: 6e2fa1cf6d44aa04a11e9f72900361731ddf74d6
@@ -4324,7 +4324,7 @@ SPEC CHECKSUMS:
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
   RNReanimated: 231c1b7ed69598f621cdb02e869c9a00bcf23179
   RNScreens: 422f8dcfcf3a21f9b0cb4f52832db10f76415728
-  RNSentry: 0af7f5dcc58718822d0d23f4deffb9d5e4ebc9a9
+  RNSentry: 57f38a5370ed03cbaed730c4f4d68323093c26c4
   RNShare: fc6745e17f0e69f98f8fbd6d1f8951a5a740b914
   RNSVG: 1120cfc2a27e5561fed703e5daaec7484d6021e5
   RNWorklets: 663695ae0dae2677f11c213a80dc75c6e47d2f74
