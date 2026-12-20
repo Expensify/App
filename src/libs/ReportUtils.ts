@@ -55,8 +55,8 @@ import type {
     TransactionViolations,
     ViolationName,
     VisibleReportActionsDerivedValue,
+    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
@@ -3399,7 +3399,6 @@ function canSubmitAndIsAwaitingForCurrentUser(
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     currentUserEmailParam: string,
     currentUserAccountIDParam: number,
-    iouReportOwnerLogin: string | undefined,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const hasAutoRejectedTransactionsForManager =
@@ -3415,21 +3414,13 @@ function canSubmitAndIsAwaitingForCurrentUser(
             return transactionViolationList.some((violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE);
         });
     const shouldWaitForSubmission = shouldCurrentUserSubmitReport(iouReport, chatReport, policy, reportActions);
+    // Reports waiting on the current user to submit are their own, so their login is the owner login without a personal details lookup.
+    const iouReportOwnerLogin = iouReport?.ownerAccountID === currentUserAccountIDParam ? currentUserEmailParam : undefined;
     // canSubmitReport checks every transaction and its violations, so skip it when the report is not waiting on the current user
     return !!(
         !hasAutoRejectedTransactionsForManager &&
         shouldWaitForSubmission &&
-        canSubmitReport(
-            iouReport,
-            // TODO: Callers are threaded in Parts 8 and 14. Remove this fallback in Part 14 once none of them pass undefined. See https://github.com/Expensify/App/issues/66413.
-            iouReportOwnerLogin ?? getLoginByAccountID(iouReport?.ownerAccountID, getAllPersonalDetails()),
-            policy,
-            transactions,
-            undefined,
-            false,
-            currentUserEmailParam,
-            currentUserAccountIDParam,
-        )
+        canSubmitReport(iouReport, iouReportOwnerLogin, policy, transactions, undefined, false, currentUserEmailParam, currentUserAccountIDParam)
     );
 }
 
@@ -3768,8 +3759,6 @@ function getBadgeFromIOUReport({
         allViolations,
         currentUserLogin,
         currentUserAccountID,
-        // TODO: Pass iouReportOwnerLogin in Part 14. canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-        undefined,
         iouReportActions,
     );
     if (isWaitingSubmitFromCurrentUser) {
@@ -4010,10 +3999,6 @@ function hasOutstandingChildRequest(
                 allTransactionViolations,
                 currentUserEmailParam,
                 currentUserAccountIDParam,
-                // TODO: Resolve the owner login per iouReport in Part 8. This loop visits a different iouReport on every iteration, so a single login param on
-                // hasOutstandingChildRequest cannot serve it and a precomputed map of accountID to login is needed instead.
-                // canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                undefined,
                 getAllReportActions(iouReportID),
             )
         );
@@ -6940,9 +6925,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 return false;
             }
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
-            // The manager login isn't available here yet, so the first level approval check falls back to the manager login from the global
-            // personal details. It will be passed in once the manager login is threaded through this function's callers.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, moneyRequestReportNameValuePair)) {
+            // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
+            // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
                 return false;
             }
 
@@ -6957,9 +6942,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                     getOutstandingReportsForUser(
                         moneyRequestReport?.policyID,
                         moneyRequestReport?.ownerAccountID,
+                        // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                        // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+                        undefined,
                         rules,
-                        // The personal details aren't available here yet, so each report's manager login falls back to the global personal
-                        // details. They will be passed in once they're threaded through this function's callers.
                         undefined,
                         reportNameValuePairs,
                         outstandingReportsByPolicyID?.[moneyRequestReport?.policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
@@ -6996,9 +6982,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 const reports = getOutstandingReportsForUser(
                     currentPolicy.id,
                     moneyRequestReport?.ownerAccountID,
+                    // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                    // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+                    undefined,
                     rules,
-                    // The personal details aren't available here yet, so each report's manager login falls back to the global personal
-                    // details. They will be passed in once they're threaded through this function's callers.
                     undefined,
                     reportNameValuePairs,
                     outstandingReportsByPolicyID?.[currentPolicy?.id] ?? {},
@@ -14431,16 +14418,15 @@ function canLeaveChat(
 /**
  * Check if a report is forwarded or not
  */
-function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportManagerLogin: string | undefined): boolean {
-    // TODO: Pass reportOwnerLogin in Part 9, once isForwardedReport takes it first.
-    // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, undefined, reportManagerLogin);
+function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportOwnerLogin: string | undefined, reportManagerLogin: string | undefined): boolean {
+    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
 }
 
 function isReportOutstanding(
     iouReport: OnyxInputOrEntry<Report>,
     policyID: string | undefined,
     rules: OnyxCollection<Rule>,
+    reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
     reportNameValuePair: OnyxInputOrEntry<ReportNameValuePairs>,
     allowSubmitted = true,
@@ -14454,7 +14440,7 @@ function isReportOutstanding(
         iouReport?.stateNum === undefined ||
         iouReport?.statusNum === undefined ||
         iouReport?.policyID !== policyID ||
-        isForwardedReport(iouReport, rules, reportManagerLogin)
+        isForwardedReport(iouReport, rules, reportOwnerLogin, reportManagerLogin)
     ) {
         return false;
     }
@@ -14486,6 +14472,7 @@ function getOwnerReportsManagerIDs(reports: OnyxCollection<Report>, ownerAccount
 function getOutstandingReportsForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -14504,6 +14491,7 @@ function getOutstandingReportsForUser(
                 report,
                 policyID,
                 rules,
+                reportOwnerLogin,
                 getLoginByAccountID(report?.managerID, personalDetails),
                 reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`],
                 allowSubmitted,
@@ -14529,12 +14517,15 @@ function getOutstandingReportsForUser(
 function getNewestOutstandingReportForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports: OnyxCollection<Report> = deprecatedAllReports,
 ): OnyxInputValue<Report> {
-    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, reports, false).filter(isOpenExpenseReport);
+    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, reportOwnerLogin, rules, personalDetails, reportNameValuePairs, reports, false).filter(
+        isOpenExpenseReport,
+    );
 
     return openReports.reduce<OnyxInputValue<Report>>((newest, report) => ((report?.created ?? '') > (newest?.created ?? '') ? (report ?? null) : newest), openReports.at(0) ?? null);
 }
@@ -14562,6 +14553,7 @@ function getMoneyRequestReportCandidate(
     action: IOUAction,
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -14570,7 +14562,7 @@ function getMoneyRequestReportCandidate(
     if (chatIOUReport || !isSavedThroughMoneyRequestBuilder(action)) {
         return chatIOUReport;
     }
-    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
+    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, reportOwnerLogin, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
 }
 
 /**
@@ -15589,12 +15581,10 @@ function getReportLastVisibleActionCreated(report: OnyxEntry<Pick<Report, 'lastV
     return reportLastVisibleActionCreated > threadLastVisibleActionCreated ? reportLastVisibleActionCreated : threadLastVisibleActionCreated;
 }
 
-function getSourceIDFromReportAction(reportAction: OnyxEntry<ReportAction>): string {
+function getAttachmentSourceURLFromReportAction(reportAction: OnyxEntry<ReportAction>): string | undefined {
     const message = Array.isArray(reportAction?.message) ? (reportAction?.message?.at(-1) ?? null) : (reportAction?.message ?? null);
     const html = message?.html ?? '';
-    const {sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
-    const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
-    return sourceID;
+    return getAttachmentDetails(html, reportAction?.reportActionID).sourceURL ?? undefined;
 }
 
 /** Every icon getIntegrationIcon can return, so a caller that shows any integration loads them all */
@@ -17364,7 +17354,7 @@ export {
     getReportLastMessage,
     getReportLastVisibleActionCreated,
     getMostRecentlyVisitedReport,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     getIntegrationNameFromExportMessage,
     getApprovalChain,
     isIndividualInvoiceRoom,

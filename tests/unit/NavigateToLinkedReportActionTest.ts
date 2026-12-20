@@ -32,6 +32,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     },
 }));
 
+const CURRENT_USER_ACCOUNT_ID = 1;
 const expenseReport = createMock<Report>({reportID: 'one-expense-report', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: 'workspace-chat', transactionCount: 1});
 const transactionThread = createMock<Report>({reportID: 'transaction-thread', parentReportID: expenseReport.reportID, parentReportActionID: 'iou-action', type: CONST.REPORT.TYPE.CHAT});
 const iouAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({

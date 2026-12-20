@@ -6,10 +6,12 @@ import type {CreateTodosReportsAndTransactionsParams} from '@libs/TodosUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {areTransactionsLoadedSelector} from '@selectors/ReportTransactionsAndViolations';
 // We need direct access to useOnyx from react-native-onyx to avoid reading search snapshots instead of live to-do data
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
 
+import useOnyxState from './useOnyxState';
 import {useAllPersonalDetailsWithoutSnapshots} from './usePersonalDetails';
 
 function useTodoClassificationParams(): CreateTodosReportsAndTransactionsParams {
@@ -17,8 +19,7 @@ function useTodoClassificationParams(): CreateTodosReportsAndTransactionsParams 
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    // The derived value exists once transactions have loaded, even when there are none, unlike the collection itself
-    const [areTransactionsLoaded = false] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {selector: (data) => data !== undefined});
+    const areTransactionsLoaded = useOnyxState(areTransactionsLoadedSelector, {shouldUseLiveData: true});
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
