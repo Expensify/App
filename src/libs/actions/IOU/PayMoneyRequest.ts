@@ -581,6 +581,7 @@ function getPayMoneyRequestParams({
             shouldMoveHeldTransactions: !full,
             shouldMoveScanFailedTransactions,
             rules,
+            iouReportTransactions,
         });
 
         onyxData.optimisticData?.push(...holdReportOnyxData.optimisticData);

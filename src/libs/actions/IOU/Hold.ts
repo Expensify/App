@@ -47,8 +47,6 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-nat
 
 import Onyx from 'react-native-onyx';
 
-import {getAllTransactions} from '.';
-
 /**
  * Put expense on HOLD
  */
@@ -638,11 +636,12 @@ type OptimisticHoldReportExpenseActionID = {
 
 function getHoldReportActionsAndTransactions(
     reportID: string | undefined,
-    iouReport?: OnyxEntry<OnyxTypes.Report>,
+    iouReport: OnyxEntry<OnyxTypes.Report>,
+    iouReportTransactions: OnyxTypes.Transaction[],
     shouldMoveHeldTransactions = true,
     shouldMoveScanFailedTransactions = false,
 ) {
-    const allTransactions = getAllTransactions();
+    const iouReportTransactionsByKey = new Map(iouReportTransactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction]));
     const iouReportActions = getAllReportActions(reportID);
     const holdReportActions: Array<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> = [];
     const holdTransactions: OnyxTypes.Transaction[] = [];
@@ -653,7 +652,7 @@ function getHoldReportActionsAndTransactions(
         }
 
         const transactionID = getOriginalMessage(action)?.IOUTransactionID;
-        const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+        const transaction = iouReportTransactionsByKey.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
 
         if (!transaction) {
             continue;
@@ -760,9 +759,13 @@ function getReportFromHoldRequestsOnyxData({
     shouldMoveHeldTransactions = true,
     shouldMoveScanFailedTransactions = false,
     rules,
+    iouReportTransactions,
 }: {
     chatReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
+
+    /** All transactions on the IOU report. The held and scan-failed ones are picked from these. */
+    iouReportTransactions: OnyxTypes.Transaction[];
     recipient: Participant;
     policy: OnyxEntry<OnyxTypes.Policy>;
     createdTimestamp?: string;
@@ -783,7 +786,13 @@ function getReportFromHoldRequestsOnyxData({
     successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
     failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>>;
 } {
-    const {holdReportActions, holdTransactions} = getHoldReportActionsAndTransactions(iouReport?.reportID, iouReport, shouldMoveHeldTransactions, shouldMoveScanFailedTransactions);
+    const {holdReportActions, holdTransactions} = getHoldReportActionsAndTransactions(
+        iouReport?.reportID,
+        iouReport,
+        iouReportTransactions,
+        shouldMoveHeldTransactions,
+        shouldMoveScanFailedTransactions,
+    );
     const firstHoldTransaction = holdTransactions.at(0);
     const newParentReportActionID = NumberUtils.rand64();
 

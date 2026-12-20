@@ -20,7 +20,7 @@ import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import Navigation from '@src/libs/Navigation/Navigation';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Policy, Report, Transaction} from '@src/types/onyx';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions, ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
@@ -1417,6 +1417,9 @@ describe('actions/IOU/Hold', () => {
     });
 
     describe('getReportFromHoldRequestsOnyxData', () => {
+        const getReportTransactions = (transactionCollection: TransactionCollectionDataSet) =>
+            Object.values(transactionCollection).filter((transaction): transaction is Transaction => !!transaction);
+
         const buildHeldTransaction = (reportID: string, amount: number) => {
             const transaction = buildOptimisticTransaction({
                 transactionParams: {amount, currency: 'USD', reportID},
@@ -1468,6 +1471,7 @@ describe('actions/IOU/Hold', () => {
                 const result = getReportFromHoldRequestsOnyxData({
                     chatReport,
                     iouReport: report,
+                    iouReportTransactions: [transaction],
                     recipient: {accountID: 1},
                     policy: undefined,
                     delegateAccountID: undefined,
@@ -1574,6 +1578,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1602,6 +1607,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1649,6 +1655,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1689,6 +1696,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1723,6 +1731,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         delegateAccountID: undefined,
@@ -1829,6 +1838,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1872,6 +1882,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1902,6 +1913,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1925,6 +1937,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1947,6 +1960,7 @@ describe('actions/IOU/Hold', () => {
                     const result = getReportFromHoldRequestsOnyxData({
                         chatReport,
                         iouReport,
+                        iouReportTransactions: getReportTransactions(transactionCollection),
                         recipient: {accountID: 1},
                         policy: undefined,
                         isASAPSubmitBetaEnabled: false,
@@ -1960,6 +1974,69 @@ describe('actions/IOU/Hold', () => {
                     const transactionUpdate = result.optimisticData.find((entry) => entry.onyxMethod === Onyx.METHOD.MERGE_COLLECTION && entry.key === ONYXKEYS.COLLECTION.TRANSACTION);
                     expect(Object.keys(transactionUpdate?.value ?? {})).not.toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
                 });
+        });
+
+        test('should move the held transactions it is given, even when they are not stored in Onyx', async () => {
+            // Given a report whose held transaction is only passed in by the caller and was never written to Onyx,
+            // so the move can only find it in the report transactions it receives
+            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+                total: 300,
+                nonReimbursableTotal: 50,
+                unheldTotal: 200,
+                unheldNonReimbursableTotal: 30,
+                heldAmount: 100,
+            });
+            const heldTransaction = getReportTransactions(transactionCollection).at(0);
+            await Onyx.multiSet({...reportCollection, ...actionCollection});
+            await waitForBatchedUpdates();
+
+            // When the held expenses are moved onto their own report
+            const result = getReportFromHoldRequestsOnyxData({
+                chatReport,
+                iouReport,
+                iouReportTransactions: getReportTransactions(transactionCollection),
+                recipient: {accountID: 1},
+                policy: undefined,
+                delegateAccountID: undefined,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+            });
+
+            // Then the held transaction is moved to the new report
+            const transactionUpdate = result.optimisticData.find((entry) => entry.onyxMethod === Onyx.METHOD.MERGE_COLLECTION && entry.key === ONYXKEYS.COLLECTION.TRANSACTION);
+            expect(transactionUpdate?.value).toEqual({
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${heldTransaction?.transactionID}`]: {reportID: result.optimisticHoldReportID},
+            });
+        });
+
+        test('should not move a held transaction that is missing from the report transactions it is given', async () => {
+            // Given a held transaction that is stored in Onyx but is not among the report transactions the caller passes in
+            const {chatReport, iouReport, reportCollection, transactionCollection, actionCollection} = buildScenario({
+                total: 300,
+                nonReimbursableTotal: 50,
+                unheldTotal: 200,
+                unheldNonReimbursableTotal: 30,
+                heldAmount: 100,
+            });
+            await Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection});
+            await waitForBatchedUpdates();
+
+            // When the held expenses are moved with no report transactions
+            const result = getReportFromHoldRequestsOnyxData({
+                chatReport,
+                iouReport,
+                iouReportTransactions: [],
+                recipient: {accountID: 1},
+                policy: undefined,
+                delegateAccountID: undefined,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+            });
+
+            // Then nothing is moved, because the stored transaction is no longer read from Onyx
+            expect(result.optimisticHoldReportExpenseActionIDs).toEqual([]);
         });
 
         test('builds a held expense report from the expense report when the policy chat is not loaded', async () => {
@@ -2005,6 +2082,7 @@ describe('actions/IOU/Hold', () => {
             const result = getReportFromHoldRequestsOnyxData({
                 chatReport: undefined,
                 iouReport,
+                iouReportTransactions: [heldTransaction],
                 recipient: {accountID: 1},
                 policy: undefined,
                 isASAPSubmitBetaEnabled: false,
