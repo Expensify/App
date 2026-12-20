@@ -280,7 +280,7 @@ describe('canSeedPersonalRuleTax', () => {
     });
 
     it('leaves out a rate whose code another workspace holds at a different value', () => {
-        // Given the personal rule form resolves the expense's code to another workspace's 20% rate
+        // Given another workspace, listed first, holds the expense's code at 20%
         const policy = buildPolicyWithTax(taxCode);
         const otherPolicy = buildPolicyWithTax(taxCode, '20%', 1);
         const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`]: otherPolicy, [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
@@ -288,8 +288,34 @@ describe('canSeedPersonalRuleTax', () => {
         // When checking whether a personal rule may carry the expense's tax
         const canSeed = canSeedPersonalRuleTax(transaction, policy, policies);
 
-        // Then it may not, since the rule would save a rate the expense never had
+        // Then it may not, since the rule would apply a rate the expense never had
         expect(canSeed).toBe(false);
+    });
+
+    it("leaves out a rate whose code another workspace holds at a different value, even when the expense's workspace comes first", () => {
+        // Given the expense's workspace holds the code at 0% and comes first, and another workspace holds it at 20%
+        const policy = buildPolicyWithTax(taxCode);
+        const otherPolicy = buildPolicyWithTax(taxCode, '20%', 1);
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy, [`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`]: otherPolicy};
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, policies);
+
+        // Then it may not, since the rule holds only the code and would apply 20% on the other workspace's expenses
+        expect(canSeed).toBe(false);
+    });
+
+    it('seeds a rate when the other workspaces do not hold its code', () => {
+        // Given another workspace that has no rate with the expense's code
+        const policy = buildPolicyWithTax(taxCode);
+        const otherPolicy = buildPolicyWithTax('id_OTHER', '20%', 1);
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`]: otherPolicy, [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, policies);
+
+        // Then it may, since no workspace reads the code as another rate
+        expect(canSeed).toBe(true);
     });
 
     it('leaves out a rate the workspace no longer holds', () => {

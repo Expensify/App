@@ -92,11 +92,14 @@ function trackMerchantRuleSuggestion({
         return;
     }
 
+    const editLocation = isSelfDM(parentReport) ? CONST.REPORT.CHAT_TYPE.SELF_DM : policy?.id;
+
     // Merged rather than set, so dismissals survive and `editedFields` accumulates.
     Onyx.merge(ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION, {
         transactionID,
         reportIDs: {[transactionID]: reportID},
         editedFields: {[transactionID]: {[field]: true}},
+        ...(editLocation ? {editedFieldLocations: {[transactionID]: {[field]: editLocation}}} : {}),
         // Keyed by level so editing several levels of one tag accumulates, the same way fields do.
         ...(editedTagLevels?.length ? {editedTagLevels: {[transactionID]: Object.fromEntries(editedTagLevels.map((level) => [level, true]))}} : {}),
         ...(field === CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG && policy?.id ? {tagPolicyIDs: {[transactionID]: policy.id}} : {}),
@@ -146,6 +149,7 @@ function dismissMerchantRuleSuggestion(suggestion: MerchantRuleSuggestion, trans
 function clearMerchantRuleSuggestionFields(transactionID: string) {
     Onyx.merge(ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION, {
         editedFields: {[transactionID]: null},
+        editedFieldLocations: {[transactionID]: null},
         editedTagLevels: {[transactionID]: null},
         tagPolicyIDs: {[transactionID]: null},
         taxPolicyIDs: {[transactionID]: null},

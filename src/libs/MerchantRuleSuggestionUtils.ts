@@ -133,16 +133,19 @@ function getCurrentTransactionTaxCode(transaction: OnyxEntry<Transaction>, polic
 }
 
 /**
- * Whether a personal rule would save the expense's own tax rate. The personal rule form looks a rate up by its code
- * across every workspace, so a code another workspace holds at a different rate would be saved at that rate.
+ * Whether a personal rule would apply the expense's own tax rate. A personal rule holds only the code and applies on
+ * every workspace, so a code another workspace holds at a different rate would apply that rate there.
  */
 function canSeedPersonalRuleTax(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>, policies: OnyxCollection<Policy>): boolean {
     const taxCode = getCurrentTransactionTaxCode(transaction, policy);
     if (!taxCode) {
         return false;
     }
-    const formTaxRate = Object.values(policies ?? {}).find((workspace) => workspace?.taxRates?.taxes?.[taxCode])?.taxRates?.taxes?.[taxCode];
-    return formTaxRate?.value === policy?.taxRates?.taxes?.[taxCode]?.value;
+    const taxValue = policy?.taxRates?.taxes?.[taxCode]?.value;
+    return Object.values(policies ?? {}).every((workspace) => {
+        const taxRate = workspace?.taxRates?.taxes?.[taxCode];
+        return !taxRate || taxRate.value === taxValue;
+    });
 }
 
 /** The rule draft for one edited field, in the shape the rule form expects. */

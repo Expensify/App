@@ -56,6 +56,7 @@ async function setUpConfirmedEdits(
     activePolicyID?: string,
     transactionOverrides: Partial<Transaction> = {},
     editPolicyID = POLICY_ID,
+    editLocation: string = transactionOverrides.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? CONST.REPORT.CHAT_TYPE.SELF_DM : POLICY_ID,
 ) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID},
@@ -64,6 +65,7 @@ async function setUpConfirmedEdits(
             transactionID: TRANSACTION_ID,
             reportIDs: {[TRANSACTION_ID]: REPORT_ID},
             editedFields: {[TRANSACTION_ID]: edits},
+            editedFieldLocations: {[TRANSACTION_ID]: Object.fromEntries(Object.keys(edits).map((field) => [field, editLocation]))},
             ...(edits.tag ? {tagPolicyIDs: {[TRANSACTION_ID]: editPolicyID}} : {}),
             ...(edits.tax ? {taxPolicyIDs: {[TRANSACTION_ID]: editPolicyID}} : {}),
         },
@@ -268,6 +270,46 @@ describe('useMerchantRuleSuggestion', () => {
 
         // Then only the category seeds the rule, since the tax would be saved at the new workspace's rate
         expect(result.current.isPersonalRule).toBe(true);
+        expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]);
+    });
+
+    it('offers nothing on a workspace for an edit made while the expense was tracked', async () => {
+        // Given a confirmed category edit made in the self DM, and the expense since moved to a Control workspace the
+        // user admins
+        await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), {category: true}, undefined, {}, POLICY_ID, CONST.REPORT.CHAT_TYPE.SELF_DM);
+
+        // When the callout is resolved on the expense, now on that workspace
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no callout shows, since an edit judged for a personal rule must not become a rule for the whole workspace
+        expect(result.current.suggestion).toBeUndefined();
+    });
+
+    it('offers nothing for an edit made on another workspace than the one the expense is on now', async () => {
+        // Given a confirmed category edit made while the expense was on another workspace
+        await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), {category: true}, undefined, {}, POLICY_ID, OTHER_POLICY_ID);
+
+        // When the callout is resolved on the expense, now on this workspace
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no callout shows, since the edit was judged for the other workspace
+        expect(result.current.suggestion).toBeUndefined();
+    });
+
+    it('offers only the edits made where the expense is now', async () => {
+        // Given a tag edit made while the expense was tracked, then a category edit after it moved to the workspace
+        await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), {category: true, tag: true});
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION, {editedFieldLocations: {[TRANSACTION_ID]: {tag: CONST.REPORT.CHAT_TYPE.SELF_DM}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the callout is resolved on the expense, now on that workspace
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the workspace rule carries only the category, the edit made on this workspace
+        expect(result.current.isPersonalRule).toBe(false);
         expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]);
     });
 

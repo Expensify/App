@@ -93,8 +93,10 @@ describe('trackMerchantRuleSuggestion', () => {
         // When the stored offer is read back
         const suggestion = await getRecordedSuggestion();
 
-        // Then the edit is recorded, so the server's verdict can turn it into a workspace rule offer
+        // Then the edit is recorded against the workspace, so the server's verdict can turn it into a workspace rule
+        // offer there
         expect(suggestion?.editedFields?.[TRANSACTION_ID]?.category).toBe(true);
+        expect(suggestion?.editedFieldLocations?.[TRANSACTION_ID]?.category).toBe(POLICY_ID);
     });
 
     it('skips an admin edit on a Collect workspace, which cannot hold a merchant rule', async () => {
@@ -141,8 +143,10 @@ describe('trackMerchantRuleSuggestion', () => {
         // When the stored offer is read back
         const suggestion = await getRecordedSuggestion();
 
-        // Then the edit is recorded, because a tracked expense can only ever lead to a personal rule
+        // Then the edit is recorded, because a tracked expense can only ever lead to a personal rule, and it is
+        // recorded as made in the self DM so moving the expense to a workspace doesn't turn it into a workspace rule
         expect(suggestion?.editedFields?.[TRANSACTION_ID]?.category).toBe(true);
+        expect(suggestion?.editedFieldLocations?.[TRANSACTION_ID]?.category).toBe(CONST.REPORT.CHAT_TYPE.SELF_DM);
     });
 
     it('skips an edit on a workspace expense when the editor offered another workspace', async () => {

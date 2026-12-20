@@ -95,9 +95,16 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     // A tax code picked from another workspace may hold a different rate in the one the draft reads.
     const taxPolicyID = offeringTransactionID ? storedSuggestion?.taxPolicyIDs?.[offeringTransactionID] : undefined;
     const canSeedTax = !isPersonalRule || (!!taxPolicyID && taxPolicyID === draftPolicy?.id && isTaxRateSafeForPersonalRule);
+    // An expense moved since the edit, like a tracked expense moved to a workspace, could turn an edit judged for a
+    // personal rule into a workspace rule.
+    const editLocation = isTrackedExpense ? CONST.REPORT.CHAT_TYPE.SELF_DM : policyID;
+    const editedFieldLocations = offeringTransactionID ? storedSuggestion?.editedFieldLocations?.[offeringTransactionID] : undefined;
     const fields = suggestion
         ? getOfferableMerchantRuleSuggestionFields(suggestion, confirmation).filter(
-              (field) => (canSeedTag || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG) && (canSeedTax || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX),
+              (field) =>
+                  editedFieldLocations?.[field] === editLocation &&
+                  (canSeedTag || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG) &&
+                  (canSeedTax || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX),
           )
         : [];
     const editedTagLevels = suggestion && offeringTransactionID ? suggestion.editedTagLevels?.[offeringTransactionID] : undefined;

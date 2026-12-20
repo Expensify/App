@@ -25,6 +25,13 @@ type MerchantRuleSuggestion = {
     editedFields: Record<string, Partial<Record<MerchantRuleSuggestionField, boolean>>>;
 
     /**
+     * Where each field was edited, keyed by expense then by field: the expense's workspace, or the self DM for a
+     * tracked expense. An expense can move before its offer shows, and an edit judged for one kind of rule must not
+     * seed another.
+     */
+    editedFieldLocations?: Record<string, Partial<Record<MerchantRuleSuggestionField, string>>>;
+
+    /**
      * Which levels of a multi-level tag were edited, keyed by expense then by level. Only these levels seed the rule,
      * so editing one level does not commit the rule to the levels the user left alone.
      */
