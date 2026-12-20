@@ -154,6 +154,25 @@ describe('ReceiptPDFOverlay', () => {
         expect(getPageTop()).toBe(CONST.RECEIPT.PDF_PAGE_BORDER);
     });
 
+    it.each([
+        ['single-page', 1, undefined],
+        ['multi-page', 2, 2],
+    ])('keeps the drawn page of a %s receipt out of the keyboard tab order', (_, numPages, page) => {
+        // Given a receipt with the given number of pages
+        mockLoadedDocument.numPages = numPages;
+
+        // When the overlay draws a page (react-pdf wraps each one in an unnamed link)
+        renderOverlay({page});
+
+        // Then the drawn page sits inside an inert wrapper, so Tab skips the unnamed link and reaches the next real control
+        const drawnPage = screen.getByText(`page-${page ?? 1}`);
+        let node = drawnPage.parent;
+        while (node && !(node.type === 'div' && (node.props as {inert?: boolean}).inert)) {
+            node = node.parent;
+        }
+        expect(node).not.toBeNull();
+    });
+
     it('keeps the thumbnail instead of prompting for the password of a protected PDF', () => {
         // Given a password-protected receipt
         mockIsPasswordProtected = true;

@@ -191,6 +191,8 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
             <div
                 ref={observeOversampleWidth}
                 style={oversampleContainerStyle}
+                // react-pdf's Thumbnail is an unnamed `<a href="#">`; this preview is decorative, so keep it out of the tab order
+                inert
             >
                 {/* Only the visible page is drawn. PDFPreviewer measures every page before showing any, which takes
                     tens of seconds on long PDFs and isn't needed when one page is shown at a time. */}
