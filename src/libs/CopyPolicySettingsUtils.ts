@@ -408,8 +408,8 @@ function getControlOnlyLabelKeys(
 
 /**
  * Returns the Collect (Team) targets that must be upgraded to Control before the copy can run.
- * Upgrade is required when at least one selected part is unavailable on the Collect targets; in that
- * case every selected Collect target is returned so the upgrade step can upgrade them all.
+ * When a selected part is unavailable on the Collect targets, every selected Collect target is returned so the
+ * upgrade step can upgrade them all. Otherwise only the targets that a Control-only setting of the source reaches are.
  */
 function getCollectTargetsToUpgrade(
     targetPolicies: ReadonlyArray<Policy | undefined>,
@@ -417,10 +417,12 @@ function getCollectTargetsToUpgrade(
     sourcePolicy?: Policy | null,
     controlOnlyReasons: readonly ControlOnlyCopyReason[] = [],
 ): Policy[] {
-    if (getControlOnlySelectedParts(targetPolicies, selectedParts, sourcePolicy, controlOnlyReasons).length === 0) {
-        return [];
+    const collectTargets = targetPolicies.filter((policy): policy is Policy => isCollectPolicy(policy));
+    if (getControlOnlySelectedParts(targetPolicies, selectedParts, sourcePolicy).length > 0) {
+        return collectTargets;
     }
-    return targetPolicies.filter((policy): policy is Policy => isCollectPolicy(policy));
+    const policyIDsNeedingControl = new Set(controlOnlyReasons.flatMap(({policyIDs}) => policyIDs));
+    return collectTargets.filter((policy) => policyIDsNeedingControl.has(policy.id));
 }
 
 /** Whether the Upgrade step should be shown between Select Features and Confirm. */

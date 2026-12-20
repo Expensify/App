@@ -10,8 +10,8 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 
-const usdTarget = {currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', isSubmit: false};
-const gbpTarget = {currency: 'GBP', ownerEmail: 'target-owner@test.com', isSubmit: false};
+const usdTarget = {policyID: 'usd-target', currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', isSubmit: false};
+const gbpTarget = {policyID: 'gbp-target', currency: 'GBP', ownerEmail: 'target-owner@test.com', isSubmit: false};
 
 const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
 
@@ -286,13 +286,32 @@ describe('Control-only reasons in the upgrade gate', () => {
 
     it('upgrades Collect targets for a part the source uses a Control-only setting in', () => {
         // Given a source with a category GL code and one Collect and one Control target
-        const reasons = getControlOnlyCopyReasons(makeSource({}, category({'GL Code': '6000'})), ['categories']);
+        const source = {...makeSource({}, category({'GL Code': '6000'})), collectTargets: [getCollectTarget(collectTarget, CONST.CURRENCY.USD, false)]};
+        const reasons = getControlOnlyCopyReasons(source, ['categories']);
 
         // When the targets to upgrade are chosen
         const targets = getCollectTargetsToUpgrade([collectTarget, controlTarget], ['categories'], undefined, reasons);
 
         // Then only the Collect target needs the upgrade
         expect(targets).toEqual([collectTarget]);
+    });
+
+    it('upgrades only the Collect targets a custom role reaches', () => {
+        // Given a custom role held by the owner of Collect target A, who keeps Admin there, and copied to targets A and B
+        const targetA = {...createRandomPolicy(4, CONST.POLICY.TYPE.TEAM), owner: 'a-owner@test.com'};
+        const targetB = {...createRandomPolicy(5, CONST.POLICY.TYPE.TEAM), owner: 'b-owner@test.com'};
+        const source = {
+            ...makeSource({employeeList: {'a-owner@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}),
+            collectTargets: [getCollectTarget(targetA, CONST.CURRENCY.USD, false), getCollectTarget(targetB, CONST.CURRENCY.USD, false)],
+        };
+
+        // When the reasons are collected and the targets to upgrade are chosen
+        const reasons = getControlOnlyCopyReasons(source, ['members']);
+        const targets = getCollectTargetsToUpgrade([targetA, targetB], ['members'], undefined, reasons);
+
+        // Then only target B is upgraded, so target A is not moved onto a paid plan it does not need
+        expect(reasons.map(({policyIDs}) => policyIDs)).toEqual([[targetB.id]]);
+        expect(targets).toEqual([targetB]);
     });
 
     it('does not upgrade when the source only has default settings', () => {

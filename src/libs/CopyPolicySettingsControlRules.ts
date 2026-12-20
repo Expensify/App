@@ -20,10 +20,15 @@ type ControlOnlyCopyReason = {
     part: Part;
     reason: string;
     labelKey: TranslationPaths;
+
+    /** The Collect targets the setting reaches. Only those need the upgrade. */
+    policyIDs: string[];
 };
 
 /** A Collect target as the copy sees it. Custom roles and auto-pay reach only some targets. */
 type CollectTarget = {
+    policyID: string;
+
     /** The currency the target has when the workflows are copied. Auto-pay is skipped for a target in another currency than the source. */
     currency: string;
 
@@ -53,6 +58,9 @@ type ControlCopyRule = {
     labelKey: TranslationPaths;
     isFeatureEnabled: (policy: Policy) => boolean;
     isUsed: (source: ControlRuleSource) => boolean;
+
+    /** Whether the setting reaches some targets and not others, so the rule is checked against each target on its own. */
+    isPerTarget?: boolean;
 };
 
 const CORPORATE_ONLY_ROLES = new Set<string>([
@@ -198,6 +206,7 @@ function hasLinkedWithdrawalAccount(target: Policy): boolean {
 function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopied: boolean): CollectTarget {
     const targetCurrency = target.outputCurrency || CONST.CURRENCY.USD;
     return {
+        policyID: target.id,
         currency: isCurrencyCopied && !hasLinkedWithdrawalAccount(target) ? sourceCurrency : targetCurrency,
         ownerEmail: target.owner ?? '',
         ruleBotAccountID: target.ruleBotAccountID,
@@ -311,6 +320,7 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles',
         isFeatureEnabled: isAlwaysEnabled,
         isUsed: hasCustomRoles,
+        isPerTarget: true,
     },
     {
         part: 'workflows',
@@ -326,7 +336,14 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         isFeatureEnabled: areApprovalsEnabled,
         isUsed: hasAutoApproval,
     },
-    {part: 'workflows', reason: 'workflows.autoPay', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay', isFeatureEnabled: isAlwaysEnabled, isUsed: hasAutoPay},
+    {
+        part: 'workflows',
+        reason: 'workflows.autoPay',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay',
+        isFeatureEnabled: isAlwaysEnabled,
+        isUsed: hasAutoPay,
+        isPerTarget: true,
+    },
     {
         part: 'categories',
         reason: 'categories.codes',
@@ -370,11 +387,14 @@ function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts:
     if (source?.policy.type !== CONST.POLICY.TYPE.CORPORATE) {
         return [];
     }
-    return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isFeatureEnabled(source.policy) && rule.isUsed(source)).map(({part, reason, labelKey}) => ({
-        part,
-        reason,
-        labelKey,
-    }));
+    return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isFeatureEnabled(source.policy)).flatMap((rule) => {
+        const {part, reason, labelKey, isPerTarget, isUsed} = rule;
+        if (isPerTarget) {
+            const policyIDs = source.collectTargets.filter((target) => isUsed({...source, collectTargets: [target]})).map(({policyID}) => policyID);
+            return policyIDs.length > 0 ? [{part, reason, labelKey, policyIDs}] : [];
+        }
+        return isUsed(source) ? [{part, reason, labelKey, policyIDs: source.collectTargets.map(({policyID}) => policyID)}] : [];
+    });
 }
 
 export {getControlOnlyCopyReasons, getCollectTarget};
