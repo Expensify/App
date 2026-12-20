@@ -6,7 +6,7 @@ import type {ListItem} from '@components/SelectionList/types';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -45,7 +45,7 @@ function TaskListItem<TItem extends ListItem>({
     const parentReportID = taskItem?.parentReportID;
     // The task is masked like the chat it belongs to, so the row reads that chat itself and keeps only its class
     const [fsClass] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(parentReportID)}`, {selector: FS.getChatFSClass});
-    const liveParentReportAttributeName = useDerivedReportNameByReportID(parentReportID);
+    const liveParentReportAttributeName = useReportName(parentReportID);
     const liveTaskItem: TaskListItemType =
         liveParentReportAttributeName && liveParentReportAttributeName !== taskItem.parentReportName ? {...taskItem, parentReportName: liveParentReportAttributeName} : taskItem;
     const styles = useThemeStyles();

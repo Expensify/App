@@ -160,7 +160,8 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
 
-const COMPLIANCE_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY];
+// Leaves out Top expenses, since Flagged expenses are loaded by their own Search request
+const COMPLIANCE_RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY];
 
 /** Violations kept at submission or approval */
 const VIOLATION_HAS_VALUES: HasFilterValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
@@ -400,7 +401,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
             metric: CONST.SEARCH.CHART_METRIC.COUNT,
-            detailsSections: COMPLIANCE_DETAILS_SECTIONS,
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY],
         },
         supportingCharts: [
             {
@@ -414,7 +415,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
-                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
+                detailsSections: COMPLIANCE_RANKING_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
@@ -431,7 +432,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
-                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
+                detailsSections: COMPLIANCE_RANKING_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
@@ -451,8 +452,9 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 },
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                rankedItems: CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
-                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
+                detailsSections: COMPLIANCE_RANKING_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: 15,

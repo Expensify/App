@@ -3,9 +3,8 @@ import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
-import useGuideAccountIDs from '@hooks/useGuideAccountIDs';
+import useGuideAccountIDs, {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
-import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -13,8 +12,10 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {canWriteInReport, findLastAccessedReport, isCanceledTaskReport as isCanceledTaskReportUtil, isClosedReport, isTaskReport as isTaskReportUtil} from '@libs/ReportUtils';
 
+import {isAnonymousUser as isAnonymousUserUtil} from '@userActions/Session';
 import {canActionTask, canDeleteTaskAsPolicyAdmin, canModifyTask} from '@userActions/Task';
 import {deleteTask} from '@userActions/TaskDeletion';
 
@@ -49,9 +50,6 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const taskDeleteBackTo = Navigation.getTopmostSearchReportRouteParams()?.backTo;
     const hasOutstandingChildTask = useHasOutstandingChildTask(report);
-    const guideAccountIDs = useGuideAccountIDs();
-    const isAnonymousUser = useIsAnonymousUser();
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [reportActionsForOriginalReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`);
     const delegateAccountID = useDelegateAccountID();
     const isReportArchived = useReportIsArchived(report.reportID);
@@ -60,7 +58,9 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
 
     const deleteTransaction = async () => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
-        const reportNameValuePairs = await Onyx.get(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+        const [reportNameValuePairs, session, conciergeReportID] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.SESSION, ONYXKEYS.CONCIERGE_REPORT_ID]);
+        const guideAccountIDs = guideAccountIDsSelector(getAllPersonalDetails());
+        const isAnonymousUser = isAnonymousUserUtil(session);
         deleteTask(
             report,
             parentReport,
