@@ -1,9 +1,11 @@
 import {useSession} from '@components/OnyxListItemProvider';
 
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import useLocalize from '@hooks/useLocalize';
 
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
-import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
+
+import {startAttachmentDownload} from '@userActions/Download';
 
 import CONST from '@src/CONST';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
@@ -29,6 +31,8 @@ function VideoPopoverMenuContextProvider({children}: ChildrenProps) {
     const videoPopoverMenuPlayerRef = useRef<VideoPlayer>(null);
     const session = useSession();
     const encryptedAuthToken = session?.encryptedAuthToken ?? '';
+    // Shared with the other download buttons of a chat attachment, so a download started from any of them shows here
+    const isDownloading = useIsAttachmentDownloading(source);
 
     const updatePlaybackSpeed = (speed: PlaybackSpeed) => {
         setCurrentPlaybackSpeed(speed);
@@ -62,15 +66,15 @@ function VideoPopoverMenuContextProvider({children}: ChildrenProps) {
     };
 
     const downloadAttachment = () => {
-        if (typeof source === 'number' || !source) {
+        if (typeof source === 'number' || !source || isDownloading) {
             return;
         }
         // Without the original file name the download falls back to the last segment of the URL, which is the
         // raw storage key and carries no extension, so the saved file opens as a generic document.
-        downloadAttachmentFile(translate, addEncryptedAuthTokenToURL(source, encryptedAuthToken), sourceFileName ?? '');
+        startAttachmentDownload(translate, addEncryptedAuthTokenToURL(source, encryptedAuthToken), sourceFileName ?? '');
     };
 
-    const stateValue = {currentPlaybackSpeed, isLocalFile};
+    const stateValue = {currentPlaybackSpeed, isLocalFile, isDownloading};
     const actionsValue = {
         updateVideoPopoverMenuPlayerRef,
         updatePlaybackSpeed,
