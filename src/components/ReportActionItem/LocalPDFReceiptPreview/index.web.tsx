@@ -121,6 +121,7 @@ function LocalPDFReceiptPreview({children, sourceURL, shouldUseFullHeight, onLoa
                     onLoadError={handleDocumentLoadError}
                     error={() => null}
                 >
+                    {/* Without both APIs, measuring canvas limits early would block the main thread during receipt confirmation. */}
                     {typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && children}
                     {isReady && (
                         <div style={oversampleStyle.divStyle}>
