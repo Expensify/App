@@ -725,6 +725,9 @@ function buildDuplicateTransactionParams(
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
         attendees: convertAttendeesToArray(transactionDetails?.attendees),
+        // A vendor is an accounting-system value tied to a workspace, so it is only carried over for
+        // workspace duplicates, not self-DM/unreported ones. wasManuallySet is set to true here so that the
+        // backend auto-matcher treats the duplicate's vendor as a deliberate selection and won't overwrite it.
         vendor:
             shouldPreserveVendor && transaction.comment?.vendor?.externalID
                 ? {
