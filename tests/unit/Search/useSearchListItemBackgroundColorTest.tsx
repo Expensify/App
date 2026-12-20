@@ -44,6 +44,13 @@ describe('useSearchListItemBackgroundColor', () => {
         expect(renderBackgroundColor({isHovered: true})).toBe(defaultTheme.hoverComponentBG);
     });
 
+    it('returns the hover color for an unselected row with keyboard focus', () => {
+        // Given an unselected row the keyboard focused, with the pointer elsewhere
+        // When its background color is read
+        // Then it is the hover color, as ListItemPressable shows it
+        expect(renderBackgroundColor({isFocusVisible: true})).toBe(defaultTheme.hoverComponentBG);
+    });
+
     it('keeps the resting color for a hovered row that is not interactive', () => {
         // Given a row under the pointer that ListItemPressable paints no hover background for
         // When its background color is read
@@ -56,6 +63,13 @@ describe('useSearchListItemBackgroundColor', () => {
         // When its background color is read
         // Then it is the selected color
         expect(renderBackgroundColor({isSelected: true})).toBe(defaultTheme.activeComponentBG);
+    });
+
+    it('keeps the selected color for a selected row under the pointer', () => {
+        // Given a selected row under the pointer, without keyboard focus
+        // When its background color is read
+        // Then it stays the selected color
+        expect(renderBackgroundColor({isSelected: true, isHovered: true})).toBe(defaultTheme.activeComponentBG);
     });
 
     it('returns the hover color for a selected row with keyboard focus and no pointer', () => {
