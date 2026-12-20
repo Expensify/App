@@ -49,7 +49,6 @@ function ReportActionsListRow({
     isFirstVisibleReportAction,
     isLatestConciergeFeedbackAction,
     reportsParentHierarchy,
-    isParentReportExpenseReport,
     shouldUseThreadDividerLine,
     isHarvestCreatedExpenseReport,
     shouldDisableContextMenuForConciergeDraft,
@@ -83,7 +82,6 @@ function ReportActionsListRow({
                     isFirstVisibleReportAction={isFirstVisibleReportAction}
                     isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
                     reportsParentHierarchy={reportsParentHierarchy}
-                    isParentReportExpenseReport={isParentReportExpenseReport}
                     onExpandedSystemMessageReady={onExpandedSystemMessageReady ? (target) => onExpandedSystemMessageReady(reportAction.reportActionID, target) : undefined}
                     shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                     isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReport}

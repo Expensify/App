@@ -23,7 +23,7 @@ function useIsFinancialReportOrExpenseThread(reportID: string | undefined): bool
         }
 
         // A sent-money thread shows its expense once its report moves to a workspace and becomes an expense report, as
-        // ReportActionsListItemRenderer does, so it opens at the top like any expense thread
+        // ThreadParentActionRow does, so it opens at the top like any expense thread
         return !isSentMoneyReportAction(parentReportAction) || isExpenseReport(state[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`]);
     });
 }

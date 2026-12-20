@@ -14,6 +14,7 @@ import React from 'react';
 
 import ReportActionItem from './ReportActionItem';
 import ReportActionItemParentAction from './ReportActionItemParentAction';
+import ThreadParentActionRow from './ThreadParentActionRow';
 
 type ReportActionsListItemRendererProps = {
     reportAction: ReportAction;
@@ -60,9 +61,6 @@ type ReportActionsListItemRendererProps = {
     /** Parent links of the report and its ancestors, used to clear related errors on dismiss */
     reportsParentHierarchy: OnyxCollection<ReportHierarchyInfo>;
 
-    /** Whether the report this thread belongs to is an expense report. Only the created row of a Pay someone thread reads it: it then shows the expense instead of the payment */
-    isParentReportExpenseReport?: boolean;
-
     /** Hands the mounted first revealed message to an explicit expansion's focus request. */
     onExpandedSystemMessageReady?: (target: ComponentRef<typeof View> | null) => void;
 };
@@ -86,7 +84,6 @@ function ReportActionsListItemRenderer({
     shouldDisableContextMenuForConciergeDraft = false,
     isLatestConciergeFeedbackAction = false,
     reportsParentHierarchy,
-    isParentReportExpenseReport = false,
     onExpandedSystemMessageReady,
 }: ReportActionsListItemRendererProps) {
     const originalMessage = getOriginalMessage(reportAction);
@@ -128,35 +125,13 @@ function ReportActionsListItemRenderer({
     } as ReportAction;
 
     const isCreatedAction = reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED;
-
-    // In a DM, money sent with Pay someone isn't an expense, so its thread shows the payment like any chat thread. Moving
-    // that report to a workspace turns it into an expense report that lists the money as an expense, so the thread then
-    // shows the expense details, as the report's expense view does.
-    const isSentMoneyChatThread = isSentMoneyReportAction(parentReportAction) && !isParentReportExpenseReport;
-    const shouldDisplayParentAction = isCreatedAction && (!isTransactionThread(parentReportAction) || isSentMoneyChatThread);
+    const shouldDisplayParentAction = isCreatedAction && (!isTransactionThread(parentReportAction) || isSentMoneyReportAction(parentReportAction));
 
     // Only the created row shows the parent action. Sending a message updates the parent's child counters,
     // so passing it to every other row would re-render them all.
     const parentReportActionForRow = isCreatedAction ? parentReportAction : undefined;
 
-    if (shouldDisplayParentAction && isChatThread(report)) {
-        return (
-            <ReportActionItemParentAction
-                shouldHideThreadDividerLine={shouldDisplayParentAction && shouldHideThreadDividerLine}
-                shouldDisplayReplyDivider={shouldDisplayReplyDivider}
-                parentReportAction={parentReportAction}
-                reportID={report.reportID}
-                report={report}
-                action={action}
-                transactionThreadReport={transactionThreadReport}
-                isFirstVisibleReportAction={isFirstVisibleReportAction}
-                shouldUseThreadDividerLine={shouldUseThreadDividerLine}
-                reportsParentHierarchy={reportsParentHierarchy}
-            />
-        );
-    }
-
-    return (
+    const reportActionItem = (
         <ReportActionItem
             shouldHideThreadDividerLine={shouldHideThreadDividerLine}
             hasActionsAfterCreated={shouldDisplayReplyDivider}
@@ -179,6 +154,33 @@ function ReportActionsListItemRenderer({
             onExpandedSystemMessageReady={onExpandedSystemMessageReady}
         />
     );
+
+    if (shouldDisplayParentAction && isChatThread(report)) {
+        return (
+            <ThreadParentActionRow.Root
+                parentReportAction={parentReportAction}
+                parentReportID={report.parentReportID}
+            >
+                <ThreadParentActionRow.ParentAction>
+                    <ReportActionItemParentAction
+                        shouldHideThreadDividerLine={shouldDisplayParentAction && shouldHideThreadDividerLine}
+                        shouldDisplayReplyDivider={shouldDisplayReplyDivider}
+                        parentReportAction={parentReportAction}
+                        reportID={report.reportID}
+                        report={report}
+                        action={action}
+                        transactionThreadReport={transactionThreadReport}
+                        isFirstVisibleReportAction={isFirstVisibleReportAction}
+                        shouldUseThreadDividerLine={shouldUseThreadDividerLine}
+                        reportsParentHierarchy={reportsParentHierarchy}
+                    />
+                </ThreadParentActionRow.ParentAction>
+                <ThreadParentActionRow.Expense>{reportActionItem}</ThreadParentActionRow.Expense>
+            </ThreadParentActionRow.Root>
+        );
+    }
+
+    return reportActionItem;
 }
 
 export default ReportActionsListItemRenderer;

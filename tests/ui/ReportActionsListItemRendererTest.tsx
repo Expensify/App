@@ -5,11 +5,14 @@ import type ReportActionItemParentAction from '@pages/inbox/report/ReportActionI
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createRandomReportAction from '../utils/collections/reportActions';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@pages/inbox/report/ReportActionItem', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ReportActionItemParentAction', () => jest.fn(() => null));
@@ -19,28 +22,30 @@ const mockReportActionItemParentAction: jest.MockedFunction<typeof ReportActionI
 
 const PARENT_REPORT_ID = 'parentReport';
 
-// The thread of the action that sent money with Pay someone
-const sentMoneyThread: Report = {
-    reportID: 'payThread',
+const thread: Report = {
+    reportID: 'thread',
     type: CONST.REPORT.TYPE.CHAT,
     parentReportID: PARENT_REPORT_ID,
-    parentReportActionID: 'payAction',
+    parentReportActionID: 'parentAction',
 };
 
-const payAction: ReportAction = {
+const buildIOUAction = (originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>['originalMessage']): ReportAction => ({
     ...createRandomReportAction(1),
-    reportActionID: 'payAction',
+    reportActionID: 'parentAction',
     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-    childReportID: sentMoneyThread.reportID,
-    originalMessage: {
-        IOUTransactionID: 'transaction1',
-        IOUReportID: PARENT_REPORT_ID,
-        type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
-        IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''},
-        amount: 100,
-        currency: CONST.CURRENCY.USD,
-    },
-};
+    childReportID: thread.reportID,
+    originalMessage,
+});
+
+// The action that sent money with Pay someone
+const payAction = buildIOUAction({
+    IOUTransactionID: 'transaction1',
+    IOUReportID: PARENT_REPORT_ID,
+    type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+    IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''},
+    amount: 100,
+    currency: CONST.CURRENCY.USD,
+});
 
 const createdAction: ReportAction = {
     ...createRandomReportAction(2),
@@ -48,13 +53,16 @@ const createdAction: ReportAction = {
     actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
 };
 
-const renderCreatedRow = (isParentReportExpenseReport: boolean) =>
+const renderCreatedRow = async (parentReportAction: ReportAction, parentReportType?: Report['type']) => {
+    if (parentReportType) {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, {reportID: PARENT_REPORT_ID, type: parentReportType});
+    }
     render(
         <ReportActionsListItemRenderer
             reportAction={createdAction}
-            parentReportAction={payAction}
+            parentReportAction={parentReportAction}
             parentReportActionForTransactionThread={undefined}
-            report={sentMoneyThread}
+            report={thread}
             transactionThreadReport={undefined}
             displayAsGroup={false}
             shouldHideThreadDividerLine={false}
@@ -62,37 +70,68 @@ const renderCreatedRow = (isParentReportExpenseReport: boolean) =>
             shouldDisplayReplyDivider={false}
             isFirstVisibleReportAction
             reportsParentHierarchy={undefined}
-            isParentReportExpenseReport={isParentReportExpenseReport}
         />,
     );
+    await waitForBatchedUpdates();
+};
 
 describe('ReportActionsListItemRenderer', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         mockReportActionItem.mockClear();
         mockReportActionItemParentAction.mockClear();
+        await Onyx.clear();
     });
 
-    it('should show the payment at the top of a Pay someone thread in a DM', () => {
+    it('should show the payment at the top of a Pay someone thread in a DM', async () => {
         // Given the thread of money sent with Pay someone, whose report is still the DM's IOU report
 
         // When its created row renders
-        renderCreatedRow(false);
+        await renderCreatedRow(payAction, CONST.REPORT.TYPE.IOU);
 
         // Then the row shows the payment like any chat thread, because in a DM that money isn't an expense
-        expect(mockReportActionItemParentAction).toHaveBeenCalledTimes(1);
+        expect(mockReportActionItemParentAction).toHaveBeenCalled();
         expect(mockReportActionItem).not.toHaveBeenCalled();
     });
 
-    it('should show the expense at the top of a Pay someone thread once its report moved to a workspace', () => {
+    it('should show the expense at the top of a Pay someone thread once its report moved to a workspace', async () => {
         // Given the thread of money sent with Pay someone, whose report moved to a workspace and became an expense report
 
         // When its created row renders
-        renderCreatedRow(true);
+        await renderCreatedRow(payAction, CONST.REPORT.TYPE.EXPENSE);
 
         // Then the row shows the expense details, because the report now lists that money as an expense and this thread
         // is where its row opens
-        expect(mockReportActionItem).toHaveBeenCalledTimes(1);
-        expect(mockReportActionItem.mock.calls.at(0)?.at(0)).toMatchObject({action: {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED}, parentReportAction: payAction});
+        expect(mockReportActionItem.mock.calls.at(-1)?.at(0)).toMatchObject({action: {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED}, parentReportAction: payAction});
         expect(mockReportActionItemParentAction).not.toHaveBeenCalled();
+    });
+
+    it('should show the expense at the top of an expense thread', async () => {
+        // Given the thread of an expense
+        const expenseAction = buildIOUAction({
+            IOUTransactionID: 'transaction2',
+            IOUReportID: PARENT_REPORT_ID,
+            type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+            amount: 100,
+            currency: CONST.CURRENCY.USD,
+        });
+
+        // When its created row renders
+        await renderCreatedRow(expenseAction);
+
+        // Then the row shows the expense, not the action that created it
+        expect(mockReportActionItem).toHaveBeenCalled();
+        expect(mockReportActionItemParentAction).not.toHaveBeenCalled();
+    });
+
+    it('should show the message a reply thread was started from', async () => {
+        // Given the thread of a comment on an expense report
+        const commentAction: ReportAction = {...createRandomReportAction(3), reportActionID: 'parentAction', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT};
+
+        // When its created row renders
+        await renderCreatedRow(commentAction, CONST.REPORT.TYPE.EXPENSE);
+
+        // Then the row shows that comment at the top of the thread, since only a Pay someone thread shows an expense there
+        expect(mockReportActionItemParentAction).toHaveBeenCalled();
+        expect(mockReportActionItem).not.toHaveBeenCalled();
     });
 });
