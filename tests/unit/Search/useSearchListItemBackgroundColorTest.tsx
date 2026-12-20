@@ -61,7 +61,7 @@ describe('useSearchListItemBackgroundColor', () => {
     it('returns the hover color for a selected row with keyboard focus and no pointer', () => {
         // Given a selected row the keyboard focused, with the pointer elsewhere
         // When its background color is read
-        // Then it is the hover color, as ListItemPressable shows it, and not the selected color the avatar ring used to keep
+        // Then it is the hover color, as ListItemPressable shows it
         expect(renderBackgroundColor({isSelected: true, isFocusVisible: true})).toBe(defaultTheme.hoverComponentBG);
     });
 
