@@ -11296,7 +11296,17 @@ describe('updateSplitExpenseAmountField', () => {
             reportID: '456',
         };
 
-        updateSplitExpenseAmountField(draftTransaction, currentTransactionID, 20, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            currentTransactionID,
+            20,
+            undefined,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+        );
         await waitForBatchedUpdates();
 
         const updatedDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
@@ -11336,9 +11346,21 @@ describe('updateSplitExpenseAmountField', () => {
             reportID: '456',
         };
 
-        updateSplitExpenseAmountField(draftTransaction, currentTransactionID, 20, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal, undefined, {
-            frozenSplitTransactionIDs: new Set([currentTransactionID]),
-        });
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            currentTransactionID,
+            20,
+            undefined,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+            undefined,
+            {
+                frozenSplitTransactionIDs: new Set([currentTransactionID]),
+            },
+        );
         await waitForBatchedUpdates();
 
         // Then no draft is written at all - the edit to the frozen split is rejected outright.
@@ -11398,9 +11420,21 @@ describe('updateSplitExpenseAmountField', () => {
         };
 
         // When the sibling (non-frozen) split's amount is edited, triggering redistribution.
-        updateSplitExpenseAmountField(draftTransaction, editedTransactionID, 4000, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal, undefined, {
-            frozenSplitTransactionIDs: new Set([frozenTransactionID]),
-        });
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            editedTransactionID,
+            4000,
+            undefined,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+            undefined,
+            {
+                frozenSplitTransactionIDs: new Set([frozenTransactionID]),
+            },
+        );
         await waitForBatchedUpdates();
 
         // Then the frozen split is restored to its live `modifiedAmount`, not the stale `amount`.
@@ -11465,9 +11499,21 @@ describe('updateSplitExpenseAmountField', () => {
         };
 
         // When the sibling (non-frozen) split's amount is edited, triggering redistribution.
-        updateSplitExpenseAmountField(draftTransaction, editedTransactionID, 4000, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal, undefined, {
-            frozenSplitTransactionIDs: new Set([frozenTransactionID]),
-        });
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            editedTransactionID,
+            4000,
+            undefined,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+            undefined,
+            {
+                frozenSplitTransactionIDs: new Set([frozenTransactionID]),
+            },
+        );
         await waitForBatchedUpdates();
 
         // Then the frozen split is restored to the positive SplitExpense convention (6000), not the
@@ -11536,10 +11582,22 @@ describe('updateSplitExpenseAmountField', () => {
         };
 
         // When the sibling (non-frozen) split's amount is edited, triggering redistribution.
-        updateSplitExpenseAmountField(draftTransaction, editedTransactionID, 4000, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal, undefined, {
-            frozenSplitTransactionIDs: new Set([frozenTransactionID]),
-            searchResultsData,
-        });
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            editedTransactionID,
+            4000,
+            undefined,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+            undefined,
+            {
+                frozenSplitTransactionIDs: new Set([frozenTransactionID]),
+                searchResultsData,
+            },
+        );
         await waitForBatchedUpdates();
 
         // Then the report is resolved from the snapshot as an expense report, so the frozen split is restored to the
@@ -11609,9 +11667,21 @@ describe('updateSplitExpenseAmountField', () => {
         };
 
         // When the sibling (non-frozen) split's amount is edited, triggering redistribution.
-        updateSplitExpenseAmountField(draftTransaction, editedTransactionID, 4000, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal, undefined, {
-            frozenSplitTransactionIDs: new Set([frozenTransactionID]),
-        });
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            editedTransactionID,
+            4000,
+            undefined,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+            undefined,
+            {
+                frozenSplitTransactionIDs: new Set([frozenTransactionID]),
+            },
+        );
         await waitForBatchedUpdates();
 
         // Then the frozen split keeps its live (manually edited) tax, so Save doesn't send a changed tax for a split
@@ -11704,7 +11774,17 @@ describe('updateSplitExpenseAmountField', () => {
             reportID: '456',
         };
 
-        updateSplitExpenseAmountField(draftTransaction, currentTransactionID, 15000, policy, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            currentTransactionID,
+            15000,
+            policy,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+        );
         await waitForBatchedUpdates();
 
         const updatedDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
@@ -11801,7 +11881,17 @@ describe('updateSplitExpenseAmountField', () => {
         };
 
         // When the split's amount is changed to $5
-        updateSplitExpenseAmountField(draftTransaction, currentTransactionID, 500, policy, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            currentTransactionID,
+            500,
+            policy,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+        );
         await waitForBatchedUpdates();
 
         // Then the split keeps its 100 miles, since a $0 rate can't turn the new amount into a distance
@@ -11927,7 +12017,17 @@ describe('updateSplitExpenseAmountField', () => {
         };
 
         // When the amount of the split is edited
-        updateSplitExpenseAmountField(draftTransaction, currentTransactionID, 15000, policy, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+        updateSplitExpenseAmountField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            currentTransactionID,
+            15000,
+            policy,
+            false,
+            undefined,
+            getCurrencySymbolLocal,
+            getCurrencyDecimalsLocal,
+        );
         await waitForBatchedUpdates();
 
         // Then the split stays on the unit the expense is stored with, and the distance it stores is expressed in that
