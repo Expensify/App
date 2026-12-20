@@ -22,6 +22,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import {handleBulkPayItemSelected} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {isExpenseReport} from '@libs/ReportUtils';
+import {isGroupEntry} from '@libs/SearchUIUtils';
 import shouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 
 import CONST from '@src/CONST';
@@ -36,9 +37,9 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
-import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
+import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {getRowsCheckedInExcludedGroups, getRowsExcludedFromGroupClaims, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, getRowsExcludedFromGroupClaims, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
@@ -116,14 +117,11 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             return reportIDs.size;
         }
         return Object.keys(transactionsToCount).reduce((count, key) => {
-            if (key.startsWith(CONST.SEARCH.GROUP_PREFIX)) {
-                const group = searchData?.[key as keyof typeof searchData] as
-                    | {
-                          count?: number;
-                          isCashBack?: boolean;
-                      }
-                    | undefined;
-                return count + (group?.isCashBack ? cashBackCount : (group?.count ?? 0));
+            if (isGroupEntry(key)) {
+                const group = searchData?.[key];
+                // Only a withdrawal group carries isCashBack, and the search group types share no field that tells them apart
+                const isCashBack = !!group && 'isCashBack' in group && !!group.isCashBack;
+                return count + (isCashBack ? cashBackCount : getCheckedGroupCount(group?.count ?? 0, transactionsToCount[key]));
             }
             return count + 1;
         }, 0);
@@ -135,7 +133,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const isSharedGroupCountLoading = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.LOADING;
     let selectedItemsCount: number;
     if (sharedGroupUnion && sharedGroupAnswer) {
-        selectedItemsCount = sharedGroupAnswer.count + sharedGroupUnion.looseEntries.length;
+        selectedItemsCount = getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion);
     } else {
         const mergedSelection = mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected);
         // A group's entry counts every expense in it, so the rows unchecked inside it come off, as an export leaves them out

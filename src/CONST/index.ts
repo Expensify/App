@@ -54,6 +54,19 @@ const MONTH_DAYS = Object.freeze([...Array(28).keys()].map((i) => i + 1));
 const DEFAULT_NUMBER_ID = 0;
 const DEFAULT_MISSING_ID = -1;
 const DEFAULT_COUNTRY_CODE = 1;
+const DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: ResponsiveLayoutResult = {
+    shouldUseNarrowLayout: true,
+    isSmallScreenWidth: true,
+    isInNarrowPaneModal: false,
+    isExtraSmallScreenHeight: false,
+    isMediumScreenWidth: false,
+    isLargeScreenWidth: false,
+    isExtraLargeScreenWidth: false,
+    isExtraSmallScreenWidth: false,
+    isSmallScreen: false,
+    onboardingIsMediumOrLargerScreenWidth: false,
+    isInLandscapeMode: false,
+};
 const CLOUDFRONT_DOMAIN = 'cloudfront.net';
 const CLOUDFRONT_URL = `https://d2k5nsl2zxldvw.${CLOUDFRONT_DOMAIN}`;
 const ACTIVE_EXPENSIFY_URL = CONST_RUNTIME.NEW_EXPENSIFY_URL;
@@ -113,7 +126,7 @@ const chatTypes = {
     SYSTEM: 'system',
 } as const;
 
-// Options on the onboarding accounting step, in display order. BaseOnboardingAccounting needs an icon and label for each key.
+// Canonical onboarding answer values. Additional catalog products report interest using Other and a software name.
 const ONBOARDING_ACCOUNTING_MAPPING = {
     quickbooksOnline: 'QuickBooks Online',
     intuitEnterpriseSuite: 'Intuit Enterprise Suite',
@@ -130,25 +143,6 @@ const ONBOARDING_ACCOUNTING_MAPPING = {
 };
 
 type OnboardingAccountingOption = keyof typeof ONBOARDING_ACCOUNTING_MAPPING;
-
-/** Accounting connections not offered on the onboarding accounting step. Remove one from this union to offer it. */
-type UnofferedOnboardingAccountingConnection =
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY
-    | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
-    // Covered by the Microsoft Dynamics option, and still behind the BUSINESS_CENTRAL beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
-    // Still behind the ODOO beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
-    // Still behind the COUNT beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
-
-type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
-
-// Fails typecheck if an accounting connection is neither offered on the onboarding step nor listed above.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-type AssertEveryAccountingConnectionIsHandled<T extends never = UnhandledAccountingConnection> = T;
 
 // Explicit type annotation is required
 const cardActiveStates: number[] = [2, 3, 4, 7];
@@ -496,9 +490,6 @@ const CONST = {
         // 24 megabytes in bytes, this is limit set on servers, do not update without wider internal discussion
         MAX_SIZE: 25165824,
 
-        // 10 megabytes in bytes, this is limit set on servers for receipt images, do not update without wider internal discussion
-        RECEIPT_MAX_SIZE: 10485760,
-
         // An arbitrary size, but the same minimum as in the PHP layer
         MIN_SIZE: 240,
 
@@ -722,7 +713,16 @@ const CONST = {
             CSV: 'csv',
             PDF: 'pdf',
             RECEIPTS: 'receipts',
+            ABA: 'aba',
         },
+        FAILURE_REASON: {
+            REPORTS_ON_DIFFERENT_WORKSPACES: 'reportsOnDifferentWorkspaces',
+            MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+            NOTHING_TO_PAY: 'nothingToPay',
+        },
+    },
+    EXPORT_MODE: {
+        EXPENSIFY_CARD_SETTLEMENTS: 'expensifyCardSettlements',
     },
     BULK_ACTION: {
         STATE: {
@@ -744,6 +744,7 @@ const CONST = {
     SECURE_DOWNLOAD_TYPE: {
         CSV_EXPORT: 'csvexport',
         PDF_REPORT: 'pdfreport',
+        ABA_FILE: 'abaFile',
     },
 
     EXPORT_LABELS: {
@@ -1119,6 +1120,18 @@ const CONST = {
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
 
+        /** The value of that param when the form failed on Wise's side, so the user needs a new session of the form */
+        KYC_REVIEW_REDIRECT_STATUS_ERROR: 'error',
+
+        /**
+         * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
+         * Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
+
+        /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
+        PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
+
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [
             'AC',
@@ -1174,6 +1187,8 @@ const CONST = {
             ACTION_REQUIRED: 'ACTION_REQUIRED',
             APPROVED: 'APPROVED',
             NOT_APPROVED: 'NOT_APPROVED',
+            /** Wise's review passed or is processing without needing the admin's answers, and Wise waits for the admin to authorize it to debit the bank account on its hosted page */
+            DIRECT_DEBIT_REQUIRED: 'DIRECT_DEBIT_REQUIRED',
         },
         /** How long the terms page waits after Submit for Wise to decide whether it needs more info */
         ONBOARDING_STATUS_WAIT_AFTER_SUBMIT_MS: 8000,
@@ -1651,7 +1666,6 @@ const CONST = {
         TRAVEL_MEMBER_ACCESS: 'travelMemberAccess',
         REPORT_FIELDS_FEATURE: 'reportFieldsFeature',
         NETSUITE_USA_TAX: 'netsuiteUsaTax',
-        PER_DIEM: 'newDotPerDiem',
         IS_TRAVEL_VERIFIED: 'isTravelVerified',
         EUR_BILLING: 'eurBilling',
         PAY_INVOICE_VIA_EXPENSIFY: 'payInvoiceViaExpensify',
@@ -1671,6 +1685,7 @@ const CONST = {
         MULTIPLE_APPROVERS: 'multipleApprovers',
         GLOBAL_REIMBURSEMENTS: 'globalReimbursements',
         WISE_REIMBURSEMENTS: 'wiseReimbursements',
+        MISMATCHED_REIMBURSEMENT_CURRENCY: 'mismatchedReimbursementCurrency',
         DEFAULT_LETTER_AVATARS: 'defaultLetterAvatars',
         ARCHIVE_POLICIES: 'archivePolicies',
         MERGE_ATS: 'mergeATSConnections',
@@ -1682,7 +1697,6 @@ const CONST = {
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
         ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
-        RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
         MULTI_PAGE_RECEIPTS: 'multiPageReceipts',
         NEW_DOT_BILL_PAY: 'newDotBillPay',
@@ -1693,6 +1707,7 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TAG_VISIBILITY: 'tagVisibility',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -1922,6 +1937,11 @@ const CONST = {
             shortcutKey: 'Backspace',
             modifiers: [],
         },
+        DELETE: {
+            descriptionKey: null,
+            shortcutKey: 'Delete',
+            modifiers: [],
+        },
         SPACE: {
             descriptionKey: null,
             shortcutKey: 'Space',
@@ -2008,13 +2028,14 @@ const CONST = {
     IMAGE_BASE64_MATCH: 'base64',
     DEEPLINK_BASE_URL: 'new-expensify://',
     SAML_REDIRECT_URL: 'expensify://open',
+    NATIVE_SAML_CALLBACK_PATH: '/saml/native-callback',
     CLOUDFRONT_DOMAIN_REGEX: /^https:\/\/\w+\.cloudfront\.net/i,
     CONCIERGE_ICON_URL_2021: `${CLOUDFRONT_URL}/images/icons/concierge_2021.png`,
     CONCIERGE_ICON_URL: `${CLOUDFRONT_URL}/images/icons/concierge_2022.png`,
     NOTIFICATIONS_ICON_URL: `${CLOUDFRONT_URL}/images/expensify__favicon.png`,
     COMPANY_CARD_PLAID: `${CLOUDFRONT_URL}/images/plaid/`,
     // The version below must stay in sync with the `@lottiefiles/dotlottie-web` version pinned in package-lock.json.
-    DOTLOTTIE_WASM_URL: 'https://cdn.expensify.com/cdn.jsdelivr.net/npm/@lottiefiles/dotlottie-web@0.44.0/dist/dotlottie-player.wasm',
+    DOTLOTTIE_WASM_URL: 'https://cdn.expensify.com/cdn.jsdelivr.net/npm/@lottiefiles/dotlottie-web@0.82.1/dist/dotlottie-player.wasm',
     CONCIERGE_EXPLAIN_LINK_PATH: '/concierge/explain',
     UPWORK_URL: 'https://github.com/Expensify/App/issues?q=is%3Aopen+is%3Aissue+label%3A%22Help+Wanted%22',
     DEEP_DIVE_EXPENSIFY_CARD: 'https://community.expensify.com/discussion/4848/deep-dive-expensify-card-and-quickbooks-online-auto-reconciliation-how-it-works',
@@ -2296,6 +2317,12 @@ const CONST = {
             SUBMIT: 'submit',
             SUBMIT_VIA_PDF: 'submitViaPDF',
         },
+        // Reasons Submit is blocked. The check runs before any API call so every Submit entry point shows the same modal.
+        SUBMIT_BLOCK_REASON: {
+            PENDING_CARD: 'pendingCard',
+            ALL_HELD: 'allHeld',
+            HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+        },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
             REVIEW_DUPLICATES: 'reviewDuplicates',
@@ -2432,6 +2459,7 @@ const CONST = {
                 MARK_REIMBURSED_FROM_INTEGRATION: 'ACTIONMARKEDREIMBURSEDFROMINTEGRATION', // OldDot Action
                 MERGED_WITH_CASH_TRANSACTION: 'MERGEDWITHCASHTRANSACTION',
                 MERGED_EXPENSE_DELETED: 'MERGEDEXPENSEDELETED',
+                MERGED_REPORTS: 'MERGEDREPORTS',
                 MODIFIED_EXPENSE: 'MODIFIEDEXPENSE',
                 CONCIERGE_AUTO_MATCH_VENDOR: 'CONCIERGEAUTOMATCHVENDOR',
                 CONCIERGE_AUTO_SELECT_DISTANCE_RATE: 'CONCIERGEAUTOSELECTDISTANCERATE',
@@ -2993,6 +3021,8 @@ const CONST = {
         /** How long the cursor has to rest on an advanced filter row before its content may derive the contact list */
         SEARCH_FILTER_HOVER_INTENT_DELAY: 30,
         RESIZE_DEBOUNCE_TIME: 100,
+        /** Native rotation animations can finish laying out safe-area insets and lists after the initial resize debounce */
+        ORIENTATION_SETTLE_DELAY_MS: 400,
         UNREAD_UPDATE_DEBOUNCE_TIME: 300,
         USE_DEBOUNCED_STATE_DELAY: 300,
         LIST_SCROLLING_DEBOUNCE_TIME: 200,
@@ -3219,6 +3249,7 @@ const CONST = {
         SEARCH_ROUTER_QUERY_MAX_DURATION_MS: 10_000,
         SPAN_OPEN_CREATE_EXPENSE: 'ManualOpenCreateExpense',
         SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY: 'ManualOpenMemberCategoryVisibility',
+        SPAN_OPEN_MEMBER_TAG_VISIBILITY: 'ManualOpenMemberTagVisibility',
         SPAN_OPEN_CATEGORY_VISIBLE_TO: 'ManualOpenCategoryVisibleTo',
         SPAN_OPEN_INVITE_CATEGORY_VISIBILITY: 'ManualOpenInviteCategoryVisibility',
         SPAN_OPEN_CATEGORY_PICKER: 'ManualOpenCategoryPicker',
@@ -3229,6 +3260,7 @@ const CONST = {
         SPAN_ENTRY_TO_SCAN_READY: 'ManualEntryToScanReady',
         SPAN_SHUTTER_TO_CONFIRMATION: 'ManualShutterToConfirmation',
         SPAN_RECEIPT_CAPTURE: 'ManualReceiptCapture',
+        SPAN_RECEIPT_AUTO_CAPTURE_PENDING: 'ManualReceiptAutoCapturePending',
         SPAN_RECEIPT_PREPARE: 'ManualReceiptPrepare',
         SPAN_RECEIPT_UPGRADE: 'ManualReceiptUpgrade',
         SPAN_RECEIPT_ENHANCE: 'ManualReceiptEnhance',
@@ -3367,6 +3399,7 @@ const CONST = {
         ATTRIBUTE_IS_MULTI_SCAN: 'is_multi_scan',
         ATTRIBUTE_CAPTURE_METHOD: 'capture_method',
         ATTRIBUTE_FLASH_USED: 'flash_used',
+        ATTRIBUTE_CAPTURE_TRIGGER: 'capture_trigger',
         ATTRIBUTE_UPGRADE_ATTEMPTED: 'upgrade_attempted',
         ATTRIBUTE_UPGRADE_OUTCOME: 'upgrade_outcome',
         ATTRIBUTE_RECEIPT_ENHANCED: 'receipt_enhanced',
@@ -3392,6 +3425,13 @@ const CONST = {
         CAPTURE_METHOD: {
             PHOTO: 'photo',
             SNAPSHOT: 'snapshot',
+        },
+        CAPTURE_TRIGGER: {
+            MANUAL: 'manual',
+            AUTO: 'auto',
+        },
+        CAPTURE_CANCEL_REASON: {
+            GO_BACK: 'go_back',
         },
         UPGRADE_OUTCOME: {
             UPGRADED: 'upgraded',
@@ -4094,6 +4134,14 @@ const CONST = {
         },
         EVENT: {
             CONCIERGE_MESSAGE_SENT: 'Concierge_message_sent',
+            MERGE_REPORTS_SUGGESTION: 'Merge_reports_suggestion',
+        },
+        MERGE_REPORTS_SUGGESTION_OUTCOME: {
+            SHOWN: 'shown',
+            MERGED: 'merged',
+            MOVED_ANYWAY: 'moved_anyway',
+            DISMISSED: 'dismissed',
+            MERGE_BLOCKED: 'merge_blocked',
         },
     },
 
@@ -4432,6 +4480,8 @@ const CONST = {
         REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'reimbursableExpensesExportDestination',
         NON_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'nonreimbursableExpensesExportDestination',
         DEFAULT_VENDOR: 'defaultVendor',
+        GUEST_EXPORT_POOL_EMPLOYEE: 'guestExportPoolEmployee',
+        GUEST_EXPORT_POOL_VENDOR: 'guestExportPoolVendor',
         CREDIT_CARD_ACCOUNT: 'creditCardAccount',
         TRAVEL_BILLING_PAYABLE_ACCOUNT: 'travelInvoicingPayableAccountID',
         TRAVEL_BILLING_JOURNAL_POSTING_PREFERENCE: 'travelInvoicingJournalPostingPreference',
@@ -4646,6 +4696,7 @@ const CONST = {
         '_canada',
         '_chile',
         '_china',
+        '_colombia',
         '_costaRica',
         '_croatia',
         '_croatiaHrvatska',
@@ -4727,6 +4778,62 @@ const CONST = {
         VENDOR_BILL: 'bill',
     },
 
+    /** The rules file QuickBooks Online exports. Its codes are undocumented, so a code missing here is treated as unsupported */
+    QUICKBOOKS_ONLINE_RULES_IMPORT: {
+        /** Lower-cased headers of the columns the importer reads */
+        COLUMN_HEADER: {
+            CONDITIONS: 'rule conditions',
+            OUTPUTS: 'rule outputs',
+        },
+
+        /** The `ruleType` of a condition in the `ruleConditions` list */
+        RULE_TYPE: {
+            AMOUNT_EQUALS: 2,
+            AMOUNT_GREATER_THAN: 3,
+            AMOUNT_LESS_THAN: 4,
+            CONTAINS: 6,
+            DOES_NOT_CONTAIN: 8,
+            MONEY_DIRECTION: 10,
+            IS_EXACTLY: 13,
+        },
+
+        /** The value of a `MONEY_DIRECTION` condition on a rule for withdrawals. Deposits are `1` */
+        MONEY_OUT: '-1',
+
+        /** The `actionType` of an output in the `ruleActions` list */
+        ACTION_TYPE: {
+            CATEGORY: 0,
+            MEMO: 1,
+            CLASS: 2,
+            LOCATION: 3,
+            PAYEE: 5,
+            SPLIT: 6,
+            TRANSACTION_TYPE: 7,
+            AUTO_ADD: 8,
+            MEMO_APPEND: 9,
+            EXCLUDE: 12,
+            CUSTOMER: 14,
+            PRODUCT_SERVICE: 16,
+        },
+
+        /** The value of a `TRANSACTION_TYPE` output on a rule that records a check. A rule that records an expense, the default, has no such output */
+        CHECK_TRANSACTION_TYPE: '3',
+
+        /** The QuickBooks Online dimensions an output can set, which the connection imports as tags or report fields */
+        DIMENSION: {
+            CLASS: 'class',
+            CUSTOMER: 'customer',
+            LOCATION: 'location',
+        },
+
+        /** The names the QuickBooks Online sync gives the tag list of each dimension. Older companies call customers jobs */
+        DIMENSION_TAG_LIST_NAMES: {
+            class: ['Classes'],
+            customer: ['Customers/Projects', 'Customers/Jobs'],
+            location: ['Locations'],
+        },
+    },
+
     // The vendor-name portion for card expenses that don't match an existing vendor. It is untranslated on purpose
     // so the rendered helper text names the vendor record the admin sees in QuickBooks Online or Sage Intacct.
     // Translations own the sentence punctuation because the name can appear mid-sentence.
@@ -4767,6 +4874,21 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
+        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+    },
+
+    /**
+     * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
+     * currency under a key made of the card program and the currency.
+     */
+    RILLET_SETTLEMENT_STREAM: {
+        GBP: 'GB:GBP',
+        EUR: 'GB:EUR',
+    },
+
+    RILLET_SETTLEMENT_STREAM_SETTING: {
+        ENABLED: 'enabled',
+        BANK_ACCOUNT_ID: 'bankAccountID',
     },
 
     RILLET_MAPPING_VALUE: {
@@ -5042,6 +5164,17 @@ const CONST = {
     COUNT_CONFIG: {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        DEFAULT_VENDORID: 'defaultVendorID',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+    },
+
+    COUNT_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
     },
 
     COUNT_MAPPING_VALUE: {
@@ -5713,6 +5846,7 @@ const CONST = {
             CARD_ADMIN: 'cardAdmin',
             PEOPLE_ADMIN: 'peopleAdmin',
             PAYMENTS_ADMIN: 'paymentsAdmin',
+            INTEGRATION_ADMIN: 'integrationAdmin',
             APPROVE_ONLY: 'approveOnly',
         },
         APPROVE_ONLY_BLOCKED_REASONS: {
@@ -5724,10 +5858,25 @@ const CONST = {
             ACTIVE: 'active',
             ARCHIVED: 'archived',
         },
-        THREE_DOT_MENU_ACTION: {
-            LEAVE: 'leave',
-            TRANSFER_OWNERSHIP: 'transferOwnership',
+        WORKSPACES_BULK_ACTION_TYPES: {
+            SET_AS_DEFAULT: 'setAsDefault',
+            EXPORT_MEMBERS: 'exportMembers',
+            TRANSFER_OWNER: 'transferOwner',
+            COPY_SETTINGS: 'copySettings',
+            DUPLICATE: 'duplicate',
+            ARCHIVE: 'archive',
+            DELETE: 'delete',
             UNARCHIVE: 'unarchive',
+            LEAVE: 'leave',
+        },
+        LEAVE_WORKSPACE_WARNINGS: {
+            MEMBER: 'member',
+            AUDITOR: 'auditor',
+            ADMIN: 'admin',
+            APPROVER: 'approver',
+            EXPORTER: 'exporter',
+            TECHNICAL_CONTACT: 'technicalContact',
+            PAYER: 'payer',
         },
         POLICY_FEATURE: {
             OVERVIEW: 'overview',
@@ -5854,6 +6003,7 @@ const CONST = {
         ID_FAKE: '_FAKE_',
         SECONDARY_ACTIONS: {
             IMPORT_SPREADSHEET: 'importSpreadsheet',
+            IMPORT_QUICKBOOKS_ONLINE_RULES: 'importQuickbooksOnlineRules',
             APPEND_CUSTOM_TAG_LIST: 'appendCustomTagList',
             DOWNLOAD_CSV: 'downloadCSV',
             SETTINGS: 'settings',
@@ -6423,6 +6573,9 @@ const CONST = {
             NOK: 'NO',
             SEK: 'SE',
             ZAR: 'ZA',
+            CHF: 'CH',
+            DKK: 'DK',
+            PLN: 'PL',
         },
         // The country that publishes fuel-band rates, which replace its standard rate on workspaces tracking distance tax
         GOVERNMENT_RATE_FUEL_BAND_COUNTRY: 'GB',
@@ -6438,7 +6591,7 @@ const CONST = {
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
         // Countries whose government rate summary on the Add rate page has a fixed note
-        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO', 'DK', 'PL'] as const,
         KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
@@ -6460,6 +6613,9 @@ const CONST = {
             NO: 'km',
             SE: 'km',
             ZA: 'km',
+            CH: 'km',
+            DK: 'km',
+            PL: 'km',
         },
         FAKE_P2P_ID: '_FAKE_P2P_ID_',
         UNSET_DISTANCE_RATE_ID: '-1',
@@ -7261,6 +7417,8 @@ const CONST = {
             ATTACHMENT_ID: /data-attachment-id=(["'])(.*?)\1/,
             // Retrive attachment source id from attachment source url link
             ATTACHMENT_SOURCE_ID: /chat-attachments\/(\d+)/,
+            // Retrieve the action ID and the file name from an attachment source url link, which together identify one attachment
+            ATTACHMENT_DOWNLOAD_ID: /chat-attachments\/(\d+)\/([^/?#]+)/,
             // Retrieve attachment source either local or remote
             ATTACHMENT_SOURCE: /(src|data-expensify-source|data-optimistic-src)="([^"]+)"/i,
         },
@@ -8426,6 +8584,8 @@ const CONST = {
     EVENTS: {
         SCROLLING: 'scrolling',
         TRANSITION_END_SCREEN_WRAPPER: 'transitionEndScreenWrapper',
+        /** Emitted by markAllMessagesAsRead with a {reportID: readUpToTime} map, so open chats can clear their "New" line. */
+        MARK_ALL_AS_READ: 'markAllAsRead',
     },
     SELECTION_BUTTON_POSITION: {
         LEFT: 'left',
@@ -8762,6 +8922,7 @@ const CONST = {
     // We need to store this server side error in order to not show the blocking screen when the error is for invalid code
     MERGE_ACCOUNT_INVALID_CODE_ERROR: '401 Not authorized - Invalid validateCode',
     MERGE_ACCOUNT_2FA_ERROR: 'is a login for an Expensify account with Two-Factor Authentication (2FA) enabled',
+    WORK_DOMAIN_REQUIRES_2FA_ERROR: '401 work domain requires 2FA',
     MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR: 'is a login for an Expensify account with Single Sign-On (SSO/SAML) enabled',
 
     // Returned when a user tries to add a work email tied to a closed work account, so we can show a specific error message instead of the generic blocking screen subtitle
@@ -8833,13 +8994,23 @@ const CONST = {
 
     EXPERIENCE_COOKIE,
 
+    SHARED_PRODUCT_HOST_REDIRECT: {
+        // A tab that left for the shared host, or failed to get a token for it, is not moved again within this time.
+        TAB_GUARD_DURATION_MS: 10 * 60 * 1000,
+
+        // Startup waits at most this long for the request queue and the short-lived token before staying on this host
+        TIMEOUT_MS: 10 * 1000,
+    },
+
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
         RETRY_LAZY_REFRESHED: 'RETRY_LAZY_REFRESHED',
+        SHARED_PRODUCT_HOST_REDIRECT: 'SHARED_PRODUCT_HOST_REDIRECT',
         EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
+        CLASSIC_SIGN_IN_DESTINATION: 'CLASSIC_SIGN_IN_DESTINATION',
         HOME_TODO_REVIEW: 'HOME_TODO_REVIEW',
         HOME_REVIEW_FLAGGED_TRANSACTION_IDS: 'HOME_REVIEW_FLAGGED_TRANSACTION_IDS',
         LAST_VISITED_PATH: {
@@ -8850,6 +9021,7 @@ const CONST = {
 
     LOCAL_STORAGE_KEYS: {
         QA_AUTH_REDIRECT_FLOW_PREFIX: 'QA_AUTH_REDIRECT_FLOW:',
+        QA_AUTH_SESSION: 'QA_AUTH_SESSION',
         CLASSIC_SIGN_OUT: 'CLASSIC_SIGN_OUT',
     },
 
@@ -8930,6 +9102,7 @@ const CONST = {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
             UNSUPPORTED_FILTER: '59f73192-0ecc-4af4-8192-96fb2bb3d42a',
+            UNSUPPORTED_FILTER_FOR_TYPE: 'c0f7a62d-f888-48ac-87a1-47e1787a219d',
         },
         TAG_FILTER_PAGE_SIZE: 200,
         USER_FILTER_PAGE_SIZE: 50,
@@ -9078,6 +9251,7 @@ const CONST = {
             TAG_GL_CODE: 'tagglcode',
             AVERAGE_TIME: 'groupaverageduration',
         },
+        FEED_COLUMN_TRANSLATION_KEY: 'search.filters.feed',
         GROUP_BY: {
             FROM: 'from',
             CARD: 'card',
@@ -9094,6 +9268,7 @@ const CONST = {
             VIOLATION: 'violation',
             PAID_BY: 'paid-by',
             WORKFLOW_STAGE: 'workflow-stage',
+            HANDLED_BY: 'handled-by',
         },
         WORKFLOW_STAGES: {
             CREATED_SUBMITTED: 'created-submitted',
@@ -9185,6 +9360,11 @@ const CONST = {
                     column: this.TABLE_COLUMNS.CARD,
                     search: true,
                     reportView: true,
+                },
+                FEED: {
+                    column: this.TABLE_COLUMNS.FEED,
+                    search: true,
+                    reportView: false,
                 },
                 CATEGORY: {
                     column: this.TABLE_COLUMNS.CATEGORY,
@@ -9477,6 +9657,10 @@ const CONST = {
                     EXPENSES: this.TABLE_COLUMNS.GROUP_EXPENSES,
                     TOTAL: this.TABLE_COLUMNS.GROUP_TOTAL,
                 },
+                HANDLED_BY: {
+                    EXPENSES: this.TABLE_COLUMNS.GROUP_EXPENSES,
+                    TOTAL: this.TABLE_COLUMNS.GROUP_TOTAL,
+                },
             };
         },
         get TYPE_DEFAULT_COLUMNS() {
@@ -9542,6 +9726,7 @@ const CONST = {
                 VIOLATION: [this.TABLE_COLUMNS.GROUP_VIOLATION, this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
                 PAID_BY: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
                 WORKFLOW_STAGE: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
+                HANDLED_BY: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
             };
         },
         BOOLEAN: {
@@ -9741,6 +9926,7 @@ const CONST = {
             COMPARE: 'compare',
             TAG_LEVEL: 'tagLevel',
             TAG_PARENT: 'tagParent',
+            EXCLUDED_VIOLATIONS: 'excludedViolations',
         },
         VIEW: {
             TABLE: 'table',
@@ -9815,6 +10001,7 @@ const CONST = {
             PAID: 'paid',
             WORKFLOW_STAGE: 'workflowStage',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             POSTED: 'posted',
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
@@ -9923,6 +10110,7 @@ const CONST = {
             ANY_SUBMISSION: 'any-submission',
             PAID: 'paid',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'export-failed',
             POSTED: 'posted',
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',
@@ -10099,6 +10287,8 @@ const CONST = {
             UNAPPROVED_CASH: 'unapprovedCash',
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
+            MISSING_RECEIPT: 'missingReceipt',
+            OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
             TOP_TAGS: 'topTags',
@@ -10959,6 +11149,7 @@ const CONST = {
 
     INBOX_TAB_STALE_UNREAD_MONTHS: 3,
     CHANGE_POLICY_TRAINING_MODAL: 'changePolicyModal',
+    MERGE_REPORTS_SUGGESTION_TRAINING_MODAL: 'mergeReportsSuggestionModal',
     AGENTS_RULES_BANNER: 'agentsRulesBanner',
     NEW_WORKSPACE_ROLES_BANNER: 'newWorkspaceRolesBanner',
     WISE_GLOBAL_REIMBURSEMENTS_WALLET_BANNER: 'wiseGlobalReimbursementsWalletBanner',
@@ -10967,18 +11158,7 @@ const CONST = {
 
     NAVIGATION_TESTS: {
         DEFAULT_PARENT_ROUTE: {key: 'parentRouteKey', name: 'ParentNavigator'},
-        DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: {
-            shouldUseNarrowLayout: true,
-            isSmallScreenWidth: true,
-            isInNarrowPaneModal: false,
-            isExtraSmallScreenHeight: false,
-            isMediumScreenWidth: false,
-            isLargeScreenWidth: false,
-            isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
-            onboardingIsMediumOrLargerScreenWidth: false,
-            isInLandscapeMode: false,
-        } as ResponsiveLayoutResult,
+        DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE,
     },
 
     TRAVEL: {
@@ -11039,6 +11219,7 @@ const CONST = {
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
             },
+            DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },
         /**
          * The Travel Billing feed type constant.
@@ -11315,6 +11496,10 @@ const CONST = {
         /** Local-only marker, cleared on sign-out, for members with a submitted unlock request */
         PRIVATE_UNLOCK_REQUESTED_PREFIX: 'private_unlockRequested_',
 
+        REVOKE_MEMBER_SESSIONS_STATUS: {
+            COMPLETED: 'completed',
+        },
+
         MEMBERS: {
             SECONDARY_ACTIONS: {
                 SETTINGS: 'settings',
@@ -11345,6 +11530,12 @@ const CONST = {
                 REQUESTS: 0,
                 ADMINS: 1,
             },
+        },
+
+        /** Which domain change the payment card page runs once the card is added */
+        PAYMENT_CARD_FLOW: {
+            PRIMARY_CONTACT: 'primaryContact',
+            CONSOLIDATED_BILLING: 'consolidatedBilling',
         },
     },
 
@@ -11390,6 +11581,7 @@ const CONST = {
             LONGEST_TO_SUBMIT: 'longestToSubmit',
             SLOWEST_TO_APPROVE: 'slowestToApprove',
             MOST_TIME_TO_PAY: 'mostTimeToPay',
+            HANDLED_BY: 'handledBy',
         },
         AI_INSIGHT: {
             SIGNAL: {
@@ -11418,9 +11610,21 @@ const CONST = {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
         },
+        HANDLED_BY_STAGE: {
+            APPROVE: 'approve',
+            SUBMIT: 'submit',
+        },
+        HANDLED_BY_SOURCE: {
+            PEOPLE: 'people',
+            AGENT: 'agent',
+            RULES: 'rules',
+        },
 
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
         EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',
+
+        /** Prefix of the saved filter keys that hold the violation stage a user picked for one graph, followed by the graph key */
+        VIOLATION_STAGE_SEARCH_KEY_PREFIX: 'insightsViolationStage_',
 
         /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
         RANKED_ITEMS: {
@@ -11431,6 +11635,7 @@ const CONST = {
             SUBMITTERS: 'submitters',
             APPROVERS: 'approvers',
             PAYERS: 'payers',
+            VIOLATION_TYPES: 'violationTypes',
         },
 
         DETAILS_SECTION: {
@@ -11442,6 +11647,8 @@ const CONST = {
         BIGGEST_CHANGES_LIMIT: 5,
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
+        /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */
+        FUTURE_EXPENSES_NOTE_MIN_SHARE: 0.05,
     },
 
     SECTION_LIST_ITEM_TYPE: {

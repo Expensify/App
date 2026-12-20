@@ -83,7 +83,7 @@ type TabSelectorBaseItem<K extends string = string> = WithRequiredSentryLabel & 
 type TabSelectorBaseProps<K extends string = string> = {
     tabs: Array<TabSelectorBaseItem<K>>;
     activeTabKey: K | undefined;
-    onTabPress?: (key: K) => void;
+    onTabPress?: (key: K) => void | Promise<void>;
     onLongTabPress?: (key: K) => void;
     onActiveTabPress?: (key: K) => void;
 
