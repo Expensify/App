@@ -664,6 +664,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction && iouReport?.reportID) {
                 cleanUpMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
                     reportAction: createIOUAction,
                     reportID: iouReport.reportID,
@@ -687,6 +688,81 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 expect.objectContaining({reportID: iouReport?.reportID, isOffline: false, reports: parentHierarchicalReports, reportActions: relatedReportActions}),
             );
             spy.mockRestore();
+        });
+
+        it('cleanUpMoneyRequest takes the removed amount from the transaction it is given, even when that transaction is not stored in Onyx', async () => {
+            // Given a second expense on the IOU report, so the report keeps a total after one expense is cleaned up
+            requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                isVendorMatchingBetaEnabled: false,
+                conciergeChat: undefined,
+                report: chatReport,
+                participantParams: {
+                    payeeEmail: TEST_USER_LOGIN,
+                    payeeAccountID: TEST_USER_ACCOUNT_ID,
+                    participant: {login: RORY_EMAIL, accountID: RORY_ACCOUNT_ID},
+                },
+                transactionParams: {
+                    amount,
+                    attendees: [],
+                    currency: CONST.CURRENCY.USD,
+                    created: '',
+                    merchant: '',
+                    comment,
+                },
+                shouldGenerateTransactionThreadReport: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: 123,
+                currentUserEmailParam: 'existing@example.com',
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                existingTransactionDraft: undefined,
+                isSelfTourViewed: false,
+                quickAction: undefined,
+                personalDetails: {},
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+            if (!transaction || !createIOUAction || !iouReport?.reportID) {
+                throw new Error('Required transaction, action or report data is missing');
+            }
+
+            // And the expense to clean up is only passed in by the caller, because it was removed from Onyx
+            const iouReportID = iouReport.reportID;
+            const transactionToCleanUp = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            const reportTransactions = await getReportTransactionsFromOnyx(iouReportID);
+            const totalBefore = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`))?.total ?? 0;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, null);
+            await waitForBatchedUpdates();
+
+            // When the expense is cleaned up with the passed-in transaction
+            cleanUpMoneyRequest({
+                transactionID: transaction.transactionID,
+                transaction: transactionToCleanUp,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                reportAction: createIOUAction,
+                reportID: iouReportID,
+                transactionThreadReport: thread,
+                iouReport: await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`),
+                iouReportTransactions: reportTransactions,
+                chatReport,
+                isChatIOUReportArchived: false,
+                originalReportID: iouReportID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isOffline: false,
+                isSingleTransactionView: true,
+                parentHierarchicalReports: {},
+                relatedReportActions: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report total drops by that expense's amount, which is only known from the passed-in transaction
+            const totalAfter = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`))?.total ?? 0;
+            expect(Math.abs(totalAfter)).toBe(Math.abs(totalBefore) - amount);
         });
 
         it('delete the transaction thread if there are no visible comments in the thread', async () => {

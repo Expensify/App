@@ -454,6 +454,7 @@ function navigateAwayFromDeletedLastExpenseReport(iouReport: OnyxEntry<OnyxTypes
  */
 type CleanUpMoneyRequestParams = {
     transactionID: string;
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
     currentUserAccountID: number;
     reportAction: OnyxTypes.ReportAction;
     reportID: string;
@@ -474,6 +475,7 @@ type CleanUpMoneyRequestParams = {
 
 function cleanUpMoneyRequest({
     transactionID,
+    transaction,
     currentUserAccountID,
     reportAction,
     reportID,
@@ -494,6 +496,7 @@ function cleanUpMoneyRequest({
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
         prepareToCleanUpMoneyRequest({
             transactionID,
+            transaction,
             reportAction,
             transactionThreadReport,
             iouReport,
@@ -509,6 +512,7 @@ function cleanUpMoneyRequest({
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
         transactionID,
+        transaction,
         reportAction,
         transactionThreadReport,
         iouReport,
