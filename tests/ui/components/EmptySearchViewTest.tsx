@@ -8,6 +8,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
+import * as SessionActions from '@libs/actions/Session';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
@@ -58,6 +59,11 @@ const CURRENT_USER_ACCOUNT_ID = 1;
 const SESSION = {
     email: CURRENT_USER_EMAIL,
     accountID: CURRENT_USER_ACCOUNT_ID,
+};
+const ANONYMOUS_SESSION = {
+    email: CURRENT_USER_EMAIL,
+    accountID: CURRENT_USER_ACCOUNT_ID,
+    authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS,
 };
 const POLICY_ID = '1';
 const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
@@ -355,6 +361,32 @@ describe('EmptySearchView', () => {
 
             // Then that draft goes to startMoneyRequest, so starting a new flow still clears it
             await waitFor(() => expect(startMoneyRequestSpy).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), ['draft1']));
+        });
+
+        it('should send an anonymous user to sign in instead of starting Create expense', async () => {
+            // Given an anonymous session, which may browse Search but not create expenses
+            const startMoneyRequestSpy = jest.spyOn(MoneyRequest, 'startMoneyRequest').mockImplementation(() => {});
+            const signOutAndRedirectToSignInSpy = jest.spyOn(SessionActions, 'signOutAndRedirectToSignIn').mockImplementation(() => {});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, ANONYMOUS_SESSION);
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create expense
+            fireEvent.press(await screen.findByText(translateLocal('iou.createExpense')));
+
+            // Then the stored session sends them to sign in, and no money request flow starts
+            await waitFor(() => expect(signOutAndRedirectToSignInSpy).toHaveBeenCalledWith(expect.objectContaining(ANONYMOUS_SESSION)));
+            expect(startMoneyRequestSpy).not.toHaveBeenCalled();
         });
 
         it('should display correct buttons and subtitle when user has not clicked on "Take a test drive"', async () => {

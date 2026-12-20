@@ -3,8 +3,8 @@ import type {IntroSelected, PersonalDetailsList, Report, ReportAction, Transacti
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {createTransactionThreadReport, setOptimisticTransactionThread} from './actions/Report';
-import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, isSentMoneyReportAction} from './ReportActionsUtils';
-import {findSelfDMReportID, getReportOrDraftReport} from './ReportUtils';
+import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, getSentMoneyReportActionForTransactionID, isSentMoneyReportAction} from './ReportActionsUtils';
+import {findSelfDMReportID, getReportOrDraftReport, isIOUReport} from './ReportUtils';
 import {isExpenseUnreported} from './TransactionUtils';
 
 /**
@@ -118,6 +118,31 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
 }
 
 /**
+ * The thread of the pay action for money sent with Pay someone, once its report was moved to a workspace.
+ *
+ * That money has no action that created it, so `getReportIDToOpenForExpense` opens its report, which shows the expense
+ * while the report is an IOU report. A moved report is an expense report that the table view shows as a table, so
+ * stepping between expenses lands on the pay action's thread instead, as the money's row in that table does.
+ */
+function getMovedSentMoneyThreadReportID(expense: TransactionThreadNavigationDescriptor): string | undefined {
+    const report = getReportOrDraftReport({reportID: expense.reportID, reportDraft: {}}) ?? expense.report;
+    if (!report || isIOUReport(report)) {
+        return undefined;
+    }
+    const payAction = isSentMoneyReportAction(expense.reportAction)
+        ? expense.reportAction
+        : getSentMoneyReportActionForTransactionID(Object.values(getAllReportActions(expense.reportID) ?? {}), expense.transaction.transactionID);
+    if (!payAction?.childReportID) {
+        return undefined;
+    }
+    // The thread exists server-side but may not have been fetched, so set it optimistically before navigating to it.
+    if (!getReportOrDraftReport({reportID: payAction.childReportID, reportDraft: {}})) {
+        setOptimisticTransactionThread(payAction.childReportID, expense.reportID, payAction.reportActionID, report.policyID);
+    }
+    return payAction.childReportID;
+}
+
+/**
  * Resolves the transaction thread report to navigate to for a given expense's IOU action: returns the existing
  * thread — optimistically materializing it in Onyx when the action references a thread that hasn't been fetched
  * yet — or creates a new thread when none exists. Shared by the duplicate-review action and the prev/next carousel.
@@ -172,5 +197,5 @@ function getOrCreateTransactionThreadReportID(
     return transactionThreadReport?.reportID;
 }
 
-export {getReportIDToOpenForExpense, getOrCreateTransactionThreadReportID};
+export {getReportIDToOpenForExpense, getMovedSentMoneyThreadReportID, getOrCreateTransactionThreadReportID};
 export type {TransactionThreadNavigationDescriptor};
