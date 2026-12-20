@@ -1,30 +1,34 @@
 /**
- * Web LocalPDFReceiptPreview: what it reports to its parent while react-pdf loads a local PDF receipt.
+ * Local PDF receipt preparation and the events reported while loading the preview.
  */
-import {act, render} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {PDFDocumentProxy} from '@components/PDFThumbnail';
 import type * as LocalPDFReceiptPreviewModule from '@components/ReportActionItem/LocalPDFReceiptPreview/index';
 
 import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 
 type DocumentProps = {
     children?: React.ReactNode;
+    onLoadError: () => void;
     onPassword?: () => void;
     onLoadSuccess?: (pdf: PDFDocumentProxy) => void;
 };
 
 // Capture the props of the react-pdf Document so the test can play the renderer's role.
 let latestDocumentProps: DocumentProps | undefined;
+const mockThumbnail = jest.fn<null, [{pageIndex: number; width: number}]>(() => null);
 jest.mock('@components/PDFThumbnail', () => ({
     __esModule: true,
     Document: (props: DocumentProps) => {
         latestDocumentProps = props;
         return props.children;
     },
-    Thumbnail: () => null,
+    Thumbnail: (props: {pageIndex: number; width: number}) => mockThumbnail(props),
 }));
 
 jest.mock('@components/LoadingIndicator', () => ({__esModule: true, default: () => null}));
@@ -49,9 +53,42 @@ function createDeferredPage() {
     return {pagePromise, resolvePage};
 }
 
+describe('LocalPDFReceiptPreview (native)', () => {
+    it('skips browser canvas detection when preparing a native receipt', () => {
+        // Given the native viewer uses react-native-pdf and has no browser canvas
+        const {PreparePDFViewer: PrepareNativePDFViewer} = jest.requireActual<typeof LocalPDFReceiptPreviewModule>('@components/ReportActionItem/LocalPDFReceiptPreview/index.native');
+        jest.mocked(usePDFCanvasLimits).mockClear();
+
+        // When the shared confirmation screen requests viewer preparation
+        const {toJSON} = render(<PrepareNativePDFViewer />);
+
+        // Then native preparation neither measures browser limits nor adds UI
+        expect(usePDFCanvasLimits).not.toHaveBeenCalled();
+        expect(toJSON()).toBeNull();
+    });
+});
+
 describe('LocalPDFReceiptPreview (web)', () => {
     beforeEach(() => {
         latestDocumentProps = undefined;
+        mockThumbnail.mockClear();
+    });
+
+    it('renders the first page at zoom resolution once the page and container are measured', async () => {
+        // Given a local receipt with a known display width but no page dimensions yet
+        render(<LocalPDFReceiptPreview sourceURL={PDF_URI} />);
+        const container = screen.UNSAFE_root.find((node) => typeof node.props.onLayout === 'function');
+        const width = 300;
+        fireEvent(container, 'layout', {nativeEvent: {layout: {width, height: 400}}});
+        expect(mockThumbnail).not.toHaveBeenCalled();
+
+        // When the first page is available for measuring
+        await act(async () => {
+            latestDocumentProps?.onLoadSuccess?.(createPDF(2, () => Promise.resolve({getViewport: () => LETTER_PAGE_VIEWPORT})));
+        });
+
+        // Then the thumbnail has enough pixels to stay sharp when zoomed
+        expect(mockThumbnail).toHaveBeenLastCalledWith(expect.objectContaining({pageIndex: 0, width: width * CONST.RECEIPT.HOVER_ZOOM_SCALE}));
     });
 
     it.each([
@@ -78,6 +115,26 @@ describe('LocalPDFReceiptPreview (web)', () => {
         } finally {
             Object.assign(globalThis, {Worker: originalWorker, OffscreenCanvas: originalCanvas});
         }
+    });
+
+    it('reports a failed receipt load without reporting a page count', () => {
+        // Given a receipt whose parent needs to stop waiting when the PDF cannot be read
+        const onLoadFailure = jest.fn();
+        const onLoadSuccess = jest.fn();
+        render(
+            <LocalPDFReceiptPreview
+                sourceURL={PDF_URI}
+                onLoadFailure={onLoadFailure}
+                onLoadSuccess={onLoadSuccess}
+            />,
+        );
+
+        // When the renderer rejects the document before it can read any pages
+        act(() => latestDocumentProps?.onLoadError());
+
+        // Then the parent receives only the failure signal
+        expect(onLoadFailure).toHaveBeenCalledTimes(1);
+        expect(onLoadSuccess).not.toHaveBeenCalled();
     });
 
     it('reports the page count once the first page is measured', async () => {
