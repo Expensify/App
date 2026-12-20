@@ -4206,6 +4206,36 @@ describe('actions/Duplicate', () => {
             expect(distanceCall?.[1]).toEqual(expect.objectContaining({waypoints: 'null'}));
         });
 
+        it('should omit the source vendor when duplicating a report into a different workspace', async () => {
+            // Given a source report from another workspace with a vendor-tagged expense
+            const vendorTx = createCashTransaction('vendorTx1', {
+                comment: {
+                    vendor: {
+                        externalID: 'vendor_other_workspace',
+                        name: 'Other Workspace Vendor',
+                        wasManuallySet: true,
+                    },
+                },
+            });
+            const defaultParams = getDefaultParams([vendorTx]);
+
+            // When duplicating that report into a different target workspace
+            duplicateReport({
+                ...defaultParams,
+                sourceReport: {
+                    ...defaultParams.sourceReport,
+                    policyID: 'different_source_policy_id',
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the outgoing RequestMoney call does not carry over the source workspace's vendor ID
+            const requestMoneyCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestMoneyCall).toBeDefined();
+            expect(requestMoneyCall?.[1]).not.toHaveProperty('vendorID');
+            expect(requestMoneyCall?.[1]).not.toHaveProperty('vendorName');
+        });
+
         it('should preserve waypoints for non-split distance expenses', async () => {
             const distanceTx = createCashTransaction('dist1', {
                 iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
