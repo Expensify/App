@@ -42,8 +42,6 @@ import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
 import {getAttendees, isViolationDismissed, shouldShowViolation, showSubmitBlockModal} from '@libs/TransactionUtils';
 
-import variables from '@styles/variables';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
@@ -338,11 +336,8 @@ function ExpenseReportListItemInner({
         isSelected && styles.activeComponentBG,
         styles.mh0,
         isPendingDelete && styles.cursorDisabled,
-        isLargeScreenWidth
-            ? StyleUtils.getSearchTableRowPressableStyle(!!isLastItem, isSelected, {
-                  vertical: variables.tableRowPaddingVertical,
-              })
-            : styles.noBorderRadius,
+        // On wide screens the row's content takes the row's full height instead of vertical padding, so the checkbox can too
+        isLargeScreenWidth ? StyleUtils.getSearchTableRowPressableStyle(!!isLastItem, isSelected, {vertical: 0}) : styles.noBorderRadius,
         !isLargeScreenWidth && isFirstItem && [styles.tableTopRadius, styles.overflowHidden],
         !isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
     ];
@@ -389,7 +384,7 @@ function ExpenseReportListItemInner({
     if (descriptionMessages.length > 0) {
         getDescription = (
             <View
-                style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.userSelectNone]}
+                style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? styles.tableRowMessagePadding : styles.mt2, styles.userSelectNone]}
                 dataSet={{
                     [CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true,
                 }}
@@ -453,7 +448,7 @@ function ExpenseReportListItemInner({
             isDisabled={isPendingDelete}
             shouldDisableHoverStyle={isPendingDelete}
         >
-            <View style={[styles.flex1, styles.userSelectNone]}>
+            <View style={[styles.flex1, styles.userSelectNone, isLargeScreenWidth && styles.alignSelfStretch]}>
                 {!isLargeScreenWidth && (
                     <UserInfoAndActionButtonRow
                         item={liveReportItem}
@@ -465,23 +460,25 @@ function ExpenseReportListItemInner({
                     />
                 )}
                 <AvatarTooltipsProvider isEnabled={showTooltip}>
-                    <ExpenseReportListItemRow
-                        item={liveReportItem}
-                        columns={columns}
-                        reportActions={reportActions}
-                        // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
-                        // Preserve the existing loading fallback when no action loading state is available.
-                        isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
-                        canSelectMultiple={canSelectMultiple}
-                        onCheckboxPress={handleSelectionButtonPress}
-                        onButtonPress={handleOnButtonPress}
-                        chatReport={chatReport}
-                        isSelectAllChecked={isSelected}
-                        isIndeterminate={isIndeterminate}
-                        isDisabledCheckbox={isDisabledCheckbox}
-                        shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
-                        shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
-                    />
+                    <View style={isLargeScreenWidth && [styles.flexGrow1, !!getDescription && styles.tableRowContentHeightAboveMessage]}>
+                        <ExpenseReportListItemRow
+                            item={liveReportItem}
+                            columns={columns}
+                            reportActions={reportActions}
+                            // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
+                            // Preserve the existing loading fallback when no action loading state is available.
+                            isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
+                            canSelectMultiple={canSelectMultiple}
+                            onCheckboxPress={handleSelectionButtonPress}
+                            onButtonPress={handleOnButtonPress}
+                            chatReport={chatReport}
+                            isSelectAllChecked={isSelected}
+                            isIndeterminate={isIndeterminate}
+                            isDisabledCheckbox={isDisabledCheckbox}
+                            shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
+                            shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                        />
+                    </View>
                 </AvatarTooltipsProvider>
                 {getDescription}
             </View>
