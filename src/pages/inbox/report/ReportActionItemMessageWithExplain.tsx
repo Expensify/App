@@ -1,3 +1,4 @@
+import AnchorRenderer from '@components/HTMLEngineProvider/HTMLRenderers/AnchorRenderer';
 import {useSession} from '@components/OnyxListItemProvider';
 import RenderHTML from '@components/RenderHTML';
 
@@ -18,6 +19,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
 
+import type {CustomRendererProps, CustomTagRendererRecord, TPhrasing, TText} from '@native-html/render';
 import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -35,6 +37,18 @@ type ReportActionItemMessageWithExplainProps = {
     /** Original report from which the given reportAction is first created */
     originalReport: OnyxEntry<Report>;
 };
+
+function MessageAnchorRenderer(props: CustomRendererProps<TText | TPhrasing>) {
+    if (props.tnode.attributes.href?.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH)) {
+        // Only Explain uses the custom press handler; destinations keep the standard link tooltip and menu.
+        const {InternalRenderer} = props;
+        return <InternalRenderer {...props} />;
+    }
+
+    return <AnchorRenderer {...props} />;
+}
+
+const MESSAGE_RENDERERS: CustomTagRendererRecord = {a: MessageAnchorRenderer};
 
 /**
  * Wrapper component that renders a message and automatically appends the "Explain" link
@@ -89,6 +103,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
                 html={`<comment><muted-text>${computedMessage}</muted-text></comment>`}
                 isSelectable={!canUseTouchScreen() || !shouldUseNarrowLayout}
                 onLinkPress={handleLinkPress}
+                customRenderers={MESSAGE_RENDERERS}
             />
         </ReportActionItemBasicMessage>
     );

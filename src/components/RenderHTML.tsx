@@ -31,6 +31,9 @@ type RenderHTMLProps = {
     onLinkPress?: LinkPressHandler;
     onConciergeLinkPress?: ConciergeLinkPressHandler;
 
+    /** Renderers to override for this message without changing other HTML consumers */
+    customRenderers?: CustomTagRendererRecord;
+
     /** Whether the rendered text should be selectable */
     isSelectable?: boolean;
 };
@@ -48,9 +51,9 @@ const DEFAULT_LINK_RENDERERS: CustomTagRendererRecord = {
 
 type HTMLConfigOverrideProviderProps = {
     children: React.ReactNode;
-} & Pick<RenderHTMLProps, 'isSelectable' | 'onLinkPress' | 'onConciergeLinkPress'>;
+} & Pick<RenderHTMLProps, 'isSelectable' | 'onLinkPress' | 'onConciergeLinkPress' | 'customRenderers'>;
 
-function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConciergeLinkPress}: HTMLConfigOverrideProviderProps) {
+function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConciergeLinkPress, customRenderers}: HTMLConfigOverrideProviderProps) {
     const styles = useThemeStyles();
     const sharedProps = useSharedProps();
     const htmlRenderers = useHTMLRenderers();
@@ -64,6 +67,9 @@ function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConc
             // AnchorRenderer handles links itself; the built-in renderer honors renderersProps.a.onPress instead.
             delete renderers.a;
         }
+    }
+    if (customRenderers) {
+        renderers = {...renderers, ...customRenderers};
     }
 
     const renderersProps = {
@@ -99,7 +105,7 @@ function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConc
 // Configuration for RenderHTML is handled in a top-level component providing
 // context to RenderHTMLSource components. See https://git.io/JRcZb
 // The provider is available at src/components/HTMLEngineProvider/
-function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelectable}: RenderHTMLProps) {
+function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelectable, customRenderers}: RenderHTMLProps) {
     const hasTextAncestor = useHasTextAncestor();
     if (__DEV__ && hasTextAncestor) {
         throw new Error('RenderHTML must not be rendered inside a <Text> component, as it will break the layout on iOS. Render it as a sibling instead.');
@@ -121,7 +127,7 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
         />
     );
 
-    if (!onLinkPress && !onConciergeLinkPress && isSelectable === undefined) {
+    if (!onLinkPress && !onConciergeLinkPress && !customRenderers && isSelectable === undefined) {
         return htmlSource;
     }
 
@@ -130,6 +136,7 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
             isSelectable={isSelectable}
             onLinkPress={onLinkPress}
             onConciergeLinkPress={onConciergeLinkPress}
+            customRenderers={customRenderers}
         >
             {htmlSource}
         </HTMLConfigOverrideProvider>

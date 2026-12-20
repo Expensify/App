@@ -189,4 +189,28 @@ describe('RenderHTML', () => {
         expect(mockInheritedRenderersProps['concierge-link'].onPress).not.toBe(onConciergeLinkPress);
         expect(registry).toHaveProperty('a');
     });
+
+    it.each([false, true])('supports message-specific renderers without mutating inherited anchors (custom press handler: %s)', (overridePress) => {
+        // Given a shared registry and a message that needs its own anchor renderer
+        const registry = {a: () => null, emoji: () => null};
+        const customRenderers = {a: () => null};
+        const onLinkPress = overridePress ? jest.fn() : undefined;
+
+        // When the message overrides anchors, with or without a custom press handler
+        render(
+            <HTMLRenderersContext.Provider value={registry}>
+                <RenderHTML
+                    html='<a href="https://example.com">test</a>'
+                    customRenderers={customRenderers}
+                    onLinkPress={onLinkPress}
+                />
+            </HTMLRenderersContext.Provider>,
+        );
+
+        // Then its explicit renderer wins, and sibling messages keep the inherited anchor and emoji renderer
+        expect(mockConfigProps?.renderers?.a).toBe(customRenderers.a);
+        expect(mockConfigProps?.renderers?.emoji).toBe(registry.emoji);
+        expect(mockConfigProps?.renderersProps?.a?.onPress).toBe(onLinkPress ?? mockInheritedRenderersProps.a.onPress);
+        expect(registry.a).not.toBe(customRenderers.a);
+    });
 });

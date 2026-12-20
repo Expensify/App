@@ -1176,15 +1176,11 @@ describe('ReportActionItem', () => {
             // Verify the message content includes the "billable" modification
             expect(screen.getByText(/billable/)).toBeOnTheScreen();
 
-            // Verify the workspace rules link is rendered and clickable
+            // The help URL uses a standard comment anchor instead of the Explain press handler
             const workspaceRulesLink = screen.getByText('workspace rules');
             expect(workspaceRulesLink).toBeOnTheScreen();
-
-            fireEvent.press(workspaceRulesLink);
-
-            expect(openLink).toHaveBeenCalledTimes(1);
             // Without areRulesEnabled on policy, the link points to the help URL
-            expect(openLink).toHaveBeenCalledWith(CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL, expect.any(String), false, undefined);
+            expect(screen.getByTestId('a')).toHaveProp('href', CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL);
         });
     });
 
