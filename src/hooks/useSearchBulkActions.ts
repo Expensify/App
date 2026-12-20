@@ -2222,7 +2222,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 doAllSelectedItemsBelongToCADPolicies,
                 hasCardEnabledAdminPolicy,
             );
-            // A template export can't leave expenses out, which Select all with unchecked expenses and a group with expenses unchecked out of it both need
+            // Template exports aren't set up to leave out the expenses unchecked under Select all or out of a violation group
             const shouldHideTemplateExports =
                 ((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0) ||
                 !isEmptyObject(getUncheckedRowsOfGroupEntries(selectedTransactions));

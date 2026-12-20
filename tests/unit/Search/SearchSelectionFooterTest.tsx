@@ -386,28 +386,6 @@ describe('SearchSelectionFooter', () => {
             };
         });
 
-        it("counts the group's own figures once its count no longer holds the row, though they now match the whole search", async () => {
-            // Given the only group of the search, whose count fell once the unchecked row left it
-            mockCurrentSearchResults.current = {data: {[groupKey]: {count: 691, total: 12890, currency: CONST.CURRENCY.USD}}};
-            mockExcludedTransactions.current = {
-                transaction2: {
-                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
-                    groupKey,
-                    isSelectedViaGroup: true,
-                    transaction: {...createRandomTransaction(2), transactionID: 'transaction2'},
-                    leftAtGroupCount: 692,
-                    isDroppedFromGroupCount: true,
-                },
-            };
-
-            // When the footer shows it
-            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 691, 12890)} />);
-            await waitForBatchedUpdates();
-
-            // Then the footer reads what the selection holds, rather than taking the row off the whole search's figures a second time
-            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 691, total: 12890, currency: CONST.CURRENCY.USD}));
-        });
-
         it('takes the row off the whole group in the count and the total', async () => {
             // Given the selection above
 
@@ -416,6 +394,17 @@ describe('SearchSelectionFooter', () => {
             await waitForBatchedUpdates();
 
             // Then the group counts and totals less that row, as an export sends it
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 691, total: 12890, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('takes the row off only once when the count left matches the whole search', async () => {
+            // Given the selection above
+
+            // When the footer shows it for a search whose own count is 691, as when it no longer holds an expense the group still counts
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 691, 12890)} />);
+            await waitForBatchedUpdates();
+
+            // Then the footer keeps the selection's figures, since the whole search's figures would take the row off a second time
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 691, total: 12890, currency: CONST.CURRENCY.USD}));
         });
 

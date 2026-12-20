@@ -145,14 +145,8 @@ type SelectedTransactionInfo = {
     /** Set on a row a refresh left off its group's loaded page and kept selected, whose amount and flags date from when it last loaded */
     isKeptOffPage?: boolean;
 
-    /** The group-by count when this excluded row was deleted, hidden or moved. The row comes off the count until it falls below this. */
+    /** The group-by count when this excluded row was deleted or hidden. The row comes off the count until it falls below this. */
     leftAtGroupCount?: number;
-
-    /** The order this excluded row left its group in, which is the order the group-by count drops rows */
-    departureOrder?: number;
-
-    /** Set once the group-by count no longer holds this excluded row, so it stops coming off the group's figures */
-    isDroppedFromGroupCount?: boolean;
 };
 
 /** Model of selected transactions */

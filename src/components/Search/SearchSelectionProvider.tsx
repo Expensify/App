@@ -1,29 +1,15 @@
 import {isGroupEntry} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import type {SearchData, SearchSelectionActionsValue, SearchSelectionContextValue, SelectedReports, SelectedTransactions} from './types';
 
-import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
+import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {SearchSelectionActionsContext, SearchSelectionClearGenerationContext, SearchSelectionContext} from './SearchContextDefinitions';
-import {
-    buildSearchGroupSelectedEntry,
-    deriveSelectedReports,
-    getClaimedGroupKey,
-    getClaimedGroupKeys,
-    getExclusionsOfStandingGroupClaims,
-    getGroupClaimCount,
-    getGroupClaims,
-    getGroupKeysWithUncheckedRows,
-    getNextDepartureOrder,
-    isRowChecked,
-    moveGroupClaimToGroupEntry,
-    releaseGroupChecks,
-} from './selectionBuilders';
+import {deriveSelectedReports, getClaimedGroupKeys, getExclusionsOfStandingGroupClaims, getGroupClaims, isRowChecked, releaseGroupChecks} from './selectionBuilders';
 
 type SearchSelectionProviderProps = {
     children: React.ReactNode;
@@ -54,21 +40,16 @@ const defaultSelectionState: SelectionState = {
 // Owns selection state + pure setters only; the write actions (toggle/toggleAll) live in SearchWriteActionsProvider.
 function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
     const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
-    const {currentSearchResults} = useSearchResultsContext();
     const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
 
     const [selectionState, setSelectionState] = useState<SelectionState>(defaultSelectionState);
 
-    const [{actions: selectionActionsValue, syncSelection, syncSearchHash, syncSearchData}] = useState(() => createSelectionActions(setSelectionState, currentSearchHash));
+    const [{actions: selectionActionsValue, syncSelection, syncSearchHash}] = useState(() => createSelectionActions(setSelectionState, currentSearchHash));
 
     // The whole selection is synced as one object, so a handler never reads parts of it from different renders.
     useLayoutEffect(() => {
         syncSelection(selectionState);
     });
-
-    useLayoutEffect(() => {
-        syncSearchData(currentSearchResults?.data);
-    }, [currentSearchResults?.data, syncSearchData]);
 
     // A passive effect, so it runs after the page's own passive effect has cleared the selection against the old hash.
     useEffect(() => {
@@ -104,9 +85,6 @@ type SelectionActions = {
 
     /** Separate from the selection, since the two are synced in different effects */
     syncSearchHash: (currentSearchHash: number) => void;
-
-    /** The current search's results, which hold the figures of a group whose rows have not all loaded */
-    syncSearchData: (searchData: SearchResultDataType | undefined) => void;
 };
 
 /** Built once per provider, so a consumer may list any of these in an effect's dependencies. */
@@ -114,7 +92,6 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
     let latestSelectionState = defaultSelectionState;
     // Starts at the current hash rather than undefined, because a child's layout effect runs before the sync below and may already clear against it.
     let latestSearchHash = initialSearchHash;
-    let latestSearchData: SearchResultDataType | undefined;
 
     const setSelectedTransactions: SearchSelectionActionsValue['setSelectedTransactions'] = (transactionIDs, data) => {
         if (transactionIDs instanceof Array) {
@@ -308,7 +285,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 const partialGroupKeys = new Set<string>(
                     isDeleted ? [] : [...(removedGroupKey && isGroupEntry(removedGroupKey) ? [removedGroupKey] : []), ...getClaimedGroupKeys(removedTransaction)],
                 );
-                const newSelectedTransactions = Object.entries(prevState.selectedTransactions).reduce((acc, [key, value]) => {
+                newState.selectedTransactions = Object.entries(prevState.selectedTransactions).reduce((acc, [key, value]) => {
                     if (key === transactionID) {
                         return acc;
                     }
@@ -319,34 +296,18 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                             : remainingValue;
                     return acc;
                 }, {} as SelectedTransactions);
-                // Once the last checked row is deleted, the group's own entry holds a header check that rows were unchecked from
-                const claimedGroupKey = isDeleted && !prevState.areAllMatchingItemsSelected && removedTransaction ? getClaimedGroupKey(removedTransaction) : undefined;
-                const claimedGroup = claimedGroupKey ? latestSearchData?.[claimedGroupKey] : undefined;
-                const hasUncheckedRows = !!claimedGroupKey && getGroupKeysWithUncheckedRows(prevState.excludedTransactions).has(claimedGroupKey);
-                newState.selectedTransactions =
-                    claimedGroupKey && claimedGroup && hasUncheckedRows
-                        ? moveGroupClaimToGroupEntry(
-                              newSelectedTransactions,
-                              prevState.selectedTransactions,
-                              claimedGroupKey,
-                              buildSearchGroupSelectedEntry(claimedGroup, 'policyID' in claimedGroup ? claimedGroup.policyID : undefined),
-                          )
-                        : newSelectedTransactions;
             }
             if (hasExcludedTransactions) {
                 const newExcludedTransactions = {...prevState.excludedTransactions};
                 const exclusion = newExcludedTransactions[transactionID];
+                const exclusionGroupKey = exclusion?.groupKey;
                 const leftAtGroupCount =
-                    !prevState.areAllMatchingItemsSelected && isDeleted && exclusion?.groupKey
-                        ? getGroupClaimCount(prevState.selectedTransactions, exclusion.groupKey, getGroupClaims(prevState.selectedTransactions))
+                    !prevState.areAllMatchingItemsSelected && isDeleted && exclusionGroupKey && isGroupEntry(exclusionGroupKey)
+                        ? getGroupClaims(prevState.selectedTransactions).get(exclusionGroupKey)?.claimedGroupCount
                         : undefined;
                 // Without Select all, dropping an exclusion checks its row again, so a deleted row keeps it until the group's count falls
                 if (exclusion && leftAtGroupCount !== undefined) {
-                    newExcludedTransactions[transactionID] = {
-                        ...exclusion,
-                        leftAtGroupCount,
-                        departureOrder: exclusion.departureOrder ?? getNextDepartureOrder(prevState.excludedTransactions),
-                    };
+                    newExcludedTransactions[transactionID] = {...exclusion, leftAtGroupCount};
                 } else if (prevState.areAllMatchingItemsSelected || isDeleted) {
                     delete newExcludedTransactions[transactionID];
                 }
@@ -380,9 +341,6 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
         },
         syncSearchHash: (currentSearchHash) => {
             latestSearchHash = currentSearchHash;
-        },
-        syncSearchData: (searchData) => {
-            latestSearchData = searchData;
         },
     };
 }
