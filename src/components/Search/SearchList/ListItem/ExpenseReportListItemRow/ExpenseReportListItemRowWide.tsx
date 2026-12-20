@@ -38,7 +38,7 @@ import type {ExpenseReportListItemRowWideProps} from './types';
 
 import ExpenseReportListItemAvatar from './ExpenseReportListItemAvatar';
 
-/** How every cell is sized. The pinned group reads its basis with the same options, so it can't disagree with its cells. */
+/** Sizing options shared by the cells and the pinned group. */
 function getColumnStyleOptions(item: ExpenseReportListItemType): GetReportTableColumnStylesParams {
     return {
         isDateColumnWide: item.shouldShowYear,
@@ -90,7 +90,7 @@ function ExpenseReportListItemRowWide({
         hasCheckbox: !!canSelectMultiple,
         columnStyleOptions: getColumnStyleOptions(item),
     });
-    // Built again after the last hook: one object shared with the hook call above would stop the compiler from caching the cells.
+    // Not shared with the hook call above, or the compiler stops caching the cells.
     const columnStyleOptions = getColumnStyleOptions(item);
 
     const columnComponents = {
