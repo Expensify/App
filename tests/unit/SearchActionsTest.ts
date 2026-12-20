@@ -539,6 +539,7 @@ describe('SearchActions', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
+                allTransactions: {},
                 rules: undefined,
             });
         }

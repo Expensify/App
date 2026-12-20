@@ -48,7 +48,7 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
-import {getAllTransactions, getAllTransactionViolations} from '.';
+import {getAllTransactionViolations} from '.';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type RejectMoneyRequestData = {
@@ -117,6 +117,7 @@ function dismissRejectUseExplanation() {
  */
 type PrepareRejectMoneyRequestDataParams = {
     transactionID: string;
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
     reportID: string;
     comment: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -137,6 +138,7 @@ type PrepareRejectMoneyRequestDataParams = {
 
 function prepareRejectMoneyRequestData({
     transactionID,
+    transaction,
     reportID,
     comment,
     policy,
@@ -152,12 +154,10 @@ function prepareRejectMoneyRequestData({
     isChatReportArchived,
     allReports,
 }: PrepareRejectMoneyRequestDataParams): RejectMoneyRequestData | undefined {
-    const allTransactions = getAllTransactions();
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const allTransactionViolations = getAllTransactionViolations();
 
-    const transaction = allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
     const transactionAmount = getAmount(transaction);
     const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     const policyExpenseChat = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
