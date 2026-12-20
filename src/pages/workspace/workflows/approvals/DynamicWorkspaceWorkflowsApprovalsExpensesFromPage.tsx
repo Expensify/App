@@ -436,7 +436,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         };
     }, [route.params.policyID]);
 
-    const toggleMember = (members: SelectionListApprover[]) => {
+    const toggleMember = async (members: SelectionListApprover[]) => {
         const applySelection = (nextMembers: SelectionListApprover[]) => {
             // Retain invitee details locally across search updates without changing the parent before Save.
             const nextDraft: Record<string, number> = {};
@@ -460,12 +460,11 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
             setSelectionOverride({members: nextWorkflowMembers, inviteDraft: nextDraft});
         };
 
-        confirmMembersChange(selectedMembers, members).then((isConfirmed) => {
-            if (!isConfirmed) {
-                return;
-            }
-            applySelection(members);
-        });
+        const isConfirmed = await confirmMembersChange(selectedMembers, members);
+        if (!isConfirmed) {
+            return;
+        }
+        applySelection(members);
     };
 
     return (
@@ -492,7 +491,9 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
                 listEmptyContentSubtitle={translate('workflowsPage.emptyContent.expensesFromSubtitle')}
                 allowMultipleSelection
                 shouldShowTextInput
-                onSelectApprover={toggleMember}
+                onSelectApprover={(members) => {
+                    toggleMember(members);
+                }}
                 footerContent={button}
                 shouldEnableHeaderMaxHeight
                 onSearchChange={setSearchSelectorTerm}

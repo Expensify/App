@@ -201,19 +201,18 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
         });
     };
 
-    const confirmRemoveApprovalWorkflow = () => {
-        showConfirmModal({
+    const confirmRemoveApprovalWorkflow = async () => {
+        const result = await showConfirmModal({
             title: translate('workflowsEditApprovalsPage.deleteTitle'),
             prompt: translate('workflowsEditApprovalsPage.deletePrompt'),
             confirmText: translate('common.delete'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-        }).then((result) => {
-            if (result.action !== ModalActions.CONFIRM) {
-                return;
-            }
-            removeApprovalWorkflowCallback();
         });
+        if (result.action !== ModalActions.CONFIRM) {
+            return;
+        }
+        removeApprovalWorkflowCallback();
     };
 
     // Every report needs someone to approve it, so a workflow whose steps all have a condition can't be saved
@@ -300,7 +299,9 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
                         {!!approvalWorkflow && !!initialApprovalWorkflow && !approvalWorkflow.isDefault && (
                             <Header.IconButton
                                 tooltipText={translate('common.delete')}
-                                onPress={confirmRemoveApprovalWorkflow}
+                                onPress={() => {
+                                    confirmRemoveApprovalWorkflow();
+                                }}
                                 iconSrc={icons.Trashcan}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_DELETE}
                             />
