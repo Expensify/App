@@ -1,6 +1,8 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import ensureDirectory from '@libs/ensureDirectory';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 
 import CONST from '@src/CONST';
 
@@ -57,6 +59,7 @@ const postDownloadFile = async (translate: LocalizedTranslate, url: string, file
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
+        headers: getAPIAuthorizationHeader(url, getAuthToken()),
     };
 
     try {

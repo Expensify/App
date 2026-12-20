@@ -326,6 +326,8 @@ import MapStartWaypoint from '@components/MapView/Icons/MapStartWaypoint';
 import MapStopWaypoint from '@components/MapView/Icons/MapStopWaypoint';
 import MapWaypoint from '@components/MapView/Icons/MapWaypoint';
 
+import ObjectUtils from '@src/types/utils/ObjectUtils';
+
 import type {SvgProps} from 'react-native-svg';
 
 const Expensicons = {
@@ -671,7 +673,7 @@ function getExpensifyIcon(iconName: ExpensifyIconName): React.FC<SvgProps> {
  * Get all available ExpensifyIcon names
  * @returns Array of available icon names
  */
-const AVAILABLE_EXPENSIFY_ICONS = Object.keys(ExpensifyIcons);
+const AVAILABLE_EXPENSIFY_ICONS = ObjectUtils.typedKeys(ExpensifyIcons);
 
 /**
  * Type representing all available ExpensifyIcon names

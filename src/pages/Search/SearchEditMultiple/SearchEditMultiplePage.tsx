@@ -23,6 +23,7 @@ import ROUTES from '@src/ROUTES';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {EditMultiplePickerRoutes} from './EditMultipleExpensesForm';
 
@@ -55,9 +56,6 @@ function SearchEditMultiplePage() {
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [allPolicyTagsLoadingStates] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [personalDetailsList] = usePersonalDetailsByIDs(
         selectedTransactionIDs.map((transactionID) => {
@@ -67,7 +65,6 @@ function SearchEditMultiplePage() {
     );
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const snapshotData = currentSearchResults?.data;
     const mergedTransactions = withSnapshotTransactions(allTransactions, snapshotData);
@@ -92,7 +89,13 @@ function SearchEditMultiplePage() {
     const commit = (changes: TransactionChanges, startWithLoading?: StartWithLoading) => {
         setIsSaving(true);
 
-        const applyChanges = () => {
+        const applyChanges = async () => {
+            const [allPolicyCategories, allPolicyTags, allPolicyTagsLoadingStates, rules] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
+                ONYXKEYS.COLLECTION.RULE,
+            ]);
             updateMultipleMoneyRequests({
                 translate,
                 isVendorMatchingBetaEnabled,

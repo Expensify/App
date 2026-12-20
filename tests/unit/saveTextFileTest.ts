@@ -21,7 +21,7 @@ jest.mock('react-native-blob-util', () => ({
 }));
 jest.mock('react-native-share', () => ({open: (options: ShareOptions) => mockShareOpen(options)}));
 
-const saveTextFileWeb = jest.requireActual<{default: SaveTextFile}>('@libs/saveTextFile/index.ts').default;
+const saveTextFileWeb = jest.requireActual<{default: SaveTextFile}>('@libs/saveTextFile/index.web.ts').default;
 const file = {
     path: 'blob:onyx-state',
     newFileName: 'onyx-state.txt',

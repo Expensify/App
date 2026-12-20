@@ -59,6 +59,14 @@ jest.mock('react-native-blob-util', () => ({
     default: {fs: {stat: jest.fn(() => Promise.resolve({size: CONVERTED_FILE_SIZE}))}},
 }));
 
+jest.mock('@react-native-documents/picker', () =>
+    jest.requireActual<{
+        keepLocalCopy: jest.Mock<Promise<KeepLocalCopyResponse>, Parameters<typeof keepLocalCopy>>;
+        pick: jest.Mock<Promise<DocumentPickerResponse[]>>;
+        types: Record<string, string>;
+    }>('../../../__mocks__/@react-native-documents/picker'),
+);
+
 const mockPick = jest.mocked(pick);
 const mockKeepLocalCopy = jest.mocked(keepLocalCopy);
 const mockProcessPickedAssetsSequentially = jest.mocked(processPickedAssetsSequentially);
@@ -165,7 +173,7 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         expect(onPicked).toHaveBeenCalledWith([expect.objectContaining({name: PDF_DOCUMENT.name})]);
     });
 
-    it('uses the shared MenuItem keyboard-focus background and icon styling', () => {
+    it('highlights the keyboard-focused option and its icon', () => {
         // Given keyboard navigation has focused the first attachment option without pointer hover.
         mockFocusedIndex = 0;
         const {result} = renderHook(() => useTheme());
@@ -175,11 +183,12 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
         const row = screen.getByRole('button', {name: translateLocal('attachmentPicker.takePhoto')});
 
-        // Then the focused row uses the shared highlight while the standard icon owns its interaction colors.
+        // Then the focused row and its icon both show the active state, as a hovered row does, so a keyboard user can see which option Enter picks.
         expect(row).toHaveStyle({backgroundColor: result.current.border});
-        expect(within(row).UNSAFE_getByType(Icon).props.fill).toBe(result.current.icon);
+        expect(within(row).UNSAFE_getByType(Icon).props.fill).toBe(result.current.iconMenu);
         const unfocusedRow = screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')});
         expect(unfocusedRow).not.toHaveStyle({backgroundColor: result.current.border});
+        expect(within(unfocusedRow).UNSAFE_getByType(Icon).props.fill).toBe(result.current.icon);
     });
 
     it('passes a selection with no DNG through without attempting a transcode', async () => {
@@ -323,5 +332,21 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         const [files] = onPicked.mock.calls.at(0) ?? [];
         expect(files).toHaveLength(1);
         expect(files?.at(0)).toMatchObject({name: PDF_DOCUMENT.name});
+    });
+
+    it('cancels without copying when the document picker resolves an empty list', async () => {
+        // Given an Android document provider that returns a successful result with no file URIs
+        const mockDocumentPicker = jest.requireMock<{pick: jest.Mock<Promise<DocumentPickerResponse[]>>}>('@react-native-documents/picker');
+        mockDocumentPicker.pick.mockResolvedValueOnce([]);
+
+        // When the picker resolves
+        const {onPicked, onCanceled} = await openDocumentPicker();
+
+        // Then keepLocalCopy is skipped, no files are delivered, and onCanceled fires without alerting
+        expect(mockKeepLocalCopy).not.toHaveBeenCalled();
+        expect(mockProcessPickedAssetsSequentially).not.toHaveBeenCalled();
+        expect(onPicked).not.toHaveBeenCalled();
+        expect(onCanceled).toHaveBeenCalledTimes(1);
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 });

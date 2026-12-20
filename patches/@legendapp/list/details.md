@@ -46,3 +46,12 @@ Remove a patch when the installed LegendList release covers its behavior.
 - E/App issue: https://github.com/Expensify/App/pull/100733#issuecomment-7097005137
 - PR introducing patch: https://github.com/Expensify/App/pull/107905
 - Reproduction: In iOS Safari, open a long chat and flick toward older messages. As a page loads, the same messages should stay in view. Keep scrolling to read the newly loaded messages.
+
+### [@legendapp+list+3.9.2+006+apply-ios-scroll-corrections-once.patch](@legendapp+list+3.9.2+006+apply-ios-scroll-corrections-once.patch)
+
+- Reason: On iOS 26.5, Safari can apply a relative scroll twice. On iOS 27, it can apply the fractional part a frame late, after LegendList has already accounted for rounding. Both can move the message the reader is looking at.
+- Scope: LegendList uses absolute offsets for scrollable elements on iOS WebKit. Page scrolling and other browsers keep relative scrolling. This patch applies after patch 005 and keeps its momentum handling for prepends.
+- Upstream PR/issue: https://github.com/LegendApp/legend-list/pull/642
+- E/App issue: https://github.com/Expensify/App/issues/98994
+- PR introducing patch: https://github.com/Expensify/App/pull/109605
+- Reproduction: In iOS Safari, open a linked message in a long chat. Check that the message stays in place as rows load. Scroll toward older messages and check that loading a page keeps the same message in view.
