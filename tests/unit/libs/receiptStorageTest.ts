@@ -186,7 +186,7 @@ describe('ReceiptStorage', () => {
             ]);
         });
 
-        it('copies a photo from another filesystem into the staged slot before swapping it in', async () => {
+        it('copies a photo from another filesystem straight into the staged slot, a name the startup sweep cleans up', async () => {
             // Given a full-resolution photo in the app cache, which on Android can't be renamed into the receipts folder
             mockExists.mockImplementation((path: string) => Promise.resolve(path === `${FOLDER}/${RECEIPT}` || path === STILL));
             mockMv.mockImplementation((from: string) => (from === STILL ? Promise.reject(new Error('mv failed for unknown reasons')) : Promise.resolve()));
@@ -194,16 +194,40 @@ describe('ReceiptStorage', () => {
             // When the receipt is overwritten with it
             const name = await ReceiptStorage.overwrite(RECEIPT, `file://${STILL}`);
 
-            // Then the photo is copied beside the staged slot and renamed into it, and the swap goes ahead with renames only
+            // Then the photo is copied into the staged slot itself, not to a name beside it that the sweep would never find if the
+            // app were killed mid-copy, and the swap goes ahead with renames only
             expect(name).toBe(RECEIPT);
-            expect(mockCp).toHaveBeenCalledWith(STILL, `${FOLDER}/${RECEIPT}.receipt-swap-staged.receipt-partial-copy`);
+            expect(mockCp.mock.calls).toEqual([[STILL, `${FOLDER}/${RECEIPT}.receipt-swap-staged`]]);
             expect(mockMv.mock.calls).toEqual([
                 [STILL, `${FOLDER}/${RECEIPT}.receipt-swap-staged`],
-                [`${FOLDER}/${RECEIPT}.receipt-swap-staged.receipt-partial-copy`, `${FOLDER}/${RECEIPT}.receipt-swap-staged`],
                 [`${FOLDER}/${RECEIPT}`, `${FOLDER}/${RECEIPT}.receipt-swap-backup`],
                 [`${FOLDER}/${RECEIPT}.receipt-swap-staged`, `${FOLDER}/${RECEIPT}`],
             ]);
             expect(mockUnlink).toHaveBeenCalledWith(STILL);
+        });
+
+        it('removes a staged copy cut short and keeps the receipt when the copy from another filesystem fails', async () => {
+            // Given a photo that can't be renamed across, and a copy that runs out of space after writing part of the staged file
+            const existing = new Set([`${FOLDER}/${RECEIPT}`, STILL]);
+            mockExists.mockImplementation((path: string) => Promise.resolve(existing.has(path)));
+            mockMv.mockImplementation((from: string) => (from === STILL ? Promise.reject(new Error('mv failed for unknown reasons')) : Promise.resolve()));
+            mockCp.mockImplementation((from: string, to: string) => {
+                existing.add(to);
+                return Promise.reject(new Error('no space left on device'));
+            });
+            mockUnlink.mockImplementation((path: string) => {
+                existing.delete(path);
+                return Promise.resolve();
+            });
+
+            // When the receipt is overwritten with it
+            await expect(ReceiptStorage.overwrite(RECEIPT, `file://${STILL}`)).rejects.toThrow('no space left on device');
+
+            // Then the partial staged file is deleted, it is never renamed onto the receipt, and the receipt and the photo are both left as they were
+            expect(existing.has(`${FOLDER}/${RECEIPT}.receipt-swap-staged`)).toBe(false);
+            expect(mockMv).not.toHaveBeenCalledWith(`${FOLDER}/${RECEIPT}.receipt-swap-staged`, `${FOLDER}/${RECEIPT}`);
+            expect(existing.has(`${FOLDER}/${RECEIPT}`)).toBe(true);
+            expect(existing.has(STILL)).toBe(true);
         });
 
         it('drops the file it moved aside once the swap went through, so a capture leaves one receipt behind', async () => {

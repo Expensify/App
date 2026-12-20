@@ -28,7 +28,7 @@ const BACKUP_SUFFIX = '.receipt-swap-backup';
 // while it runs, so the sweep lists this folder of pending swaps instead.
 const PENDING_SWAPS_FOLDER = '.pending-receipt-swaps';
 
-// The copy a cross-filesystem move writes beside its destination before renaming it into place.
+// The copy a cross-filesystem adoption writes beside its destination before renaming it into place.
 const PARTIAL_COPY_SUFFIX = '.receipt-partial-copy';
 
 const swapsInFlight = new Map<string, Promise<unknown>>();
@@ -91,13 +91,17 @@ async function discardLeftover(path: string): Promise<boolean> {
     }
 }
 
+type MoveIntoFolderOptions = {
+    /** The destination is a swap's staged file, which is never read as a receipt and which the startup sweep removes after a crash. */
+    isStagedSwapFile?: boolean;
+};
+
 /**
  * Moves a file into the receipts folder. On Android the receipts folder sits on external storage while picked,
  * cropped and rotated files sit in the app cache, so the move can cross filesystems, and react-native-blob-util's
- * `mv` only renames. When the rename fails, the bytes are copied beside the destination and renamed into place, so
- * the destination never holds a partial file, and the source is removed only once its copy is in place.
+ * `mv` only renames. When the rename fails, the bytes are copied, and the source is removed only once its copy is in place.
  */
-async function moveIntoFolder(sourcePath: string, destinationPath: string) {
+async function moveIntoFolder(sourcePath: string, destinationPath: string, {isStagedSwapFile = false}: MoveIntoFolderOptions = {}) {
     try {
         await ReactNativeBlobUtil.fs.mv(sourcePath, destinationPath);
         return;
@@ -108,12 +112,17 @@ async function moveIntoFolder(sourcePath: string, destinationPath: string) {
         }
     }
 
-    const partialCopyPath = `${destinationPath}${PARTIAL_COPY_SUFFIX}`;
+    // A receipt name must never hold a partial file, so an adoption copies beside it and renames the copy into place.
+    // A staged swap file takes the copy directly: the swap only renames it onto the receipt once the copy is complete,
+    // and the startup sweep knows its name, so a copy cut short when the app is killed is removed on the next launch.
+    const copyPath = isStagedSwapFile ? destinationPath : `${destinationPath}${PARTIAL_COPY_SUFFIX}`;
     try {
-        await ReactNativeBlobUtil.fs.cp(sourcePath, partialCopyPath);
-        await ReactNativeBlobUtil.fs.mv(partialCopyPath, destinationPath);
+        await ReactNativeBlobUtil.fs.cp(sourcePath, copyPath);
+        if (!isStagedSwapFile) {
+            await ReactNativeBlobUtil.fs.mv(copyPath, destinationPath);
+        }
     } catch (copyError) {
-        await discardLeftover(partialCopyPath);
+        await discardLeftover(copyPath);
         throw copyError;
     }
 
@@ -157,7 +166,7 @@ async function swapFiles(dir: string, durableName: string, target: string, uriOr
     await discard(stagedPath);
     await discard(backupPath);
     // The new photo comes from the app cache, so on Android this move crosses filesystems like an adoption does.
-    await moveIntoFolder(fileURIToPath(uriOrPath), stagedPath);
+    await moveIntoFolder(fileURIToPath(uriOrPath), stagedPath, {isStagedSwapFile: true});
 
     if (shouldAbort?.()) {
         await discardLeftover(stagedPath);
