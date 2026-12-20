@@ -26,6 +26,8 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const MOCK_LIST_PATH = 'settings/profile/contact-methods';
+const VALID_PHONE_INPUT = '(415) 555-1234';
+const NORMALIZED_PARTNER_USER_ID = '+14155551234@expensify.sms';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -61,6 +63,8 @@ describe('DynamicConnectWhatsAppPage', () => {
         jest.clearAllMocks();
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: 'default@example.com'});
         await Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {
             validateActionCode: '123456',
             isVerifiedValidateActionCode: true,
@@ -80,7 +84,11 @@ describe('DynamicConnectWhatsAppPage', () => {
         );
     }
 
-    it('walks through disclosure, QR code handoff, and real-time connected confirmation while ignoring stale connections', async () => {
+    function enterPhoneNumber(value: string) {
+        fireEvent.changeText(screen.getByLabelText(translate(CONST.LOCALES.EN, 'common.phoneNumber')), value);
+    }
+
+    it('validates phone input, sends partnerUserID, ignores stale connections, and offers Use for alerts + Done on success', async () => {
         // Given a stale connected status from an earlier session and a server that returns a fresh WhatsApp connect link
         const staleConnectedAt = 1700000000;
         const freshConnectedAt = 1700000500;
@@ -99,19 +107,32 @@ describe('DynamicConnectWhatsAppPage', () => {
             whatsAppURL,
         });
 
-        // When the page renders Step 1 (Disclosure) and the user taps Accept & continue
+        // When the page renders Step 1 and the user submits without entering a phone number, then enters an invalid phone number
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.disclosureHeading'))).toBeOnTheScreen();
+        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'common.error.fieldRequired'))).toBeOnTheScreen();
+        expect(makeRequestWithSideEffectsSpy).not.toHaveBeenCalled();
 
+        enterPhoneNumber('123');
+        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'common.error.phoneNumber'))).toBeOnTheScreen();
+        expect(makeRequestWithSideEffectsSpy).not.toHaveBeenCalled();
+
+        // When the user enters a valid phone number and taps Accept & continue
+        enterPhoneNumber(VALID_PHONE_INPUT);
         fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
 
-        // Then CreateWhatsAppConnectCode is called and Step 2 renders the QR code and short link without jumping to success for the stale connection
+        // Then CreateWhatsAppConnectCode is called with validateCode and normalized partnerUserID, and Step 2 renders the QR and short link without jumping to success
         await waitFor(() => {
             expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.continueHeading'))).toBeOnTheScreen();
         });
-        expect(makeRequestWithSideEffectsSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, {validateCode: '123456'}, expect.anything());
+        expect(makeRequestWithSideEffectsSpy).toHaveBeenCalledWith(
+            SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE,
+            {validateCode: '123456', partnerUserID: NORMALIZED_PARTNER_USER_ID},
+            expect.anything(),
+        );
         expect(screen.getByTestId('whatsapp-qr-code')).toHaveTextContent(whatsAppURL);
         expect(screen.getByText('wa.me/14157797842')).toBeOnTheScreen();
         expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.connectedHeading'))).toBeNull();
@@ -131,17 +152,32 @@ describe('DynamicConnectWhatsAppPage', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then Step 3 (Success) appears and All set! navigates back to Contact methods
+        // Then Step 3 displays the connected phone number with Use for alerts (primary) and Done (secondary)
         expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.connectedHeading'))).toBeOnTheScreen();
+        expect(screen.getByText(/\+1 415-555-1234|\(415\) 555-1234/)).toBeOnTheScreen();
 
-        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.allSet')));
+        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts')));
+        expect(Navigation.navigate).toHaveBeenCalledWith(`${MOCK_LIST_PATH}/${encodeURIComponent(NORMALIZED_PARTNER_USER_ID)}/use-for-alerts`, {forceReplace: true});
+
+        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.done')));
         expect(Navigation.goBack).toHaveBeenCalledWith(MOCK_LIST_PATH);
 
-        // When the user taps Create new code from Step 3
-        fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.createNewCode')));
+        // When the connected phone is already the alert contact method
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.LOGINS, {
+                [`1_${NORMALIZED_PARTNER_USER_ID}`]: {
+                    partnerID: 1,
+                    partnerUserID: NORMALIZED_PARTNER_USER_ID,
+                    validatedDate: '2026-12-20',
+                    additionalData: {isAlertLogin: true, isWhatsAppConnected: true},
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
 
-        // Then it restarts the validate-code flow targeting WhatsApp
-        expect(Navigation.navigate).toHaveBeenCalledWith(`${MOCK_LIST_PATH}/new/confirm-validate-code?shouldConnectWhatsApp=true`, {forceReplace: true});
+        // Then Use for alerts is hidden and Done remains available
+        expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeNull();
+        expect(screen.getByText(translate(CONST.LOCALES.EN, 'common.done'))).toBeOnTheScreen();
     });
 
     it('shows the expired state and restarts code verification when the connect code expires', async () => {
@@ -157,7 +193,8 @@ describe('DynamicConnectWhatsAppPage', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When the user mints a code and the expiry time elapses
+        // When the user enters a phone number, mints a code, and the expiry time elapses
+        enterPhoneNumber(VALID_PHONE_INPUT);
         fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
 
         await waitFor(() => {
@@ -186,7 +223,8 @@ describe('DynamicConnectWhatsAppPage', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When the user taps Accept & continue
+        // When the user enters a valid phone number and taps Accept & continue
+        enterPhoneNumber(VALID_PHONE_INPUT);
         fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.acceptAndContinue')));
 
         // Then the server error is displayed inline and Accept & continue remains available to retry
@@ -217,8 +255,9 @@ describe('DynamicConnectWhatsAppPage', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then Create new code is shown without a premature expired-code error message
+        // Then Create new code is shown without a phone input or premature expired-code error message
         expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.createNewCode'))).toBeOnTheScreen();
+        expect(screen.queryByLabelText(translate(CONST.LOCALES.EN, 'common.phoneNumber'))).toBeNull();
         expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp.missingValidateCodeError'))).toBeNull();
     });
 });

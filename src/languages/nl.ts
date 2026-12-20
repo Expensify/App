@@ -2752,10 +2752,9 @@ const translations: TranslationDeepObject<typeof en> = {
             openWhatsApp: 'WhatsApp openen',
             codeExpiredDescription: 'Je WhatsApp-verbindingscode is verlopen. Maak een nieuwe code aan om door te gaan.',
             connectedHeading: 'Het lijkt erop dat je bent verbonden!',
-            connectedDescription:
-                'Als alles in WhatsApp is ingesteld, kun je aan de slag. Hoera! Als je een nieuwe code nodig hebt om te verbinden, maak dan hieronder een nieuwe code aan om het verbindingsproces opnieuw te starten.',
+            connectedDescription: ({phoneNumber}: {phoneNumber: string}) =>
+                `${phoneNumber} is nu via WhatsApp verbonden met Expensify. Je bent helemaal klaar om bonnetjes te sturen en rechtstreeks in de app met Concierge te chatten.`,
             createNewCode: 'Nieuwe code aanmaken',
-            allSet: 'Klaar!',
             createCodeError: 'Het aanmaken van een WhatsApp-verbindingscode is mislukt. Probeer het opnieuw.',
             missingValidateCodeError: 'Je beveiligingscode is verlopen. Maak een nieuwe code aan om door te gaan.',
         },

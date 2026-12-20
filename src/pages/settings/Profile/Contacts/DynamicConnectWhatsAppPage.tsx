@@ -1,5 +1,5 @@
 /**
- * Guides the user through connecting WhatsApp as a contact method: disclosure, QR/link handoff, and real-time confirmation.
+ * Guides the user through connecting WhatsApp as a contact method: phone-bound disclosure, QR/link handoff, and real-time confirmation.
  */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
@@ -7,28 +7,34 @@ import ConfirmationPage from '@components/ConfirmationPage';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
+import FSClassView from '@components/FSClassView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import {useLockedAccountState} from '@components/LockedAccountModalProvider';
 import LottieAnimations from '@components/LottieAnimations';
 import QRShare from '@components/QRShare';
 import RenderHTML from '@components/RenderHTML';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
+import TextInput from '@components/TextInput';
 import TextLink from '@components/TextLink';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import usePermissions from '@hooks/usePermissions';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getPhoneLogin, validateNumber} from '@libs/LoginUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import openExternalLink from '@libs/openExternalLink';
+import {expensifyLoginsSelector, getAlertContactMethod} from '@libs/UserUtils';
 
 import variables from '@styles/variables';
 
@@ -38,10 +44,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import React, {useEffect, useState} from 'react';
+import {Str} from 'expensify-common';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type ConnectCodeState = {
+    partnerUserID: string;
     expiresAt: number;
     whatsAppURL: string;
     baselineConnectedAt: number;
@@ -50,14 +58,19 @@ type ConnectCodeState = {
 function DynamicConnectWhatsAppPage() {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Lightbulb', 'WhatsApp']);
     const {isBetaEnabled} = usePermissions();
     const {isAccountLocked} = useLockedAccountState();
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.CONNECT_WHATSAPP.path);
+    const phoneInputRef = useRef<AnimatedTextInputRef>(null);
+    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [validateActionCode] = useOnyx(ONYXKEYS.PENDING_CONTACT_ACTION, {selector: (action) => action?.validateActionCode});
     const [whatsAppConnectStatus] = useOnyx(ONYXKEYS.NVP_PRIVATE_WHATSAPP_CONNECT_STATUS);
+    const alertContactMethod = useOnyxState((state) => getAlertContactMethod(expensifyLoginsSelector(state[ONYXKEYS.LOGINS]), state[ONYXKEYS.SESSION]?.email));
 
+    const [phoneNumber, setPhoneNumber] = useState('');
+    const [phoneError, setPhoneError] = useState('');
     const [connectCodeData, setConnectCodeData] = useState<ConnectCodeState>();
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
@@ -89,16 +102,46 @@ function DynamicConnectWhatsAppPage() {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE.getRoute(true), listPath), {forceReplace: true});
     };
 
+    const useForAlerts = () => {
+        if (!connectCodeData) {
+            return;
+        }
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.getRoute(connectCodeData.partnerUserID), listPath), {forceReplace: true});
+    };
+
+    const updatePhoneNumber = (value: string) => {
+        setPhoneNumber(value);
+        if (phoneError) {
+            setPhoneError('');
+        }
+        if (errorMessage) {
+            setErrorMessage('');
+        }
+    };
+
     const requestConnectCode = async () => {
         if (!validateActionCode) {
             return;
         }
 
+        const trimmedPhone = phoneNumber.trim();
+        if (!trimmedPhone) {
+            setPhoneError(translate('common.error.fieldRequired'));
+            return;
+        }
+
+        const normalizedPartnerUserID = validateNumber(getPhoneLogin(trimmedPhone, countryCode));
+        if (!normalizedPartnerUserID) {
+            setPhoneError(translate('common.error.phoneNumber'));
+            return;
+        }
+
         const baselineConnectedAt = whatsAppConnectStatus?.status === 'connected' ? (whatsAppConnectStatus.connectedAt ?? 0) : 0;
         setIsLoading(true);
+        setPhoneError('');
         setErrorMessage('');
 
-        const result = await createWhatsAppConnectCode(validateActionCode);
+        const result = await createWhatsAppConnectCode(validateActionCode, normalizedPartnerUserID);
         setIsLoading(false);
 
         if (!result.isSuccess) {
@@ -108,6 +151,7 @@ function DynamicConnectWhatsAppPage() {
 
         setIsExpired(false);
         setConnectCodeData({
+            partnerUserID: normalizedPartnerUserID,
             expiresAt: result.expiresAt,
             whatsAppURL: result.whatsAppURL,
             baselineConnectedAt,
@@ -136,10 +180,14 @@ function DynamicConnectWhatsAppPage() {
         bodyKey = isExpired ? 'contacts.whatsApp.codeExpiredDescription' : 'contacts.whatsApp.continueDescription';
     }
     const shortDisplayURL = connectCodeData ? (connectCodeData.whatsAppURL.split('?')[0] ?? connectCodeData.whatsAppURL).replace(/^https?:\/\//, '') : '';
+    const connectedPhoneDisplay = connectCodeData ? formatPhoneNumber(connectCodeData.partnerUserID) : '';
+    const isAlreadyAlertContactMethod = !!connectCodeData && !!alertContactMethod && Str.caseInsensitiveEquals(alertContactMethod, connectCodeData.partnerUserID);
 
     return (
         <ScreenWrapper
+            onEntryTransitionEnd={() => phoneInputRef.current?.focus()}
             includeSafeAreaPaddingBottom
+            shouldEnableMaxHeight
             shouldShowOfflineIndicatorInWideScreen
             testID="DynamicConnectWhatsAppPage"
         >
@@ -153,19 +201,31 @@ function DynamicConnectWhatsAppPage() {
                         <ConfirmationPage.Content>
                             <ConfirmationPage.Illustration illustration={LottieAnimations.Fireworks} />
                             <ConfirmationPage.Heading>{translate('contacts.whatsApp.connectedHeading')}</ConfirmationPage.Heading>
-                            <ConfirmationPage.Description>{translate('contacts.whatsApp.connectedDescription')}</ConfirmationPage.Description>
+                            <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                                <ConfirmationPage.Description>{translate('contacts.whatsApp.connectedDescription', {phoneNumber: connectedPhoneDisplay})}</ConfirmationPage.Description>
+                            </FSClassView>
                         </ConfirmationPage.Content>
                         <FixedFooter style={styles.gap3}>
-                            <ConfirmationPage.SecondaryButton
-                                text={translate('contacts.whatsApp.createNewCode')}
-                                onPress={restartWithNewCode}
-                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_CREATE_NEW_CODE}
-                            />
-                            <ConfirmationPage.PrimaryButton
-                                text={translate('contacts.whatsApp.allSet')}
-                                onPress={goBackToContactMethods}
-                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_ALL_SET}
-                            />
+                            {isAlreadyAlertContactMethod ? (
+                                <ConfirmationPage.PrimaryButton
+                                    text={translate('common.done')}
+                                    onPress={goBackToContactMethods}
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_DONE}
+                                />
+                            ) : (
+                                <>
+                                    <ConfirmationPage.SecondaryButton
+                                        text={translate('common.done')}
+                                        onPress={goBackToContactMethods}
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_DONE}
+                                    />
+                                    <ConfirmationPage.PrimaryButton
+                                        text={translate('contacts.useForAlerts')}
+                                        onPress={useForAlerts}
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_USE_FOR_ALERTS}
+                                    />
+                                </>
+                            )}
                         </FixedFooter>
                     </ConfirmationPage>
                 ) : (
@@ -179,6 +239,28 @@ function DynamicConnectWhatsAppPage() {
                                 {heading}
                             </Text>
                             <Text>{translate(bodyKey)}</Text>
+                            {!connectCodeData && !!validateActionCode && (
+                                <FSClassView
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                    style={styles.mt5}
+                                >
+                                    <TextInput
+                                        ref={phoneInputRef}
+                                        label={translate('common.phoneNumber')}
+                                        aria-label={translate('common.phoneNumber')}
+                                        role={CONST.ROLE.PRESENTATION}
+                                        inputMode={CONST.INPUT_MODE.TEL}
+                                        autoComplete="tel"
+                                        spellCheck={false}
+                                        enterKeyHint="done"
+                                        value={phoneNumber}
+                                        errorText={phoneError}
+                                        onChangeText={updatePhoneNumber}
+                                        onSubmitEditing={requestConnectCode}
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.WHATSAPP_PHONE_NUMBER}
+                                    />
+                                </FSClassView>
+                            )}
                             {!!connectCodeData && !isExpired && (
                                 <View
                                     style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter, styles.mv5]}

@@ -2925,10 +2925,9 @@ const translations = {
             openWhatsApp: 'Open WhatsApp',
             codeExpiredDescription: 'Your WhatsApp connection code has expired. Create a new code to continue.',
             connectedHeading: "Looks like you're connected!",
-            connectedDescription:
-                "If you're all set up in WhatsApp, you're good to go. Woohoo! If you need a new code to connect, create a new code below to restart the connection process.",
+            connectedDescription: ({phoneNumber}: {phoneNumber: string}) =>
+                `${phoneNumber} is now connected to Expensify on WhatsApp. You're all set to send receipts and chat with Concierge directly in the app.`,
             createNewCode: 'Create new code',
-            allSet: 'All set!',
             createCodeError: 'Failed to create a WhatsApp connection code. Please try again.',
             missingValidateCodeError: 'Your security code has expired. Create a new code to continue.',
         },

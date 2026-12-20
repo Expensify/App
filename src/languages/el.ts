@@ -2810,10 +2810,9 @@ const translations: TranslationDeepObject<typeof en> = {
             openWhatsApp: 'Άνοιγμα WhatsApp',
             codeExpiredDescription: 'Ο κωδικός σύνδεσης WhatsApp έληξε. Δημιουργήστε έναν νέο κωδικό για να συνεχίσετε.',
             connectedHeading: 'Φαίνεται ότι συνδεθήκατε!',
-            connectedDescription:
-                'Αν ολοκληρώσατε τη ρύθμιση στο WhatsApp, είστε έτοιμοι! Αν χρειάζεστε νέο κωδικό για να συνδεθείτε, δημιουργήστε έναν νέο κωδικό παρακάτω για να επανεκκινήσετε τη διαδικασία σύνδεσης.',
+            connectedDescription: ({phoneNumber}: {phoneNumber: string}) =>
+                `Ο αριθμός ${phoneNumber} συνδέθηκε πλέον με το Expensify στο WhatsApp. Είστε έτοιμοι να στέλνετε αποδείξεις και να συνομιλείτε με το Concierge απευθείας στην εφαρμογή.`,
             createNewCode: 'Δημιουργία νέου κωδικού',
-            allSet: 'Έτοιμο!',
             createCodeError: 'Αποτυχία δημιουργίας κωδικού σύνδεσης WhatsApp. Παρακαλούμε δοκιμάστε ξανά.',
             missingValidateCodeError: 'Ο κωδικός ασφαλείας σας έληξε. Δημιουργήστε έναν νέο κωδικό για να συνεχίσετε.',
         },

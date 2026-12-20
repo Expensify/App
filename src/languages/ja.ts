@@ -2731,9 +2731,9 @@ const translations: TranslationDeepObject<typeof en> = {
             openWhatsApp: 'WhatsApp を開く',
             codeExpiredDescription: 'WhatsApp 接続コードの有効期限が切れました。続行するには新しいコードを作成してください。',
             connectedHeading: '接続が完了しました！',
-            connectedDescription: 'WhatsApp での設定が完了していれば準備万端です！接続に新しいコードが必要な場合は、下から新しいコードを作成して接続手順をやり直してください。',
+            connectedDescription: ({phoneNumber}: {phoneNumber: string}) =>
+                `${phoneNumber} が WhatsApp で Expensify に接続されました。アプリ内で直接レシートを送信したり Concierge とチャットしたりする準備が整いました。`,
             createNewCode: '新しいコードを作成',
-            allSet: '完了！',
             createCodeError: 'WhatsApp 接続コードの作成に失敗しました。もう一度お試しください。',
             missingValidateCodeError: 'セキュリティコードの有効期限が切れました。続行するには新しいコードを作成してください。',
         },

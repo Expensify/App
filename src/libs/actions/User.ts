@@ -2007,9 +2007,9 @@ type CreateWhatsAppConnectCodeResult =
       };
 
 /**
- * Mints a single-use WhatsApp connection code using the already-verified ADD_CONTACT_METHOD validateCode.
+ * Mints a single-use WhatsApp connection code bound to partnerUserID using the already-verified ADD_CONTACT_METHOD validateCode.
  */
-async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWhatsAppConnectCodeResult> {
+async function createWhatsAppConnectCode(validateCode: string, partnerUserID: string): Promise<CreateWhatsAppConnectCodeResult> {
     const clearPendingCode = {
         isVerifiedValidateActionCode: false,
         validateActionCode: null,
@@ -2024,7 +2024,7 @@ async function createWhatsAppConnectCode(validateCode: string): Promise<CreateWh
 
     try {
         // eslint-disable-next-line rulesdir/no-api-side-effects-method -- whatsAppURL carries a single-use transient token returned directly by the server and not stored in Onyx
-        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, {validateCode}, {successData});
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_WHATSAPP_CONNECT_CODE, {validateCode, partnerUserID}, {successData});
 
         if (response?.jsonCode === CONST.JSON_CODE.SUCCESS && response.whatsAppURL && typeof response.expiresAt === 'number') {
             return {

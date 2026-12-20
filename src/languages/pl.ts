@@ -2846,10 +2846,9 @@ const translations: TranslationDeepObject<typeof en> = {
             openWhatsApp: 'Otwórz WhatsApp',
             codeExpiredDescription: 'Twój kod połączenia WhatsApp wygasł. Utwórz nowy kod, aby kontynuować.',
             connectedHeading: 'Wygląda na to, że masz już połączenie!',
-            connectedDescription:
-                'Jeśli wszystko jest skonfigurowane w WhatsApp, możesz zaczynać. Hurra! Jeśli potrzebujesz nowego kodu do połączenia, utwórz nowy kod poniżej, aby ponownie uruchomić proces łączenia.',
+            connectedDescription: ({phoneNumber}: {phoneNumber: string}) =>
+                `Numer ${phoneNumber} jest teraz połączony z Expensify w WhatsApp. Możesz już wysyłać paragony i rozmawiać z Concierge bezpośrednio w aplikacji.`,
             createNewCode: 'Utwórz nowy kod',
-            allSet: 'Gotowe!',
             createCodeError: 'Nie udało się utworzyć kodu połączenia WhatsApp. Spróbuj ponownie.',
             missingValidateCodeError: 'Twój kod zabezpieczający wygasł. Utwórz nowy kod, aby kontynuować.',
         },

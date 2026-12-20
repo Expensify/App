@@ -2769,10 +2769,9 @@ const translations: TranslationDeepObject<typeof en> = {
             openWhatsApp: 'WhatsApp öffnen',
             codeExpiredDescription: 'Dein WhatsApp-Verbindungscode ist abgelaufen. Erstelle einen neuen Code, um fortzufahren.',
             connectedHeading: 'Du bist offenbar verbunden!',
-            connectedDescription:
-                'Wenn in WhatsApp alles eingerichtet ist, kannst du loslegen. Juhu! Falls du einen neuen Verbindungscode brauchst, erstelle unten einen neuen Code, um den Verbindungsvorgang neu zu starten.',
+            connectedDescription: ({phoneNumber}: {phoneNumber: string}) =>
+                `${phoneNumber} ist jetzt über WhatsApp mit Expensify verbunden. Du kannst jetzt Belege senden und direkt in der App mit Concierge chatten.`,
             createNewCode: 'Neuen Code erstellen',
-            allSet: 'Alles klar!',
             createCodeError: 'WhatsApp-Verbindungscode konnte nicht erstellt werden. Bitte versuche es erneut.',
             missingValidateCodeError: 'Dein Sicherheitscode ist abgelaufen. Erstelle einen neuen Code, um fortzufahren.',
         },
