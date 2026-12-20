@@ -65,6 +65,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
         hasReportLoadFinished,
+        shouldDeferDraftRead,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
@@ -117,6 +118,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasNewerActions,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         hasReportLoadFinished,
+        shouldDeferDraftRead,
     });
 
     const reportActionsListData = useReportActionsListData({

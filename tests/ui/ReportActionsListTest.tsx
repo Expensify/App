@@ -34,6 +34,7 @@ import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages
 import ReportActionsList from '@pages/inbox/report/ReportActionsList';
 import ReportActionsListContent from '@pages/inbox/report/ReportActionsList/ReportActionsListContent';
 import ReportActionsListFloatingMessageCounter from '@pages/inbox/report/ReportActionsList/ReportActionsListFloatingMessageCounter';
+import * as ReportActionsListContext from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 import ReportActionsSkeletonGuard from '@pages/inbox/report/ReportActionsSkeletonGuard';
 import {getUnreadMarkerReportAction} from '@pages/inbox/report/shouldDisplayNewMarkerOnReportAction';
@@ -1255,6 +1256,62 @@ describe('ReportActionsList (body)', () => {
     });
 
     describe('Skeleton Loading States', () => {
+        it('holds an early draft read until a successful load and leaves later refreshes alone', () => {
+            // Given the view has mounted a cached expense before its comments arrived
+            let loaded = false;
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            mockUseOnyx.mockImplementation((key, options) => {
+                if (key.includes('reportLoadingState')) {
+                    return [getMockReportLoadingState(options?.selector, loaded), {status: 'loaded'}];
+                }
+                return getMockOnyxValue(key, options);
+            });
+            const decision = jest.spyOn(ReportActionsListContext, 'computeReportActionsSkeletonState').mockReturnValue({
+                shouldShowLoadingSkeleton: false,
+                shouldShowDerivedTimingSkeleton: false,
+                isShowingPendingDraft: true,
+            });
+            const renderList = () => (
+                <ReportActionsSkeletonGuard
+                    reportID={mockReport.reportID}
+                    canShowCachedExpense
+                >
+                    <ReportActionsListContent reportID={mockReport.reportID} />
+                </ReportActionsSkeletonGuard>
+            );
+            try {
+                const view = render(renderList());
+                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true, hasNewerActions: false}));
+
+                // When the user goes offline and the first request fails
+                decision.mockReturnValue({shouldShowLoadingSkeleton: false, shouldShowDerivedTimingSkeleton: false, isShowingPendingDraft: false});
+                mockUseNetwork.mockReturnValue({isOffline: true});
+                view.rerender(renderList());
+                mockUseIsReportLoadPending.mockReturnValue(false);
+                view.rerender(renderList());
+
+                // Then neither the disconnect nor a failed load can release the read
+                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+
+                // When a retry succeeds and another refresh begins
+                mockUseNetwork.mockReturnValue({isOffline: false});
+                mockUseIsReportLoadPending.mockReturnValue(true);
+                view.rerender(renderList());
+                loaded = true;
+                mockUseIsReportLoadPending.mockReturnValue(false);
+                view.rerender(renderList());
+
+                // Then the hold is released once, without changing the list's pagination state
+                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false, hasNewerActions: false}));
+                mockUseIsReportLoadPending.mockReturnValue(true);
+                view.rerender(renderList());
+                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
+            } finally {
+                decision.mockRestore();
+            }
+        });
+
         it('keeps cached offline actions visible while queued app and report loads resume', () => {
             // Given cached actions are visible before the report has loaded during this app session.
             let isOffline = true;

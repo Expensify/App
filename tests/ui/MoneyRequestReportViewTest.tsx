@@ -32,10 +32,12 @@ import {pendingNewTransactionsSelector} from '@selectors/ReportMetaData';
 import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const REPORT_ID = '777';
 
+jest.mock('@hooks/useRunAfterTransitions', () => (ready: boolean) => ready);
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
@@ -112,6 +114,7 @@ const mockReport: OnyxTypes.Report = {
     reportName: 'Money Request Report',
     chatReportID: '888',
     ownerAccountID: 1,
+    policyID: 'policy',
     lastVisibleActionCreated: '2024-01-01',
     total: 0,
 };
@@ -141,17 +144,18 @@ const mockReportActions: OnyxTypes.ReportAction[] = [
     },
 ];
 
-const renderMoneyRequestReportView = (onLayout: (event: LayoutChangeEvent) => void) =>
-    render(
-        <MoneyRequestReportView
-            report={mockReport}
-            reportIDFromRoute={mockReport.reportID}
-            reportLoadingState={mockReportLoadingState}
-            shouldDisplayReportFooter={false}
-            backToRoute={undefined}
-            onLayout={onLayout}
-        />,
-    );
+const getReportView = (onLayout: (event: LayoutChangeEvent) => void) => (
+    <MoneyRequestReportView
+        report={mockReport}
+        reportIDFromRoute={mockReport.reportID}
+        reportLoadingState={mockReportLoadingState}
+        shouldDisplayReportFooter={false}
+        backToRoute={undefined}
+        onLayout={onLayout}
+    />
+);
+
+const renderMoneyRequestReportView = (onLayout: (event: LayoutChangeEvent) => void) => render(getReportView(onLayout));
 
 describe('MoneyRequestReportView', () => {
     beforeAll(() => {
@@ -193,12 +197,76 @@ describe('MoneyRequestReportView', () => {
         jest.spyOn(MoneyRequestReportUtils, 'shouldWaitForTransactions').mockReturnValue(false);
         jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(false);
         jest.spyOn(ReportActionsUtils, 'getFilteredReportActionsForReportView').mockReturnValue(mockReportActions);
-        jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValue('thread-1');
+        jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportAction').mockReturnValue(
+            createMock<OnyxTypes.ReportAction<'IOU'>>({childReportID: 'thread-1', reportActionID: 'iou-1'}),
+        );
     });
 
     afterEach(async () => {
         await waitForBatchedUpdatesWithAct();
         await Onyx.clear();
+    });
+
+    it.each([
+        ['complete cached expense', {}, true],
+        ['different workspace owner', {}, false],
+        ['archived workspace', {}, false],
+        ['lost access', {}, false],
+        ['different viewer', {}, false],
+        ['failed thread', {}, false],
+        ['existing thread', {}, false],
+        ['different action', {}, false],
+        ['missing thread', {}, false],
+        ['missing merchant', {merchant: ''}, false],
+        ['blank merchant', {merchant: '   '}, false],
+        ['pending edit', {pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}, false],
+        ['electronic receipt', {hasEReceipt: true}, false],
+        ['different report', {reportID: 'other'}, false],
+        ['unsynced expense', {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, false],
+        ['receipt', {receipt: {receiptID: 42}}, false],
+        ['split', {comment: {source: CONST.IOU.TYPE.SPLIT}}, false],
+        ['managed card', {managedCard: true}, false],
+    ] as const)('checks eligibility before opening a draft with a %s', async (scenario, overrides, expected) => {
+        // Given a first visit to a draft while its parent report is loading
+        mockUseIsReportLoadPending.mockReturnValue(true);
+        const action = jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportAction');
+        const linked = createMock<OnyxTypes.ReportAction<'IOU'>>({childReportID: 'thread-1', reportActionID: 'iou-1'});
+        action.mockReturnValue(scenario === 'existing thread' ? linked : createMock<OnyxTypes.ReportAction<'IOU'>>({reportActionID: 'iou-1'}));
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: scenario === 'different viewer' ? 2 : 1});
+        await Onyx.set(
+            `${ONYXKEYS.COLLECTION.POLICY}policy`,
+            createMock<OnyxTypes.Policy>({
+                id: 'policy',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: scenario === 'lost access' ? undefined : CONST.POLICY.ROLE.ADMIN,
+                archivedDate: scenario === 'archived workspace' ? '2026-01-01' : undefined,
+                ownerAccountID: scenario === 'different workspace owner' ? 2 : 1,
+            }),
+        );
+        const expense = createMock<OnyxTypes.Transaction>({transactionID: '1', reportID: REPORT_ID, merchant: 'Taxi', currency: 'USD', amount: 100, ...overrides});
+        jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([expense]);
+        mockUseOnyx.mockImplementation((key) => {
+            if (key === `${ONYXKEYS.COLLECTION.REPORT}thread-1` && scenario !== 'missing thread') {
+                return [{reportID: 'thread-1', parentReportID: REPORT_ID, parentReportActionID: scenario === 'different action' ? 'other' : 'iou-1'}, {status: 'loaded'}];
+            }
+            return [undefined, {status: 'loaded'}];
+        });
+        const onLayout = jest.fn();
+        const view = renderMoneyRequestReportView(onLayout);
+        action.mockReturnValue(linked);
+        view.rerender(getReportView(jest.fn()));
+        expect(mockReportActionsListBody.mock.calls.at(-1)?.at(0)?.canShowCachedExpense).toBe(false);
+
+        // When this visit starts creating a thread or that creation has already failed
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}thread-1`, {
+                hasOnceLoadedReportActions: false,
+                isLoadingInitialReportActions: scenario !== 'failed thread',
+            });
+        });
+
+        // Then only a complete, synced expense can use the early path
+        expect(mockReportActionsListBody.mock.calls.at(-1)?.at(0)?.canShowCachedExpense).toBe(expected);
     });
 
     it('passes report pending state to transaction readiness', () => {

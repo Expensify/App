@@ -100,6 +100,9 @@ type UseMarkAsReadParams = {
     /** Whether OpenReport has finished since the report was opened, even if it finished before this list mounted */
     hasReportLoadFinished?: boolean;
 
+    /** An expense was displayed before OpenReport could load its comments. */
+    shouldDeferDraftRead?: boolean;
+
     /** Identifies the list surface consuming the hook, so unrelated surfaces don't share previous-report tracking. */
     scopeKey?: string;
 
@@ -124,6 +127,7 @@ function useMarkAsRead({
     hasNewerActions,
     oldestUnreadReportActionID,
     hasReportLoadFinished = false,
+    shouldDeferDraftRead = false,
     scopeKey = 'default',
     shouldRequireScreenFocus = false,
 }: UseMarkAsReadParams): UseMarkAsReadResult {
@@ -153,7 +157,13 @@ function useMarkAsRead({
     if (isWaitingForUnreadPage && (!isOldestUnreadActionOutsidePages || hasReportLoadFinished)) {
         setIsWaitingForUnreadPage(false);
     }
-    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage;
+    const [openedCachedDraft] = useState(shouldDeferDraftRead);
+    // The response can bring a manual unread choice at the same time as a new last message.
+    const hasManualDraftUnread = openedCachedDraft && !!(report?.manuallyMarkedUnreadReportActionID || transactionThreadReport?.manuallyMarkedUnreadReportActionID);
+    // A response may arrive after another screen covered this draft. Let the normal skipped-read
+    // path retry once that first screen is visible again.
+    const isDraftReadPending = shouldDeferDraftRead || (openedCachedDraft && !report?.lastReadTime && !isFocused);
+    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage || isDraftReadPending;
 
     const [isVisible, setIsVisible] = useState(Visibility.isVisible);
     useEffect(() => {
@@ -254,7 +264,7 @@ function useMarkAsRead({
             return;
         }
 
-        if (!isReportUnreadValue || didMarkReportAsReadInitially.current) {
+        if (hasManualDraftUnread || !isReportUnreadValue || didMarkReportAsReadInitially.current) {
             didMarkReportAsReadInitially.current = true;
             return;
         }
@@ -293,6 +303,10 @@ function useMarkAsRead({
             return;
         }
 
+        if (hasManualDraftUnread) {
+            readActionSkippedRef.current = false;
+            return;
+        }
         const isLastActionUnread = !!lastAction && isCurrentActionUnread(report, lastAction, sortedVisibleReportActions);
         if (!isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) && !isLastActionUnread) {
             return;
@@ -350,7 +364,13 @@ function useMarkAsRead({
 
         // readNewestAction marks everything up to now as read, so newer actions outside the loaded slice would be
         // consumed without ever being seen. Mirrors the !hasNewerActions guard on the report-change path.
-        if (hasUnloadedNewerActions) {
+        if (hasUnloadedNewerActions || hasManualDraftUnread) {
+            return;
+        }
+
+        // A first draft has no timestamp to compare below. Only retry its deferred read on refocus.
+        if (openedCachedDraft && readActionSkippedRef.current && hasReportLoadFinished && isReportActionsLoaded && !report?.lastReadTime) {
+            handleReportChangeMarkAsRead();
             return;
         }
 
@@ -381,6 +401,9 @@ function useMarkAsRead({
     }, [isVisible, isFocused, appFocusCount]);
 
     const markNewestActionAsRead = () => {
+        if (isDraftReadPending) {
+            return;
+        }
         readActionSkippedRef.current = false;
         cancelPendingRead();
         readNewestAction(reportID, true);
@@ -389,6 +412,10 @@ function useMarkAsRead({
     const completeSkippedMarkAsRead = () => {
         // markNewestActionAsRead marks everything up to now as read, so complete the skipped read only once the
         // newer pages are loaded; otherwise unloaded newer actions would be marked read without being seen.
+        if (hasManualDraftUnread) {
+            readActionSkippedRef.current = false;
+            return;
+        }
         if (!readActionSkippedRef.current || hasUnloadedNewerActions || !Visibility.hasFocus()) {
             return;
         }
