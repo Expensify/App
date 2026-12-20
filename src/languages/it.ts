@@ -577,6 +577,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Il tuo browser non supporta WebGL. Abilitalo oppure passa a un altro browser.',
         webAssemblyNotSupported: 'WebAssembly non è disponibile nel tuo browser. Prova un altro browser per visualizzare i grafici.',
         chartFailedToLoad: 'Impossibile caricare il grafico. Aggiorna la pagina e riprova.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Al ${dateTime}`,
         apiKey: 'Chiave API',
         exportsTo: 'Esporta in',
         shareReport: 'Condividi report',

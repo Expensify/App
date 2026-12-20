@@ -573,6 +573,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: '您的浏览器不支持 WebGL。请启用该功能或更换浏览器。',
         webAssemblyNotSupported: '您的浏览器中无法使用 WebAssembly。请尝试使用其他浏览器查看图表。',
         chartFailedToLoad: '无法加载图表。请刷新页面后重试。',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `截至 ${dateTime}`,
         apiKey: 'API 密钥',
         exportsTo: '导出到',
         shareReport: '分享报表',

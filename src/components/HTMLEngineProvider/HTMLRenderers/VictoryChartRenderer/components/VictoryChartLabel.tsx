@@ -7,6 +7,7 @@ import getSkiaLineMetrics from '@components/HTMLEngineProvider/HTMLRenderers/Vic
 import {getLocalizedVictoryChartLabelText} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/localizeVictoryChartLabelText';
 import resolveChartThemeColor from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveChartThemeColor';
 
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 
 import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
@@ -36,7 +37,8 @@ type ProcessedLine = {
 function VictoryChartLabel({x, y, text, color, fontSize, fontWeight, fontFamily, fontStyle, lineHeight, textAnchor = 'start', verticalAnchor = 'middle', timezone}: VictoryChartLabelsProps) {
     const typefaces = useChartTypefaces();
     const theme = useTheme();
-    const displayText = getLocalizedVictoryChartLabelText(text, timezone);
+    const {dateFnsLocale, translate} = useLocalize();
+    const displayText = getLocalizedVictoryChartLabelText(text, timezone, dateFnsLocale, translate);
     const processedLines = displayText.split('\n').reduce(
         (acc, line, index) => {
             const lineColor = resolveChartThemeColor(color?.[index], theme);
