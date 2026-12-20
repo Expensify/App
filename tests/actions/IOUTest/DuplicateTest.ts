@@ -4223,7 +4223,7 @@ describe('actions/Duplicate', () => {
             duplicateReport({
                 ...defaultParams,
                 sourceReport: {
-                    ...defaultParams.sourceReport,
+                    ...createRandomReport(1, undefined),
                     policyID: 'different_source_policy_id',
                 },
             });

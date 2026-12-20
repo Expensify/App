@@ -998,7 +998,7 @@ function duplicateExpenseTransaction({
     // A duplicate mirrors the source, so an unreported source stays unreported even when a workspace is available
     const isSourceUnreported = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const shouldDuplicateSelfDMExpense = !targetPolicy || isSourceUnreported;
-    const sourceReport = transaction.reportID ? getAllReports()[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
+    const sourceReport = transaction.reportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
     const isCrossWorkspace = !!sourceReport?.policyID && sourceReport.policyID !== targetPolicy?.id;
     const {transactionParams, waypoints} = buildDuplicateTransactionParams(
         transaction,
