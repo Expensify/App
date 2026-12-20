@@ -18,7 +18,7 @@ function useSearchListItemBackgroundColor(isSelected: boolean, isDisabled: boole
     // As in `ListItemPressable`, a selected row with keyboard focus shows its hover background unless the pointer is on it.
     const isSelectedShown = isSelected && (isPointerHovered || !isFocusVisible || isDisabled);
 
-    return StyleUtils.getSearchRowStateBackgroundColor(isSelectedShown, isActive, false);
+    return StyleUtils.getSearchRowStateBackgroundColor(isSelectedShown, isActive, isDisabled);
 }
 
 export default useSearchListItemBackgroundColor;
