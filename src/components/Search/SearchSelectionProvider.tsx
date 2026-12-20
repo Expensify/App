@@ -198,7 +198,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                     }
                 }
             } else if (!areAllMatchingItemsSelected) {
-                // Select all's exclusions go with it. Without it, a row is excluded only from a header check that still stands for the rows not loaded yet.
+                // Select all's exclusions go with it. Without it, only those of a standing header check are kept.
                 const excludedFromGroupClaims = options?.excludedFromGroupClaims;
                 const candidateExclusions = excludedFromGroupClaims ? {...excludedTransactions, ...excludedFromGroupClaims} : excludedTransactions;
                 excludedTransactions = prevState.areAllMatchingItemsSelected ? {} : getExclusionsOfStandingGroupClaims(candidateExclusions, selectedTransactions);
@@ -319,7 +319,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                             : remainingValue;
                     return acc;
                 }, {} as SelectedTransactions);
-                // A deleted row leaves a header check that rows were unchecked from standing, so the check moves to the group's own entry once no checked row is left
+                // Once the last checked row is deleted, the group's own entry holds a header check that rows were unchecked from
                 const claimedGroupKey = isDeleted && !prevState.areAllMatchingItemsSelected && removedTransaction ? getClaimedGroupKey(removedTransaction) : undefined;
                 const claimedGroup = claimedGroupKey ? latestSearchData?.[claimedGroupKey] : undefined;
                 const hasUncheckedRows = !!claimedGroupKey && getGroupKeysWithUncheckedRows(prevState.excludedTransactions).has(claimedGroupKey);
@@ -340,7 +340,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                     !prevState.areAllMatchingItemsSelected && isDeleted && exclusion?.groupKey
                         ? getGroupClaimCount(prevState.selectedTransactions, exclusion.groupKey, getGroupClaims(prevState.selectedTransactions))
                         : undefined;
-                // Without Select all, dropping an exclusion checks its row again, so a deleted row keeps it until the group's count no longer holds the row.
+                // Without Select all, dropping an exclusion checks its row again, so a deleted row keeps it until the group's count falls
                 if (exclusion && leftAtGroupCount !== undefined) {
                     newExcludedTransactions[transactionID] = {
                         ...exclusion,
@@ -350,7 +350,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 } else if (prevState.areAllMatchingItemsSelected || isDeleted) {
                     delete newExcludedTransactions[transactionID];
                 }
-                // A header check the removal ended takes the rows excluded from it along, the same as any other commit does without Select all
+                // A header check the removal ended takes its exclusions along
                 newState.excludedTransactions = prevState.areAllMatchingItemsSelected
                     ? newExcludedTransactions
                     : getExclusionsOfStandingGroupClaims(newExcludedTransactions, newState.selectedTransactions);

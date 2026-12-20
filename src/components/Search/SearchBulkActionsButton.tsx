@@ -39,13 +39,13 @@ import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
 import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, getRowsExcludedFromGroupClaims, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getCheckedGroupCount, getExcludedRowCount, getRowsCheckedInExcludedGroups, getRowsExcludedFromGroupClaims, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
 };
 
-// A default made during render would be passed with the merged selection, so the compiler would stop caching the selection's count
+// A default made during render would stop the compiler from caching the selection's count
 const EMPTY_SELECTED_TRANSACTIONS = getEmptyObject<SelectedTransactions>();
 
 function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
@@ -136,8 +136,9 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         selectedItemsCount = getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion);
     } else {
         const mergedSelection = mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected);
-        // A group's entry counts every expense in it, so the rows unchecked inside it come off, as an export leaves them out
-        selectedItemsCount = getItemsCount(mergedSelection, 1) - Object.keys(getRowsExcludedFromGroupClaims(mergedSelection, excludedTransactions, areAllMatchingItemsSelected)).length;
+        // A group's entry counts every expense in it, so the rows unchecked inside it come off
+        const rowsExcludedFromGroupClaims = getRowsExcludedFromGroupClaims(mergedSelection, excludedTransactions, areAllMatchingItemsSelected);
+        selectedItemsCount = getItemsCount(mergedSelection, 1) - getExcludedRowCount(rowsExcludedFromGroupClaims, searchData);
     }
     // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
     const excludedItemsCount = getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0);

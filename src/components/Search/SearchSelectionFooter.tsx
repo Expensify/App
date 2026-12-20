@@ -30,6 +30,7 @@ import SearchPageFooter from './SearchPageFooter';
 import {
     getCheckedGroupCount,
     getClaimedGroupKeys,
+    getExcludedRowCount,
     getRowsCheckedInExcludedGroups,
     getRowsExcludedFromGroupClaims,
     getUncheckedRowsOfGroupEntries,
@@ -266,9 +267,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const selectedTransactionsKeys = Object.keys(selectedTransactions ?? {});
     const excludedTransactionsKeys = Object.keys(excludedTransactions);
     const isExpenseType = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE;
-    // A group's entry counts and totals every expense in it, so the rows unchecked inside it come off both, as an export leaves them out
+    // A group's entry counts and totals every expense in it, so the rows unchecked inside it come off both
     const rowsExcludedFromGroupClaims = getRowsExcludedFromGroupClaims(selectedTransactions, excludedTransactions, areAllMatchingItemsSelected);
-    const selectedExpenseCount = getTransactionCount(selectedTransactionsKeys, selectedTransactions, currentSearchResults?.data) - Object.keys(rowsExcludedFromGroupClaims).length;
+    const selectedExpenseCount =
+        getTransactionCount(selectedTransactionsKeys, selectedTransactions, currentSearchResults?.data) - getExcludedRowCount(rowsExcludedFromGroupClaims, currentSearchResults?.data);
     // The Reports footer is also expense-based, so excluding one report removes each of its child expenses here.
     const excludedExpenseCount = isExpenseType || isReportsSearch ? getTransactionCount(excludedTransactionsKeys, excludedTransactions, currentSearchResults?.data) : 0;
 
@@ -295,7 +297,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         excludedReportCount = count;
     }
 
-    // Expenses unchecked out of a selected group, which the group's own figures still count, so the total takes each one off once
+    // Expenses unchecked out of a selected group, which the group's own figures still count
     const uncheckedRowsOfGroups = {...getUncheckedRowsOfGroupEntries(selectedTransactions), ...rowsExcludedFromGroupClaims};
     // Individually-selected transactions (loose rows in a grouped view, or every row on a flat search), and the expenses unchecked out of groups, which are
     // converted the same way so their figures can come off the groups' converted totals.
@@ -397,7 +399,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         Object.entries(currentSearchResults?.data ?? {}).some(
             ([key, group]) => isGroupEntry(key) && !!group && typeof group === 'object' && 'isCashBack' in group && !!group.isCashBack && !selectedTransactions[key],
         );
-    // Shared groups add up to more than they hold, and exclusions without Select all are already off the selection's figures, so neither can use the whole search's.
+    // Shared groups add up to more than they hold, and exclusions are already off the selection's figures, so neither can use the search's own.
     const areAllSelectedForFooter =
         areAllMatchingItemsSelected ||
         (!sharedGroupUnion &&

@@ -265,13 +265,6 @@ function getRestrictedPolicyID(
         );
 }
 
-/** The expenses unchecked out of the selected groups checked while collapsed, which a group's filter would still match. */
-function getUncheckedTransactionIDs(selectedTransactions: SelectedTransactions): string[] {
-    return Object.values(getUncheckedRowsOfGroupEntries(selectedTransactions))
-        .map((transaction) => transaction.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
-}
-
 /**
  * The violation names the search's own `violation:` filter allows.
  *
@@ -1086,16 +1079,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const {isGroupExport, transactionIDList, excludedTransactionIDList: groupClaimExclusionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
-            // The server refuses exclusions with the group flag, and without that flag the expenses checked on their own would replace the group's query
-            if (groupClaimExclusionIDList.length > 0 && transactionIDList.length > 0) {
-                showDecisionModal({
-                    title: translate('common.downloadFailedTitle'),
-                    prompt: translate('common.downloadFailedMixedGroupSelectionDescription'),
-                    secondOptionText: translate('common.buttonConfirm'),
-                });
-                return;
-            }
+            const {isGroupExport, transactionIDList, excludedTransactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
             let didFail = false;
             const reportIDList = selectedReports.length > 0 ? selectedReportIDs : selectedTransactionReportIDs;
             const queryJSONToExport = isGroupExport && queryJSON ? addSelectedGroupsFilter(queryJSON, selectedTransactions, currentSearchResults?.data) : queryJSON;
@@ -1105,8 +1089,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
             const exportParameters = getCSVExportParameters(isBasicExport, queryJSONToExport);
             const searchViolationNameList = isGroupExport && transactionIDList.length > 0 && queryJSON?.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? getSearchViolationNames(queryJSON) : [];
-            // The groups' filter still matches the expenses unchecked out of the groups checked while collapsed, so they are left out by ID
-            const excludedTransactionIDList = isGroupExport ? [...groupClaimExclusionIDList, ...getUncheckedTransactionIDs(selectedTransactions)] : [];
             await exportSearchItemsToCSV(
                 {
                     jsonQuery: exportParameters.jsonQuery,
@@ -1116,7 +1098,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isBasicExport: exportParameters.isBasicExport,
                     exportColumnLabels: exportParameters.exportColumnLabels,
                     exportName,
-                    isGroupExport: isGroupExport && groupClaimExclusionIDList.length === 0,
+                    isGroupExport,
                     isGroupsOnly,
                     searchViolationNameList,
                 },
@@ -1138,7 +1120,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             showOfflineModal,
             showDownloadErrorModal,
             showEmptyReportsDownloadErrorModal,
-            showDecisionModal,
             areAllMatchingItemsSelected,
             queryJSON,
             selectedReports,
@@ -2244,7 +2225,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // A template export can't leave expenses out, which Select all with unchecked expenses and a group with expenses unchecked out of it both need
             const shouldHideTemplateExports =
                 ((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0) ||
-                getUncheckedTransactionIDs(selectedTransactions).length > 0;
+                !isEmptyObject(getUncheckedRowsOfGroupEntries(selectedTransactions));
             const availableCustomTemplates = shouldHideTemplateExports
                 ? customTemplates.filter((template) => template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV)
                 : customTemplates;

@@ -1828,19 +1828,19 @@ describe('useSearchBulkActions - export options', () => {
             // When the user exports the current view
             getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
 
-            // Then the group goes out as a filter with the row excluded, and without the group flag, which the server refuses alongside an exclusion
+            // Then the group goes out as a filter with the row excluded
             await waitFor(() => {
                 expect(exportSearchItemsToCSV).toHaveBeenCalled();
             });
             const {isGroupExport, transactionIDList, excludedTransactionIDList, query} = getLastCSVExportParameters();
-            expect(isGroupExport).toBe(false);
+            expect(isGroupExport).toBe(true);
             expect(transactionIDList).toEqual([]);
             expect(excludedTransactionIDList).toEqual(['tx2']);
             expect(JSON.stringify(query)).toContain('Travel');
         });
 
-        it('explains why nothing downloads rather than leaving the row in when an expense of another group is checked as well', async () => {
-            // Given an expense of another group checked on its own as well, which no current-view export can send next to an exclusion
+        it('exports the group less that row together with an expense of another group that is checked as well', async () => {
+            // Given an expense of another group checked on its own as well
             mockSelectedTransactions = {...mockSelectedTransactions, tx3: makeSelectedTransaction()};
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
             await waitFor(() => {
@@ -1850,13 +1850,15 @@ describe('useSearchBulkActions - export options', () => {
             // When the user exports the current view
             getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
 
-            // Then nothing is exported, and the message says the two can't go in one file rather than asking for a retry that would fail the same way
+            // Then one request carries both, with the group flag, since without it the server exports the listed expense in place of the group
             await waitFor(() => {
-                expect(mockShowDecisionModal).toHaveBeenCalledWith(
-                    expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedMixedGroupSelectionDescription'}),
-                );
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
             });
-            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+            const {isGroupExport, transactionIDList, excludedTransactionIDList, query} = getLastCSVExportParameters();
+            expect(isGroupExport).toBe(true);
+            expect(transactionIDList).toEqual(['tx3']);
+            expect(excludedTransactionIDList).toEqual(['tx2']);
+            expect(JSON.stringify(query)).toContain('Travel');
         });
 
         it('sends the row as an exclusion of a template export', async () => {
@@ -1945,24 +1947,16 @@ describe('useSearchBulkActions - export options', () => {
             expect(excludedTransactionIDList).toEqual(['tx2']);
         });
 
-        it('explains why nothing downloads when an expense is checked on its own as well, rather than taking the row in', async () => {
-            // Given an expense of another group checked on its own as well, which no current-view export can send next to an exclusion
+        it('still leaves the row out when an expense is checked on its own as well', async () => {
+            // Given an expense of another group checked on its own as well
             mockSelectedTransactions = {...mockSelectedTransactions, tx4: makeSelectedTransaction()};
-            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
-            await waitFor(() => {
-                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
-            });
 
             // When the user exports the current view
-            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+            const {transactionIDList, excludedTransactionIDList} = await exportCurrentView();
 
-            // Then nothing is exported and the message says why, since dropping the exclusion could export the row the user unchecked
-            await waitFor(() => {
-                expect(mockShowDecisionModal).toHaveBeenCalledWith(
-                    expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedMixedGroupSelectionDescription'}),
-                );
-            });
-            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+            // Then the export adds that expense and leaves the row out, since dropping the exclusion could export the row the user unchecked
+            expect(transactionIDList).toEqual(['tx4']);
+            expect(excludedTransactionIDList).toEqual(['tx2']);
         });
     });
 

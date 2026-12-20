@@ -3202,6 +3202,19 @@ describe('Lazily loaded group selection', () => {
                         result.current.excludedTransactions,
                     ).excludedTransactionIDList;
 
+                async function shiftClickRow(result: ReturnType<typeof renderSelection>['result'], row: TransactionListItemType) {
+                    await act(async () => {
+                        result.current.toggle(row, undefined, true);
+                        await waitForBatchedUpdatesWithAct();
+                    });
+                }
+
+                function readSelectionCount(result: ReturnType<typeof renderSelection>['result']) {
+                    const mergedSelection = mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, searchData, false);
+                    expect(Object.keys(mergedSelection)).toEqual([groupKey]);
+                    return 5 - Object.keys(getRowsExcludedFromGroupClaims(mergedSelection, result.current.excludedTransactions, false)).length;
+                }
+
                 it('takes only that row out of the header check, which keeps standing for the rows not loaded yet', async () => {
                     pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
                     const {result} = renderSelection(PagingWrapper);
@@ -3267,6 +3280,61 @@ describe('Lazily loaded group selection', () => {
                     expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
                     expect(result.current.excludedTransactions).toEqual({});
                     expect(readGroupCheckbox(result, groupKey, firstPage, 5)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
+                });
+
+                it('keeps the header check when a shift+click range shrinks, taking only the rows it gives back out of it', async () => {
+                    const thirdRow = buildChild(6, '6', groupKey);
+                    const loadedRows = [...firstPage, thirdRow];
+                    pagingGroup = {...buildCategoryGroup(groupKey, loadedRows), count: 5};
+                    const {result} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with three rows loaded, checked from its header, then the third row unchecked and a range from it up to the first, which checks it again
+                    await act(async () => {
+                        expandGroup(result, groupKey, loadedRows);
+                        await waitForBatchedUpdatesWithAct();
+                    });
+                    await pressHeader(result, loadedRows);
+                    await pressRow(result, thirdRow);
+                    await shiftClickRow(result, firstRow);
+                    expect(readSelectionCount(result)).toBe(5);
+
+                    // When the second row is shift+clicked, so the range gives the first row back
+                    await shiftClickRow(result, secondRow);
+
+                    // Then only the first row is taken out of the check, which still stands for the rows not loaded yet
+                    expect(result.current.selectedTransactions[firstRow.keyForList]).toBeUndefined();
+                    expect(Object.keys(result.current.excludedTransactions)).toEqual([firstRow.keyForList]);
+                    expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
+                    expect(result.current.selectedTransactions[thirdRow.keyForList]?.isSelectedViaGroup).toBe(true);
+                    expect(readGroupCheckbox(result, groupKey, loadedRows, 5)).toEqual({isSelectAllChecked: false, isIndeterminate: true});
+                    expect(readSelectionCount(result)).toBe(4);
+
+                    // And extending the range over it again puts it back under the check
+                    await shiftClickRow(result, firstRow);
+                    expect(result.current.excludedTransactions).toEqual({});
+                    expect(readSelectionCount(result)).toBe(5);
+                });
+
+                it('selects exactly the range when a shift+click narrows the block the header checked', async () => {
+                    const thirdRow = buildChild(6, '6', groupKey);
+                    const loadedRows = [...firstPage, thirdRow];
+                    pagingGroup = {...buildCategoryGroup(groupKey, loadedRows), count: 5};
+                    const {result} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with three rows loaded, checked from its header, which leaves the whole block to be narrowed
+                    await act(async () => {
+                        expandGroup(result, groupKey, loadedRows);
+                        await waitForBatchedUpdatesWithAct();
+                    });
+                    await pressHeader(result, loadedRows);
+
+                    // When the second row is shift+clicked
+                    await shiftClickRow(result, secondRow);
+
+                    // Then only the first two rows stay selected, since the rows not loaded yet sit past the end of the range
+                    expect(Object.keys(result.current.selectedTransactions).sort()).toEqual([firstRow.keyForList, secondRow.keyForList].sort());
+                    expect(result.current.selectedTransactions[firstRow.keyForList]?.isSelectedViaGroup).toBe(false);
+                    expect(result.current.excludedTransactions).toEqual({});
                 });
 
                 it('keeps the row out when a refresh brings back the first page, rather than reading it as an expense that joined', async () => {
@@ -3442,19 +3510,6 @@ describe('Lazily loaded group selection', () => {
                         await pressRow(result, thirdRow);
                     }
 
-                    async function shiftClickRow(result: ReturnType<typeof renderSelection>['result'], row: TransactionListItemType) {
-                        await act(async () => {
-                            result.current.toggle(row, undefined, true);
-                            await waitForBatchedUpdatesWithAct();
-                        });
-                    }
-
-                    function readSelectionCount(result: ReturnType<typeof renderSelection>['result']) {
-                        const mergedSelection = mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, searchData, false);
-                        expect(Object.keys(mergedSelection)).toEqual([groupKey]);
-                        return 5 - Object.keys(getRowsExcludedFromGroupClaims(mergedSelection, result.current.excludedTransactions, false)).length;
-                    }
-
                     it('keeps the other unchecked rows out when a shift+click range checks rows again', async () => {
                         pagingGroup = {...buildCategoryGroup(groupKey, loadedRows), count: 5};
                         const {result} = renderSelection(PagingWrapper);
@@ -3562,6 +3617,27 @@ describe('Lazily loaded group selection', () => {
                         await refreshRows(rerender, []);
 
                         // Then the check ends, so the new expense, which nobody checked, is neither counted nor exported, and the exclusions end with it
+                        expect(result.current.selectedTransactions).toEqual({});
+                        expect(result.current.excludedTransactions).toEqual({});
+                    });
+
+                    it('ends the check when the first refresh since the last row was unchecked already brings the new expense', async () => {
+                        pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                        pagingGroup = {...buildCategoryGroup(groupKey, loadedRows), count: 5};
+                        const {result, rerender} = renderSelection(PagingWrapper);
+
+                        // Given every loaded row unchecked, so the group's own entry holds the check, and no refresh has rebuilt that entry yet
+                        await uncheckEveryLoadedRow(result);
+                        expect(result.current.selectedTransactions[groupKey]?.isSelected).toBe(true);
+
+                        // When an expense joins the group while it lists none of its rows
+                        const searchDataAfterJoin: SearchResultDataType = {};
+                        searchDataAfterJoin[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count: 6, total: 600, currency: CONST.CURRENCY.USD};
+                        pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataAfterJoin};
+                        pagingGroup = {...pagingGroup, count: 6};
+                        await refreshRows(rerender, []);
+
+                        // Then the check ends with its exclusions, since the new expense, which nobody checked, would otherwise be counted and exported
                         expect(result.current.selectedTransactions).toEqual({});
                         expect(result.current.excludedTransactions).toEqual({});
                     });

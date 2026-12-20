@@ -220,7 +220,7 @@ function ExpenseGroupedSearchView({
     const groupItems = data.filter(isTransactionGroupListItemType);
     const flattenedTransactions = groupItems.flatMap((item) => item.transactions);
     const emptyReports = groupItems.filter((item) => item.transactions.length === 0 && !!item.keyForList);
-    // A group with rows selected under its own key stands for the rows it has not loaded, so they count as one more item on both sides and the page reads partly checked, not full
+    // A group selected under its own key stands for its unloaded rows, so it counts as one more item and the page reads partly checked
     const groupsSelectedWithRowsCount = groupItems.filter((item) => item.transactions.length > 0 && isRowSelected(item.keyForList, selectedTransactions)).length;
     const selectedItemsLength =
         flattenedTransactions.reduce((acc, item) => acc + (isRowSelected(item.keyForList, selectedTransactions) ? 1 : 0), 0) +

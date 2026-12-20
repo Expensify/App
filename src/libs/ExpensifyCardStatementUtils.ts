@@ -124,7 +124,7 @@ function getSelectedSettlementGroups(
         return [];
     }
 
-    // A settlement checked from its header keeps its group key while an expense unchecked from that check is excluded, so it is only partly selected
+    // A settlement with an expense unchecked from its header check keeps its group key, though it is only partly selected
     const groupKeysWithExcludedTransactions = new Set<string>();
     for (const [key, exclusion] of Object.entries(excludedTransactions)) {
         if (!key.startsWith(CONST.SEARCH.GROUP_PREFIX) && exclusion?.groupKey?.startsWith(CONST.SEARCH.GROUP_PREFIX)) {

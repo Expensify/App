@@ -271,6 +271,23 @@ describe('SearchBulkActionsButton all-matching count', () => {
         expect(getBarProps()).toEqual({selectedCount: 691, isSelectedCountLoading: false});
     });
 
+    it('takes no more than a group holds off the count when its unchecked rows outnumber it', () => {
+        // Given two checked groups, where three rows were unchecked from the first before its count fell to two, and the second holds ten
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
+        const otherGroupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_08`;
+        mockAreAllMatchingItemsSelected = false;
+        mockSearchData = {[groupKey]: {count: 2, total: 200, currency: CONST.CURRENCY.USD}, [otherGroupKey]: {count: 10, total: 1000, currency: CONST.CURRENCY.USD}};
+        mockSelectedTransactions = {[groupKey]: makeTransaction(), [otherGroupKey]: makeTransaction()};
+        const uncheckedRow = {...makeTransaction(), groupKey, isSelectedViaGroup: true};
+        mockExcludedTransactions = {tx1: uncheckedRow, tx2: uncheckedRow, tx3: uncheckedRow};
+
+        // When the bar shows that selection
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then the first group counts as zero, so the count is never negative and the second group keeps all ten of its expenses
+        expect(getBarProps()).toEqual({selectedCount: 10, isSelectedCountLoading: false});
+    });
+
     it('subtracts one expense for a row excluded from Select all after its group was checked through the header', () => {
         // Given Select all with one row unchecked, which still carries the claim of the header that checked it
         const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;

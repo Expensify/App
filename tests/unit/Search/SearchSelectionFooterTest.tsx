@@ -419,6 +419,24 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 691, total: 12890, currency: CONST.CURRENCY.USD}));
         });
 
+        it('takes no more than a group holds off the count when its unchecked rows outnumber it', async () => {
+            // Given two checked groups, where three rows were unchecked from the first before its count fell to two, and the second holds ten
+            const otherGroupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_08`;
+            mockCurrentSearchResults.current = {
+                data: {[groupKey]: {count: 2, total: 200, currency: CONST.CURRENCY.USD}, [otherGroupKey]: {count: 10, total: 1000, currency: CONST.CURRENCY.USD}},
+            };
+            mockSelectedTransactions.current = {[groupKey]: buildSelectedTransaction(CONST.CURRENCY.USD), [otherGroupKey]: buildSelectedTransaction(CONST.CURRENCY.USD)};
+            const uncheckedRow = {...buildSelectedTransaction(CONST.CURRENCY.USD), groupKey, isSelectedViaGroup: true};
+            mockExcludedTransactions.current = {transaction1: uncheckedRow, transaction2: uncheckedRow, transaction3: uncheckedRow};
+
+            // When the footer shows that selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 14, 1400)} />);
+            await waitForBatchedUpdates();
+
+            // Then the first group counts as zero, so the count is never negative and the second group keeps all ten of its expenses
+            expect(mockCapturedFooterProps.current?.count).toBe(10);
+        });
+
         it('takes the row off a total converted to another currency', async () => {
             // Given converted figures for the group and the row, each matching its source
             await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
