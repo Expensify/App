@@ -31,7 +31,7 @@ import wrapOnyxWithWaitForBatchedUpdates from '../../utils/wrapOnyxWithWaitForBa
 jest.mock('@hooks/useKeyboardShortcut');
 
 // Exercise the web list's keyboard handling rather than the native list chosen by Jest's resolver.
-jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.tsx'));
+jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.web.tsx'));
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({

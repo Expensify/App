@@ -106,12 +106,15 @@ function updateSplitTransactionsFromSplitExpensesFlow(params: UpdateSplitTransac
     if (isSearchPageTopmostFullScreenRoute || !params.transactionReport?.parentReportID) {
         // Returns to Search, not the expense report, so rail flags would sit unconsumed and highlight stale rows the
         // next time that report is opened from the Inbox.
-        updateSplitTransactions({...splitWriteParams, shouldFlagNewSplitsForReportTable: false});
-        if (isSearchPageTopmostFullScreenRoute && !isReverseSplitOperation) {
-            signalExpenseAddedGrowl(getNewSplitTransactionIDs().at(-1), CONST.SEARCH.DATA_TYPES.EXPENSE);
-        }
+        const growlTransactionID = isSearchPageTopmostFullScreenRoute && !isReverseSplitOperation ? getNewSplitTransactionIDs().at(-1) : undefined;
+        updateSplitTransactions({...splitWriteParams, shouldFlagNewSplitsForReportTable: false, growlTransactionID});
+        signalExpenseAddedGrowl(growlTransactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
 
-        if (!isSelfDMSplit) {
+        // Going back to the super wide RHP would land on the report this save empties and deletes, for example a
+        // single-expense table opened from Spend, so close the whole modal and leave the user on Search instead.
+        if (isLastTransactionInReport && !!expenseReportID && Navigation.getTopmostSuperWideRHPReportID() === expenseReportID) {
+            Navigation.dismissModal();
+        } else if (!isSelfDMSplit) {
             Navigation.navigateBackToLastSuperWideRHPScreen();
         }
 
