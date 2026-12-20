@@ -1474,7 +1474,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     );
                 } else if (isReimbursementQueuedAction(reportAction)) {
                     // Match ReimbursementQueuedContent, which names the parent report's owner when the action is in a thread.
-                    const queuedPaymentReport = isChatThread(report) ? getReportOrDraftReport({reportID: report?.parentReportID}) : report;
+                    const queuedPaymentReport = isChatThread(report) ? getReportOrDraftReport({reportID: report?.parentReportID, reportDraft: {}}) : report;
                     setClipboardText(getReimbursementQueuedActionMessage({reportAction, translate, formatPhoneNumber, report: queuedPaymentReport, shouldUseShortDisplayName: false}));
                 } else if (isActionableMentionWhisper(reportAction)) {
                     const targetAccountIDs = getOriginalMessage(reportAction)?.inviteeAccountIDs;
@@ -1985,7 +1985,7 @@ const ContextMenuActions: ContextMenuAction[] = [
 
             // Hide Delete for per-diem expense split children in selfDM — users must edit the
             // splits instead (matches the secondary "More" menu behavior).
-            const chatReport = getReportOrDraftReport({reportID: reportIDParam});
+            const chatReport = getReportOrDraftReport({reportID: reportIDParam, reportDraft: {}});
             if (isSelfDM(chatReport) && iouTransaction) {
                 const originalTransaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${iouTransaction.comment?.originalTransactionID}`];
                 if (isExpenseSplit(iouTransaction, originalTransaction) && isPerDiemRequest(originalTransaction ?? iouTransaction)) {

@@ -1297,6 +1297,8 @@ type GetReportOrDraftReportParams = {
      * The report's REPORT_DRAFT entry. Pass an empty object to mean "checked, this report has no draft".
      * Only the chats of a workspace that is still being created and the optimistic chats of the share flow are ever
      * written to REPORT_DRAFT, so an expense report, an IOU report or a transaction thread always passes an empty object.
+     * Neither of those writers creates report actions, so a reportID read off a report action, or out of a search
+     * snapshot that the server built, is never a draft either and also passes an empty object.
      */
     // TODO: Remove optional (?) once all callers are updated in follow-up PRs of https://github.com/Expensify/App/issues/66414
     reportDraft?: OnyxEntry<Report> | EmptyObject;
@@ -3223,7 +3225,7 @@ function getChildReportNotificationPreference(reportAction: OnyxInputOrEntry<Rep
         return childReportNotificationPreference;
     }
 
-    const childReport = getReportOrDraftReport({reportID: reportAction?.childReportID});
+    const childReport = getReportOrDraftReport({reportID: reportAction?.childReportID, reportDraft: {}});
     if (childReport) {
         return getReportNotificationPreference(childReport);
     }
@@ -3370,7 +3372,7 @@ function isMoneyRequestReportEligibleForMerge(
     currentUserAccountID?: number,
     allowReportApprovedForAdmin?: boolean,
 ): boolean {
-    const report = typeof reportOrReportID === 'string' ? getReportOrDraftReport({reportID: reportOrReportID}) : reportOrReportID;
+    const report = typeof reportOrReportID === 'string' ? getReportOrDraftReport({reportID: reportOrReportID, reportDraft: {}}) : reportOrReportID;
 
     if (!isExpenseReport(report)) {
         return false;
@@ -3852,7 +3854,7 @@ function getIOUReportActionWithBadge({
         }
         // Prefer the report from the fresh `allReports` snapshot (when supplied by the reportAttributes derived value)
         // over the module-level Onyx cache, which can be stale mid-recompute and surface a deleted report's badge.
-        const iouReport = getReportOrDraftReport({reportID: action.childReportID, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`]});
+        const iouReport = getReportOrDraftReport({reportID: action.childReportID, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`], reportDraft: {}});
 
         // A report deleted offline still lives in Onyx (pendingFields.preview === DELETE) until the queue flushes,
         // so skip it here — otherwise its preview keeps surfacing a stale "Mark as done"/action badge in the LHN.
@@ -4158,7 +4160,7 @@ function canDeleteReportAction(
     cardList: OnyxEntry<CardList>,
     isReportArchived = false,
 ): boolean {
-    const report = getReportOrDraftReport({reportID});
+    const report = getReportOrDraftReport({reportID, reportDraft: {}});
     const isActionOwner = reportAction?.actorAccountID === currentUserAccountID;
     const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`] ?? undefined;
 
@@ -12636,12 +12638,12 @@ function canFlagReportAction(reportAction: OnyxInputOrEntry<ReportAction>, repor
         return false;
     }
 
-    let report = getReportOrDraftReport({reportID});
+    let report = getReportOrDraftReport({reportID, reportDraft: {}});
 
     // If the childReportID exists in reportAction and is equal to the reportID,
     // the report action being evaluated is the parent report action in a thread, and we should get the parent report to evaluate instead.
     if (reportAction?.childReportID?.toString() === reportID?.toString()) {
-        report = getReportOrDraftReport({reportID: report?.parentReportID});
+        report = getReportOrDraftReport({reportID: report?.parentReportID, reportDraft: {}});
     }
 
     return !!(

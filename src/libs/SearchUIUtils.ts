@@ -2277,7 +2277,7 @@ function getChatReportForBulkPay(
         return undefined;
     }
 
-    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
+    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID, reportDraft: {}});
 }
 
 /**
@@ -2711,7 +2711,7 @@ function getTaskSections(
             const formattedAssignee = temporaryGetDisplayNameOrDefault({passedPersonalDetails: assignee, translate, formatPhoneNumber});
             const formattedCreatedBy = temporaryGetDisplayNameOrDefault({passedPersonalDetails: createdBy, translate, formatPhoneNumber});
 
-            const report = getReportOrDraftReport({reportID: taskItem.reportID}) ?? taskItem;
+            const report = getReportOrDraftReport({reportID: taskItem.reportID, reportDraft: {}}) ?? taskItem;
             const parentReport = getSearchRowReport(data, taskItem.parentReportID);
 
             const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName ?? '', {accountIDToName}));
@@ -2944,8 +2944,8 @@ function getReportActionsSections(
                 const reportID = reportIDFromKey;
                 const from = reportAction.accountID ? (data.personalDetailsList?.[reportAction.accountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
                 const report =
-                    getReportOrDraftReport({reportID}) ??
-                    getReportOrDraftReport({reportID: reportAction.reportID}) ??
+                    getReportOrDraftReport({reportID, reportDraft: {}}) ??
+                    getReportOrDraftReport({reportID: reportAction.reportID, reportDraft: {}}) ??
                     data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ??
                     data[`${ONYXKEYS.COLLECTION.REPORT}${reportAction.reportID}`] ??
                     {};

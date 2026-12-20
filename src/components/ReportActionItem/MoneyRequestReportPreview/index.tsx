@@ -279,7 +279,7 @@ function MoneyRequestReportPreview({
         }
         let childReportID = transactionIOUAction?.childReportID ?? transaction.transactionThreadReportID;
         if (childReportID) {
-            const existingThread = getReportOrDraftReport({reportID: childReportID});
+            const existingThread = getReportOrDraftReport({reportID: childReportID, reportDraft: {}});
             if (existingThread && !existingThread.reportID) {
                 return undefined;
             }

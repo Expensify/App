@@ -6,6 +6,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import {convertToDisplayStringWithoutCurrencyForLocale} from '@libs/CurrencyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {
+    getChatReportForBulkPay,
     getDateDisplayValue,
     getSections,
     getSortedTransactionData,
@@ -16,12 +17,17 @@ import {
 
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
+import type {Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
+
+import Onyx from 'react-native-onyx';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createMock from '../../utils/createMock';
 import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const localeCompare = (a: string, b: string) => a.localeCompare(b);
 const translate: LocalizedTranslate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>) => {
@@ -155,6 +161,35 @@ describe('SearchUIUtils', () => {
         expect(monthSection.transactionsQueryJSON).toMatchObject({
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+        });
+    });
+
+    describe('getChatReportForBulkPay', () => {
+        beforeAll(() => {
+            Onyx.init({keys: ONYXKEYS});
+            return waitForBatchedUpdates();
+        });
+
+        afterAll(() => Onyx.clear());
+
+        it('ignores the REPORT_DRAFT collection when resolving the chat of a report being paid', async () => {
+            // Given a chat that exists only in REPORT_DRAFT, and an expense report that points at it. Only the chats of
+            // a workspace still being created and the share flow's optimistic chats are ever written to REPORT_DRAFT,
+            // and a search row comes from the server, so the chat behind one is never still a draft.
+            const draftOnlyChatReportID = '66414';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${draftOnlyChatReportID}`, {
+                reportID: draftOnlyChatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
+            await waitForBatchedUpdates();
+
+            // When bulk pay resolves that chat with neither a search snapshot nor a loaded report to read it from
+            const iouReport = {reportID: '66415', chatReportID: draftOnlyChatReportID} as Report;
+            const chatReport = getChatReportForBulkPay(iouReport, undefined, undefined, undefined);
+
+            // Then nothing resolves, because the lookup no longer falls back to the REPORT_DRAFT collection
+            // (https://github.com/Expensify/App/issues/66414)
+            expect(chatReport).toBeUndefined();
         });
     });
 
