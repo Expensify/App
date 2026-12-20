@@ -2,6 +2,7 @@ import {isConnectionInProgress} from '@libs/actions/connections';
 import {getDomainsWithErrors, hasPendingDomainAdminRequestsToReview} from '@libs/DomainUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {
+    canCurrentUserWriteAccounting,
     getPoliciesToCheckForErrors,
     getUberConnectionErrorDirectlyFromPolicy,
     isPolicyAdmin,
@@ -27,6 +28,7 @@ import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
+import {loadedMembersPolicyIDsSelector} from '@selectors/Policy';
 import {accountIDSelector, emailSelector} from '@selectors/Session';
 
 import useCardFeedErrors from './useCardFeedErrors';
@@ -56,7 +58,7 @@ const POLICY_ONLY_CHECKS = [
     {name: 'employeeListError', check: shouldShowEmployeeListError},
     {name: 'reimbursementExportError', check: (policy: Policy) => shouldShowReimbursableExportDestinationAccountError(policy)},
     {name: 'uberCredentialsError', check: getUberConnectionErrorDirectlyFromPolicy},
-    {name: 'mergeHRSetupNeeded', check: (policy: Policy) => isPolicyAdmin(policy) && isMergeHRCompleteSetupNeeded(policy)},
+    {name: 'mergeHRSetupNeeded', check: (policy: Policy) => canCurrentUserWriteAccounting(policy) && isMergeHRCompleteSetupNeeded(policy)},
 ] as const satisfies ReadonlyArray<{name: string; check: (policy: Policy) => boolean}>;
 
 type PolicyOnlyCheck = TupleToUnion<typeof POLICY_ONLY_CHECKS>['name'];
@@ -64,7 +66,7 @@ type PolicyOnlyCheck = TupleToUnion<typeof POLICY_ONLY_CHECKS>['name'];
 type PolicyCheckResults = {
     failedChecks: readonly PolicyOnlyCheck[];
 
-    /** Sync and HR connection errors also depend on sync progress, so they're checked each time the indicator selector runs, but only an admin's connected policy can have one */
+    /** Sync and HR connection errors also depend on sync progress, so they're checked each time the indicator selector runs, but only a connected policy where the user can write accounting can have one */
     canHaveConnectionError: boolean;
 };
 
@@ -79,7 +81,7 @@ function getPolicyCheckResults(policy: Policy): PolicyCheckResults {
     const failedChecks: PolicyOnlyCheck[] = POLICY_ONLY_CHECKS.filter(({check}) => check(policy)).map(({name}) => name);
     const results = {
         failedChecks: failedChecks.length > 0 ? failedChecks : NO_FAILED_CHECKS,
-        canHaveConnectionError: isPolicyAdmin(policy) && !isEmptyObject(policy.connections),
+        canHaveConnectionError: canCurrentUserWriteAccounting(policy) && !isEmptyObject(policy.connections),
     };
     checkResultsByPolicy.set(policy, results);
     return results;
@@ -166,7 +168,7 @@ function getPolicyIndicator(
             CONST.INDICATOR_STATUS.HAS_HR_CONNECTION_ERROR,
             () =>
                 policiesThatCanHaveConnectionErrors.find((cleanPolicy) =>
-                    shouldShowHRConnectionError(cleanPolicy, isConnectionInProgress(getConnectionSyncProgress(cleanPolicy), cleanPolicy), isPolicyAdmin(cleanPolicy)),
+                    shouldShowHRConnectionError(cleanPolicy, isConnectionInProgress(getConnectionSyncProgress(cleanPolicy), cleanPolicy), canCurrentUserWriteAccounting(cleanPolicy)),
                 ),
         ],
         [
@@ -196,21 +198,26 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const {isBetaEnabled} = usePermissions();
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const rulesByPolicyID = isMultipleApproversBetaEnabled ? groupRulesByPolicyID(allRules) : undefined;
+    const rulesByPolicyID = groupRulesByPolicyID(allRules);
+    const [loadedMembersPolicyIDs] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE, {selector: loadedMembersPolicyIDsSelector});
 
     // Building approval workflows is heavy on large accounts, so it runs in a selector and only reruns when its inputs change, not on every render
     const nonMemberApproverPolicyIDSelector = (policies: OnyxCollection<Policy>) =>
-        Object.values(policies ?? {}).find(
-            (policy) =>
-                shouldCheckPolicyForErrors(policy) &&
-                hasApprovalWorkflowWithNonMemberApprover({
-                    policy,
-                    currentUserLogin,
-                    // Rules only route the workflows under the beta, so they aren't used otherwise
-                    rules: rulesByPolicyID ? getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id) : undefined,
-                    isMultipleApproversBetaEnabled,
-                }),
-        )?.id;
+        Object.values(policies ?? {}).find((policy) => {
+            if (!shouldCheckPolicyForErrors(policy)) {
+                return false;
+            }
+            const approvalWorkflowRules = getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id);
+            return hasApprovalWorkflowWithNonMemberApprover({
+                policy,
+                currentUserLogin,
+                // Rules only route the workflows under the beta, so they aren't used otherwise
+                rules: isMultipleApproversBetaEnabled ? approvalWorkflowRules : undefined,
+                hasPolicyApprovalWorkflowRules: !isEmptyObject(approvalWorkflowRules),
+                isMultipleApproversBetaEnabled,
+                hasLoadedMembers: !!loadedMembersPolicyIDs?.[policy.id],
+            });
+        })?.id;
     const [nonMemberApproverPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: nonMemberApproverPolicyIDSelector});
 
     const hasPendingDomainAdminRequests = Object.entries(allDomains ?? {}).some(([key, domain]) =>

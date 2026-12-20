@@ -113,8 +113,9 @@ function TabSelectorBase<K extends string = string>({
                 // (equalWidth) divide their intrinsic content width instead of the viewport. Giving the content
                 // container a definite width lets the flex children split it evenly. Scoped to equalWidth so normal
                 // overflowing/scrollable tab rows are not constrained.
-                // The iOS tab bar container takes the content style, and the definite width stays here for equalWidth
-                contentContainerStyle={shouldTabBarTakeContentStyle ? equalWidth && styles.w100 : contentStyle}
+                // The iOS tab bar container takes the content style. flexGrow stays here so short rows still fill the
+                // viewport, and so does the definite width for equalWidth
+                contentContainerStyle={shouldTabBarTakeContentStyle ? [styles.flexGrow1, equalWidth && styles.w100] : contentStyle}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"

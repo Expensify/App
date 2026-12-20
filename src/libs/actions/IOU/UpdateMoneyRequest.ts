@@ -12,12 +12,12 @@ import {getChangedTagLevels} from '@libs/MerchantRuleSuggestionUtils';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
 import {hasDependentTags, isGroupPolicy, isTaxTrackingEnabled, isWorkflowApprover} from '@libs/PolicyUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import type {TransactionDetails} from '@libs/ReportUtils';
 import {
     buildOptimisticModifiedExpenseReportAction,
     getOutstandingChildRequest,
     getParsedComment,
-    getReportTransactions,
     getTransactionDetails,
     hasViolations as hasViolationsReportUtils,
     isExpenseOrBillReport,
@@ -404,6 +404,7 @@ function updateMoneyRequestBillable({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactionID: string | undefined;
@@ -426,6 +427,7 @@ function updateMoneyRequestBillable({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     if (!transactionID || !transactionThreadReport?.reportID) {
         return;
@@ -455,6 +457,7 @@ function updateMoneyRequestBillable({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_BILLABLE, params, onyxData);
     trackMerchantRuleSuggestion({
@@ -492,6 +495,7 @@ function updateMoneyRequestReimbursable({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactionID: string | undefined;
@@ -515,6 +519,7 @@ function updateMoneyRequestReimbursable({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     if (!transactionID || !transactionThreadReport?.reportID) {
         return;
@@ -545,6 +550,7 @@ function updateMoneyRequestReimbursable({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_REIMBURSABLE, params, onyxData);
     trackMerchantRuleSuggestion({
@@ -687,6 +693,7 @@ function updateMoneyRequestAttendees({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -710,6 +717,7 @@ function updateMoneyRequestAttendees({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         attendees,
@@ -737,6 +745,7 @@ function updateMoneyRequestAttendees({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     const {params, onyxData} = data;
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES, params, onyxData);
@@ -2165,8 +2174,9 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
 
     const transactionDetails = getTransactionDetails(updatedTransaction, undefined, allowNegative);
 
-    if (transactionDetails?.waypoints) {
-        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints as WaypointCollection);
+    // Skip serialization when waypoints are already a serialized string, otherwise stringifyWaypointsForAPI would turn each character into its own empty waypoint.
+    if (transactionDetails?.waypoints && typeof transactionDetails.waypoints !== 'string') {
+        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints);
     }
 
     const dataToIncludeInParams: Partial<TransactionDetails> = Object.fromEntries(Object.entries(transactionDetails ?? {}).filter(([key]) => key in transactionChanges));
@@ -2484,7 +2494,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     }
 
     if (Array.isArray(apiParams?.attendees)) {
-        apiParams.attendees = JSON.stringify(apiParams?.attendees);
+        // The API requires the email key even for external guests who have no email.
+        apiParams.attendees = JSON.stringify(apiParams.attendees.map((attendee) => ({...attendee, email: attendee.email ?? ''})));
     }
 
     // Clear out the error fields and loading states on success. Keep `routes`: the BE never returns it,
@@ -2808,8 +2819,9 @@ function getUpdateTrackExpenseParams(
         : null;
     const transactionDetails = getTransactionDetails(updatedTransaction);
 
-    if (transactionDetails?.waypoints) {
-        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints as WaypointCollection);
+    // Leave waypoints that are already a serialized string as they are, because stringifyWaypointsForAPI would turn each character into its own empty waypoint.
+    if (transactionDetails?.waypoints && typeof transactionDetails.waypoints !== 'string') {
+        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints);
     }
 
     const dataToIncludeInParams: Partial<TransactionDetails> = Object.fromEntries(Object.entries(transactionDetails ?? {}).filter(([key]) => key in transactionChanges));

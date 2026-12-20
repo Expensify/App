@@ -13,6 +13,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useEnvironment from '@hooks/useEnvironment';
 import useGetExpensifyCardFromReportAction from '@hooks/useGetExpensifyCardFromReportAction';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -20,7 +21,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportAction from '@hooks/useReportAction';
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportAttributes, {useDerivedIsEmptyReport, useReportName} from '@hooks/useReportAttributes';
 import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
@@ -48,7 +49,7 @@ import {
     chatIncludesChronosWithID,
     getHarvestOriginalReportID,
     getReportNameValuePairsCollection,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     isArchivedNonExpenseReport,
     isArchivedReport,
     isHarvestCreatedExpenseReport,
@@ -63,7 +64,7 @@ import {isAnonymousUser, signOutAndRedirectToSignIn} from '@userActions/Session'
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OriginalMessageIOU, ReportAction} from '@src/types/onyx';
+import type {ReportAction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -222,9 +223,7 @@ function BaseReportActionContextMenu({
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.TO)}`);
 
-    const sourceID = getSourceIDFromReportAction(reportAction);
-
-    const [download] = useOnyx(`${ONYXKEYS.COLLECTION.DOWNLOAD}${sourceID}`);
+    const isAttachmentDownloading = useIsAttachmentDownloading(getAttachmentSourceURLFromReportAction(reportAction));
 
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction?.childReportID}`);
     const [childReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAction?.childReportID}`);
@@ -246,7 +245,7 @@ function BaseReportActionContextMenu({
     const isChildReportArchived = useReportIsArchived(childReport?.reportID);
     const isParentReportArchived = useReportIsArchived(childReport?.parentReportID);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${childReport?.parentReportID}`);
-    const iouTransactionID = (getOriginalMessage(moneyRequestAction ?? reportAction) as OriginalMessageIOU | undefined)?.IOUTransactionID;
+    const iouTransactionID = getLinkedTransactionID(moneyRequestAction ?? reportAction);
     const [iouTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [iouTransactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [iouTransactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(iouTransaction?.reportID)}`);
@@ -298,7 +297,7 @@ function BaseReportActionContextMenu({
     const isHarvestReport = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
     const memberChangeLogReportActionMessage = isMemberChangeAction(reportAction) ? getOriginalMessage(reportAction) : undefined;
     const [memberChangeLogRoomReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(`${memberChangeLogReportActionMessage?.reportID}`)}`);
-    const derivedMemberChangeLogRoomReportName = useDerivedReportNameByReportID(memberChangeLogRoomReport?.reportID);
+    const derivedMemberChangeLogRoomReportName = useReportName(memberChangeLogRoomReport?.reportID);
     const memberChangeLogRoomReportName = getReportName(memberChangeLogRoomReport, derivedMemberChangeLogRoomReportName) || memberChangeLogReportActionMessage?.roomName;
 
     let filteredContextMenuActions = ContextMenuActions.filter(
@@ -369,7 +368,7 @@ function BaseReportActionContextMenu({
      * Checks if user is anonymous. If true and the action doesn't accept for anonymous user, hides the context menu and
      * shows the sign in modal. Else, executes the callback.
      */
-    const interceptAnonymousUser = (callback: () => void, isAnonymousAction = false) => {
+    const interceptAnonymousUser = (callback: () => void | Promise<void>, isAnonymousAction = false) => {
         if (isAnonymousUser(session) && !isAnonymousAction) {
             hideContextMenu(false, () => {
                 signOutAndRedirectToSignIn(session);
@@ -407,8 +406,7 @@ function BaseReportActionContextMenu({
         });
     };
 
-    // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-    const card = useGetExpensifyCardFromReportAction({reportAction: (reportAction ?? null) as ReportAction, policyID});
+    const card = useGetExpensifyCardFromReportAction({reportAction, policyID});
 
     // The popover is bottom docked only on small screens. Elsewhere it floats next to its anchor, away from the bottom edge.
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding && isSmallScreenWidth, style: wrapperStyle});
@@ -433,11 +431,14 @@ function BaseReportActionContextMenu({
                                 originalReportActions,
                                 reportIDToName,
                                 accountIDToName,
-                                // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
+                                // ContextMenuActionPayload.reportAction is typed ReportAction, but the menu can open without an action.
+                                // Making it optional means changing that type in ContextMenuActions.tsx and about 14 of its 24 menu callbacks that read reportAction.
+                                // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style, @typescript-eslint/no-unsafe-type-assertion
                                 reportAction: (reportAction ?? null) as ReportAction,
                                 reportID,
                                 originalReportID,
                                 report,
+                                oneTransactionThreadReport: lhnOneTransactionThreadReport,
                                 reportParentAction,
                                 selection,
                                 close: () => setShouldKeepOpen(false),
@@ -528,8 +529,8 @@ function BaseReportActionContextMenu({
                                     shouldPreventDefaultFocusOnPress={contextAction.shouldPreventDefaultFocusOnPress}
                                     onFocus={() => setFocusedIndex(index)}
                                     onBlur={() => (index === filteredContextMenuActions.length - 1 || index === 1) && setFocusedIndex(-1)}
-                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
-                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
+                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
+                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
                                     sentryLabel={contextAction.sentryLabel}
                                 />
                             );

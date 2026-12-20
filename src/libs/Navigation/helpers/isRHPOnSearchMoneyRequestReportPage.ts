@@ -1,10 +1,9 @@
 import {navigationRef} from '@libs/Navigation/Navigation';
-import type {RootNavigatorParamList, State} from '@libs/Navigation/types';
 
 import SCREENS from '@src/SCREENS';
 
 const isRHPOnSearchMoneyRequestReportPage = (): boolean => {
-    const rootState = navigationRef.getRootState() as State<RootNavigatorParamList> | undefined;
+    const rootState = navigationRef.getRootState();
     if (!rootState) {
         return false;
     }
