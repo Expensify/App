@@ -19,6 +19,7 @@ import {
     isArchivedNonExpenseReport,
     isCanceledTaskReport,
     isExpenseOrBillReport,
+    isExpenseReport,
     isHarvestCreatedExpenseReport,
     isInvoiceReport,
     isIOUReport,
@@ -71,6 +72,9 @@ function useReportActionsListRenderItem({
 
     const [reportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getStableReportSelector});
     const [chatReportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportStable?.chatReportID)}`, {selector: getStableReportSelector});
+
+    // A Pay someone thread shows its expense once that report moves to a workspace and becomes an expense report
+    const [isParentReportExpenseReport = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`, {selector: isExpenseReport});
     const reportsParentHierarchy = useReportsParentHierarchy(reportID);
     const isHarvestCreatedExpenseReportAction = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
     const isInvoiceLinkedToBill = isLinkedToBillSelector(reportNameValuePairs);
@@ -159,6 +163,7 @@ function useReportActionsListRenderItem({
                 isFirstVisibleReportAction={firstVisibleReportActionID === reportAction.reportActionID}
                 isLatestConciergeFeedbackAction={latestConciergeFeedbackActionIDs.includes(reportAction.reportActionID)}
                 reportsParentHierarchy={reportsParentHierarchy}
+                isParentReportExpenseReport={isParentReportExpenseReport}
                 shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                 isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReportAction}
                 shouldDisableContextMenuForConciergeDraft={shouldDisableContextMenuForConciergeDraft}
@@ -177,6 +182,7 @@ function useReportActionsListRenderItem({
         latestConciergeFeedbackActionIDs,
         expandedSystemMessageReportActionIDs,
         focusRequestedReportActionID,
+        isParentReportExpenseReport,
     ];
 
     return {renderItem, extraData};

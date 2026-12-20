@@ -7,7 +7,7 @@ import {navigationRef} from '@libs/Navigation/Navigation';
 
 import SCREENS from '@src/SCREENS';
 
-import {findFocusedRoute} from '@react-navigation/native';
+import {findFocusedRoute, useFocusEffect} from '@react-navigation/native';
 
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
@@ -43,6 +43,7 @@ describe('useMoneyRequestReportActiveTransactionIDs', () => {
     const mockClearActiveTransactionIDsForSource = jest.mocked(clearActiveTransactionIDsForSource);
     const mockGetActiveTransactionIDs = jest.mocked(getActiveTransactionIDs);
     const mockFindFocusedRoute = jest.mocked(findFocusedRoute);
+    const mockUseFocusEffect = jest.mocked(useFocusEffect);
     const mockGetRootState = jest.spyOn(navigationRef, 'getRootState');
 
     beforeEach(() => {
@@ -311,5 +312,84 @@ describe('useMoneyRequestReportActiveTransactionIDs', () => {
 
         // Then setActiveTransactionIDs should be called with the visual order, stamped with this report's source
         expect(mockSetActiveTransactionIDs).toHaveBeenCalledWith(transactionIDs, {source: CAROUSEL_SOURCE_FOR_REPORT});
+    });
+
+    describe('when a row press opens one of the expenses', () => {
+        const homeCarousel = {
+            ids: ['trans1', 'homeExpense2'],
+            descriptors: {homeExpense2: {reportID: 'r2', transaction: {...createRandomTransaction(2), transactionID: 'homeExpense2'}}},
+            source: 'home:recentlyAdded',
+            snapshotHash: null,
+        };
+        const rowTransactionIDs = ['trans1'];
+        const rowCarousel = {ids: rowTransactionIDs, descriptors: null, source: `reportRow:${REPORT_ID}`, snapshotHash: null};
+
+        // Runs the focus effect the hook registered last, as the screen does when the user is back on the report
+        const focusReport = () => {
+            const focusEffect = mockUseFocusEffect.mock.calls.at(-1)?.at(0);
+            focusEffect?.();
+        };
+
+        beforeEach(() => {
+            // Given a one-expense report opened from Home's "Recently added", whose list drives the report's arrows
+            mockFindFocusedRoute.mockReturnValue({name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, key: 'test-key'});
+            mockGetActiveTransactionIDs.mockReturnValue(homeCarousel);
+        });
+
+        it('should hand the carousel it replaced back once the report is focused again', () => {
+            // Given the report is open
+            const {result} = renderHook(() => useMoneyRequestReportActiveTransactionIDs(rowTransactionIDs, REPORT_ID));
+
+            // When a row press opens the expense with a carousel of only this report's rows, and the user then closes it
+            result.current(rowTransactionIDs);
+            mockGetActiveTransactionIDs.mockReturnValue(rowCarousel);
+            focusReport();
+
+            // Then Home's list drives the arrows again, so the report doesn't lose them after the expense closes
+            expect(mockSetActiveTransactionIDs).toHaveBeenCalledTimes(1);
+            expect(mockSetActiveTransactionIDs).toHaveBeenCalledWith(homeCarousel.ids, {source: homeCarousel.source, snapshotHash: undefined, descriptors: homeCarousel.descriptors});
+        });
+
+        it('should hand back the carousel the first press replaced when the row is pressed twice before the expense opens', () => {
+            // Given the report is open
+            const {result} = renderHook(() => useMoneyRequestReportActiveTransactionIDs(rowTransactionIDs, REPORT_ID));
+
+            // When the row is pressed again, like a double click, while the first press's list is already active, and
+            // the user then closes the expense
+            result.current(rowTransactionIDs);
+            mockGetActiveTransactionIDs.mockReturnValue(rowCarousel);
+            result.current(rowTransactionIDs);
+            focusReport();
+
+            // Then Home's list comes back, not the first press's list
+            expect(mockSetActiveTransactionIDs).toHaveBeenCalledTimes(1);
+            expect(mockSetActiveTransactionIDs).toHaveBeenCalledWith(homeCarousel.ids, {source: homeCarousel.source, snapshotHash: undefined, descriptors: homeCarousel.descriptors});
+        });
+
+        it('should NOT hand back the carousel when another screen has seeded it since the row press', () => {
+            // Given the report is open
+            const {result} = renderHook(() => useMoneyRequestReportActiveTransactionIDs(rowTransactionIDs, REPORT_ID));
+
+            // When a row press opens the expense, and another screen seeds its own list before the user is back
+            result.current(rowTransactionIDs);
+            mockGetActiveTransactionIDs.mockReturnValue({ids: ['other1', 'other2'], descriptors: null, source: 'search:1234', snapshotHash: 1234});
+            focusReport();
+
+            // Then that screen keeps the carousel, because it owns it now
+            expect(mockSetActiveTransactionIDs).not.toHaveBeenCalled();
+        });
+
+        it('should hand the carousel back only once', () => {
+            // Given the carousel was handed back after the user closed an expense opened from a row
+            renderHook(() => useMoneyRequestReportActiveTransactionIDs(rowTransactionIDs, REPORT_ID)).result.current(rowTransactionIDs);
+            mockGetActiveTransactionIDs.mockReturnValue(rowCarousel);
+            focusReport();
+
+            // When the report is focused again without another row press, e.g. after a modal over it closes
+            focusReport();
+
+            // Then the carousel isn't written again, so a carousel set since then is left alone
+            expect(mockSetActiveTransactionIDs).toHaveBeenCalledTimes(1);
+        });
     });
 });
