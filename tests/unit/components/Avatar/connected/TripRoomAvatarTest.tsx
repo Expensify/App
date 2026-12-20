@@ -12,6 +12,8 @@ import type {ViewStyle} from 'react-native';
 
 import React from 'react';
 
+import type mockOnyxWithLivePersonalDetails from '../../../../utils/mockOnyxWithLivePersonalDetails';
+
 const REPORT_ID = 'report123';
 const CHAT_REPORT_ID = 'chat123';
 const POLICY_ID = 'policy123';
@@ -55,21 +57,15 @@ jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (value: un
     return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
 });
 
-// `useReportWorkspaceIcon` reads the policy row through the unwrapped `useOnyx`, so that it stays live under
-// SearchScopeProvider. Serve it from the same map as the wrapper, otherwise the workspace icon falls back.
-jest.mock('react-native-onyx', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const actual = jest.requireActual('react-native-onyx');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    return {
-        ...actual,
-        __esModule: true,
-        useOnyx: (key: string, options?: {selector?: (value: unknown) => unknown}) => {
-            const value = mockOnyxData[key];
-            return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
-        },
-    };
-});
+// `useReportWorkspaceIcon` reads the policy row through the unwrapped `useOnyx` too, so that it stays live under
+// SearchScopeProvider. Serve it from the same map as the wrapper's mock, otherwise the workspace icon falls back.
+// This suite reads no personal details, hence the empty list.
+jest.mock('react-native-onyx', () =>
+    jest.requireActual<{default: typeof mockOnyxWithLivePersonalDetails}>('../../../../utils/mockOnyxWithLivePersonalDetails').default(
+        () => undefined,
+        () => mockOnyxData,
+    ),
+);
 
 jest.mock('@hooks/useStyleUtils', () => jest.fn(() => ({getContainerStyles: mockGetContainerStyles})));
 

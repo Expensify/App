@@ -85,8 +85,6 @@ function setNestedRHPStack() {
     };
 }
 
-const CURRENT_USER_ACCOUNT_ID = 1;
-
 describe('navigateToLinkedReportAction in the RHP', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});

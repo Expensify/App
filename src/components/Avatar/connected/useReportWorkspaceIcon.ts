@@ -11,7 +11,7 @@ import type {Icon} from '@src/types/onyx/OnyxCommon';
 
 import {policyAvatarFieldsSelector} from '@selectors/Policy';
 import {reportPolicyFieldsSelector} from '@selectors/Report';
-// eslint-disable-next-line no-restricted-imports -- Need the original useOnyx: the policy row must be read live, see the comment on the policy subscription below.
+// eslint-disable-next-line no-restricted-imports -- Need the original useOnyx for the live half of the policy read, see the comments on the two subscriptions below.
 import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 /** The report fields the workspace icon resolves from when the policy row can't provide them. */
@@ -30,9 +30,13 @@ function useReportWorkspaceIcon(report: WorkspaceIconReportFields | undefined): 
     const parentChatPolicyID = parentChat?.policyID === CONST.POLICY.ID_FAKE ? undefined : parentChat?.policyID;
     const reportPolicyID = report?.policyID === CONST.POLICY.ID_FAKE ? undefined : report?.policyID;
     const policyID = getNonEmptyStringOnyxID(parentChatPolicyID) ?? getNonEmptyStringOnyxID(reportPolicyID);
-    // Read live. A search snapshot carries the policy as it was when the search ran and is never patched, so under
-    // SearchScopeProvider `useOnyx` would keep serving a renamed workspace or a since-uploaded avatar's absence.
-    const [policy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
+    // Live first. A search snapshot carries the policy as it was when the search ran and is never patched, so under
+    // SearchScopeProvider the wrapper alone would keep serving a renamed workspace or a since-uploaded avatar's absence.
+    const [livePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
+    // The snapshot is the only source for a workspace whose row is not in the local `policy_` collection, so a search
+    // result from such a workspace keeps its name and avatar. Outside Search this reads the same live row.
+    const [snapshotPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
+    const policy = livePolicy ?? snapshotPolicy;
 
     // Without a policy row, the chat's carried fields come before the report's, which can hold stale values mid-move. '' (no name) falls through.
     const workspaceName = policy?.name || parentChat?.policyName || parentChat?.oldPolicyName || report?.policyName || report?.oldPolicyName || translate('workspace.common.unavailable');

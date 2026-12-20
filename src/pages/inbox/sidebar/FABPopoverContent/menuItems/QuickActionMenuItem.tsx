@@ -78,10 +78,12 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const policyChatForActivePolicyPolicyID = getNonEmptyStringOnyxID(policyChatForActivePolicy?.policyID);
 
     const [policyChatForActivePolicyPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyChatForActivePolicyPolicyID ?? CONST.POLICY.ID_FAKE}`);
-    // The row's workspace avatar needs this during render, so unlike the billing-restriction read in `onPress` it
-    // can't be deferred to a one-shot. `quickActionPolicy` is not a substitute: for a per-diem quick action it is
-    // keyed by `perDiemPolicyID` rather than the report's own policy.
-    const [quickActionReportPolicyForIcon] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${quickActionReportPolicyID ?? CONST.POLICY.ID_FAKE}`);
+    // The row's workspace avatar needs the report's own policy during render, so unlike the billing-restriction read
+    // in `onPress` it can't be deferred to a one-shot. `quickActionPolicy` already is that row for every quick action
+    // but per-diem, where it is keyed by `perDiemPolicyID`, so only that case costs a second subscription.
+    const isQuickActionPolicyTheReportPolicy = !quickActionReportPolicyID || quickActionReportPolicyID === quickActionPolicyID;
+    const [perDiemReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${isQuickActionPolicyTheReportPolicy ? CONST.POLICY.ID_FAKE : quickActionReportPolicyID}`);
+    const quickActionReportPolicyForIcon = isQuickActionPolicyTheReportPolicy ? quickActionPolicy : perDiemReportPolicy;
 
     const [quickActionReportPendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(quickActionReport?.reportID)}`, {
         selector: pendingDeleteMemberAccountIDsSelector,
