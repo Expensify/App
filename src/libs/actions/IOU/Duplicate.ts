@@ -898,6 +898,7 @@ function planExpenseByType({
     }
 }
 
+/** Sends a copy planned by planExpenseByType or planDuplicateExpense, using the commit function that matches its command. */
 function commitDuplicateExpense(duplicate: DuplicateExpensePlan) {
     switch (duplicate.command) {
         case WRITE_COMMANDS.CREATE_DISTANCE_REQUEST:
@@ -909,8 +910,12 @@ function commitDuplicateExpense(duplicate: DuplicateExpensePlan) {
         case WRITE_COMMANDS.TRACK_EXPENSE:
             commitTrackExpense(duplicate.plan);
             break;
-        default:
+        case WRITE_COMMANDS.REQUEST_MONEY:
             commitRequestMoney(duplicate.plan);
+            break;
+        default:
+            // TypeScript fails here when a command in DuplicateExpensePlan has no case above.
+            duplicate satisfies never;
     }
 }
 
