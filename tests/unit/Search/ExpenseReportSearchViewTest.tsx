@@ -252,7 +252,7 @@ describe('ExpenseReportSearchView', () => {
         expect(renderCount).toBeLessThanOrEqual(MAX_INITIAL_RENDER_COUNT);
     });
 
-    it('hands its left-pinned columns to every report row, so their pinned groups hold still', async () => {
+    it('hands its left-pinned columns to every report row', async () => {
         // Given the Reports table with its Date column pinned left
         const leftPinnedColumns: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE];
 
@@ -260,7 +260,7 @@ describe('ExpenseReportSearchView', () => {
         renderView({data: createMockReportData([{transactionCount: 1}, {transactionCount: 2}]), leftPinnedColumns});
         await waitForBatchedUpdates();
 
-        // Then every row reads the pinned Date column, so its cells stay with the header's instead of scrolling away beneath it
+        // Then every row reads the pinned Date column
         const rowPinnedColumns = Object.values(mockRowPinnedColumns);
         expect(rowPinnedColumns).toHaveLength(2);
         for (const pinnedColumns of rowPinnedColumns) {
