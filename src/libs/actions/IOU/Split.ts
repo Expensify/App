@@ -86,7 +86,7 @@ import type {BuildOnyxDataForMoneyRequestKeys, OneOnOneIOUReport} from './MoneyR
 import type BasePolicyParams from './types/BasePolicyParams';
 import type BaseTransactionParams from './types/BaseTransactionParams';
 
-import {getAllPersonalDetails, getAllReports, getAllTransactionDrafts, getAllTransactions} from './index';
+import {getAllPersonalDetails, getAllReports, getAllTransactionDrafts} from './index';
 import {
     buildMinimalTransactionForFormula,
     buildOnyxDataForMoneyRequest,
@@ -280,6 +280,9 @@ type CompleteSplitBillActionParams = {
     chatReportID: string;
     reportAction: OnyxEntry<OnyxTypes.ReportAction>;
     updatedTransaction: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** The stored split transaction before the user's edits, used to roll it back if the request fails */
+    unmodifiedTransaction: OnyxEntry<OnyxTypes.Transaction>;
     sessionAccountID: number;
     isASAPSubmitBetaEnabled: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
@@ -995,6 +998,7 @@ function completeSplitBill({
     chatReportID,
     reportAction,
     updatedTransaction,
+    unmodifiedTransaction,
     sessionAccountID,
     isASAPSubmitBetaEnabled,
     quickAction,
@@ -1020,7 +1024,6 @@ function completeSplitBill({
     }
     const currentUserEmailForIOUSplit = addSMSDomainIfPhoneNumber(sessionEmail);
     const transactionID = updatedTransaction?.transactionID;
-    const unmodifiedTransaction = getAllTransactions()[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
     const optimisticTransaction = {
         ...updatedTransaction,
         // Only the confirmation reads this draft flag. A saved scan would take it as an unconfirmed amount, and a failed request can't remove it.

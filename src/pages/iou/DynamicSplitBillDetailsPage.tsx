@@ -173,7 +173,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const completeSplit = async () => {
         setIsConfirmed(true);
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value and completeSplitBill's module-level Onyx.connect (getAllTransactions), neither of which read a Search snapshot
         const [quickAction, introSelected, allTransactions, allTransactionViolations] = await Onyx.multiGet([
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
             ONYXKEYS.NVP_INTRO_SELECTED,
@@ -188,6 +188,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             chatReportID: reportID,
             reportAction,
             updatedTransaction: draftTransaction,
+            unmodifiedTransaction: allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.transactionID}`],
             sessionAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             isASAPSubmitBetaEnabled,
             quickAction,
