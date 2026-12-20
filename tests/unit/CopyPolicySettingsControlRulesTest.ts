@@ -98,7 +98,9 @@ describe('getControlOnlyCopyReasons', () => {
         ['tags.multiLevel', makeSource({}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
         ['tags.multiLevel', makeSource({connections: {exactOnline: {config: {credentialOwnerID: ''}}}}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
         ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
+        ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCode: 'OLD'}}}})],
         ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
+        ['accounting.controlConnection', makeSource({connections: {businessCentral: {config: {companyID: 'company-1', credentials: {}}}}})],
         ['accounting.controlConnection', makeSource({connections: {rillet: {config: {subsidiaryID: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}}})],
     ])('returns %s when the source uses it', (reason, source) => {
         // Given a Control source that holds a value Collect has no way to set
@@ -154,6 +156,7 @@ describe('getControlOnlyCopyReasons', () => {
             'a custom role copied to a Submit workspace, which turns every role into Editor',
             {...makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), collectTargets: [{...usdTarget, isSubmit: true}]},
         ],
+        ['a tax whose scalar previous code is its own code', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCode: 'A'}}}})],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
     ])('ignores %s', (_description, source) => {
         // Given a source whose value is a default, is switched off, or never reaches a Collect target

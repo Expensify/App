@@ -78,6 +78,7 @@ const CONNECTION_COMPANY_ID_PATHS: Record<string, string[]> = {
     [BILLCOM_ADDON_CONNECTION_NAME]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.RILLET]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: ['config', 'companyID'],
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]: SUBSIDIARY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: SUBSIDIARY_ID_PATH,
@@ -92,6 +93,7 @@ const CONTROL_ONLY_CONNECTION_NAMES = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
     CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
     CONST.POLICY.CONNECTIONS.NAME.RILLET,
+    CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
 ]);
 
 /** Integrations that sync tag levels into a workspace. */
@@ -270,8 +272,11 @@ function hasMultiLevelTags({policy, tagLists}: ControlRuleSource): boolean {
 }
 
 function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
-    // Renaming a tax code needs Control. An imported code maps to itself, which any plan can have.
-    return Object.entries(policy.taxRates?.taxes ?? {}).some(([taxCode, tax]) => isActiveItem(tax) && !!tax.previousTaxCodes?.some((previousTaxCode) => previousTaxCode !== taxCode));
+    // Renaming a tax code needs Control. An imported code maps to itself, which any plan can have. A rename made offline only carries the scalar previous code until the server adds the chain.
+    return Object.entries(policy.taxRates?.taxes ?? {}).some(
+        ([taxCode, tax]) =>
+            isActiveItem(tax) && (!!tax.previousTaxCodes?.some((previousTaxCode) => previousTaxCode !== taxCode) || (!!tax.previousTaxCode && tax.previousTaxCode !== taxCode)),
+    );
 }
 
 function hasControlConnection({policy}: ControlRuleSource): boolean {
