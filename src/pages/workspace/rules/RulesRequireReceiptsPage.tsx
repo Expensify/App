@@ -32,7 +32,10 @@ import INPUT_IDS from '@src/types/form/RulesRequireReceiptsForm';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
-type RulesRequireReceiptsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_REQUIRE_RECEIPTS>;
+type RulesRequireReceiptsPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_REQUIRE_RECEIPTS | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_RECEIPTS
+>;
 
 function RulesRequireReceiptsPage({
     route: {

@@ -1,12 +1,12 @@
 import type * as ConfigModule from '@libs/CloudflareAccess/Config';
 import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE';
 import type WebCryptoProvider from '@libs/CloudflareAccess/getWebCrypto/types';
-import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient';
-import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage';
+import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient.web';
+import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage.web';
 import type * as SessionCleanupModule from '@libs/SessionCleanup';
 
-import type * as SessionActionsModule from '@userActions/CloudflareSession';
-import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
+import type * as SessionActionsModule from '@userActions/CloudflareSession.web';
+import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.web.ts';
 
 import CONST from '@src/CONST';
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
@@ -30,12 +30,12 @@ jest.mock('@libs/CloudflareAccess/Config', () => ({
     isQAAuthConfigured: jest.fn(() => true),
 }));
 
-jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts'));
+jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.web.ts'));
 
-jest.mock('@libs/CloudflareAccess/OAuthClient', () => ({
+jest.mock('@libs/CloudflareAccess/OAuthClient.web', () => ({
     __esModule: true,
     // Keep the real OAuthError class. The terminal/transient split hangs on instanceof
-    ...jest.requireActual<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient'),
+    ...jest.requireActual<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web'),
     buildAuthorizeURL: jest.fn(() => Promise.resolve(AUTHORIZE_URL)),
     exchangeCode: jest.fn(),
     refreshTokens: jest.fn(),
@@ -91,14 +91,14 @@ beforeEach(() => {
     Onyx = require<{default: typeof OnyxDefault}>('react-native-onyx').default;
     ONYXKEYS = require<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
     Onyx.init({keys: ONYXKEYS});
-    oAuthClient = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient');
+    oAuthClient = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web');
     pkce = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE');
     jest.mocked(pkce.generateState).mockReturnValue(OAUTH_STATE);
-    pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage');
+    pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
     sessionCleanup = require<typeof SessionCleanupModule>('@libs/SessionCleanup');
     mockLogAlert.mockClear();
     sessionStorage = require<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage');
-    SessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
+    SessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession.web');
 });
 
 /** jsdom's Storage methods are not spy-able, so a failing storage replaces the whole object */
