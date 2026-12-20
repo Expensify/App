@@ -5,7 +5,7 @@ import isWithinGettingStartedPeriod from '@pages/home/GettingStartedSection/util
 import CONST from '@src/CONST';
 
 const NOW = new Date('2026-12-01T17:00:00.000Z').getTime();
-const MINUTE_MS = 60 * CONST.MILLISECONDS_PER_SECOND;
+const MINUTE_MS = CONST.DATE.SECONDS_PER_MINUTE * CONST.MILLISECONDS_PER_SECOND;
 const SIXTY_DAYS_MS = 60 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND;
 
 describe('isWithinGettingStartedPeriod', () => {

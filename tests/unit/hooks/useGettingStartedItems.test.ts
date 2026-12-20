@@ -312,7 +312,7 @@ describe('useGettingStartedItems', () => {
             // Given a new workspace whose trial start, stamped by the server, is a minute ahead of the device clock
             await setupManageTeamScenario({
                 accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                firstDayTrial: DateUtils.getDBTime(Date.now() + 60 * 1000),
+                firstDayTrial: DateUtils.getDBTime(Date.now() + CONST.DATE.SECONDS_PER_MINUTE * CONST.MILLISECONDS_PER_SECOND),
             });
 
             // When Home renders
