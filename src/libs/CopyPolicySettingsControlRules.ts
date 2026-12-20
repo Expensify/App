@@ -14,6 +14,8 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 
 import type {Part} from './actions/Policy/CopyPolicySettings';
 
+import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
+
 type ControlOnlyCopyReason = {
     part: Part;
     reason: string;
@@ -94,6 +96,9 @@ const CONTROL_ONLY_CONNECTION_NAMES = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
     CONST.POLICY.CONNECTIONS.NAME.RILLET,
     CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+    CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+    CONST.POLICY.CONNECTIONS.NAME.DIGITS,
 ]);
 
 /** Integrations that sync tag levels into a workspace. */
@@ -280,7 +285,9 @@ function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
 }
 
 function hasControlConnection({policy}: ControlRuleSource): boolean {
-    return [...CONTROL_ONLY_CONNECTION_NAMES].some((connectionName) => hasConfiguredConnection(policy, connectionName));
+    // Intuit Enterprise Suite shares the QuickBooks Online connection, and only its scope tells them apart.
+    const isIntuitEnterpriseSuite = hasConfiguredConnection(policy, CONST.POLICY.CONNECTIONS.NAME.QBO) && isIntuitEnterpriseSuiteConnection(policy);
+    return isIntuitEnterpriseSuite || [...CONTROL_ONLY_CONNECTION_NAMES].some((connectionName) => hasConfiguredConnection(policy, connectionName));
 }
 
 const isAlwaysEnabled = () => true;

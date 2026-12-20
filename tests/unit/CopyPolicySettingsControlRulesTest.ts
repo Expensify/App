@@ -101,6 +101,17 @@ describe('getControlOnlyCopyReasons', () => {
         ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCode: 'OLD'}}}})],
         ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
         ['accounting.controlConnection', makeSource({connections: {businessCentral: {config: {companyID: 'company-1', credentials: {}}}}})],
+        ['accounting.controlConnection', makeSource({connections: {financialforce: {config: {credentials: {companyID: 'org-1'}}}}})],
+        ['accounting.controlConnection', makeSource({connections: {campfire: {config: {subsidiaryID: 'sub-1'}}}})],
+        ['accounting.controlConnection', makeSource({connections: {digits: {data: {company: {id: 'company-1'}}}}})],
+        [
+            'accounting.controlConnection',
+            makeSource({
+                connections: {
+                    quickbooksOnline: {config: {realmId: 'realm-1', credentials: {scope: `com.intuit.quickbooks.accounting ${CONST.POLICY.CONNECTIONS.INTUIT_ENTERPRISE_SUITE_SCOPE}`}}},
+                },
+            }),
+        ],
         ['accounting.controlConnection', makeSource({connections: {rillet: {config: {subsidiaryID: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}}})],
     ])('returns %s when the source uses it', (reason, source) => {
         // Given a Control source that holds a value Collect has no way to set
