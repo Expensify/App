@@ -65,6 +65,7 @@ import {getLocallyCreatedRouteOnyxData} from '@userActions/ReusableDistanceRoute
 import {sanitizeWaypointsForAPI} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
+import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant, Split} from '@src/types/onyx/IOU';
@@ -169,13 +170,13 @@ type CreateDistanceRequestInformation = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
 
-    /** Draft of the chat's workspace, used when a split creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
-    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
+    /** Draft of the chat's workspace, used when a split creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: OnyxTypes.ReusableDistanceRoute[];
 
-    /** The current user, shown as the sender of the new expense in search results. Optional because planExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
+    /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
@@ -1396,6 +1397,43 @@ function setSplitShares(
     Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares});
 }
 
+/**
+ * Keeps the split shares of an expense being created in line with a new total. A split is divided between its
+ * participants, and any other expense that already has shares gets them worked out again.
+ */
+function updateSplitSharesForNewTotal(
+    transaction: OnyxEntry<OnyxTypes.Transaction>,
+    iouType: IOUType | undefined,
+    amount: number,
+    currency: string,
+    currentUserAccountID: number,
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+) {
+    if (!transaction) {
+        return;
+    }
+
+    if (iouType === CONST.IOU.TYPE.SPLIT) {
+        const shareAccountIDs = Object.keys(transaction.splitShares ?? {}).map(Number);
+
+        // Zero shares fail the split check, so a scan whose amount is still empty gets no shares until it has one
+        if (!amount && shareAccountIDs.length === 0) {
+            return;
+        }
+
+        const participantAccountIDs =
+            shareAccountIDs.length > 0 ? shareAccountIDs : (transaction.participants ?? []).map((participant) => participant.accountID).filter((id): id is number => id !== undefined);
+        if (participantAccountIDs.length > 0) {
+            setSplitShares(transaction, amount, currency, participantAccountIDs, currentUserAccountID, getCurrencyDecimals);
+        }
+        return;
+    }
+
+    if (transaction.splitShares) {
+        resetSplitShares(transaction, amount, currency, currentUserAccountID, getCurrencyDecimals);
+    }
+}
+
 function resetSplitShares(
     transaction: OnyxEntry<OnyxTypes.Transaction>,
     newAmount: number | undefined,
@@ -2567,6 +2605,7 @@ export {
     setIndividualShare,
     setSplitShares,
     resetSplitShares,
+    updateSplitSharesForNewTotal,
 };
 
 export type {CreateDistanceRequestInformation, StartSplitBilActionParams};

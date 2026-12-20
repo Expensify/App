@@ -167,6 +167,7 @@ describe('actions/IOU/planExpenseByType', () => {
             participantsPolicyTags: {},
             policyTags: {},
             rules: undefined,
+            policyDraft: undefined,
             optimisticTransactionDraft: undefined,
             ...overrides,
         });

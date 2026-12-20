@@ -40,8 +40,7 @@ import {
     mergeProhibitedViolations,
     shouldShowAttendees,
     shouldShowViolation,
-    showHeldExpensesBlockModal,
-    showPendingCardTransactionsBlockModal,
+    showSubmitBlockModal,
 } from '@libs/TransactionUtils';
 import {syncCustomUnitOutOfPolicyViolation} from '@libs/Violations/ViolationsUtils';
 
@@ -272,8 +271,7 @@ function TransactionListItemInner({
             ownerBillingGracePeriodEnd,
             onUndelete: () => onUndelete?.(transactionItem),
             openReportSubmitToPopover,
-            onPendingCardTransactionsBlock: () => showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            onAllHeldExpensesBlock: () => showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
             confirmSubmitReportViolations,
             // Transaction rows cannot approve reports; do not initialize a report approval hook for each row.
             confirmApproveReportViolations: () => undefined,

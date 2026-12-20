@@ -9,7 +9,7 @@ import type {SubPageProps} from '@hooks/useSubPage/types';
 
 import getWalletPersonalDetailsParams from '@pages/EnablePayments/shared/getWalletPersonalDetailsParams';
 import IdologyQuestions from '@pages/EnablePayments/shared/IdologyQuestions';
-import useWalletPhoneValidateCode from '@pages/EnablePayments/shared/useWalletPhoneValidateCode';
+import submitWalletPersonalDetails from '@pages/EnablePayments/shared/submitWalletPersonalDetails';
 import {getBankAccountOwnerDetails, getPersonalInfoStepValues, getSkippedBankAccountOwnerPages} from '@pages/EnablePayments/Wallet/utils/getBankAccountOwnerDetails';
 import getInitialSubstepForPersonalInfo from '@pages/EnablePayments/Wallet/utils/getInitialSubstepForPersonalInfo';
 
@@ -47,8 +47,6 @@ function PersonalInfoPage() {
 
     const showIdologyQuestions = walletAdditionalDetails?.questions && walletAdditionalDetails?.questions.length > 0;
 
-    const {submitPersonalDetails} = useWalletPhoneValidateCode();
-
     const values = getPersonalInfoStepValues(walletAdditionalDetailsDraft, walletAdditionalDetails, privatePersonalDetails);
     // Snapshot the sources once Onyx has loaded. Filling a page writes the wallet draft immediately, and a live skip
     // list would make Back from the next page skip the page the user just completed.
@@ -64,7 +62,7 @@ function PersonalInfoPage() {
     );
 
     const submit = () => {
-        submitPersonalDetails(getWalletPersonalDetailsParams(values));
+        submitWalletPersonalDetails(getWalletPersonalDetailsParams(values), privatePersonalDetails?.phoneNumber);
     };
 
     const startFrom = getInitialSubstepForPersonalInfo(values);

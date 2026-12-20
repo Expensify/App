@@ -2038,10 +2038,56 @@ describe('actions/Duplicate', () => {
                 isTrackIntentUser: false,
                 formatPhoneNumber,
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             // Then the planner gets that chat, which it needs to build the onboarding data for a test-drive expense
             expect(planRequestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+            planRequestMoneySpy.mockRestore();
+        });
+
+        it('plans the duplicated cash expense with the given current user details', () => {
+            // Given a cash expense to duplicate and current user details with a display name and avatar
+            const planRequestMoneySpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'planRequestMoney');
+            const currentUserPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Duplicator', avatar: 'https://example.com/rory-duplicator.png'};
+
+            // When it is duplicated
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                transaction: {...mockTransaction, amount: mockTransaction.amount * -1},
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails,
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                policyDraft: undefined,
+            });
+
+            // Then the duplicate is planned with those current user details
+            expect(planRequestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
             planRequestMoneySpy.mockRestore();
         });
 
@@ -2088,6 +2134,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2179,6 +2226,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -2249,6 +2297,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2315,6 +2364,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2374,6 +2424,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2448,6 +2499,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2531,6 +2583,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2601,6 +2654,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2663,6 +2717,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2735,6 +2790,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2792,6 +2848,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2843,6 +2900,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2895,6 +2953,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2951,6 +3010,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3003,6 +3063,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -3062,6 +3123,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3143,6 +3205,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3209,6 +3272,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3295,6 +3359,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -3380,6 +3445,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3439,6 +3505,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3509,6 +3576,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3695,6 +3763,7 @@ describe('actions/Duplicate', () => {
             participantsPolicyTags: {},
             conciergeChat: undefined,
             rules: undefined,
+            policyDraft: undefined,
             optimisticTransactionDraft: undefined,
             ...overrides,
         });
@@ -4559,6 +4628,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4624,6 +4694,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4683,6 +4754,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4733,6 +4805,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4795,6 +4868,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4875,6 +4949,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             for (const applyHeldUpdate of heldUpdates) {
                 applyHeldUpdate();
@@ -4947,6 +5022,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -5024,6 +5100,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5125,6 +5202,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5217,6 +5295,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5328,6 +5407,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5454,6 +5534,7 @@ describe('actions/Duplicate', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             conciergeChat: undefined,
             rules: undefined,
+            allPolicyDrafts: {},
             optimisticTransactionDraft: undefined,
             ...overrides,
         });
