@@ -77,6 +77,8 @@ const LOCKED_BANK_ACCOUNT_ID = 99;
 const POLICY_ID = 'policy_1';
 const POLICY_NAME = 'My Workspace';
 const CONCIERGE_REPORT_ID = 'concierge_report_1';
+const INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
+const INITIATING_BANK_ACCOUNT_UNLOCK = {bankAccountIDToUnlock: 7, isLoading: true, isSuccess: false, errors: {}};
 
 function TimeSensitiveSection() {
     return (
@@ -310,6 +312,7 @@ describe('TimeSensitiveSection - UnlockBankAccount', () => {
     });
 
     it('shows the already-requested modal and skips pressLockedBankAccount when the NVP is set', async () => {
+        // Given a locked workspace bank account whose unlock was already requested
         await Onyx.set(ONYXKEYS.SESSION, {email: 'admin@example.com', accountID: ADMIN_ACCOUNT_ID});
         await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
@@ -330,18 +333,25 @@ describe('TimeSensitiveSection - UnlockBankAccount', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${LOCKED_BANK_ACCOUNT_ID}`, '2024-01-01T00:00:00.000Z');
         await waitForBatchedUpdates();
 
+        // When the user presses the CTA
         renderTimeSensitiveSection();
 
         const cta = screen.getByText('homePage.timeSensitiveSection.ctaFix');
         fireEvent.press(cta);
+        await waitForBatchedUpdates();
 
+        // Then the already-requested modal opens and no second unlock request is sent
         expect(getShowConfirmModalOption('title')).toBe('bankAccount.unlockAlreadyRequestedTitle');
         expect(pressLockedBankAccount).not.toHaveBeenCalled();
     });
 
-    it('calls pressLockedBankAccount and navigates to Concierge when CTA is pressed', async () => {
+    it('passes the stored unlock state, intro, tour status and account to pressLockedBankAccount and navigateToConciergeChat when CTA is pressed', async () => {
+        // Given a locked workspace bank account, an unlock in flight for another account, and onboarding values that differ from the defaults
         await Onyx.set(ONYXKEYS.SESSION, {email: 'admin@example.com', accountID: ADMIN_ACCOUNT_ID});
         await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+        await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, INTRO_SELECTED);
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
+        await Onyx.set(ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK, INITIATING_BANK_ACCOUNT_UNLOCK);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
             id: POLICY_ID,
             name: POLICY_NAME,
@@ -359,18 +369,21 @@ describe('TimeSensitiveSection - UnlockBankAccount', () => {
         });
         await waitForBatchedUpdates();
 
+        // When the user presses the CTA
         renderTimeSensitiveSection();
 
         const cta = screen.getByText('homePage.timeSensitiveSection.ctaFix');
         fireEvent.press(cta);
+        await waitForBatchedUpdates();
 
-        expect(pressLockedBankAccount).toHaveBeenCalledWith(LOCKED_BANK_ACCOUNT_ID, expect.any(Function), CONCIERGE_REPORT_ID, undefined, undefined);
+        // Then the unlock request gets the Concierge chat and the stored unlock state, and Concierge opens with the stored intro, tour status and signed-in account
+        expect(pressLockedBankAccount).toHaveBeenCalledWith(LOCKED_BANK_ACCOUNT_ID, expect.any(Function), CONCIERGE_REPORT_ID, undefined, INITIATING_BANK_ACCOUNT_UNLOCK);
         expect(navigateToConciergeChat).toHaveBeenCalledWith({
             conciergeReportID: CONCIERGE_REPORT_ID,
-            introSelected: undefined,
+            introSelected: INTRO_SELECTED,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
-            isSelfTourViewed: false,
-            hasCompletedGuidedSetupFlow: true,
+            isSelfTourViewed: true,
+            hasCompletedGuidedSetupFlow: false,
             // Narrowed to Concierge only, which is not in the personal details list here
             conciergePersonalDetails: {},
         });

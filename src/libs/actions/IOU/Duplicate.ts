@@ -1019,6 +1019,7 @@ function duplicateExpenseTransaction({
         isASAPSubmitBetaEnabled,
         currentUserAccountIDParam: currentUserAccountID,
         currentUserEmailParam: currentUserLogin,
+        currentUserPersonalDetails,
         transactionViolations: {},
         policyRecentlyUsedCurrencies,
         quickAction,
