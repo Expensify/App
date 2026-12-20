@@ -1,3 +1,5 @@
+import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
+
 import useOnyx from '@hooks/useOnyx';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
 
@@ -22,7 +24,7 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
 
     // This route is deep linkable, so without the fetch a category that already has requirements would open as a
     // create and the admin would be told to set them from scratch.
-    useRulesPrefetch(policyID);
+    const {areRulesLoading} = useRulesPrefetch(policyID);
 
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
@@ -32,6 +34,12 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
     // stops an unchanged save from failing validation. initialCategoryName stays set so saving still returns to
     // the category details page rather than the New rule hub we came from.
     const hasExistingRule = !!categoryName && getCategoryNamesWithRequireFieldRules(rules, policyID, policyCategories).has(categoryName);
+
+    // Opening as a create and switching to an edit once the rules land reseeds the draft from the category, so
+    // anything the admin set in between is thrown away.
+    if (categoryName && areRulesLoading) {
+        return <FullScreenLoadingIndicator testID="AddRequireFieldsRulePageLoading" />;
+    }
 
     return (
         <RequireFieldsRulePageBase
