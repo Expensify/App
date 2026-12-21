@@ -19,6 +19,7 @@ import ROUTES from '@src/ROUTES';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import BillingBanner from './BillingBanner';
 
@@ -35,8 +36,11 @@ function PreTrialBillingBanner() {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
 
-    const navigateToChat = () => {
-        const reportUsedForOnboarding = getChatUsedForOnboarding(onboarding, conciergeReportID);
+    const navigateToChat = async () => {
+        // The onboarding chat is only needed on press, so read the reports once here instead of subscribing to every report.
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getChatUsedForOnboarding's module-level Onyx.connect read, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const reportUsedForOnboarding = getChatUsedForOnboarding(onboarding, conciergeReportID, reports);
 
         if (!reportUsedForOnboarding) {
             navigateToConciergeChat({
@@ -62,7 +66,9 @@ function PreTrialBillingBanner() {
                 <View style={styles.renderHTML}>
                     <RenderHTML
                         html={translate('subscription.billingBanner.preTrial.subtitle')}
-                        onLinkPress={navigateToChat}
+                        onLinkPress={() => {
+                            navigateToChat();
+                        }}
                     />
                 </View>
             }

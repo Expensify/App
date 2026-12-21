@@ -220,6 +220,7 @@ import {
     isArchivedReport,
     isAwaitingFirstLevelApproval,
     isBankPayBlockedBySpend,
+    getChatUsedForOnboarding,
     isChatUsedForOnboarding,
     isClosedExpenseReportWithNoExpenses,
     isConciergeChatReport,
@@ -7244,6 +7245,50 @@ describe('ReportUtils', () => {
 
             // Then no page opens
             expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getChatUsedForOnboarding', () => {
+        const conciergeReport: Report = {...LHNTestUtils.getFakeReport(), reportID: '202'};
+        const onboardingReport: Report = {...LHNTestUtils.getFakeReport(), reportID: '101'};
+        const otherReport: Report = {...LHNTestUtils.getFakeReport(), reportID: '303'};
+        const reports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${conciergeReport.reportID}`]: conciergeReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${onboardingReport.reportID}`]: onboardingReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${otherReport.reportID}`]: otherReport,
+        };
+
+        it('returns the report named by the onboarding NVP', () => {
+            // Given an onboarding NVP that names the chat used for onboarding
+            const onboardingValue = createMock<Onboarding>({hasCompletedGuidedSetupFlow: true, chatReportID: onboardingReport.reportID});
+
+            // When getting the onboarding chat from the reports
+            const report = getChatUsedForOnboarding(onboardingValue, conciergeReport.reportID, reports);
+
+            // Then it is the chat named by the NVP, not the Concierge chat
+            expect(report).toBe(onboardingReport);
+        });
+
+        it('returns the Concierge chat when the onboarding NVP is empty', () => {
+            // Given an empty onboarding NVP, as old accounts and accounts created from OldDot have
+            const onboardingValue = createMock<Onboarding>({});
+
+            // When getting the onboarding chat from the reports
+            const report = getChatUsedForOnboarding(onboardingValue, conciergeReport.reportID, reports);
+
+            // Then it is the Concierge chat
+            expect(report).toBe(conciergeReport);
+        });
+
+        it('returns undefined when the onboarding chat is not among the reports', () => {
+            // Given an onboarding NVP that names a chat the reports don't include
+            const onboardingValue = createMock<Onboarding>({hasCompletedGuidedSetupFlow: true, chatReportID: '999'});
+
+            // When getting the onboarding chat from the reports
+            const report = getChatUsedForOnboarding(onboardingValue, conciergeReport.reportID, reports);
+
+            // Then there is no onboarding chat to open
+            expect(report).toBeUndefined();
         });
     });
 
