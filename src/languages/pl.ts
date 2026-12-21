@@ -7634,6 +7634,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             assignCardFailedError: 'Przypisanie karty nie powiodło się.',
             unassignCardFailedError: 'Odłączenie karty nie powiodło się.',
             cardAlreadyAssignedError: 'Ta karta jest już przypisana do użytkownika w innej przestrzeni roboczej.',
+            linkFeedFailedError: 'Nie udało się połączyć tego źródła kart z Twoją przestrzenią roboczą. Spróbuj ponownie.',
             importTransactions: {
                 title: 'Importuj transakcje z pliku',
                 description: 'Dostosuj ustawienia dla swojego pliku, które zostaną zastosowane podczas importu.',
