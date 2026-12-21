@@ -170,7 +170,6 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '删除',
         archived: '已归档',
         contacts: '联系人',
-        external: '外部',
         recents: '最近',
         close: '关闭',
         comment: '评论',
