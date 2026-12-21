@@ -47,7 +47,6 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Non è stato possibile creare questa fattura. Riprova.',
     },
     common: {
-        dateSegments: {year: 'Anno', month: 'Mese', day: 'Giorno'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 giorno`,
             other: `${count} giorni`,
@@ -614,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Spesa successiva',
         previousReport: 'Report precedente',
         nextReport: 'Report successivo',
-        showCalendar: (fieldName: string) => `Mostra il calendario per ${fieldName}`,
     },
     socials: {
         podcast: 'Seguici su Podcast',

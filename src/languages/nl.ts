@@ -47,7 +47,6 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
     },
     common: {
-        dateSegments: {year: 'Jaar', month: 'Maand', day: 'Dag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -614,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
         nextReport: 'Volgend rapport',
-        showCalendar: (fieldName: string) => `Toon kalender voor ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',

@@ -47,7 +47,6 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'Não foi possível criar esta conta. Tente novamente.',
     },
     common: {
-        dateSegments: {year: 'Ano', month: 'Mês', day: 'Dia'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -614,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Próxima despesa',
         previousReport: 'Relatório anterior',
         nextReport: 'Próximo relatório',
-        showCalendar: (fieldName: string) => `Mostrar calendário para ${fieldName}`,
     },
     socials: {
         podcast: 'Siga-nos no Podcast',

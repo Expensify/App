@@ -47,7 +47,6 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
-        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -613,7 +612,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
-        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',

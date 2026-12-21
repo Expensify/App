@@ -520,7 +520,6 @@ const translations: TranslationDeepObject<typeof en> = {
         amountDebited: 'Importe debitado',
         amountReimbursed: 'Importe reembolsado',
         opensInNewTab: 'Se abre en una nueva pestaña',
-        dateSegments: {year: 'Año', month: 'Mes', day: 'Día'},
         locked: 'Bloqueado',
         month: 'Monat',
         week: 'Semana',
@@ -598,7 +597,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Gasto siguiente',
         previousReport: 'Informe anterior',
         nextReport: 'Informe siguiente',
-        showCalendar: (fieldName: string) => `Mostrar calendario para ${fieldName}`,
     },
     socials: {
         podcast: 'Síguenos en Podcast',
