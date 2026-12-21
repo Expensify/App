@@ -23549,6 +23549,33 @@ describe('ReportUtils', () => {
             expect(nextApproverAccountID).toBe(thirdApproverAccountID);
         });
 
+        it.each([
+            {approvedAccountIDs: [firstApproverAccountID], expectedNextApproverAccountID: thirdApproverAccountID},
+            {approvedAccountIDs: [firstApproverAccountID, thirdApproverAccountID], expectedNextApproverAccountID: undefined},
+        ])('should predict from the list alone when the current user is not in the chain: $approvedAccountIDs', async ({approvedAccountIDs, expectedNextApproverAccountID}) => {
+            // Given a chain of the first and third approvers, and a report the current user holds without being in the
+            // chain, as a vacation delegate does
+            const delegatePolicyID = `${policyID}-delegate`;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${delegatePolicyID}`, {
+                ...advancedApprovalPolicy,
+                id: delegatePolicyID,
+                employeeList: {
+                    [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                    [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: thirdApproverEmail},
+                    [thirdApproverEmail]: {email: thirdApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: ''},
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+                },
+            });
+            await waitForBatchedUpdates();
+            const report: Report = {...processingReport, policyID: delegatePolicyID, approvedAccountIDs};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the first approver Auth doesn't list, or nobody once Auth lists the whole chain
+            expect(nextApproverAccountID).toBe(expectedNextApproverAccountID);
+        });
+
         it('should assume approvers ahead of the current user have approved when Auth sent no list', () => {
             // Given a report without the list, as sent by an older server
             const report: Report = {...processingReport, approvedAccountIDs: undefined};
