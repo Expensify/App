@@ -29,15 +29,16 @@ describe('useCardFeeds', () => {
         await waitForBatchedUpdates();
     });
 
-    describe('effectiveWorkspaceAccountID fallback for domain-based card accounts', () => {
-        it('returns feeds from the linked domain when workspaceAccountID is 0 and a feed has preferredPolicy matching the policy', async () => {
+    describe('domain-based card accounts without a workspace account', () => {
+        it('does not include an unlinked sibling of a feed with a matching preferredPolicy', async () => {
+            // Given an account-less workspace with a linked domain feed and an unlinked sibling
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID: 0});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {
                 settings: {
                     companyCards: {
                         // Old-style feed linking the domain to this policy — no cards, will be filtered by the gray zone rule
                         [oldStyleFeed]: {preferredPolicy: policyID, liabilityType: 'corporate'},
-                        // Active OAuth feed with no preferredPolicy — should appear because domainID matches effectiveWorkspaceAccountID
+                        // Sharing the domain does not make this feed belong to the workspace.
                         [oauthFeed]: {preferredPolicy: '', liabilityType: 'corporate'},
                     },
                     oAuthAccountDetails: {
@@ -50,13 +51,16 @@ describe('useCardFeeds', () => {
             });
             await waitForBatchedUpdates();
 
+            // When workspace feeds are resolved
             const {result} = renderHook(() => useCardFeeds(policyID));
             await waitForBatchedUpdates();
 
+            // Then the unlinked feed is not assignable as a workspace feed
+            await waitFor(() => expect(result.current[1].status).toBe('loaded'));
             await waitFor(() => {
                 const [workspaceFeeds] = result.current;
                 const feedKeys = Object.keys(workspaceFeeds ?? {});
-                expect(feedKeys.some((key) => key.includes(oauthFeed))).toBe(true);
+                expect(feedKeys.some((key) => key.includes(oauthFeed))).toBe(false);
                 expect(Object.values(workspaceFeeds ?? {}).every((feed) => feed.domainID === domainID)).toBe(true);
             });
         });
@@ -87,14 +91,15 @@ describe('useCardFeeds', () => {
             });
         });
 
-        it('returns feeds from the linked domain when workspaceAccountID is 0 and the policy is linked with different casing', async () => {
+        it('does not include an unlinked sibling when linkedPolicyIDs matches with different casing', async () => {
+            // Given a domain feed linked with a lowercase policy ID and an unlinked sibling
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID: 0});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {
                 settings: {
                     companyCards: {
                         // Old-style feed linking the domain to this policy with a lowercase policy ID — no cards, will be filtered by the gray zone rule
                         [oldStyleFeed]: {preferredPolicy: '', linkedPolicyIDs: [policyID.toLowerCase()], liabilityType: 'corporate'},
-                        // Active OAuth feed with no link of its own — should appear because domainID matches effectiveWorkspaceAccountID
+                        // Sharing the domain does not make this feed belong to the workspace.
                         [oauthFeed]: {preferredPolicy: '', liabilityType: 'corporate'},
                     },
                     oAuthAccountDetails: {
@@ -107,17 +112,20 @@ describe('useCardFeeds', () => {
             });
             await waitForBatchedUpdates();
 
+            // When workspace feeds are resolved
             const {result} = renderHook(() => useCardFeeds(policyID));
             await waitForBatchedUpdates();
 
+            // Then case-insensitive linkage does not grant ownership of sibling feeds
+            await waitFor(() => expect(result.current[1].status).toBe('loaded'));
             await waitFor(() => {
                 const [workspaceFeeds] = result.current;
                 const feedKeys = Object.keys(workspaceFeeds ?? {});
-                expect(feedKeys.some((key) => key.includes(oauthFeed))).toBe(true);
+                expect(feedKeys.some((key) => key.includes(oauthFeed))).toBe(false);
             });
         });
 
-        it('does not use the fallback when workspaceAccountID is non-zero', async () => {
+        it('excludes unlinked domain feeds when the workspace has its own account', async () => {
             const policyAccountID = 99999999;
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {
@@ -184,6 +192,29 @@ describe('useCardFeeds', () => {
             const {result} = renderHook(() => useCardFeeds(policyID));
             await waitForBatchedUpdates();
 
+            await waitFor(() => expect(result.current[0]).toHaveProperty([combinedFeedKey]));
+        });
+
+        it('keeps feeds owned by a real workspace account without explicit policy linkage', async () => {
+            // Given an unlinked feed owned by the workspace account itself
+            await setupDomainFeed({preferredPolicy: ''});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID: domainID});
+
+            // When the workspace resolves its feeds
+            const {result} = renderHook(() => useCardFeeds(policyID));
+
+            // Then removing borrowed domain ownership does not hide genuinely workspace-owned feeds
+            await waitFor(() => expect(result.current[0]).toHaveProperty([combinedFeedKey]));
+        });
+
+        it('keeps explicitly linked domain feeds with case-insensitive policy IDs', async () => {
+            // Given a feed linked to the account-less workspace with lowercase policy casing
+            await setupDomainFeed({preferredPolicy: '', linkedPolicyIDs: [policyID.toLowerCase()]});
+
+            // When the workspace resolves its feeds
+            const {result} = renderHook(() => useCardFeeds(policyID));
+
+            // Then the explicitly linked feed remains available without borrowing its domain
             await waitFor(() => expect(result.current[0]).toHaveProperty([combinedFeedKey]));
         });
 

@@ -44,9 +44,6 @@ type BillPaymentButtonProps = {
 
     isDisabled?: boolean;
 
-    /** Shows "Pay" instead of "Pay $amount", so the button fits inside a narrow Search row */
-    shouldUseShortForm?: boolean;
-
     size?: ValueOf<typeof CONST.BUTTON_SIZE>;
 
     style?: StyleProp<ViewStyle>;
@@ -79,7 +76,7 @@ function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): 
     );
 }
 
-function BillPaymentButton({report, isDisabled = false, shouldUseShortForm = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
+function BillPaymentButton({report, isDisabled = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -187,6 +184,9 @@ function BillPaymentButton({report, isDisabled = false, shouldUseShortForm = fal
                   ];
         options.unshift(...businessBankAccountOptions);
     }
+
+    // Search rows use a small button, so the Pay label fits without the amount.
+    const shouldUseShortForm = size === CONST.BUTTON_SIZE.SMALL;
 
     return (
         <OfflineWithFeedback

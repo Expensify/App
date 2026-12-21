@@ -11,6 +11,7 @@ import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddi
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCompanyCardNumberSearch, {normalizeCardNumber} from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
+import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -138,11 +139,11 @@ function WorkspaceCompanyCardsTable({
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    // Keep settled page failures actionable even before the workspace account ID resolves. A workspace whose account ID
-    // resolved to 0 can't show feeds, since Onyx discards collection writes for member ID '0', so it keeps the error even
-    // after a page request succeeds. Hide it during requests so retries can load.
     const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
-    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || hasNoWorkspaceAccount);
+    // A nonzero-account empty state still needs availability to choose between linking and adding new cards.
+    const hasOtherFeeds = useHasOtherCompanyCardFeeds(policyID, companyCards.companyCardFeeds, hasNoWorkspaceAccount || !!isNoFeed);
+    // Account-less workspaces can still link domain feeds. Keep genuine failures and the retry path when there is nothing to link.
+    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || (hasNoWorkspaceAccount && !hasOtherFeeds));
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
               [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),
@@ -615,6 +616,7 @@ function WorkspaceCompanyCardsTable({
                     <View style={styles.flex1}>
                         <WorkspaceCompanyCardPageEmptyState
                             policyID={policyID}
+                            hasOtherFeeds={hasOtherFeeds}
                             shouldShowGBDisclaimer={shouldShowGBDisclaimer}
                             canWriteCompanyCards={canWriteCompanyCards}
                         />

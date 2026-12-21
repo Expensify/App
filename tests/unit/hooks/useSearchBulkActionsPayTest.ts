@@ -898,7 +898,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
         const BANK_ACCOUNT_ID = 1;
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {achAccount: {bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN}});
         await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID}}});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1', currency: 'EUR'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1', currency: CONST.CURRENCY.EUR});
         mockSelectedReports = [makeSelectedReport({chatReportID: undefined})];
         jest.mocked(getLastPolicyPaymentMethod).mockReturnValue(CONST.IOU.PAYMENT_TYPE.VBBA);
 
@@ -907,6 +907,44 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
 
         // Then the bill is skipped, because ReimburseReport pays bills by ACH only in USD
         expect(payBill).not.toHaveBeenCalled();
+    });
+
+    it('pays a USD bill by ACH from the selected bank account in bulk', async () => {
+        // Given an approved USD bill and a selected business bank account
+        const BANK_ACCOUNT_ID = 789;
+        const additionalOnyxData: ReturnType<typeof getSearchPayOnyxData> = {
+            optimisticData: [],
+            successData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.SNAPSHOT}12345`,
+                    value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}1`]: null}},
+                },
+            ],
+            failureData: [],
+        };
+        jest.mocked(getSearchPayOnyxData).mockReturnValueOnce(additionalOnyxData);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1', currency: CONST.CURRENCY.USD});
+        mockSelectedReports = [makeSelectedReport({chatReportID: undefined})];
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user pays the selected bill by ACH
+        act(() => result.current.confirmPayment?.(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: BANK_ACCOUNT_ID}));
+
+        // Then the bill payment uses the selected bank account instead of looking for a parent chat report
+        await waitFor(() => expect(payBill).toHaveBeenCalledTimes(1));
+        expect(payBill).toHaveBeenCalledWith(
+            expect.objectContaining({
+                report: expect.objectContaining({reportID: '1', type: CONST.REPORT.TYPE.BILL}),
+                paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                bankAccountID: BANK_ACCOUNT_ID,
+                additionalOnyxData,
+            }),
+        );
+        expect(payMoneyRequest).not.toHaveBeenCalled();
     });
 
     it('skips a report when the chat is not loaded and no chatReportID is available', async () => {
@@ -1385,11 +1423,12 @@ describe('useSearchBulkActions - bulk pay Wise quote', () => {
 });
 
 describe('useSearchBulkActions - pay via ABA', () => {
+    const ABA_BANK_ACCOUNT_ID = 1;
     const ABAPolicy = {
         id: 'policy1',
         role: CONST.POLICY.ROLE.ADMIN,
         outputCurrency: CONST.CURRENCY.AUD,
-        reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+        reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: ABA_BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
     };
 
     beforeAll(() => {
@@ -1410,6 +1449,9 @@ describe('useSearchBulkActions - pay via ABA', () => {
 
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, ABAPolicy);
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+            [ABA_BANK_ACCOUNT_ID]: {accountData: {bankAccountID: ABA_BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}},
+        });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: 'chat1', policyID: 'policy1'});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}3`, {reportID: '3', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: 'chat3', policyID: 'policy1'});
     });

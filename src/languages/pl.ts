@@ -6423,6 +6423,9 @@ ${amount} dla ${merchant} - ${date}`,
                 createEntities: 'Automatycznie twórz jednostki',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatycznie twórz rekordy dostawców pracowników w ${integrationName}, jeśli jeszcze nie istnieją, oraz automatycznie twórz klientów podczas eksportowania faktur.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Utwórz dostawców ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Za każdym razem, gdy raport zostanie opłacony za pomocą Expensify ACH, odpowiednia płatność rachunku zostanie utworzona na poniższym koncie ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Konto płatności rachunków ${integrationName}`,
@@ -8211,6 +8214,13 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             emptySubtitle: 'Dostawcy pojawią się tutaj po zakończeniu synchronizacji z księgowością.',
             findVendor: 'Znajdź dostawcę',
             managedInAccountingSoftware: 'Dostawcy są zarządzani w twoim',
+            addVendor: 'Dodaj dostawcę',
+            createVendorFromSearch: (vendorName: string) => `Utwórz dostawcę „${vendorName}”`,
+            disabledVendorSearchMessage: (vendorName: string) => `„${vendorName}” jest wyłączony. Włącz go na stronie Dostawcy, żeby go używać.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Utworzymy tego kontrahenta w ${integrationName}.`,
+            vendorNameRequiredError: 'Nazwa dostawcy jest wymagana',
+            existingVendorError: 'Dostawca o tej nazwie już istnieje',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Nie udało się utworzyć „${vendorName}” w ${integrationName}.`,
             enableVendor: 'Włącz kontrahenta',
             enableVendors: 'Włącz dostawców',
             disableVendor: 'Wyłącz dostawcę',
@@ -12717,6 +12727,9 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'Płatność wstrzymana, dopóki nasz partner nie zakończy weryfikacji. Poczekaj na kolejną aktualizację. Porozmawiaj z <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Płatność została zwolniona, środki powinny dotrzeć do ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Płatność została zwolniona.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Transakcja${merchant ? ` u sprzedawcy ${merchant}` : ''}${amount ? ` (${amount})` : ''} została odrzucona z powodu podejrzenia oszustwa.`;
+                },
             },
             error: {
                 invalidCredentials: 'Nieprawidłowe dane logowania, sprawdź konfigurację swojego połączenia.',

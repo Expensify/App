@@ -294,7 +294,6 @@ describe('BillPaymentButton', () => {
         render(
             <BillPaymentButton
                 report={makeBill(CONST.CURRENCY.USD)}
-                shouldUseShortForm
                 size={CONST.BUTTON_SIZE.SMALL}
             />,
         );

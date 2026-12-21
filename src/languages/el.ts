@@ -6444,6 +6444,9 @@ ${amount} για ${merchant} - ${date}`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Δημιουργία προμηθευτών ${integrationName}`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -10788,6 +10791,13 @@ ${reportName}`,
             emptySubtitle: 'Οι προμηθευτές θα εμφανιστούν εδώ μετά την ολοκλήρωση του συγχρονισμού λογιστικής σας.',
             findVendor: 'Εύρεση προμηθευτή',
             managedInAccountingSoftware: 'Οι προμηθευτές διαχειρίζονται στο',
+            addVendor: 'Προσθήκη προμηθευτή',
+            createVendorFromSearch: (vendorName: string) => `Δημιουργία προμηθευτή «${vendorName}»`,
+            disabledVendorSearchMessage: (vendorName: string) => `Το «${vendorName}» είναι απενεργοποιημένο. Ενεργοποιήστε το στη σελίδα προμηθευτών για να το χρησιμοποιήσετε.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `Θα δημιουργήσουμε αυτόν τον προμηθευτή στο ${integrationName}.`,
+            vendorNameRequiredError: 'Το όνομα προμηθευτή είναι υποχρεωτικό',
+            existingVendorError: 'Ένας προμηθευτής με αυτό το όνομα υπάρχει ήδη',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `Δεν μπορέσαμε να δημιουργήσουμε τον/την «${vendorName}» στο ${integrationName}.`,
             enableVendor: 'Ενεργοποίηση προμηθευτή',
             enableVendors: 'Ενεργοποίηση προμηθευτών',
             disableVendor: 'Απενεργοποίηση προμηθευτή',
@@ -12750,6 +12760,9 @@ ${reportName}`,
                 actionableCard3DSTransactionApproval: (amount: string, merchant: string | undefined) => {
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Ανοίξτε την εφαρμογή Expensify στο κινητό για να ελέγξετε τη συναλλαγή ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''} σας`;
+                },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Μια συναλλαγή${merchant ? ` από ${merchant}` : ''}${amount ? ` (${amount})` : ''} απορρίφθηκε λόγω υποψίας απάτης.`;
                 },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `παρουσιάστηκε πρόβλημα με το συγχρονισμό με ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Διορθώστε το ζήτημα στις <a href="${workspaceAccountingLink}">ρυθμίσεις του χώρου εργασίας</a>.`,
