@@ -12,4 +12,19 @@ type KeyboardShortcutEvent = KeyboardEvent;
 /** The event a DOM keyboard listener receives, from `document`, `window` or `addKeyDownPressListener`. */
 type WebKeyboardEvent = KeyboardEvent;
 
-export type {KeyboardShortcutEvent, PressEvent, WebElement, WebKeyboardEvent};
+/** The event a DOM `focusin` or `focusout` listener receives. */
+type WebFocusEvent = FocusEvent;
+
+/** The event a DOM `wheel` listener receives. */
+type WebWheelEvent = WheelEvent;
+
+/** The event a DOM `copy` or `paste` listener receives. */
+type WebClipboardEvent = ClipboardEvent;
+
+/** The event a DOM drag-and-drop listener receives. */
+type WebDragEvent = DragEvent;
+
+/** One dragged or dropped item, from `dataTransfer.items`. */
+type WebDataTransferItem = DataTransferItem;
+
+export type {KeyboardShortcutEvent, PressEvent, WebClipboardEvent, WebDataTransferItem, WebDragEvent, WebElement, WebFocusEvent, WebKeyboardEvent, WebWheelEvent};

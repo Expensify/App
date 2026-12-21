@@ -15,6 +15,7 @@ import validateAttachmentFile from '@libs/validateAttachmentFile';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -50,7 +51,7 @@ function discardRejectedReceiptFile(file: FileObject | undefined) {
     });
 }
 
-function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransferItems: DataTransferItem[]) => void | Promise<void>) {
+function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransferItems: WebDataTransferItem[]) => void | Promise<void>) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
@@ -66,7 +67,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
     const validatedPDFs = useRef<FileObject[]>([]);
     const validFiles = useRef<FileObject[]>([]);
     const filesToValidate = useRef<FileObject[]>([]);
-    const dataTransferItemList = useRef<DataTransferItem[]>([]);
+    const dataTransferItemList = useRef<WebDataTransferItem[]>([]);
     const collectedErrors = useRef<FileValidationError[]>([]);
     const originalFileOrder = useRef<Map<string, number>>(new Map());
     const pendingAfterHide = useRef<() => void>(() => {});
@@ -260,7 +261,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         }
     };
 
-    const validateAndResizeFiles = async (files: FileObject[], items: DataTransferItem[], validationState: ValidationState) => {
+    const validateAndResizeFiles = async (files: FileObject[], items: WebDataTransferItem[], validationState: ValidationState) => {
         if (files.length === 0) {
             return;
         }
@@ -459,7 +460,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         extendLoaderIfNeeded();
     };
 
-    const validateFiles = (files: FileObject[], items?: DataTransferItem[], validationOptions?: ValidationOptions) => {
+    const validateFiles = (files: FileObject[], items?: WebDataTransferItem[], validationOptions?: ValidationOptions) => {
         if (isValidatingFiles) {
             Log.warn('Files are already being validated. Please wait for the current validation to complete before calling `validateFiles` again.');
             return;
