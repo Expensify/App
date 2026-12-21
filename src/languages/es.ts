@@ -1505,6 +1505,8 @@ const translations: TranslationDeepObject<typeof en> = {
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
         noViolationData: 'No hay datos de infracciones para este periodo.',
+        noSubmittersWithHistory: 'No hay remitentes con 3 meses de actividad.',
+        noApproversWithHistory: 'No hay aprobadores con 3 meses de actividad.',
         violationTypes: 'Tipos de infracción',
         copyChartImage: 'Copiar como imagen',
         copyChartImageError: 'No se pudo copiar la imagen. Por favor, inténtalo de nuevo.',

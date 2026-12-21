@@ -11,6 +11,7 @@ import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsDetailsBiggestChange, InsightsDetailsSummary} from '@src/types/onyx';
 
 import React from 'react';
@@ -50,6 +51,23 @@ type InsightsBiggestChangesProps = {
     periodGroupBy: InsightsTimeGroupBy;
     violationStage: InsightsViolationStage | undefined;
 };
+
+/**
+ * Spenders only cover workspaces where the user can see what other members spend, and Compliance lists
+ * submitters and approvers only once they have three prior active months to compare against
+ */
+function getEmptyMessage(dashboardID: InsightsDashboardID, groupBy: InsightsBiggestChangesGroupBy): TranslationPaths {
+    if (dashboardID !== CONST.INSIGHTS.DASHBOARD.COMPLIANCE) {
+        return 'insightsPage.noSpenderData';
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.FROM) {
+        return 'insightsPage.noSubmittersWithHistory';
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.APPROVER) {
+        return 'insightsPage.noApproversWithHistory';
+    }
+    return 'insightsPage.noViolationData';
+}
 
 function InsightsBiggestChanges({
     dashboardID,
@@ -102,7 +120,7 @@ function InsightsBiggestChanges({
                         variant="label"
                         style={[styles.textSupporting, styles.p4]}
                     >
-                        {translate(dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? 'insightsPage.noViolationData' : 'insightsPage.noSpenderData')}
+                        {translate(getEmptyMessage(dashboardID, groupByOption.groupBy))}
                     </Text>
                 )}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&

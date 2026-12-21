@@ -1466,6 +1466,8 @@ const translations: TranslationDeepObject<typeof en> = {
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
         noViolationData: '本期内无违规数据。',
+        noSubmittersWithHistory: '没有活跃满 3 个月的提交人。',
+        noApproversWithHistory: '没有活跃满 3 个月的审批人。',
         violationTypes: '违规类型',
         copyChartImage: '复制为图片',
         copyChartImageError: '无法复制图片。请重试。',
