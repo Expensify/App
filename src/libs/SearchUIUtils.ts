@@ -221,6 +221,7 @@ import {
     isAllowedToApproveExpenseReport as isAllowedToApproveExpenseReportUtils,
     isApproverAllowedToApprove,
     isArchivedReport,
+    isBillPayer,
     isClosedReport,
     isExpenseReport as isExpenseReportUtil,
     isInvoiceReport,
@@ -898,6 +899,7 @@ function getSuggestedSearchesVisibility(
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
+    let shouldShowBillsPaySuggestion = false;
     let shouldShowApproveSuggestion = hasReportAwaitingApproval;
     let shouldShowExportSuggestion = false;
     let shouldShowStatementsSuggestion = false;
@@ -944,6 +946,7 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
+        const isEligibleForBillsPaySuggestion = isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -967,6 +970,7 @@ function getSuggestedSearchesVisibility(
         isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
+        shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
         shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
         shouldShowExportSuggestion ||= isEligibleForExportSuggestion;
         shouldShowStatementsSuggestion ||= isEligibleForStatementsSuggestion;
@@ -996,7 +1000,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: false,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: false,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: false,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: shouldShowBillsPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -5973,8 +5977,8 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
     if (hasBills) {
         const billMenuItems = [suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]];
 
-        // Ready to pay follows the Pay item, which shows only to payers on policies with payments turned on
-        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.PAY]) {
+        // Ready to pay uses bill payer eligibility, which includes policy admins and payments admins when payments are turned on
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]) {
             billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
         }
         typeMenuSections.push({

@@ -24,8 +24,9 @@ type BillPayCounts = {
 const NO_BILLS: BillPayCounts = {hasBills: false, billsToApprove: 0, billsToPay: 0};
 
 /**
- * Returns whether the user has bills and how many of them the user can approve or pay. It reads the policy and the
- * metadata of each bill by key, so writes to other policies and other report metadata don't run it again.
+ * Returns whether the user has bills and how many of them the user can approve or pay.
+ * Report writes rerun it, and once the user has a bill, transaction and violation writes rerun it too.
+ * It reads the policy and metadata of each bill by key, so writes to other policies and other report metadata do not rerun it.
  */
 function getBillPayCounts(state: OnyxStateView): BillPayCounts {
     const session = state[ONYXKEYS.SESSION];

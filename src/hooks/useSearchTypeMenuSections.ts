@@ -72,12 +72,12 @@ const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
 /**
  * Get a list of all search groupings, along with their search items.
  *
- * `isScreenFocused` gates the reports-awaiting-approval watch and the draft transaction IDs so an off-screen consumer stops
+ * `isScreenFocused` gates the reports-awaiting-approval watch, the bills watch, and the draft transaction IDs so an off-screen consumer stops
  * recomputing them. It defaults to `true` (always watch) for consumers rendered outside a navigator or where focus can't be tracked
  * reliably, so this hook never depends on a navigation context itself.
  *
- * `shouldStayIdleWhileUnfocused` also stops approval-related writes from re-rendering an unfocused consumer, so the
- * "Needs approval" item may be missing until the screen is focused.
+ * `shouldStayIdleWhileUnfocused` also stops approval and bill report writes from re-rendering an unfocused consumer, so the
+ * "Needs approval" and Bills items may be missing until the screen is focused.
  *
  * `shouldWatchApprovalsWhileUnfocused` keeps "Needs approval" correct for an unfocused consumer that depends on it. The
  * draft transaction IDs still follow `isScreenFocused` alone.
@@ -107,7 +107,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
-    const hasBills = useHasBills();
+    const hasBills = useHasBills(isScreenFocused, shouldStayIdleWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
