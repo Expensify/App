@@ -5,6 +5,7 @@ import type {StartWithLoading} from '@hooks/usePressLoading';
 import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ForwardedRef} from 'react';
@@ -14,7 +15,7 @@ import type {ValueOf} from 'type-fest';
 
 type ButtonEventsProps = {
     /** A function that is called when the button is clicked on */
-    onPress?: (event?: GestureResponderEvent | KeyboardEvent, startWithLoading?: StartWithLoading) => void | Promise<void>;
+    onPress?: (event?: PressEvent, startWithLoading?: StartWithLoading) => void | Promise<void>;
 
     /** A function that is called when the button is long pressed */
     onLongPress?: (event?: GestureResponderEvent) => void;

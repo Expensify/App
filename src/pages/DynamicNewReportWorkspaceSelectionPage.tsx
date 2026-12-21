@@ -133,16 +133,14 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
     };
 
     const createReport = async (policyID: string, shouldDismissEmptyReportsConfirmation?: boolean) => {
+        const shouldMoveExpenses = isMovingExpenses && (!!selectedTransactionsKeys.length || !!selectedTransactionIDs.length);
+        // Read before createNewReport, so the values are the ones from before it writes.
+        const [allPolicyTags, introSelected, rules, cardList, activePolicyID] = shouldMoveExpenses
+            ? await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_ACTIVE_POLICY_ID])
+            : [];
         const optimisticReport = createNewReport(policyID, shouldDismissEmptyReportsConfirmation);
 
-        if (isMovingExpenses && (!!selectedTransactionsKeys.length || !!selectedTransactionIDs.length)) {
-            const [allPolicyTags, introSelected, rules, cardList, activePolicyID] = await Onyx.multiGet([
-                ONYXKEYS.COLLECTION.POLICY_TAGS,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.COLLECTION.RULE,
-                ONYXKEYS.CARD_LIST,
-                ONYXKEYS.NVP_ACTIVE_POLICY_ID,
-            ]);
+        if (shouldMoveExpenses) {
             const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
             const policyTagList = policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : {};
             const reportsForCall = {
