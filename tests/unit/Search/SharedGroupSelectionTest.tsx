@@ -700,10 +700,10 @@ describe('Selecting violation groups that share an expense', () => {
     });
 
     it('excludes a shared expense on its own along with a partly loaded group unchecked after Select all matching', async () => {
-        // Given every matching expense selected, with Missing category listing X and Y but not its third expense, and Receipt required listing X
-        missingCategoryCount = 3;
+        // Given every matching expense selected, with Receipt required listing X but not its second expense, and Missing category listing X too
+        receiptRequiredCount = 2;
         buildGroups({isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
-        missingCategoryGroup = {...missingCategoryGroup, hasMoreTransactions: true};
+        receiptRequiredGroup = {...receiptRequiredGroup, hasMoreTransactions: true};
         const {result} = renderSelection();
         await act(async () => {
             result.current.toggleAll();
@@ -711,11 +711,11 @@ describe('Selecting violation groups that share an expense', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        // When Missing category's header is unchecked, which excludes the group whole
-        await toggleGroup(result, missingCategoryGroup);
+        // When Receipt required's header is unchecked, which excludes the group whole
+        await toggleGroup(result, receiptRequiredGroup);
 
-        // Then X keeps an exclusion of its own, which is what unchecks its row under Receipt required
-        expect(Object.keys(result.current.excludedTransactions)).toEqual(expect.arrayContaining([MISSING_CATEGORY_KEY, 'X']));
+        // Then X keeps an exclusion of its own, which is what unchecks its row under Missing category
+        expect(Object.keys(result.current.excludedTransactions).sort()).toEqual(['X', RECEIPT_REQUIRED_KEY].sort());
         expect(result.current.selectedTransactions.X).toBeUndefined();
     });
 
