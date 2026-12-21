@@ -8,7 +8,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 /**
  * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
- * Checks US, CURRENT, and legacy root settings only.
+ * Checks the US and CURRENT programs only.
  */
 function hasUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
     if (!areExpensifyCardsEnabled) {
@@ -16,17 +16,11 @@ function hasUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined
     }
 
     return Object.values(allCardSettings ?? {}).some(
-        (cardSettings) =>
-            !!(
-                cardSettings?.[CONST.COUNTRY.US]?.paymentBankAccountID ||
-                cardSettings?.[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]?.paymentBankAccountID ||
-                cardSettings?.paymentBankAccountID
-            ),
+        (cardSettings) => !!(cardSettings?.[CONST.COUNTRY.US]?.paymentBankAccountID || cardSettings?.[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]?.paymentBankAccountID),
     );
 }
 
 function hasUKEUExpensifyCardProgram(cardSettings: OnyxEntry<ExpensifyCardSettings>, currency: string): boolean {
-    // The UK/EU program is read on its own, because settings at the root of the feed belong to the US program
     const ukEuCardSettings = cardSettings?.[CONST.COUNTRY.GB];
     if (!ukEuCardSettings?.paymentBankAccountID) {
         return false;

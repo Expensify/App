@@ -30,7 +30,7 @@ describe('useDefaultFundID', () => {
     it('resolves a domain fund whose ID contains a zero while the workspace fund is still unresolved', async () => {
         // The page can mount before policyAccountID lands, so useWorkspaceAccountID returns DEFAULT_NUMBER_ID.
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainFundIDWithZero}`, {preferredPolicy: policyID, paymentBankAccountID: 68951});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainFundIDWithZero}`, {preferredPolicy: policyID, [CONST.COUNTRY.US]: {paymentBankAccountID: 68951}});
         await waitForBatchedUpdates();
 
         const {result} = renderHook(() => useDefaultFundID(policyID));
@@ -43,7 +43,7 @@ describe('useDefaultFundID', () => {
 
     it('prefers the domain fund holding the settings over the workspace fund', async () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, policyAccountID: workspaceFundID});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainFundIDWithZero}`, {preferredPolicy: policyID, paymentBankAccountID: 68951});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainFundIDWithZero}`, {preferredPolicy: policyID, [CONST.COUNTRY.US]: {paymentBankAccountID: 68951}});
         await waitForBatchedUpdates();
 
         const {result} = renderHook(() => useDefaultFundID(policyID));

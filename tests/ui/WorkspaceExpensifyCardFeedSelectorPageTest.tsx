@@ -193,7 +193,7 @@ describe('WorkspaceExpensifyCardFeedSelectorPage', () => {
 
     it('links the selected feed only after confirmation and allows retrying after cancel', async () => {
         // Given an admin can add a feed from another workspace
-        const otherFeed = {settingsKey: `settings_${OTHER_FUND_ID}`, fundID: OTHER_FUND_ID, settings: {linkedPolicyIDs: [OTHER_POLICY_ID]}};
+        const otherFeed = {settingsKey: `settings_${OTHER_FUND_ID}`, fundID: OTHER_FUND_ID, settings: {[CONST.COUNTRY.US]: {linkedPolicyIDs: [OTHER_POLICY_ID]}}};
         jest.mocked(useExpensifyCardFeedsForFeedSelector).mockReturnValue({allFeeds: [otherFeed], primaryFeeds: [], otherFeeds: [otherFeed]});
         const onyxValues: Record<string, Record<string, unknown> | boolean | undefined> = {
             [ONYXKEYS.ACCOUNT]: true,
