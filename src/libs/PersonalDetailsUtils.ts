@@ -252,7 +252,7 @@ function getNewAccountIDsAndLogins(invitedEmailsToAccountIDs: InvitedEmailsToAcc
 
 type PersonalDetailsUpdate = Record<string, OnyxMergeInput<typeof ONYXKEYS.COLLECTION.PERSONAL_DETAILS> | undefined>;
 
-// All writes are merges, keyed by accountID. One MERGE_COLLECTION fans out to one merge per account, and a null value removes that account.
+// All writes are merges, keyed by accountID. One MERGE_COLLECTION applies one merge per account, and a null value removes that account.
 function buildPersonalDetailsUpdate(personalDetails: PersonalDetailsUpdate): OnyxUpdate<typeof ONYXKEYS.COLLECTION.PERSONAL_DETAILS> {
     const value: Record<string, OnyxMergeInput<typeof ONYXKEYS.COLLECTION.PERSONAL_DETAILS>> = {};
     for (const [accountID, personalDetail] of Object.entries(personalDetails)) {
