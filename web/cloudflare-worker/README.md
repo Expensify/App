@@ -16,7 +16,9 @@ Routing is on only while the Worker's `SHARED_HOST_ROUTING` is `enabled`. The Wo
 - A page both products have goes to the server behind the host when its query has `authToken`, because that token signs the browser in there.
 - With the cookie set to `classic`, `/service-worker.js` is a script that removes the service worker. With the cookie set to `new`, `/signin` is answered with the server's page for `/`.
 
-With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker and reloads the open New Expensify pages, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
+With any other value, or none, the Worker is in emergency mode, which is how both environments start. It answers `/service-worker.js` with a script that removes the service worker and reloads the pages open on app-only paths and on paths both products have, redirects app files and app-only pages to `LEGACY_NEW_ORIGIN` (New Expensify's own host), and passes the rest to the server behind the host.
+
+A request that routing fails on is handled the same way while routing stays on, except that `/service-worker.js` is answered with `503`. The browser then keeps its installed service worker, so one failed request doesn't remove it.
 
 App-only pages are found from the first path segments of New Expensify's routes. The web build reads them from the app's linking config and publishes them as `routeFirstSegments.json` in `dist/`; the Worker reads that file from its own build once per isolate and turns it into patterns with [`src/libs/NavigationPaths.ts`](../../src/libs/NavigationPaths.ts). A new route therefore needs nothing here. If the file is missing, empty or malformed, every page goes to the server behind the host while the build's files are handled as usual, and the next request reads the file again. In local development the file is written when the dev server starts, so a route added while it runs is not in the list until the server restarts.
 

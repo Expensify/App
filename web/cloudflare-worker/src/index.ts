@@ -4,7 +4,7 @@ import {getCSP, NONCE_PLACEHOLDER} from './csp';
 import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
-import getCacheControl, {isErrorStatus, isHashedAssetPath} from './getCacheControl';
+import getCacheControl, {isBuildOnlyPath, isErrorStatus} from './getCacheControl';
 import getLoggedPath from './getLoggedPath';
 import handleSharedHostRequest, {isSharedHost} from './sharedHost';
 
@@ -223,9 +223,9 @@ async function serveApp(request: Request, env: Env | DevelopmentEnv, currentBuil
 
     // The SPA fallback answers every miss with index.html. A browser asking for a missing chunk needs the file from
     // an earlier build, or a real 404.
-    // On a shared host, a hashed file must also reach the previous build lookup when opened directly.
+    // On a shared host, a file with a content hash or a version must also reach the previous build lookup when opened directly.
     // Any other missing file there is Classic's, so it skips the lookup and goes to Classic without delay.
-    const isSharedBuildFile = isSharedHost(env) && isHashedAssetPath(url.pathname);
+    const isSharedBuildFile = isSharedHost(env) && isBuildOnlyPath(url.pathname);
     const skipsPreviousBuilds = isAASAPath || isDevelopment || currentBuildOnly || (isSharedHost(env) && !isSharedBuildFile);
     if (isHTMLResponse(served.response) && (isAASAPath || isSharedBuildFile || (!isNavigation && STATIC_FILE_PATH.test(url.pathname)))) {
         const previousBuildFile = skipsPreviousBuilds ? null : await getPreviousBuildFile(env, url, request.method, isPrecompressed);

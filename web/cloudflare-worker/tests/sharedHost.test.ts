@@ -266,6 +266,19 @@ describe('shared host in production', () => {
         assert.equal(echo.url, `/${path}`);
     });
 
+    test('serves a file named after a version from a previous build', async () => {
+        // Given a CanvasKit binary of an earlier version, which only a previous build has
+        const path = 'canvaskit-0.40.0.wasm';
+        await worker.addPreviousBuildFiles([{path, contents: 'previous binary', contentType: 'application/wasm'}]);
+
+        // When a tab running that build requests it
+        const response = await worker.fetch(`/${path}`);
+
+        // Then the previous build answers, because the tab's code only works with its own version of the binary
+        assertFromApp(response);
+        assert.equal(await response.text(), 'previous binary');
+    });
+
     test('revalidates missing files on cookie-dependent app paths', async () => {
         // Given a file request under a route that depends on the product cookie
         const url = '/r/123/receipt.pdf';
@@ -278,16 +291,18 @@ describe('shared host in production', () => {
         assert.ok(variesOnCookie(response));
     });
 
-    test('answers a missing file that has a content hash with 404', async () => {
-        // Given a bundle name that no build has
-        for (const cookie of ['', 'experience=classic', 'experience=new']) {
-            // When a tab running an earlier build requests it
-            const response = await worker.fetch('/main-fedcba9876543210.bundle.js', {headers: cookie ? {Cookie: cookie} : {}});
+    test('answers a missing file that has a content hash or a version with 404', async () => {
+        // Given a bundle and a CanvasKit binary that no build has
+        for (const path of ['/main-fedcba9876543210.bundle.js', '/canvaskit-0.39.0.wasm']) {
+            for (const cookie of ['', 'experience=classic', 'experience=new']) {
+                // When a tab running an earlier build requests it
+                const response = await worker.fetch(path, {headers: cookie ? {Cookie: cookie} : {}});
 
-            // Then the tab gets New Expensify's 404 and not a page from the server behind the host
-            assert.equal(response.status, 404, cookie);
-            assert.equal(response.headers.get('X-Classic'), null, cookie);
-            assert.equal(response.headers.get('Cache-Control'), 'no-store', cookie);
+                // Then the tab gets New Expensify's 404 and not a page from the server behind the host
+                assert.equal(response.status, 404, `${path} ${cookie}`);
+                assert.equal(response.headers.get('X-Classic'), null, `${path} ${cookie}`);
+                assert.equal(response.headers.get('Cache-Control'), 'no-store', `${path} ${cookie}`);
+            }
         }
     });
 
@@ -765,6 +780,22 @@ describe('shared host without a usable list of route segments', () => {
                 calls.filter((call) => call === 'unregister' || call.startsWith('navigate')),
                 ['unregister', ...OPEN_PAGES.map((url) => `navigate ${RELOADED_PAGES.get(url)}`)],
             );
+        });
+    });
+
+    describe('with routing on and a service worker script it cannot route', () => {
+        const worker = useWorker('shared-production', {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE, 'service-worker.js', 'service-worker.js.br'], vars: ROUTING_ENABLED});
+
+        test('fails the request for the script, so the browser keeps its installed service worker', async () => {
+            // Given routing that is on and throws for the service worker script, which the build doesn't have
+            // When a browser checks the script for an update
+            const response = await worker.fetch('/service-worker.js', {headers: {Cookie: 'experience=new'}});
+
+            // Then the check fails without the script that removes the worker, which emergency mode serves only when routing is off
+            assert.equal(response.status, 503);
+            assert.equal(response.headers.get('Cache-Control'), 'no-store');
+            assert.equal(response.headers.get('X-Classic'), null);
+            assert.equal(await response.text(), '');
         });
     });
 

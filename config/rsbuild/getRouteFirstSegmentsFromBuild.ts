@@ -10,7 +10,8 @@ import {fileURLToPath, pathToFileURL} from 'url';
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Importing the linking config starts timers that keep Node running, so the script exits once the segments are printed
-const PRINT_SEGMENTS_SCRIPT = 'const {default: getRouteFirstSegments} = await import(process.argv[1]); process.stdout.write(JSON.stringify(getRouteFirstSegments()), () => process.exit(0));';
+const PRINT_SEGMENTS_SCRIPT =
+    'const {default: getRouteFirstSegments} = await import(process.argv[1]); process.stdout.write(JSON.stringify([...getRouteFirstSegments()]), () => process.exit(0));';
 
 const READ_FAILURE_MESSAGE =
     "Could not read New Expensify's routes. The web build runs src/libs/getRouteFirstSegments.ts in Node, and the error above stopped it. If a module needs a browser when it loads, move that code into a function that runs later, or stop importing the module from the routes.";

@@ -1,7 +1,8 @@
 /**
  * Builds the service worker script that removes the installed New Expensify service worker: it activates at once, deletes every cache,
- * unregisters itself and reloads the New Expensify pages it controlled, so they load from the network.
- * The worker also controls the Expensify Classic pages on the host, which are left open because a reload would discard what the user is typing.
+ * unregisters itself and reloads the pages it controlled on New Expensify's paths, so they load from the network.
+ * A path both products serve counts as New Expensify's, because the path alone can't tell which product a page shows.
+ * Pages on the paths only Expensify Classic serves are left open, because a reload would discard what the user is typing.
  * A failure to delete caches doesn't prevent the worker from unregistering.
  *
  * A page's URL in the worker is the one it was opened with. Pages opened on an entry path reload without the query,

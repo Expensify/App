@@ -32,8 +32,15 @@ const ROUTE_FIRST_SEGMENTS_FILE = 'routeFirstSegments.json';
  * Builds the app-only paths from the first path segments of New Expensify's routes.
  * The app reads the segments from the linking config at runtime, and the service worker gets them from a build define.
  */
-function createAppOnlyNavigationPaths(routeFirstSegments: readonly string[]): RegExp[] {
-    const appOnlyFirstSegments = [...routeFirstSegments.filter((segment) => !CLASSIC_FIRST_SEGMENTS.has(segment)), HOME_ALIAS_SEGMENT];
+function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>): RegExp[] {
+    const appOnlyFirstSegments: string[] = [];
+    for (const segment of routeFirstSegments) {
+        if (!CLASSIC_FIRST_SEGMENTS.has(segment)) {
+            appOnlyFirstSegments.push(segment);
+        }
+    }
+    appOnlyFirstSegments.push(HOME_ALIAS_SEGMENT);
+
     return [
         new RegExp(String.raw`^\/(?:${appOnlyFirstSegments.join('|')})${SEGMENT_END}`),
 
