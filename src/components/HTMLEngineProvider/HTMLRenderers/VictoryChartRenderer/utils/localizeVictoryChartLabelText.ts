@@ -2,6 +2,7 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import DateUtils from '@libs/DateUtils';
 
+import CONST from '@src/CONST';
 import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -10,7 +11,6 @@ import {isValid, parse} from 'date-fns';
 import {enUS} from 'date-fns/locale/en-US';
 
 const AS_OF_LABEL_PATTERN = /^As of:\s*(.+)$/i;
-const CHART_DISPLAY_FORMAT = 'PPp';
 
 /** Matches server `EXP_CHAT_COMMENT_DATETIME` (`M j, Y \a\t h:i A`) with and without a leading zero on the hour. */
 const SERVER_AS_OF_PARSE_FORMATS = ['MMM d, yyyy hh:mm aa', 'MMM d, yyyy h:mm aa'] as const;
@@ -57,7 +57,7 @@ function getLocalizedVictoryChartLabelText(text: string, timezone: SelectedTimez
         return text;
     }
 
-    const localizedDate = DateUtils.formatInTimeZoneWithFallback(utcDate, timezone, CHART_DISPLAY_FORMAT, {locale: dateFnsLocale});
+    const localizedDate = DateUtils.formatInTimeZoneWithFallback(utcDate, timezone, CONST.DATE.LOCAL_DATE_TIME_FORMAT, {locale: dateFnsLocale});
     return translate('common.chartAsOf', {dateTime: localizedDate});
 }
 
