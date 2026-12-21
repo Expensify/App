@@ -25,7 +25,6 @@ import type {Policy, Report, Transaction, TransactionViolations} from '@src/type
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {autoReportedRejectedExpenseViolationsSelector} from '@selectors/TransactionViolations';
@@ -80,12 +79,11 @@ function useConfirmApproval(
 
     const approveExpenseReport = async (full: boolean, menuHidden?: Promise<void>) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the violations replace a useOnyx imported from react-native-onyx, which never read a Search snapshot
-        const [rules, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, account, allViolations] = await Onyx.multiGet([
+        const [rules, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, allViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-            ONYXKEYS.ACCOUNT,
             ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         await menuHidden;
@@ -97,7 +95,6 @@ function useConfirmApproval(
             showLockedAccountModal();
             return;
         }
-        const delegateEmail = delegateEmailSelector(account);
         // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
         const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allViolations);
         confirmApproveReportViolations(() => {
@@ -121,7 +118,6 @@ function useConfirmApproval(
                 ownerLogin,
                 full,
                 onApproved: shouldAnimateApproval ? startApprovedAnimation : undefined,
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 allTransactionViolations: {...autoReportedRejectedExpenseViolations, ...transactionViolations},

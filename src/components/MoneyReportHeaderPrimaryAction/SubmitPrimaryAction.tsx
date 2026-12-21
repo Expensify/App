@@ -46,7 +46,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ValueOf} from 'type-fest';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -163,11 +162,10 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
             return;
         }
 
-        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, account] = await Onyx.multiGet([
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-            ONYXKEYS.ACCOUNT,
         ]);
         await menuHidden;
 
@@ -194,7 +192,6 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
             return;
         }
 
-        const delegateEmail = delegateEmailSelector(account);
         confirmSubmitReportViolations(
             (shouldResolveAcknowledgedViolations) => {
                 submitReport({
@@ -237,7 +234,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                                     email ?? '',
                                     hasViolations,
                                     isASAPSubmitBetaEnabled,
-                                    delegateEmail,
+                                    delegateAccountID,
                                     isTrackIntentUser,
                                     rules,
                                 );
@@ -246,7 +243,6 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                         }
                     },
                     ownerBillingGracePeriodEnd,
-                    delegateEmail,
                     delegateAccountID,
                     shouldExportToPDF,
                     submitterLogin,

@@ -24,7 +24,6 @@ const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIV
 const USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
 const OWNER_BILLING_GRACE_PERIOD_END = 1700000000;
 const AMOUNT_OWED = 1500;
-const DELEGATE_EMAIL = 'copilot@test.com';
 
 const report = {
     reportID: REPORT_ID,
@@ -111,7 +110,6 @@ async function renderSubmitAction() {
         await Onyx.set(USER_BILLING_GRACE_PERIOD_END_KEY, USER_BILLING_GRACE_PERIOD_END);
         await Onyx.set(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED, AMOUNT_OWED);
         await Onyx.set(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END, OWNER_BILLING_GRACE_PERIOD_END);
-        await Onyx.set(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: DELEGATE_EMAIL}});
     });
     render(<SubmitPrimaryAction reportID={REPORT_ID} />);
     await waitForBatchedUpdatesWithAct();
@@ -134,8 +132,8 @@ describe('SubmitPrimaryAction', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('submits with the stored billing state and copilot', async () => {
-        // Given a draft report on a Collect workspace, an unpaid bill in its grace period, and a copilot acting for the user
+    it('submits with the stored billing state', async () => {
+        // Given a draft report on a Collect workspace, and an unpaid bill in its grace period
         await renderSubmitAction();
 
         // When the user submits the report
@@ -143,13 +141,12 @@ describe('SubmitPrimaryAction', () => {
             await mockSubmitButtonProps.current?.onPress();
         });
 
-        // Then the submission gets the stored billing state and copilot email
+        // Then the submission gets the stored billing state
         expect(submitReport).toHaveBeenCalledWith(
             expect.objectContaining({
                 userBillingGracePeriodEnds: {[USER_BILLING_GRACE_PERIOD_END_KEY]: USER_BILLING_GRACE_PERIOD_END},
                 amountOwed: AMOUNT_OWED,
                 ownerBillingGracePeriodEnd: OWNER_BILLING_GRACE_PERIOD_END,
-                delegateEmail: DELEGATE_EMAIL,
             }),
         );
     });

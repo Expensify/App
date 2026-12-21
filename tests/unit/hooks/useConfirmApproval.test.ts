@@ -79,7 +79,6 @@ const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIV
 const USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
 const OWNER_BILLING_GRACE_PERIOD_END = 1700000000;
 const AMOUNT_OWED = 1500;
-const DELEGATE_EMAIL = 'copilot@test.com';
 const REJECTED_VIOLATIONS_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}sibling` as const;
 const REJECTED_VIOLATIONS: TransactionViolations = [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.VIOLATION}];
 const OTHER_VIOLATIONS_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}other` as const;
@@ -254,15 +253,14 @@ describe('useConfirmApproval', () => {
         expect(mockedApproveMoneyRequest).toHaveBeenCalledTimes(1);
     });
 
-    it('approves with the stored rules, billing state, copilot and rejected sibling expenses', async () => {
-        // Given stored approval rules, an unpaid bill in its grace period, a copilot acting for the user, a sibling
+    it('approves with the stored rules, billing state and rejected sibling expenses', async () => {
+        // Given stored approval rules, an unpaid bill in its grace period, a sibling
         // expense rejected as auto-reported, which the chat's outstanding request flag reads, and an unrelated violation it ignores
         await Onyx.multiSet({
             [RULE_KEY]: RULE,
             [USER_BILLING_GRACE_PERIOD_END_KEY]: USER_BILLING_GRACE_PERIOD_END,
             [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: AMOUNT_OWED,
             [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: OWNER_BILLING_GRACE_PERIOD_END,
-            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: DELEGATE_EMAIL}},
             [REJECTED_VIOLATIONS_KEY]: REJECTED_VIOLATIONS,
             [OTHER_VIOLATIONS_KEY]: OTHER_VIOLATIONS,
         });
@@ -274,14 +272,13 @@ describe('useConfirmApproval', () => {
             await result.current.approveExpenseReport(true);
         });
 
-        // Then the approval gets the stored rules, billing state, copilot email and rejected sibling expense
+        // Then the approval gets the stored rules, billing state and rejected sibling expense
         expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
             expect.objectContaining({
                 rules: {[RULE_KEY]: RULE},
                 userBillingGracePeriodEnds: {[USER_BILLING_GRACE_PERIOD_END_KEY]: USER_BILLING_GRACE_PERIOD_END},
                 amountOwed: AMOUNT_OWED,
                 ownerBillingGracePeriodEnd: OWNER_BILLING_GRACE_PERIOD_END,
-                delegateEmail: DELEGATE_EMAIL,
                 allTransactionViolations: {[REJECTED_VIOLATIONS_KEY]: REJECTED_VIOLATIONS},
             }),
         );
