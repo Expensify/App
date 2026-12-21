@@ -179,6 +179,20 @@ describe('maskOnyxState', () => {
         expect(result[ONYXKEYS.CURRENT_DATE]).toBe(input[ONYXKEYS.CURRENT_DATE]);
     });
 
+    it.each([false, true])('removes nvp_whatsAppPhones from exports when masking is %s', (isMaskingEnabled) => {
+        // Given a WhatsApp phone preference map keyed by raw E.164 phone numbers
+        const phone = '+16475551234';
+        const input = {[ONYXKEYS.NVP_WHATSAPP_PHONES]: {[phone]: true}, [ONYXKEYS.CURRENT_DATE]: '2024-01-01'};
+
+        // When the state is exported in either masking mode
+        const result = maskOnyxState(input, isMaskingEnabled);
+
+        // Then the raw phone numbers are excluded from the export
+        expect(result).not.toHaveProperty(ONYXKEYS.NVP_WHATSAPP_PHONES);
+        expect(JSON.stringify(result)).not.toContain(phone);
+        expect(result[ONYXKEYS.CURRENT_DATE]).toBe(input[ONYXKEYS.CURRENT_DATE]);
+    });
+
     it.each([false, true])('redacts custom accounting software names when masking is %s', (isMaskingEnabled) => {
         // Given a draft whose free-text answer can contain private information
         const input = {[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: 'other', name: 'Private software name'}};
@@ -914,6 +928,7 @@ describe('Onyx key export coverage', () => {
             ONYXKEYS.MAPBOX_ACCESS_TOKEN,
             ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID,
             ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID,
+            ONYXKEYS.NVP_WHATSAPP_PHONES,
             ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
             ONYXKEYS.ONFIDO_TOKEN,
             ONYXKEYS.ONFIDO_APPLICANT_ID,

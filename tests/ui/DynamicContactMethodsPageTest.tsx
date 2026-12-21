@@ -1,12 +1,16 @@
-import {act, render, screen, waitFor, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
+import * as UserActions from '@libs/actions/User';
 import {translate} from '@libs/Localize';
+import {isRecord} from '@libs/ObjectUtils';
 
 import DynamicContactMethodsPage from '@pages/settings/Profile/Contacts/DynamicContactMethodsPage';
+import DynamicNewContactMethodPage from '@pages/settings/Profile/Contacts/DynamicNewContactMethodPage';
 
 import FontUtils from '@styles/utils/FontUtils';
 
@@ -243,5 +247,156 @@ describe('DynamicContactMethodsPage', () => {
 
         // Then the restricted switch message is no longer shown
         expect(screen.queryByText(restrictedMessage)).toBeNull();
+    });
+
+    it('appends the WhatsApp intro copy only when smsCardAlerts beta is enabled', async () => {
+        // Given a user without the smsCardAlerts beta
+        const defaultEmail = 'default@example.com';
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+        });
+        await waitForBatchedUpdates();
+
+        // When the contact methods page is rendered without the beta
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the WhatsApp intro sentence is not appended
+        const whatsAppHelpText = translate(CONST.LOCALES.EN, 'contacts.whatsAppHelpText');
+        expect(screen.queryByText(new RegExp(whatsAppHelpText))).toBeNull();
+
+        // When the smsCardAlerts beta is enabled
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the WhatsApp intro sentence is appended to the existing help text
+        expect(screen.getByText(new RegExp(whatsAppHelpText))).toBeOnTheScreen();
+    });
+
+    it('shows the WhatsApp badge on verified WhatsApp phones and toggles Switch to WhatsApp / Switch to SMS from the menu', async () => {
+        // Given a beta user with a default email, a verified WhatsApp phone, a verified SMS phone, and an unvalidated WhatsApp phone
+        const defaultEmail = 'default@example.com';
+        const whatsAppE164 = '+16475551234';
+        const smsE164 = '+14155550199';
+        const unvalidatedE164 = '+12125550142';
+        const whatsAppPhone = `${whatsAppE164}${CONST.SMS.DOMAIN}`;
+        const smsPhone = `${smsE164}${CONST.SMS.DOMAIN}`;
+        const unvalidatedPhone = `${unvalidatedE164}${CONST.SMS.DOMAIN}`;
+        const toggleSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+            [`1_${whatsAppPhone}`]: {partnerID: 1, partnerUserID: whatsAppPhone, validatedDate: '2024-01-02'},
+            [`1_${smsPhone}`]: {partnerID: 1, partnerUserID: smsPhone, validatedDate: '2024-01-03'},
+            [`1_${unvalidatedPhone}`]: {partnerID: 1, partnerUserID: unvalidatedPhone, validatedDate: ''},
+        });
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[whatsAppE164]: true, [unvalidatedE164]: true});
+        await waitForBatchedUpdates();
+
+        try {
+            // When the contact methods page is rendered
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the WhatsApp-enabled verified phone displays the WhatsApp badge
+            expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp'))).toHaveLength(1);
+
+            // When selecting Switch to SMS on the WhatsApp phone row and Switch to WhatsApp on the SMS phone row
+            const menuButtons = screen.UNSAFE_getAllByType(ThreeDotsMenu);
+            expect(menuButtons).toHaveLength(2);
+            const allMenuItems: unknown[] = [];
+            for (const button of menuButtons) {
+                const items: unknown = button.props.menuItems;
+                if (Array.isArray(items)) {
+                    for (let i = 0; i < items.length; i++) {
+                        allMenuItems.push(items.at(i));
+                    }
+                }
+            }
+            const findMenuItem = (label: string) =>
+                allMenuItems.find((item): item is {text: string; onSelected: () => void} => isRecord(item) && item.text === label && typeof item.onSelected === 'function');
+
+            const switchToSMSItem = findMenuItem(translate(CONST.LOCALES.EN, 'contacts.switchToSMS'));
+            const switchToWhatsAppItem = findMenuItem(translate(CONST.LOCALES.EN, 'contacts.switchToWhatsApp'));
+            expect(switchToSMSItem).toBeDefined();
+            expect(switchToWhatsAppItem).toBeDefined();
+
+            switchToSMSItem?.onSelected();
+            switchToWhatsAppItem?.onSelected();
+
+            // Then each menu action invokes setContactMethodWhatsAppPreference with the expected target state
+            expect(toggleSpy).toHaveBeenNthCalledWith(1, whatsAppPhone, false);
+            expect(toggleSpy).toHaveBeenNthCalledWith(2, smsPhone, true);
+        } finally {
+            toggleSpy.mockRestore();
+        }
+    });
+});
+
+describe('DynamicNewContactMethodPage WhatsApp onboarding', () => {
+    beforeAll(() => {
+        Onyx.init({
+            keys: ONYXKEYS,
+        });
+    });
+
+    beforeEach(() => {
+        return Onyx.clear();
+    });
+
+    function renderNewContactMethodPage() {
+        return render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, LockedAccountModalProvider, DelegateNoAccessModalProvider]}>
+                <DynamicNewContactMethodPage />
+            </ComposeProviders>,
+        );
+    }
+
+    it('shows the Send code via WhatsApp checkbox for valid phone numbers under smsCardAlerts and passes sendViaWhatsApp on submit', async () => {
+        // Given a user adding a new contact method, initially without the smsCardAlerts beta
+        const addSpy = jest.spyOn(UserActions, 'addNewContactMethod').mockImplementation(jest.fn());
+        await Onyx.merge(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {validateActionCode: '654321'});
+        await waitForBatchedUpdates();
+
+        try {
+            renderNewContactMethodPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const checkboxLabel = translate(CONST.LOCALES.EN, 'contacts.sendCodeViaWhatsApp');
+            const input = screen.getByLabelText(`${translate(CONST.LOCALES.EN, 'common.email')}/${translate(CONST.LOCALES.EN, 'common.phoneNumber')}`);
+
+            // Then without the beta, the checkbox stays hidden even for a valid phone number
+            fireEvent.changeText(input, '+16475551234');
+            expect(screen.queryByText(checkboxLabel)).toBeNull();
+
+            // When the smsCardAlerts beta is enabled
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the checkbox is hidden for emails and shown with disclosure copy for valid phone numbers
+            fireEvent.changeText(input, 'newuser@example.com');
+            expect(screen.queryByText(checkboxLabel)).toBeNull();
+
+            fireEvent.changeText(input, '+16475551234');
+            expect(screen.getByText(checkboxLabel)).toBeOnTheScreen();
+            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.whatsAppDisclosure'))).toBeOnTheScreen();
+
+            fireEvent.press(screen.getByRole('checkbox', {name: checkboxLabel}));
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.add')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then addNewContactMethod is called with sendViaWhatsApp=true
+            expect(addSpy).toHaveBeenCalledWith('+16475551234@expensify.sms', '654321', true);
+        } finally {
+            addSpy.mockRestore();
+        }
     });
 });

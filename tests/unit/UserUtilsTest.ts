@@ -626,6 +626,7 @@ describe('UserUtils', () => {
                         addedLogin: undefined,
                         deletedLogin: undefined,
                         validateCodeSent: undefined,
+                        whatsAppPreference: undefined,
                     },
                 },
             };

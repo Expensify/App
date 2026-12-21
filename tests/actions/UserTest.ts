@@ -574,6 +574,74 @@ describe('actions/User', () => {
         });
     });
 
+    describe('setContactMethodWhatsAppPreference', () => {
+        const phone = '+16475551234@expensify.sms';
+        const e164Phone = '+16475551234';
+        const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+
+        it.each([
+            [true, true, null],
+            [false, null, true],
+        ])('updates nvp_whatsAppPhones optimistically when enabled is %s and rolls back on failure', (enabled, optimisticValue, rollbackValue) => {
+            // Given a verified phone contact method toggled between SMS and WhatsApp
+            // When the user toggles the WhatsApp preference
+            UserActions.setContactMethodWhatsAppPreference(phone, enabled);
+
+            // Then SetContactMethodWhatsAppPreference is sent with optimistic Onyx state and a matching failure rollback
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.SET_CONTACT_METHOD_WHATSAPP_PREFERENCE);
+            expect(parameters).toEqual({partnerUserID: phone, enabled});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: optimisticValue});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {whatsAppPreference: null}},
+            });
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {whatsAppPreference: null}},
+            });
+            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
+            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+            expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
+        });
+
+        it('does nothing for non-phone contact methods', () => {
+            // Given an email contact method
+            // When attempting to toggle its WhatsApp preference
+            UserActions.setContactMethodWhatsAppPreference('user@example.com', true);
+
+            // Then no API request is issued
+            expect(mockAPI.write).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('WhatsApp contact method onboarding actions', () => {
+        const phone = '+16475551234@expensify.sms';
+        const e164Phone = '+16475551234';
+
+        it('sends sendViaWhatsApp and optimistically enables nvp_whatsAppPhones on addNewContactMethod', () => {
+            // Given a user adding a new phone number with WhatsApp delivery selected
+            // When addNewContactMethod is called with sendViaWhatsApp=true
+            UserActions.addNewContactMethod(phone, '123456', true);
+
+            // Then AddNewContactMethod carries sendViaWhatsApp and updates nvp_whatsAppPhones with failure rollback
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD);
+            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456', sendViaWhatsApp: true});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: true});
+            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: null});
+        });
+
+        it('clears nvp_whatsAppPhones on deleteContactMethod success for phone logins', () => {
+            // Given an existing phone login
+            // When deleteContactMethod is called
+            UserActions.deleteContactMethod(phone, {});
+
+            // Then successData removes the phone from nvp_whatsAppPhones
+            const [command, , onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.DELETE_CONTACT_METHOD);
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: null});
+        });
+    });
+
     describe('setContactMethodAsDefault', () => {
         it('clears the alert flag on the new default once the server accepts it', () => {
             // Given the phone that gets alerts

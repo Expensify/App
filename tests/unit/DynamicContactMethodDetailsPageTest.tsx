@@ -9,6 +9,8 @@ import ValidateCodeCountdown from '@components/ValidateCodeCountdown';
 import ValidateCodeInput from '@components/ValidateCodeInput';
 
 import * as UserActions from '@libs/actions/User';
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicContactMethodDetailsPage from '@pages/settings/Profile/Contacts/DynamicContactMethodDetailsPage';
@@ -466,5 +468,48 @@ describe('DynamicContactMethodDetailsPage', () => {
 
         // Then the user stays on it, since there was no validation to react to
         expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('keeps using WhatsApp when resending a code for a WhatsApp-enabled phone', async () => {
+        // Given a beta user verifying an unvalidated phone that is enabled in nvp_whatsAppPhones
+        const e164Phone = '+16475551234';
+        const phoneLogin = `${e164Phone}${CONST.SMS.DOMAIN}`;
+        const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: 'primary@gmail.com'});
+        await Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[e164Phone]: true});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${phoneLogin}`]: {partnerID: 1, partnerUserID: phoneLogin, validatedDate: ''},
+        });
+        await waitForBatchedUpdates();
+
+        try {
+            // When the details page opens with initial validation skipped and the user presses Resend
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <DynamicContactMethodDetailsPage
+                            // @ts-expect-error - Ignoring type errors for testing purposes
+                            route={{params: {contactMethod: phoneLogin, shouldSkipInitialValidation: 'true'}}}
+                        />
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent(screen.UNSAFE_getByType(ValidateCodeCountdown), 'countdownFinish');
+            fireEvent.press(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then RequestContactMethodValidateCode is sent with sendViaWhatsApp=true
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE,
+                expect.objectContaining({email: phoneLogin, sendViaWhatsApp: true}),
+                expect.anything(),
+            );
+        } finally {
+            apiWriteSpy.mockRestore();
+        }
     });
 });
