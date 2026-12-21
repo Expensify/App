@@ -60,6 +60,7 @@ import {
     isPayAction,
 } from './ReportActionsUtils';
 import {getReportPrimaryAction, isPrimaryPayAction} from './ReportPrimaryActionUtils';
+import {doesReportContainRequestsFromMultipleUsers} from './ReportTransactions';
 import {
     canAddTransaction,
     canDeleteMoneyRequestReport,
@@ -69,7 +70,6 @@ import {
     canRejectReportAction,
     canReassignAsApprover,
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
-    doesReportContainRequestsFromMultipleUsers,
     getTransactionDetails,
     hasExportError as hasExportErrorUtils,
     hasHeldExpensesFromTransactions,

@@ -2351,7 +2351,7 @@ describe('MoneyRequest', () => {
             });
             expect(Array.isArray(participants)).toBe(true);
             expect(participants.length).toBeGreaterThan(0);
-            // When reportDraft is undefined, getReportOrDraftReport falls back to the deprecatedAllReportsDraft collection,
+            // When reportDraft is undefined, getReportOrDraftReport falls back to the REPORT_DRAFT collection,
             // and since no draft is set, isDisabled should be false
             expect(participants.at(0)).toMatchObject({isDisabled: false});
         });
