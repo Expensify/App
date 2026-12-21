@@ -117,10 +117,10 @@ function buildPolicy(role: Policy['role'] = CONST.POLICY.ROLE.ADMIN): Policy {
     });
 }
 
-function renderPage(policy: Policy, reportOverride = report) {
+function renderPage(policy: Policy, reportOverride = report, Page: typeof ReportAddApproverPage | typeof ReportReassignApproverPage = ReportReassignApproverPage) {
     return render(
         <PersonalDetailsByLoginProvider>
-            <ReportReassignApproverPage
+            <Page
                 // @ts-expect-error Only the report, policy, and loading state are read by the unwrapped page.
                 route={{params: {reportID: report.reportID}}}
                 report={reportOverride}
@@ -391,17 +391,7 @@ describe('ReportReassignApproverPage', () => {
     it.each([ReportAddApproverPage, ReportReassignApproverPage])('sends the stored rules when %p saves the selected approver', async (Page) => {
         // Given an open picker on a workspace with a stored rule
         await Onyx.set(STORED_RULE_KEY, STORED_RULE);
-        render(
-            <PersonalDetailsByLoginProvider>
-                <Page
-                    // @ts-expect-error Only the report, policy, and loading state are read by the unwrapped page.
-                    route={{params: {reportID: report.reportID}}}
-                    report={report}
-                    policy={buildPolicy()}
-                    isLoadingReportData={false}
-                />
-            </PersonalDetailsByLoginProvider>,
-        );
+        renderPage(buildPolicy(), report, Page);
         const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
         const option = props?.allApprovers.at(0);
         if (!props || !option) {
