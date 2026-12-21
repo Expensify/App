@@ -44,7 +44,6 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
     },
     common: {
-        dateSegments: {year: 'Jahr', month: 'Monat', day: 'Tag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -614,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
         nextReport: 'Nächster Bericht',
-        showCalendar: (fieldName: string) => `Kalender für ${fieldName} anzeigen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
