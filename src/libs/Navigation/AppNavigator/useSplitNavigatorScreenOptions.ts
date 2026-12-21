@@ -1,8 +1,10 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSplitNavigatorSidebarWidth from '@hooks/useSplitNavigatorSidebarWidth';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobileSafari} from '@libs/Browser';
+import {getSplitNavigatorSidebarOffsetStyleValue, getSplitNavigatorSidebarWidthStyleValue} from '@libs/Navigation/helpers/splitNavigatorSidebarWidth';
 import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import type {PlatformStackNavigationOptions} from '@libs/Navigation/PlatformStackNavigation/types';
 import {toViewStyle} from '@libs/WebOnlyStyleUtils';
@@ -13,7 +15,6 @@ import type {StackCardInterpolationProps} from '@react-navigation/stack';
 
 import type {EnterAnimation} from './useModalCardStyleInterpolator';
 
-import getSplitNavigatorSidebarWidth from './getSplitNavigatorSidebarWidth';
 import hideKeyboardOnSwipe from './hideKeyboardOnSwipe';
 import useModalCardStyleInterpolator from './useModalCardStyleInterpolator';
 
@@ -39,7 +40,7 @@ const useSplitNavigatorScreenOptions = (sidebarScreenName?: string) => {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const modalCardStyleInterpolator = useModalCardStyleInterpolator();
 
-    const sidebarWidth = getSplitNavigatorSidebarWidth(sidebarScreenName);
+    const {styleParams: sidebarWidthStyleParams} = useSplitNavigatorSidebarWidth(sidebarScreenName);
 
     const centralScreenEnter: EnterAnimation = !IS_MOBILE_SAFARI && shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'none'};
 
@@ -58,8 +59,9 @@ const useSplitNavigatorScreenOptions = (sidebarScreenName?: string) => {
                 cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'slide-from-width'}, shouldPinCardToViewport}),
                 cardStyle: toViewStyle({
                     ...StyleUtils.getNavigationModalCardStyle(),
-                    width: shouldUseNarrowLayout ? NARROW_CARD_SAFE_AREA_WIDTH : sidebarWidth,
-                    marginLeft: shouldUseNarrowLayout ? 0 : -sidebarWidth,
+                    // Both read the LHN's live width, so dragging its edge moves the card without rendering it.
+                    width: shouldUseNarrowLayout ? NARROW_CARD_SAFE_AREA_WIDTH : getSplitNavigatorSidebarWidthStyleValue(sidebarWidthStyleParams),
+                    marginLeft: shouldUseNarrowLayout ? 0 : getSplitNavigatorSidebarOffsetStyleValue(sidebarWidthStyleParams),
                     ...(shouldUseNarrowLayout ? {} : themeStyles.borderRight),
                 }),
             },

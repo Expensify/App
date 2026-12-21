@@ -7109,8 +7109,8 @@ const staticStyles = (theme: ThemeColors) =>
             right: -variables.sideBarWidth,
             backgroundColor: theme.overlay,
         },
-        // Straddles the side panel's left edge, so the line drawn at its centre runs just outside the panel's border.
-        sidePanelResizeHandle: {
+        // Straddles a resizable pane's edge (the side panel's left edge, the LHN's right edge), so the line drawn at its centre runs along the pane's border.
+        paneEdgeResizeHandle: {
             ...positioning.pAbsolute,
             top: 0,
             bottom: 0,
@@ -7688,7 +7688,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies ViewStyle;
         },
 
-        rootNavigatorContainerStyles: (isSmallScreenWidth: boolean, sidebarWidth: number = variables.sideBarWithLHBWidth) =>
+        rootNavigatorContainerStyles: (isSmallScreenWidth: boolean, sidebarWidth: DimensionValue = variables.sideBarWithLHBWidth) =>
             ({marginLeft: isSmallScreenWidth ? 0 : sidebarWidth, flex: 1}) satisfies ViewStyle,
 
         activeDropzoneDashedBorder: (borderColor: string, isActive: boolean) => {

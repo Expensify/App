@@ -1059,6 +1059,12 @@ const ONYXKEYS = {
     /** Width the user dragged the Concierge side panel to. Per device, since the ideal width depends on window size. */
     SIDE_PANEL_WIDTH: 'sidePanelWidth',
 
+    /** Width the user dragged the Inbox LHN to. Per device, since the ideal width depends on window size. */
+    INBOX_LHN_WIDTH: 'inboxLHNWidth',
+
+    /** Width the user dragged the LHN of the other split navigators (Settings, Workspace, Domain) to. Per device, since the ideal width depends on window size. */
+    MENU_LHN_WIDTH: 'menuLHNWidth',
+
     /** Partial transaction data used for MFA authorize transaction preview */
     TRANSACTIONS_PENDING_3DS_REVIEW: 'transactionsPending3DSReview',
 
@@ -2297,6 +2303,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.TABLE_COLUMN_WIDTHS]: OnyxTypes.TableColumnWidths;
     [ONYXKEYS.SINGLE_RHP_WIDTH]: number;
     [ONYXKEYS.SIDE_PANEL_WIDTH]: number;
+    [ONYXKEYS.INBOX_LHN_WIDTH]: number;
+    [ONYXKEYS.MENU_LHN_WIDTH]: number;
     [ONYXKEYS.HAS_DENIED_CONTACT_IMPORT_PROMPT]: boolean | undefined;
     [ONYXKEYS.IS_RECEIPT_ENHANCEMENT_ENABLED]: boolean | undefined;
     [ONYXKEYS.PERSONAL_POLICY_ID]: string;

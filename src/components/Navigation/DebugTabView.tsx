@@ -13,6 +13,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 import {useSidebarOrderedReportsState} from '@hooks/useSidebarOrderedReports';
 import useSidePanelDisplayStatus from '@hooks/useSidePanelDisplayStatus';
 import useSidePanelState from '@hooks/useSidePanelState';
+import useSplitNavigatorSidebarWidth from '@hooks/useSplitNavigatorSidebarWidth';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -174,6 +175,8 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
     const isMobileWebLandscape = useIsMobileWebLandscape();
     const {shouldHideSidePanel} = useSidePanelDisplayStatus();
     const {windowWidth} = useWindowDimensions();
+    // The view spans the LHN, which the user may have dragged off its default width.
+    const {width: lhnWidth} = useSplitNavigatorSidebarWidth(selectedTab === NAVIGATION_TABS.INBOX ? SCREENS.INBOX : undefined);
     const {sidePanelWidth} = useSidePanelState();
     const navigationBarWidth = useNavigationBarWidth();
     const sidePanelOffset = isExtraLargeScreenWidth && !shouldHideSidePanel ? sidePanelWidth : 0;
@@ -246,7 +249,6 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
     } else if (isOnFullWidthTabRoot) {
         positionStyle = {...verticalAnchor, left: navigationBarWidth, width: windowWidth - navigationBarWidth - sidePanelOffset};
     } else {
-        const lhnWidth = selectedTab === NAVIGATION_TABS.INBOX ? variables.inboxSideBarWidth : variables.sideBarWithLHBWidth;
         positionStyle = {...verticalAnchor, left: navigationBarWidth, width: lhnWidth - variables.cropBorderWidth};
     }
 
