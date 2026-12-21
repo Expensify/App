@@ -5788,8 +5788,8 @@ ${amount} pour ${merchant} - ${date}`,
         },
         travelMembers: {
             headline: 'Qui peut réserver un voyage ?',
-            subtitle: 'Choisissez qui, dans cet espace de travail, peut réserver des voyages. Vous pouvez le modifier à tout moment depuis la page Membres.',
-            everyone: 'Tout le monde dans cet espace de travail',
+            subtitle: 'Choisissez qui, dans cet espace de travail, peut réserver des voyages. Vous pouvez modifier cela à tout moment depuis la page Membres.',
+            everyone: 'Tous les membres de cet espace de travail',
         },
         nudge: {
             airfareManual:
@@ -11920,7 +11920,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             `a modifié le circuit d’approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyage pour ${displayName}`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `a désactivé la réservation de voyage pour ${memberNames}`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `a désactivé la réservation de voyages pour ${memberNames}`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
             one: '1 autre',
             other: `${count} autres`,

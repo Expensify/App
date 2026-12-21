@@ -5743,9 +5743,9 @@ ${amount} para ${merchant} - ${date}`,
             error: {required: 'Insira o CNPJ da sua entidade legal.'},
         },
         travelMembers: {
-            headline: 'Quem pode reservar viagens?',
+            headline: 'Quem pode reservar viagem?',
             subtitle: 'Escolha quem neste workspace pode reservar viagens. Você pode alterar isso a qualquer momento na página Membros.',
-            everyone: 'Todos neste workspace',
+            everyone: 'Todos neste espaço de trabalho',
         },
         nudge: {
             airfareManual:

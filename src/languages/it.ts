@@ -5738,8 +5738,8 @@ ${amount} per ${merchant} - ${date}`,
         },
         travelMembers: {
             headline: 'Chi può prenotare i viaggi?',
-            subtitle: 'Scegli chi in questo spazio di lavoro può prenotare i viaggi. Puoi cambiarlo in qualsiasi momento dalla pagina Membri.',
-            everyone: 'Tutti in questo spazio di lavoro',
+            subtitle: 'Scegli chi in questo spazio di lavoro può prenotare viaggi. Puoi modificarlo in qualsiasi momento dalla pagina Membri.',
+            everyone: 'Tutti in questo workspace',
         },
         nudge: {
             airfareManual:

@@ -11911,7 +11911,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączył(a) rezerwację podróży dla ${displayName}`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `wyłączył rezerwację podróży dla ${memberNames}`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `wyłączył rezerwacje podróży dla ${memberNames}`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
             one: '1 inny',
             other: `${count} innych`,

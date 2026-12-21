@@ -11803,7 +11803,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `heeft reisboekingen ingeschakeld voor ${displayName}` : `heeft reisreserveringen uitgezet voor ${displayName}`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `reizen boeken uitgezet voor ${memberNames}`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `heeft reisboeking uitgeschakeld voor ${memberNames}`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
             one: '1 ander',
             other: `${count} anderen`,
