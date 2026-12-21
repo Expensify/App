@@ -6,7 +6,7 @@ type KeyCommandEvent = {input: string; modifierFlags?: string};
 
 type GetDisplayName = (key: string, modifiers: string | string[]) => string;
 
-type BindHandlerToKeydownEvent = (getDisplayName: GetDisplayName, eventHandlers: Record<string, EventHandler[]>, keyCommandEvent: KeyCommandEvent, event: KeyboardShortcutEvent) => void;
+type BindHandlerToKeydownEvent = (getDisplayName: GetDisplayName, eventHandlers: Record<string, EventHandler[]>, keyCommandEvent: KeyCommandEvent, event?: KeyboardShortcutEvent) => void;
 
 export default BindHandlerToKeydownEvent;
 

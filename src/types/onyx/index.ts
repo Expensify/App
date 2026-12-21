@@ -65,7 +65,6 @@ import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     ReportAttributesDerivedValue,
@@ -592,7 +591,6 @@ export type {
     LastPaymentMethodType,
     ReportAttributesDerivedValue,
     LastSearchParams,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,

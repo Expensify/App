@@ -248,7 +248,6 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
-        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -6643,6 +6642,9 @@ const translations = {
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7971,6 +7973,31 @@ const translations = {
             defaultCompanyCardVendor: {
                 label: 'Default company card vendor',
             },
+            noJournalsFound: 'No bank journals found',
+            noJournalsFoundDescription: 'Please add a bank journal in Odoo and sync the connection again',
+            autoSyncDescription: 'Sync Odoo and Expensify automatically, every day. Reports sync in realtime.',
+            accountingMethods: {
+                label: 'Export method',
+                description: 'Choose when to export expenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Accrual',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Cash',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Out-of-pocket expenses will export when final approved',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
+                },
+            },
+            syncReimbursedReports: 'Sync reimbursed reports',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be registered in this journal.',
+            billPaymentJournal: {label: 'Bill payment journal', description: 'Choose the bank journal Odoo registers bill payments in when Expensify pays a report.'},
+            syncExpensifyCardSettlements: 'Sync Expensify Card settlements',
+            settlementJournal: {label: 'Expensify Card settlement journal', description: "Choose your settlement journal and we'll create the payment in Odoo."},
+            syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+            travelBillingSettlementJournal: {label: 'Consolidated Travel Billing settlement journal', description: "Choose your settlement journal and we'll create the payment in Odoo."},
+            travelBillingPayableAccount: {
+                label: 'Consolidated Travel Billing payable account',
+            },
         },
         count: {
             workspace: 'Workspace',
@@ -8459,7 +8486,6 @@ const translations = {
             assignCardFailedError: 'Card assignment failed.',
             unassignCardFailedError: 'Card unassignment failed.',
             cardAlreadyAssignedError: 'This card is already assigned to a user in another workspace.',
-            linkFeedFailedError: "We couldn't link this card feed to your workspace. Please try again.",
             importTransactions: {
                 title: 'Import transactions from file',
                 description: 'Please adjust the settings for your file that will be applied on import.',
@@ -9036,6 +9062,13 @@ const translations = {
             emptySubtitle: 'Vendors will appear here after your accounting sync completes.',
             findVendor: 'Find vendor',
             managedInAccountingSoftware: 'Vendors are managed in your',
+            addVendor: 'Add vendor',
+            createVendorFromSearch: (vendorName: string) => `Create “${vendorName}” vendor`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” is disabled. Enable it on the Vendors page to use it.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `We'll create this vendor in ${integrationName}.`,
+            vendorNameRequiredError: 'Vendor name is required',
+            existingVendorError: 'A vendor with this name already exists',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `We couldn't create “${vendorName}” in ${integrationName}.`,
             enableVendor: 'Enable vendor',
             enableVendors: 'Enable vendors',
             disableVendor: 'Disable vendor',
@@ -9798,6 +9831,14 @@ const translations = {
                             return 'Syncing tax rates';
                         case 'odooSyncVendors':
                             return 'Syncing vendors';
+                        case 'odooSyncJournals':
+                            return 'Syncing journals';
+                        case 'odooSyncPayments':
+                            return 'Syncing vendor payments';
+                        case 'odooSyncCardSettlements':
+                            return 'Syncing card settlements';
+                        case 'odooSyncTravelSettlements':
+                            return 'Syncing travel settlements';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
                         case 'countSyncTitle':
@@ -13029,6 +13070,9 @@ const translations = {
                 actionableCard3DSTransactionApproval: (amount: string, merchant: string | undefined) => {
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Open the Expensify mobile app to review your ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''}transaction`;
+                },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `A transaction${merchant ? ` from ${merchant}` : ''}${amount ? ` (${amount})` : ''} has been declined due to fraud suspicion.`;
                 },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `there was a problem syncing with ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,

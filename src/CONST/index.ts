@@ -2393,6 +2393,8 @@ const CONST = {
                 ACTIONABLE_ADD_PAYMENT_CARD: 'ACTIONABLEADDPAYMENTCARD',
                 // Concierge message informing the user of a 3DS challenge - custom reportAction type because we want to translate it
                 ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL: 'ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL',
+                // Concierge message telling the user a suspicious transaction was declined and needs their review
+                ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL: 'ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL',
                 ACTIONABLE_CARD_FRAUD_ALERT: 'ACTIONABLECARDFRAUDALERT',
                 ACTIONABLE_JOIN_REQUEST: 'ACTIONABLEJOINREQUEST',
                 ACTIONABLE_MENTION_WHISPER: 'ACTIONABLEMENTIONWHISPER',
@@ -4204,6 +4206,7 @@ const CONST = {
         ENABLED: 'enabled',
         SYNC_PEOPLE: 'syncPeople',
         AUTO_CREATE_VENDOR: 'autoCreateVendor',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
         COLLECTION_ACCOUNT_ID: 'collectionAccountID',
         FX_EXPENSE_ACCOUNT: 'fxExpenseAccount',
@@ -5131,6 +5134,15 @@ const CONST = {
         NON_REIMBURSABLE: 'nonReimbursable',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
         DEFAULT_VENDOR_ID: 'defaultVendorID',
+        AUTO_SYNC: 'autoSync',
+        ACCOUNTING_METHOD: 'accountingMethod',
+        SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
+        BILL_PAYMENT_JOURNAL_ID: 'billPaymentJournalID',
+        SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'syncExpensifyCardSettlements',
+        SETTLEMENTS_JOURNAL_ID: 'settlementsJournalID',
+        SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'syncTravelInvoicingSettlements',
+        TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID: 'travelInvoicingSettlementsJournalID',
+        TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
     },
 
     ODOO_MAPPING_VALUE: {
@@ -5157,6 +5169,11 @@ const CONST = {
         BANK_AND_CASH: 'asset_cash',
         CREDIT_CARD: 'liability_credit_card',
         CURRENT_LIABILITIES: 'liability_current',
+    },
+
+    /** Odoo journal types. Bill payments and settlements go through bank journals only. */
+    ODOO_JOURNAL_TYPE: {
+        BANK: 'bank',
     },
 
     COUNT_CONFIG: {
@@ -6478,6 +6495,10 @@ const CONST = {
                 ODOO_SYNC_ANALYTIC_PLANS: 'odooSyncAnalyticPlans',
                 ODOO_SYNC_TAX_RATES: 'odooSyncTaxRates',
                 ODOO_SYNC_VENDORS: 'odooSyncVendors',
+                ODOO_SYNC_JOURNALS: 'odooSyncJournals',
+                ODOO_SYNC_PAYMENTS: 'odooSyncPayments',
+                ODOO_SYNC_CARD_SETTLEMENTS: 'odooSyncCardSettlements',
+                ODOO_SYNC_TRAVEL_SETTLEMENTS: 'odooSyncTravelSettlements',
                 ODOO_SYNC_CONNECTION: 'odooSyncConnection',
                 COUNT_SYNC_TITLE: 'countSyncTitle',
                 COUNT_SYNC_CONNECTION: 'countSyncConnection',

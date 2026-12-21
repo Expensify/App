@@ -1076,6 +1076,7 @@ const SENTRY_LABEL = {
         ACTIVE_FILTER_CHIP: 'Table-ActiveFilterChip',
         SEARCH_INPUT: 'Table-SearchInput',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
+        RESET_DISPLAY_BUTTON: 'Table-ResetDisplayButton',
         COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
     },
     RESIZE_HANDLE: {
@@ -1826,6 +1827,7 @@ const SENTRY_LABEL = {
     IOU_REQUEST_STEP: {
         DISTANCE_MAP_NEXT_BUTTON: 'IOURequestStep-DistanceMapNextButton',
         CATEGORY_ADD_CATEGORY: 'IOURequestStep-CategoryAddCategory',
+        VENDOR_ADD_VENDOR: 'IOURequestStep-VendorAddVendor',
         SUBRATE_DELETE: 'IOURequestStep-SubrateDelete',
         DISTANCE_MANUAL_NEXT_BUTTON: 'IOURequestStep-DistanceManualNextButton',
         DISTANCE_ODOMETER_NEXT_BUTTON: 'IOURequestStep-DistanceOdometerNextButton',
@@ -2249,6 +2251,7 @@ const SENTRY_LABEL = {
             EDIT_ENABLE_SWITCH: 'WorkspaceTaxes-EditEnableSwitch',
         },
         VENDORS: {
+            ADD_VENDOR_BUTTON: 'WorkspaceVendors-AddVendorButton',
             ROW_ENABLE_SWITCH: 'WorkspaceVendors-RowEnableSwitch',
             ROW_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-RowAccountingExportSettingsLink',
             BULK_ACTIONS: {
@@ -2387,6 +2390,7 @@ const SENTRY_LABEL = {
                 TRAVEL_BILLING_CREDIT_CARD_ACCOUNT: 'WorkspaceAccountingQBO-TravelBillingCreditCardAccount',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingQBO-InviteEmployeesSwitch',
                 AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingQBO-AutoCreateVendorSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingQBO-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingQBO-SyncReimbursedReportsSwitch',
                 CHART_OF_ACCOUNTS_IMPORT_SWITCH: 'WorkspaceAccountingQBO-ChartOfAccountsImportSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingQBO-EnableNewCategoriesSwitch',
@@ -2578,6 +2582,15 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingOdoo-ExportDate',
                 DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingOdoo-DefaultCompanyCardVendor',
                 COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingOdoo-CompanyCardAccount',
+                AUTO_SYNC_SWITCH: 'WorkspaceAccountingOdoo-AutoSyncSwitch',
+                ACCOUNTING_METHOD: 'WorkspaceAccountingOdoo-AccountingMethod',
+                SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingOdoo-SyncReimbursedReportsSwitch',
+                BILL_PAYMENT_JOURNAL: 'WorkspaceAccountingOdoo-BillPaymentJournal',
+                SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingOdoo-SyncExpensifyCardSettlementsSwitch',
+                SETTLEMENT_JOURNAL: 'WorkspaceAccountingOdoo-SettlementJournal',
+                SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingOdoo-SyncTravelBillingSettlementsSwitch',
+                TRAVEL_BILLING_SETTLEMENT_JOURNAL: 'WorkspaceAccountingOdoo-TravelBillingSettlementJournal',
+                TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingOdoo-TravelBillingPayableAccount',
             },
             COUNT: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-AccountsSwitch',

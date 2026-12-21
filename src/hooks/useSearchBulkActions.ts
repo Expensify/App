@@ -121,7 +121,7 @@ import {
     getChatReportForBulkPay,
     getColumnsToShow,
     getExportCurrencyColumn,
-    getSearchColumnTranslationKey,
+    getSearchColumnLabel,
     getTransactionsByReportID,
     getViolationsFromSearchData,
     insertColumnBeforeTotalAmount,
@@ -165,6 +165,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 import {doesPersonalDetailExistSelector} from '@src/selectors/PersonalDetails';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {BillingGraceEndPeriod, ExportTemplate, Policy, Report, ReportAction, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -772,7 +773,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     // We still show the option so that we can display an error message.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
     const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
-    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isPayViaABABetaEnabled));
+    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isPayViaABABetaEnabled, bankAccountList));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
     const {payReportsViaABA, payAllMatchingReportsViaABA, showDifferentWorkspacesError} = usePayViaABA();
 
@@ -1019,9 +1020,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const exportableGroupColumns = getExportableColumns(groupColumnsToExport);
             const shouldTranslateFeed = exportableColumns.includes(CONST.SEARCH.TABLE_COLUMNS.FEED) || exportableGroupColumns.includes(CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED);
 
+            const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
             const exportColumnLabels: Partial<Record<SearchColumnType | ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
-                exportColumnLabels[column] = translate(getSearchColumnTranslationKey(column, exportSearchType));
+                exportColumnLabels[column] = getSearchColumnLabel(column, translate, reportFieldColumnNames, exportSearchType);
 
                 const currencyColumn = getExportCurrencyColumn(column);
                 if (currencyColumn) {
@@ -1058,7 +1060,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 exportColumnLabels: JSON.stringify(exportColumnLabels),
             };
         },
-        [accountID, currentSearchKey, exportSearchData, exportSearchType, isVendorColumnAvailable, policyForMovingExpensesID, queryJSON, translate, visibleColumns],
+        [accountID, currentSearchKey, exportSearchData, exportSearchType, isVendorColumnAvailable, policies, policyForMovingExpensesID, queryJSON, translate, visibleColumns],
     );
 
     const handleCSVExport = useCallback(
@@ -3799,6 +3801,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allTransactions: allTransactionsForDuplicate,
         allReports,
         searchData: currentSearchResults?.data,
+        bankAccountList,
+        userBillingGracePeriodEnds,
+        amountOwed,
+        ownerBillingGracePeriodEnd,
     };
 }
 
