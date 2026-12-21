@@ -2,14 +2,12 @@ import Button from '@components/Button';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import attachViolationFixerReceipt from '@pages/ViolationFixer/attachViolationFixerReceipt';
 
 import CONST from '@src/CONST';
 
 import React from 'react';
-import {View} from 'react-native';
 
 import type ViolationFixProps from './types';
 
@@ -22,16 +20,11 @@ import ViolationMessageList from './ViolationMessageList';
  */
 function ReceiptFix({fix, data}: ViolationFixProps) {
     const {translate} = useLocalize();
-    const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const messages = useViolationMessages(fix.violations, data);
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.mh4, styles.mv2, styles.gap3]}>
-            <ViolationMessageList
-                messages={messages}
-                style={[styles.flex1, styles.mt0, styles.mb0]}
-            />
+        <ViolationMessageList messages={messages}>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={() => attachViolationFixerReceipt(data)}
@@ -41,7 +34,7 @@ function ReceiptFix({fix, data}: ViolationFixProps) {
                 <Button.Icon src={icons.Plus} />
                 <Button.Text>{translate('violationFixer.attachReceipt')}</Button.Text>
             </Button>
-        </View>
+        </ViolationMessageList>
     );
 }
 

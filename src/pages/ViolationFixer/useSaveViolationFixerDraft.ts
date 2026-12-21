@@ -38,6 +38,10 @@ import Onyx from 'react-native-onyx';
 type ViolationFixerDraft = {
     /** New amount in the backend's units, with the sign the card shows: negative for a refund */
     amount?: number;
+
+    /** New currency, saved together with `amount` */
+    currency?: string;
+
     category?: string;
 
     /** Tag picked for each tag list, keyed by the list's index */
@@ -78,7 +82,7 @@ function getTransactionChanges(draft: ViolationFixerDraft, transaction: Transact
     const changes: TransactionChanges = {};
     if (draft.amount !== undefined) {
         changes.amount = draft.amount;
-        changes.currency = transaction.modifiedCurrency ?? transaction.currency;
+        changes.currency = draft.currency ?? transaction.modifiedCurrency ?? transaction.currency;
     }
     if (draft.category !== undefined) {
         changes.category = draft.category;

@@ -10,8 +10,9 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import {isExpenseReport} from '@libs/ReportUtils';
-import {getAmount, getCurrency} from '@libs/TransactionUtils';
+import {getAmount, getCurrency, isDistanceRequest, isExpenseUnreported} from '@libs/TransactionUtils';
 
+import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 import {VIOLATION_FIX_TYPE} from '@pages/ViolationFixer/getViolationFixes';
 
 import CONST from '@src/CONST';
@@ -27,17 +28,21 @@ import UseScannedValueButton from './UseScannedValueButton';
 import useViolationMessages from './useViolationMessages';
 
 /**
- * The amount field on a violation fixer card. Over a limit, the user can lower the amount or explain it in a reason
- * that Next posts as a comment. For an amount that differs from the scanned receipt it also offers the scanned amount
- * in one tap.
+ * The amount field on a violation fixer card, with the currency button and, on touch screens, the sign flip of the
+ * create expense form. Over a limit, the user can lower the amount or explain it in a reason that Next posts as a
+ * comment. For an amount that differs from the scanned receipt it also offers the scanned amount in one tap.
  */
 function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFixProps) {
     const {translate, preferredLocale} = useLocalize();
     const styles = useThemeStyles();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const messages = useViolationMessages(fix.violations, data);
-    const currency = getCurrency(data.transaction);
+    const currency = draft.currency ?? getCurrency(data.transaction);
     const decimals = getCurrencyDecimals(currency);
+    // An unreported distance expense takes its currency from the rate, as on the expense view.
+    const isCurrencyEditable = !(isDistanceRequest(data.transaction) && isExpenseUnreported(data.transaction));
+    const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
+    const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     // An expense report stores amounts with the opposite sign and allows negative ones, so a refund shows and stays negative.
     const isFromExpenseReport = isExpenseReport(data.expenseReport);
     const amount = draft.amount ?? getAmount(data.transaction, isFromExpenseReport);
@@ -50,8 +55,20 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
     const amountContainerRef = useRef<ComponentRef<typeof View>>(null);
     const reasonContainerRef = useRef<ComponentRef<typeof View>>(null);
 
+    // The scanned amount is in the expense's own currency, so it also drops a currency the user picked.
     const applyScannedAmount = (value: number) => {
-        onDraftChange({amount: value});
+        onDraftChange({amount: value, currency: undefined});
+        setAmountFieldKey((key) => key + 1);
+    };
+
+    // The amount goes along with the new currency, rounded to the decimals that currency has.
+    const updateCurrency = (newCurrency: string) => {
+        setIsCurrencyPickerVisible(false);
+        if (newCurrency === currency) {
+            return;
+        }
+        const amountInNewCurrency = getBackendAmountFromInput(convertToFrontendAmountAsString(amount, getCurrencyDecimals(newCurrency))) ?? amount;
+        onDraftChange({amount: amountInNewCurrency, currency: newCurrency});
         setAmountFieldKey((key) => key + 1);
     };
 
@@ -62,6 +79,14 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
 
     return (
         <ExpenseFieldContainer>
+            <IOURequestStepCurrencyModal
+                isPickerVisible={isCurrencyPickerVisible}
+                hidePickerModal={() => setIsCurrencyPickerVisible(false)}
+                headerText={translate('common.selectCurrency')}
+                value={currency}
+                onInputChange={updateCurrency}
+                launcherRef={currencyButtonRef}
+            />
             <View ref={amountContainerRef}>
                 <AmountFormField
                     key={amountFieldKey}
@@ -78,7 +103,17 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
                         submitBehavior="blurAndSubmit"
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.AMOUNT_FIELD}
                         onFocus={() => onInputFocus(amountContainerRef.current)}
-                    />
+                    >
+                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                        {isCurrencyEditable && (
+                            <AmountFormField.CurrencyPickerButton
+                                ref={currencyButtonRef}
+                                currency={currency}
+                                onPress={() => setIsCurrencyPickerVisible(true)}
+                                shouldUseBorderlessStyle
+                            />
+                        )}
+                    </AmountFormField.Input>
                 </AmountFormField>
             </View>
             {scannedAmount !== undefined && draft.amount !== scannedAmount && (
