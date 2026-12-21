@@ -132,6 +132,7 @@ import {getDBTimeWithSkew, getIsOffline, getServerAnchoredDBTime} from './Networ
 import {rand64} from './NumberUtils';
 import {getObjectKeys, hasKey, hasOwnKey, isRecord} from './ObjectUtils';
 import {isTrackOnboardingChoice} from './OnboardingUtils';
+import {getPolicyExpenseChatGroupKey} from './OnyxIndexes';
 import Parser from './Parser';
 import {getParsedMessageWithShortMentions} from './ParsingUtils';
 import {getAllPersonalDetailLogins, getAllPersonalDetails, getPersonalDetail} from './PersonalDetailsStore';
@@ -1164,6 +1165,13 @@ let deprecatedAllPolicyDrafts: OnyxCollection<Policy>;
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.POLICY_DRAFTS,
     callback: (value) => (deprecatedAllPolicyDrafts = value),
+});
+
+let policyExpenseChatIDsByPolicyIDAndOwner: OnyxCollection<readonly string[]>;
+// Actions call getPolicyExpenseChat outside React, so they need the index in a variable they can read synchronously.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER,
+    callback: (value) => (policyExpenseChatIDsByPolicyIDAndOwner = value),
 });
 
 let deprecatedAllReports: OnyxCollection<Report>;
@@ -12491,12 +12499,19 @@ function getChatByParticipants(newParticipantList: number[], reports: OnyxCollec
 /**
  * Attempts to find a policy expense report in onyx that is owned by ownerAccountID in a given policy
  */
-function getPolicyExpenseChat(ownerAccountID: number | undefined, policyID: string | undefined, reports = deprecatedAllReports): OnyxEntry<Report> {
+function getPolicyExpenseChat(ownerAccountID: number | undefined, policyID: string | undefined, reports?: OnyxCollection<Report>): OnyxEntry<Report> {
     if (!ownerAccountID || !policyID) {
         return;
     }
 
-    return Object.values(reports ?? {}).find((report: OnyxEntry<Report>) => {
+    // Without a collection from the caller, the Onyx index gives the chat's ID, so no report has to be scanned.
+    if (!reports) {
+        const reportID =
+            policyExpenseChatIDsByPolicyIDAndOwner?.[`${ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER}${getPolicyExpenseChatGroupKey(policyID, ownerAccountID)}`]?.at(0);
+        return reportID ? deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] : undefined;
+    }
+
+    return Object.values(reports).find((report: OnyxEntry<Report>) => {
         // If the report has been deleted, then skip it
         if (!report) {
             return false;

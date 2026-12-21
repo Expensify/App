@@ -2,7 +2,6 @@ import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {getOriginalMessage, isClosedAction} from '@libs/ReportActionsUtils';
 import {
     canShowReportRecipientLocalTime,
-    getPolicyExpenseChat,
     getPolicyIDsWithEmptyReportsForAccount,
     isArchivedReport,
     isChatRoom,
@@ -471,9 +470,6 @@ function isConciergeDescendantSelector(reportID: string | undefined, conciergeRe
     };
 }
 
-const policyExpenseChatSelector = (ownerAccountID: number | undefined, policyID: string | undefined) => (reports: OnyxCollection<Report>) =>
-    getPolicyExpenseChat(ownerAccountID, policyID, reports ?? {});
-
 /**
  * Creates a selector returning only the reports for the given IDs, so a consumer that knows the exact
  * reports it needs doesn't re-render when any other report in the account changes.
@@ -515,7 +511,6 @@ export {
     hasDraftCommentSelector,
     reportParentChainSelector,
     isConciergeDescendantSelector,
-    policyExpenseChatSelector,
     reportsByIDsSelector,
 };
 

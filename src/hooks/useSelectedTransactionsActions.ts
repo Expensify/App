@@ -39,7 +39,6 @@ import type {Route} from '@src/ROUTES';
 import type {ExportTemplate, Policy, Report, ReportAction, Session, Transaction} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {policyExpenseChatSelector} from '@selectors/Report';
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {DeviceEventEmitter} from 'react-native';
 
@@ -59,6 +58,7 @@ import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
+import usePolicyExpenseChat from './usePolicyExpenseChat';
 import useReportIsArchived from './useReportIsArchived';
 import useReportTransactions from './useReportTransactions';
 import useRestrictedActionPolicyID from './useRestrictedActionPolicyID';
@@ -211,8 +211,7 @@ function useSelectedTransactionsActions({
         return map;
     }, [selectedTransactionIDs, allTransactions]);
 
-    const activePolicyExpenseChatSelector = useMemo(() => policyExpenseChatSelector(currentUserAccountID, defaultExpensePolicy?.id), [currentUserAccountID, defaultExpensePolicy?.id]);
-    const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: activePolicyExpenseChatSelector});
+    const activePolicyExpenseChat = usePolicyExpenseChat(currentUserAccountID, defaultExpensePolicy?.id);
 
     const isDuplicateOptionVisible = useMemo(
         () =>

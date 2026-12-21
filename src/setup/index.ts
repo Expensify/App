@@ -3,6 +3,7 @@ import finishCloudflareSignInFromURL from '@libs/CloudflareAccess/finishSignInFr
 import intlPolyfill from '@libs/IntlPolyfill';
 import registerMiddlewares from '@libs/Middleware/register';
 import {startMainQueue} from '@libs/Network';
+import ONYX_INDEXES from '@libs/OnyxIndexes';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
 
@@ -48,6 +49,7 @@ export default function () {
      */
     Onyx.init({
         keys: ONYXKEYS,
+        indexes: ONYX_INDEXES,
         enableDevTools,
         evictableKeys: [
             ONYXKEYS.COLLECTION.REPORT_ACTIONS,

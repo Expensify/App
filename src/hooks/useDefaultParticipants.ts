@@ -11,12 +11,11 @@ import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {policyExpenseChatSelector} from '@selectors/Report';
-
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDefaultExpensePolicy from './useDefaultExpensePolicy';
 import useOnyx from './useOnyx';
 import usePersonalPolicy from './usePersonalPolicy';
+import usePolicyExpenseChat from './usePolicyExpenseChat';
 import usePreferredPolicy from './usePreferredPolicy';
 import {useResolvedSelfDMReport} from './useSelfDMReport';
 
@@ -66,7 +65,7 @@ function useDefaultParticipants({sourceReport, transaction, iouType}: UseDefault
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const accountID = currentUserPersonalDetails.accountID;
-    const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(accountID, defaultExpensePolicy?.id)});
+    const activePolicyExpenseChat = usePolicyExpenseChat(accountID, defaultExpensePolicy?.id);
 
     const isLoading = !accountID;
 
