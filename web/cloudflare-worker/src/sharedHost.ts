@@ -28,7 +28,7 @@ type SharedHostVariables = {
     LEGACY_NEW_ORIGIN?: string;
 };
 
-type WorkerEnv = (Env | DevelopmentEnv) & SharedHostVariables;
+type WorkerEnv = (Env & Pick<SharedHostVariables, 'SHARED_HOST_ROUTING'>) | (DevelopmentEnv & SharedHostVariables);
 
 type Experience = (typeof EXPERIENCE_COOKIE.VALUES)[keyof typeof EXPERIENCE_COOKIE.VALUES];
 
@@ -166,7 +166,7 @@ async function fetchClassic(request: Request, isChosenByCookie = false): Promise
         setCookieChoice(varied.headers);
     }
     if (isRedirect) {
-        // A stored redirect would be reused after the cookie changes which product answers this URL
+        // The same URL can serve the other product after the cookie changes, so the browser must not store the redirect
         varied.headers.set('Cache-Control', 'no-store');
     }
     return varied;

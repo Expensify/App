@@ -195,7 +195,7 @@ The test harness decodes responses before the tests read them, so the tests iden
 
 Each Worker version only contains the files uploaded with it, but a tab still running an older build keeps requesting that build's chunks after a deploy. So every staging and production deploy also uploads its build, including Brotli twins but without `*.map` and Storybook, to that environment's R2 bucket, `new-expensify-web-assets-staging` or `new-expensify-web-assets-production`. Every file is re-uploaded each time, so a file still used by recent builds never reaches the bucket's 60-day expiry. When the current build doesn't have a file that a script or image requests, the Worker looks it up, its twin first, in its environment's bucket (the `PREVIOUS_BUILDS` binding; `test-staging` uses the staging one) and returns `404` only if it isn't there either. The current build always takes priority, and navigations never read from the bucket.
 
-The shared host only looks up files with a content hash and the CanvasKit binary, which is named after its version, and does so also when a browser opens one directly. Any other file the current build doesn't have goes to Classic.
+On the shared host, the Worker only looks up files with a content hash and the CanvasKit binary, which is named after its version, and it does so even when a browser opens one directly. Any other missing file is routed like a page: it goes to the server behind the host unless its path is app-only.
 
 The buckets and their 60-day lifecycle rule are managed in Terraform. The upload uses `CLOUDFLARE_R2_WEB_ASSETS_ACCESS_KEY_ID` and `CLOUDFLARE_R2_WEB_ASSETS_SECRET_ACCESS_KEY`, an R2 token that can only read and write those buckets. `wrangler dev` uses an empty local bucket.
 
