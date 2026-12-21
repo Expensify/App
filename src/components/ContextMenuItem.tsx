@@ -141,16 +141,7 @@ function ContextMenuItem({
             style={[styles.pr8, wrapperStyle, shouldLimitWidth && StyleUtils.getContextMenuItemStyles(windowWidth)]}
         >
             <MenuItem.Row>
-                <MenuItem.Leading>
-                    {shouldShowLoadingSpinnerIcon ? (
-                        <MenuItem.Spinner />
-                    ) : (
-                        <MenuItem.Icon
-                            src={itemIcon}
-                            isComplete={!isThrottledButtonActive}
-                        />
-                    )}
-                </MenuItem.Leading>
+                <MenuItem.Leading>{shouldShowLoadingSpinnerIcon ? <MenuItem.Spinner /> : <MenuItem.Icon src={itemIcon} />}</MenuItem.Leading>
                 <MenuItem.Content>
                     <MenuItem.Title>{itemText}</MenuItem.Title>
                     {!!description && <MenuItem.Description>{description}</MenuItem.Description>}

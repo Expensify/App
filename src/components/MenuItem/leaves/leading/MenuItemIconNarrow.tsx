@@ -7,13 +7,12 @@ import type {MenuItemIconProps} from './base/BaseMenuItemIcon';
 import BaseMenuItemIcon from './base/BaseMenuItemIcon';
 
 /** An icon glyph that takes only its own width */
-function MenuItemIconNarrow({src, isComplete}: MenuItemIconProps) {
+function MenuItemIconNarrow({src}: MenuItemIconProps) {
     const styles = useThemeStyles();
 
     return (
         <BaseMenuItemIcon
             src={src}
-            isComplete={isComplete}
             style={[styles.popoverMenuIcon, styles.wAuto]}
         />
     );

@@ -13,9 +13,6 @@ import React from 'react';
 
 type MenuItemIconProps = {
     src: IconAsset;
-
-    /** Whether the icon shows the success color, e.g. while a "Copied" confirmation is shown */
-    isComplete?: boolean;
 };
 
 type BaseMenuItemIconProps = MenuItemIconProps & {
@@ -24,13 +21,13 @@ type BaseMenuItemIconProps = MenuItemIconProps & {
 };
 
 /** Base of the icon leaves: a glyph filled from the row's interaction state */
-function BaseMenuItemIcon({src, isComplete, style}: BaseMenuItemIconProps) {
+function BaseMenuItemIcon({src, style}: BaseMenuItemIconProps) {
     const StyleUtils = useStyleUtils();
     const {isDisabled, isInteractive, isFocused} = useMenuItemConfig();
     const {isHovered, isPressed} = useMenuItemInteraction();
 
     const iconFill = StyleUtils.getIconFillColor({
-        buttonState: getButtonState({isActive: isFocused || isHovered, isPressed, isComplete, isDisabled, isInteractive}),
+        buttonState: getButtonState({isActive: isFocused || isHovered, isPressed, isDisabled, isInteractive}),
         isMenuIcon: true,
         isPane: true,
     });
