@@ -10,7 +10,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {getAdminsPrivateEmailDomains} from './domains';
-import {getPolicyRole, isPolicyAdmin} from './permissions';
+import {canRoleAssignElevatedRoles, getPolicyRole, isPolicyAdmin} from './permissions';
 import {getActivePolicies} from './policy';
 import {isControlPolicy, isPaidGroupPolicy} from './policyType';
 
@@ -46,7 +46,8 @@ function canMemberUseTravel(policy: OnyxEntry<Policy>, login: string | undefined
 
 /**
  * Whether the current user can change a member's travel access. Workspace admins can change anyone's, and travel admins
- * can change everyone's except the workspace owner's and workspace admins', matching Auth. A member still being added has
+ * can change everyone's except the workspace owner's and those of members who can assign elevated roles, such as workspace
+ * and integration admins, matching Auth. A member still being added has
  * an optimistic accountID the server doesn't know yet.
  */
 function canChangeMemberTravelAccess(policy: OnyxEntry<Policy>, employee: PolicyEmployee | undefined, isTravelMemberAccessBetaEnabled: boolean): boolean {
@@ -63,7 +64,7 @@ function canChangeMemberTravelAccess(policy: OnyxEntry<Policy>, employee: Policy
         isControlPolicy(policy) &&
         !!employee.email &&
         employee.email !== policy?.owner &&
-        employee.role !== CONST.POLICY.ROLE.ADMIN
+        !canRoleAssignElevatedRoles(employee.role)
     );
 }
 

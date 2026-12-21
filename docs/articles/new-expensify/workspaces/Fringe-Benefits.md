@@ -43,7 +43,7 @@ For more detailed guidance, see [Create expense tags](https://help.expensify.com
 
 ## How to enable the Fringe Benefits Tax workflow
 
-After adding the attendee count tags and payroll code, email **concierge@expensify.com** with the following request:
+After adding the attendee count tags and payroll code, select **Account > Help > Talk to a human** with the following request:
 
 > **Subject:** Enable Fringe Benefits Tax Workflow  
 > **Message:** Can you please add the custom workflow/DEW named **FRINGE_BENEFIT_TAX** to my company workspace named **[Workspace Name]**?
@@ -92,4 +92,3 @@ If your Workspace uses multiple coding levels, a Fringe Benefits Tax report may 
 - **Number of External Attendees** (Tag 4)  
 
 For more details on exporting data, see [Search and download expenses](https://help.expensify.com/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses#export-as-csv).
-

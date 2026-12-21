@@ -51,6 +51,7 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.MEMBER_DETAILS
     | typeof SCREENS.WORKSPACE.MEMBER_DETAILS_ROLE
     | typeof SCREENS.WORKSPACE.MEMBER_DETAILS_CATEGORY_VISIBILITY
+    | typeof SCREENS.WORKSPACE.MEMBER_DETAILS_TAG_VISIBILITY
     | typeof SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT
     | typeof SCREENS.WORKSPACE.MEMBER_OFFICE_LOCATION
     | typeof SCREENS.WORKSPACE.MEMBER_TRAVEL_ACCESS
@@ -103,7 +104,9 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_ACCOUNT_CARD_LIST
     | typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_PROGRAM_ACCOUNT_SELECTOR
     | typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_ACCOUNT_CARD_LIST
-    | typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_BANK_ACCOUNT_SELECTOR;
+    | typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_BANK_ACCOUNT_SELECTOR
+    | typeof SCREENS.WORKSPACE.ACCOUNTING.NETSUITE_CUSTOM_FORM_ID
+    | typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY;
 
 type PolicyRoute = PlatformStackRouteProp<NavigatorsParamList, PolicyRouteName>;
 
@@ -122,7 +125,13 @@ type WithPolicyProps = WithPolicyOnyxProps & {
 };
 
 const policyDefaultProps: WithPolicyOnyxProps = {
+    // The 57 files that use withPolicyAndFullscreenLoading get an empty object, not undefined, while the policy is missing.
+    // Typing that empty object truthfully would change the policy prop of every one of those pages.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     policy: {} as OnyxTypes.Policy,
+    // The 57 files that use withPolicyAndFullscreenLoading get an empty draft object, not undefined, while the draft is missing.
+    // Typing that empty object truthfully would change the policyDraft prop of every one of those pages.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     policyDraft: {} as OnyxTypes.Policy,
     isLoadingPolicy: false,
 };
@@ -148,6 +157,8 @@ function WithPolicyImpl<TProps extends WithPolicyProps>({WrappedComponent, ...pr
 
     return (
         <WrappedComponent
+            // TypeScript cannot prove that Omit<TProps, keyof WithPolicyOnyxProps> plus the three props set below is TProps when TProps is generic
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             {...(props as unknown as TProps)}
             policy={policy}
             policyDraft={policyDraft}
