@@ -1129,7 +1129,7 @@ describe('reportAttributes compute — policy change code flow', () => {
 
         // Runs a startup flush with stored names for every report, then a personal details write, and returns the
         // reports whose names that write recomputed.
-        const getReportsRenamedBy = (nextPersonalDetails: PersonalDetailsList, extraReport?: Report): Array<Report | undefined> => {
+        const getReportsRenamedBy = (nextPersonalDetails: PersonalDetailsList, extraReport?: Report, reportActions?: OnyxCollection<ReportActions>): Array<Report | undefined> => {
             const computeReportName = jest.requireMock<{default: jest.Mock<string, [{report?: Report}]>}>('@libs/computeReportName').default;
             const allReports: OnyxCollection<Report> = extraReport ? {...namedReports, [`${ONYXKEYS.COLLECTION.REPORT}${extraReport.reportID}`]: extraReport} : namedReports;
             const storedValue: ReportAttributesDerivedValue = extraReport
@@ -1137,6 +1137,7 @@ describe('reportAttributes compute — policy change code flow', () => {
                 : restoredValue;
             const buildAllReportsArgs = (details: PersonalDetailsList) => {
                 const args = buildArgs(policies, allReports);
+                args[4] = reportActions;
                 args[7] = details;
                 return args;
             };
@@ -1162,21 +1163,56 @@ describe('reportAttributes compute — policy change code flow', () => {
             expect(renamedReports).toEqual([aliceReport]);
         });
 
+        const mentionHTML = (accountID: number) => `<mention-user accountID="${accountID}"/>`;
+
         it.each([
-            ['recomputes a chat thread', undefined, true],
-            ['keeps an expense report', CONST.REPORT.TYPE.EXPENSE, false],
-            ['keeps an IOU report', CONST.REPORT.TYPE.IOU, false],
-            ['keeps an invoice report', CONST.REPORT.TYPE.INVOICE, false],
-        ])('%s with a parent action when an account it does not reference is renamed', (_, type, isRecomputed) => {
-            // Given a report with a parent action that doesn't list Bob. A chat thread can be named after a parent action
-            // that mentions anyone, while a money report's parent action is a report preview its name doesn't come from.
+            ['recomputes a chat thread whose parent action mentions the account', undefined, {message: [{type: 'COMMENT', text: '', html: mentionHTML(BOB_ACCOUNT_ID)}]}, true],
+            ['recomputes a chat thread whose parent action was made by the account', undefined, {actorAccountID: BOB_ACCOUNT_ID}, true],
+            [
+                'recomputes a chat thread whose parent action stores the account in its originalMessage',
+                undefined,
+                {actionName: CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER, originalMessage: {newApproverID: BOB_ACCOUNT_ID}},
+                true,
+            ],
+            [
+                'keeps a chat thread whose parent action only refers to other accounts',
+                undefined,
+                {actorAccountID: ALICE_ACCOUNT_ID, message: [{type: 'COMMENT', text: '', html: mentionHTML(ALICE_ACCOUNT_ID)}]},
+                false,
+            ],
+            ['keeps an expense report', CONST.REPORT.TYPE.EXPENSE, {actorAccountID: BOB_ACCOUNT_ID}, false],
+            ['keeps an IOU report', CONST.REPORT.TYPE.IOU, {actorAccountID: BOB_ACCOUNT_ID}, false],
+            ['keeps an invoice report', CONST.REPORT.TYPE.INVOICE, {actorAccountID: BOB_ACCOUNT_ID}, false],
+        ])('%s when that account is renamed', (_, type, parentActionFields: Partial<ReportAction>, isRecomputed) => {
+            // Given a report with a parent action that isn't stored on the report's own account fields. A chat thread
+            // can be named after its parent action, while a money report's name doesn't come from its parent action.
             const reportWithParent = createMock<Report>({reportID: 'child', policyID: 'policy1', type, parentReportID: 'alice', parentReportActionID: 'action1', participants: {}});
+            const parentReportAction = createMock<ReportAction>({reportActionID: 'action1', ...parentActionFields});
+            const reportActions: OnyxCollection<ReportActions> = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}alice`]: {action1: parentReportAction}};
 
             // When Bob is renamed
-            const renamedReports = getReportsRenamedBy(bobRenamed, reportWithParent);
+            const renamedReports = getReportsRenamedBy(bobRenamed, reportWithParent, reportActions);
 
-            // Then Bob's report is recomputed, and the report with a parent action only when it's a chat thread
+            // Then Bob's report is recomputed, and the report with a parent action only when it's a chat thread whose
+            // parent action refers to Bob, so an unrelated rename doesn't recompute every thread
             expect(renamedReports).toEqual(isRecomputed ? [bobReport, reportWithParent] : [bobReport]);
+        });
+
+        it.each([
+            ['a queued payment', CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED],
+            ['a canceled payment', CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED],
+        ])('recomputes a thread on %s when the parent report owner is renamed', (_, actionName) => {
+            // Given a thread on a payment action made by Alice in Bob's report. Its name shows the payee, the parent
+            // report's owner, who isn't stored on the action itself.
+            const paymentThread = createMock<Report>({reportID: 'child', policyID: 'policy1', parentReportID: 'bob', parentReportActionID: 'action1', participants: {}});
+            const parentReportAction = createMock<ReportAction>({reportActionID: 'action1', actionName, actorAccountID: ALICE_ACCOUNT_ID, message: []});
+            const reportActions: OnyxCollection<ReportActions> = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}bob`]: {action1: parentReportAction}};
+
+            // When Bob is renamed
+            const renamedReports = getReportsRenamedBy(bobRenamed, paymentThread, reportActions);
+
+            // Then the thread is recomputed with Bob's report, so it shows his new name
+            expect(renamedReports).toEqual([bobReport, paymentThread]);
         });
     });
 

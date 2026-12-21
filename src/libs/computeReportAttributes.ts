@@ -4,7 +4,7 @@
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import {buildAccountIDToNameMap, getMentionedAccountIDs} from '@hooks/useAccountIDToNameMap';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
@@ -178,14 +178,43 @@ const getDisplayNameChanges = (personalDetails: OnyxEntry<PersonalDetailsList>):
     return changedAccountIDs.size > 0 ? changedAccountIDs : null;
 };
 
-// True when the report's name could depend on one of these accounts. Threads always match; for other reports we look at the accounts stored on the report and the users mentioned in its name.
-const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): boolean => {
-    // A thread can be named after its parent action, which can refer to any account: a user mentioned in its message,
-    // or an approver or actor in its originalMessage. Tasks are threads too. Money reports also have a parent action
-    // (REPORT_PREVIEW, or CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS), but their names don't come from it.
-    if (isThread(report) && !isMoneyRequestReport(report) && !isInvoiceReport(report)) {
-        return true;
+// Shared by the places in this file that need a report's parent action.
+const getParentReportAction = (report: Report, reportActions: OnyxCollection<ReportActions>): ReportAction | undefined => {
+    if (!report.parentReportActionID) {
+        return undefined;
     }
+    return reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
+};
+
+// A value is an accountID, or HTML that can mention one. Numbers that aren't accountIDs (like amounts) can match too,
+// which only costs an extra recompute.
+const doesValueReferenceAccountIDs = (value: unknown, accountIDs: Set<number>): boolean => {
+    if (typeof value === 'string') {
+        return getMentionedAccountIDs(value).some((accountID) => accountIDs.has(accountID));
+    }
+    return typeof value === 'number' && accountIDs.has(value);
+};
+
+// A thread is named after its parent action, which can name its actor, users it mentions, accounts in its
+// originalMessage (like an approver), or, for payment actions, the parent report's submitter.
+const doesThreadNameReferenceAccountIDs = (report: Report, accountIDs: Set<number>, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>): boolean => {
+    const parentReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`];
+    const parentReportAction = getParentReportAction(report, reportActions);
+    const originalMessage: unknown = getOriginalMessage(parentReportAction);
+    const originalMessageValues: unknown[] = originalMessage && typeof originalMessage === 'object' ? Object.values(originalMessage) : [];
+    return [
+        parentReportAction?.actorAccountID,
+        parentReportAction?.delegateAccountID,
+        parentReport?.ownerAccountID,
+        parentReport?.billSenderAccountID,
+        ...[parentReportAction?.message].flat().map((message) => message?.html),
+        ...originalMessageValues.flat(),
+    ].some((value) => doesValueReferenceAccountIDs(value, accountIDs));
+};
+
+// True when the report's name could depend on one of these accounts. We look at the accounts stored on the report and,
+// for a thread, the accounts its name can come from.
+const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>): boolean => {
     if (report.ownerAccountID !== undefined && accountIDs.has(report.ownerAccountID)) {
         return true;
     }
@@ -200,7 +229,9 @@ const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): bo
             return true;
         }
     }
-    return false;
+    // A thread can be named after its parent action. Tasks are threads too. Money reports also have a parent action
+    // (REPORT_PREVIEW, or CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS), but their names don't come from it.
+    return isThread(report) && !isMoneyRequestReport(report) && !isInvoiceReport(report) && doesThreadNameReferenceAccountIDs(report, accountIDs, reports, reportActions);
 };
 
 // A chat's actions keep the same object until they change, so each chat's index is reused across computes.
@@ -462,7 +493,7 @@ function computeReportAttributes(
         if (displayNameChanges instanceof Set) {
             for (const reportKey of Object.keys(reports)) {
                 const report = reports[reportKey];
-                if (report && reportReferencesAccountIDs(report, displayNameChanges)) {
+                if (report && reportReferencesAccountIDs(report, displayNameChanges, reports, reportActions)) {
                     reportKeysToRecompute.set(reportKey, true);
                 }
             }
@@ -611,7 +642,7 @@ function computeReportAttributes(
                             continue;
                         }
 
-                        const parentReportAction = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
+                        const parentReportAction = getParentReportAction(report, reportActions);
                         const linkedTransactionID = getLinkedTransactionID(parentReportAction);
                         if (linkedTransactionID && updatedTransactionIDs.has(linkedTransactionID)) {
                             transactionReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
@@ -867,7 +898,7 @@ function computeReportAttributes(
         // When the child IOU's parent action in the chat is deleted (e.g. another user deleted the request
         // while an optimistic pay was queued offline), the chat has no actionable surface for the error.
         // Skip propagation so the parent DM row doesn't show a stale "Fix" for a request that no longer exists.
-        const parentReportAction = report.parentReportActionID ? reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID] : undefined;
+        const parentReportAction = getParentReportAction(report, reportActions);
         if (isDeletedAction(parentReportAction)) {
             continue;
         }
