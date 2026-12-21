@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -48,6 +48,9 @@ jest.mock('@components/RenderHTML', () => {
     );
 });
 
+const mockChatWithAgent = jest.fn();
+jest.mock('@hooks/useChatWithAgent', () => () => mockChatWithAgent);
+
 TestHelper.setupGlobalFetchMock();
 
 const POLICY_ID = 'workflows-dew-hide-people-test';
@@ -57,6 +60,8 @@ const APPROVER_EMAIL = 'approver@example.com';
 const APPROVER_ACCOUNT_ID = 2;
 const MEMBER_EMAIL = 'member@example.com';
 const MEMBER_ACCOUNT_ID = 3;
+const WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID = 10;
+const VIEWER_ACCOUNT_MANAGER_ACCOUNT_ID = 11;
 
 const Stack = createPlatformStackNavigator<WorkspaceSplitNavigatorParamList>();
 
@@ -185,5 +190,23 @@ describe('WorkspaceWorkflowsPageRevamp - DEW "Hide People Table Columns"', () =>
         expect(countWorkflowCards()).toBeGreaterThan(0);
         expect(queryAddApprovalButton()).toBeOnTheScreen();
         expect(queryMoreButton()).toBeOnTheScreen();
+    });
+
+    it("opens a chat with the workspace owner's account manager, not the viewer's, from the custom approval workflow notice", async () => {
+        // Given a DEW workspace whose owner's company has a different account manager than the viewer's own company
+        await setupPolicy({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL, accountManagerAccountID: WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID: VIEWER_ACCOUNT_MANAGER_ACCOUNT_ID});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the viewer presses the Account Manager link in the notice
+        fireEvent.press(screen.getByTestId('DEWInfoBanner'));
+
+        // Then the notice offers an account manager, and the link opens the workspace owner's, since the workflow belongs to the workspace
+        expect(screen.getByText(TestHelper.translateLocal('workflowsPage.customApprovalWorkflowEnabled'))).toBeOnTheScreen();
+        expect(mockChatWithAgent).toHaveBeenCalledTimes(1);
+        expect(mockChatWithAgent).toHaveBeenCalledWith(WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID);
     });
 });
