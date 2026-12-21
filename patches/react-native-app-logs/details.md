@@ -16,4 +16,4 @@
 
 - Upstream PR/issue: https://github.com/margelo/react-native-app-logs/pull/6
 - E/App issue: https://github.com/Expensify/App/issues/110761
-- PR introducing patch: Not opened yet.
+- PR introducing patch: https://github.com/Expensify/App/pull/110762
