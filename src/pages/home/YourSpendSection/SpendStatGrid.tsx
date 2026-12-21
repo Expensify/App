@@ -39,12 +39,13 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
     const isWaitingForWidth = !isNarrowScreen && isTooNarrowForWideRows === undefined;
     const columnCount = hasNarrowColumns ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
 
-    // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header.
-    // That padding also spaces the rows as far apart as the columns, so the rows need no gap of their own.
+    // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header and to
+    // keep the header's usual gap above it. The bottom keeps the padding so the card stays as tall below the text as
+    // above the title. That padding also spaces the rows as far apart as the columns, so the rows need no gap of their own.
     return (
         <SpendStatGridContext.Provider value={{hasNarrowColumns}}>
             <View
-                style={[styles.mhn3, isWaitingForWidth && styles.opacity0]}
+                style={[styles.mhn3, styles.mtn3, isWaitingForWidth && styles.opacity0]}
                 onLayout={updateRowWidth}
             >
                 {rows.map((row) => (
