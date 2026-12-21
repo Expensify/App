@@ -1,7 +1,7 @@
 import getInitialSplitNavigatorState from '@libs/Navigation/AppNavigator/createSplitNavigator/getInitialSplitNavigatorState';
 import TAB_SCREENS from '@libs/Navigation/AppNavigator/Navigators/TAB_SCREENS';
 import {normalizedConfigs} from '@libs/Navigation/linkingConfig/config';
-import type {NavigationRoute} from '@libs/Navigation/types';
+import type {NavigationPartialRoute, NavigationRoute} from '@libs/Navigation/types';
 import {hasKey} from '@libs/ObjectUtils';
 import {getReportOrDraftReport} from '@libs/ReportUtils';
 
@@ -39,6 +39,39 @@ const PUBLIC_SCREENS = new Set<string>([
     SCREENS.UNLINK_LOGIN,
     SCREENS.SAML_SIGN_IN,
 ]);
+
+const REPORT_RHP_SCREENS = new Set<string>([SCREENS.RIGHT_MODAL.SEARCH_REPORT, SCREENS.RIGHT_MODAL.EXPENSE_REPORT, SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT]);
+
+/** Restores only report panels, leaving unrelated modal flows to their existing reconstruction logic. */
+function getIntermediateReportRHPRoutes(route: NavigationPartialRoute | undefined, shouldReplacePathInNestedState: boolean): NavigationPartialRoute[] {
+    const routes: NavigationPartialRoute[] = [];
+    let currentRoute = route;
+
+    while (currentRoute && REPORT_RHP_SCREENS.has(currentRoute.name)) {
+        const backTo = currentRoute.params && 'backTo' in currentRoute.params ? currentRoute.params.backTo : undefined;
+        if (typeof backTo !== 'string' || !backTo) {
+            break;
+        }
+
+        let normalizedBackTo = normalizePath(backTo);
+        normalizedBackTo = getMatchingNewRoute(normalizedBackTo) ?? normalizedBackTo;
+        const stateForBackTo = getStateFromPath(normalizedBackTo);
+        const modal = stateForBackTo.routes.at(-1);
+        const parentRoute = modal?.state?.routes.at(-1);
+        if (modal?.name !== NAVIGATORS.RIGHT_MODAL_NAVIGATOR || !parentRoute || !REPORT_RHP_SCREENS.has(parentRoute.name)) {
+            break;
+        }
+
+        // Keep the parent's query string when it becomes focused after the thread is popped.
+        if (shouldReplacePathInNestedState) {
+            replacePathInNestedState(stateForBackTo, normalizedBackTo);
+        }
+        routes.push(parentRoute);
+        currentRoute = parentRoute;
+    }
+
+    return routes.reverse();
+}
 
 function isRouteWithReportID(route: NavigationRoute): route is Route<string, {reportID: string}> {
     return route.params !== undefined && 'reportID' in route.params && typeof route.params.reportID === 'string';
@@ -82,7 +115,7 @@ function getOnboardingAdaptedState(state: PartialState<NavigationState>): Partia
     return getRoutesWithIndex(routes);
 }
 
-function getAdaptedState(state: PartialState<NavigationState>): GetAdaptedStateReturnType {
+function getAdaptedState(state: PartialState<NavigationState>, shouldReplacePathInNestedState: boolean): GetAdaptedStateReturnType {
     let currentState = state;
     const fullScreenRoute = currentState.routes.find((route) => isFullScreenName(route.name));
 
@@ -138,6 +171,21 @@ function getAdaptedState(state: PartialState<NavigationState>): GetAdaptedStateR
         }
 
         if (focusedRoute) {
+            const restoredRoutes = currentState.routes.map((route) => {
+                if (route.name !== NAVIGATORS.RIGHT_MODAL_NAVIGATOR || !route.state) {
+                    return route;
+                }
+
+                // Dynamic screens inherit backTo, so restore parents from the underlying report instead.
+                const intermediateReports = getIntermediateReportRHPRoutes(route.state.routes.at(0), shouldReplacePathInNestedState);
+                if (intermediateReports.length === 0) {
+                    return route;
+                }
+
+                return {...route, state: {...route.state, ...getRoutesWithIndex([...intermediateReports, ...route.state.routes])}};
+            });
+            currentState = {...currentState, routes: restoredRoutes};
+
             // getAdaptedState only runs when building navigation state from a path
             // (deeplink / browser refresh / cold load), so deeplink-only relations apply here.
             const matchingRootRoute = getMatchingFullScreenRoute(focusedRoute, true);
@@ -209,7 +257,7 @@ const getAdaptedStateFromPath: GetAdaptedStateFromPath = (path, options, shouldR
         throw new Error(`[getAdaptedStateFromPath] Unable to get state from path: ${path}`);
     }
 
-    return getAdaptedState(state);
+    return getAdaptedState(state, shouldReplacePathInNestedState);
 };
 
 export default getAdaptedStateFromPath;
