@@ -24,29 +24,18 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
-const mockMenuItemListRender = jest.fn();
-const mockRenderedTitles: Array<Array<string | undefined>> = [];
+const mockRowRender = jest.fn();
+const mockRenderedTitles: string[] = [];
 let mockIsVisuallyCollapsed = false;
 
-jest.mock('@components/MenuItemList', () => {
+jest.mock('@pages/Search/SavedSearchListRow', () => {
     const {Text} = jest.requireActual<{Text: React.ComponentType<{children?: React.ReactNode; onPress?: () => void}>}>('react-native');
     return {
         __esModule: true,
-        default: ({menuItems}: {menuItems: Array<{key?: string; title?: string; onPress?: () => void}>}) => {
-            mockMenuItemListRender();
-            mockRenderedTitles.push(menuItems.map((item) => item.title));
-            return (
-                <>
-                    {menuItems.map((item) => (
-                        <Text
-                            key={item.key}
-                            onPress={item.onPress}
-                        >
-                            {item.title}
-                        </Text>
-                    ))}
-                </>
-            );
+        default: ({title, onPress}: {title: string; onPress: () => void}) => {
+            mockRowRender();
+            mockRenderedTitles.push(title);
+            return <Text onPress={onPress}>{title}</Text>;
         },
     };
 });
@@ -145,7 +134,7 @@ describe('SavedSearchList', () => {
         // Given saved searches that all have a custom name
         await renderSavedSearchList({coffee: {name: 'Coffee runs', query: STARBUCKS_QUERY}});
         await waitForBatchedUpdatesWithAct();
-        const rowRendersBeforeWrite = mockMenuItemListRender.mock.calls.length;
+        const rowRendersBeforeWrite = mockRowRender.mock.calls.length;
 
         // When an unrelated report is written to Onyx
         await act(async () => {
@@ -156,7 +145,7 @@ describe('SavedSearchList', () => {
         // Then the name is shown, the title data was never read, and the rows were not rebuilt by the write
         expect(screen.getByText('Coffee runs')).toBeTruthy();
         expect(useResolvedSavedSearchTitles).not.toHaveBeenCalled();
-        expect(mockMenuItemListRender.mock.calls.length).toBe(rowRendersBeforeWrite);
+        expect(mockRowRender.mock.calls.length).toBe(rowRendersBeforeWrite);
     });
 
     it('shows a resolved title for a saved search named after its query', async () => {
@@ -172,7 +161,7 @@ describe('SavedSearchList', () => {
     it('does not rebuild the rows when a write changes no title', async () => {
         // Given a saved search that needs a resolved title
         await renderSavedSearchList({coffee: {name: STARBUCKS_QUERY, query: STARBUCKS_QUERY}});
-        const rowRendersBeforeWrite = mockMenuItemListRender.mock.calls.length;
+        const rowRendersBeforeWrite = mockRowRender.mock.calls.length;
         jest.mocked(useResolvedSavedSearchTitles).mockClear();
 
         // When a report that no title depends on is written to Onyx
@@ -183,7 +172,7 @@ describe('SavedSearchList', () => {
 
         // Then the title data was read again, but the rows were not rebuilt because the resolver hands the body the same titles map
         expect(useResolvedSavedSearchTitles).toHaveBeenCalled();
-        expect(mockMenuItemListRender.mock.calls.length).toBe(rowRendersBeforeWrite);
+        expect(mockRowRender.mock.calls.length).toBe(rowRendersBeforeWrite);
     });
 
     it('stops reading title data once the last unnamed saved search is renamed', async () => {
@@ -239,7 +228,7 @@ describe('SavedSearchList', () => {
         // Then its title is resolved instead of showing the raw query, and the raw query was not shown on any render in between
         expect(screen.queryByText(STARBUCKS_QUERY)).toBeNull();
         expect(screen.getByText(/Starbucks/)).toBeTruthy();
-        expect(mockRenderedTitles.flat()).not.toContain(STARBUCKS_QUERY);
+        expect(mockRenderedTitles).not.toContain(STARBUCKS_QUERY);
     });
 
     it('opens a saved search with the query it was last left with', async () => {
@@ -264,7 +253,7 @@ describe('SavedSearchList', () => {
             await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {expenses: {query: 'type:expense status:all', timestamp: '2026-01-01 00:00:00'}});
         });
         await renderSavedSearchList({coffee: {name: 'Coffee runs', query: STARBUCKS_QUERY}});
-        const rowRendersBeforeWrite = mockMenuItemListRender.mock.calls.length;
+        const rowRendersBeforeWrite = mockRowRender.mock.calls.length;
 
         // When the last-used query of some search is written, which happens when a search is visited
         await act(async () => {
@@ -273,7 +262,7 @@ describe('SavedSearchList', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the rows are left alone, since nothing displayed depends on it
-        expect(mockMenuItemListRender.mock.calls.length).toBe(rowRendersBeforeWrite);
+        expect(mockRowRender.mock.calls.length).toBe(rowRendersBeforeWrite);
     });
 
     it('opens a saved search from the collapsed sidebar with the query it was last left with', async () => {
