@@ -897,6 +897,7 @@ describe('actions/Duplicate', () => {
                 hasReportActions: true,
                 reportID: transactionThreadReport1.reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: allPersonalDetails,
                 participants,
                 newReportObject: transactionThreadReport1,
@@ -908,6 +909,7 @@ describe('actions/Duplicate', () => {
                 hasReportActions: true,
                 reportID: transactionThreadReport2.reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: allPersonalDetails,
                 participants,
                 newReportObject: transactionThreadReport1,
@@ -2036,10 +2038,56 @@ describe('actions/Duplicate', () => {
                 isTrackIntentUser: false,
                 formatPhoneNumber,
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             // Then the planner gets that chat, which it needs to build the onboarding data for a test-drive expense
             expect(planRequestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+            planRequestMoneySpy.mockRestore();
+        });
+
+        it('plans the duplicated cash expense with the given current user details', () => {
+            // Given a cash expense to duplicate and current user details with a display name and avatar
+            const planRequestMoneySpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'planRequestMoney');
+            const currentUserPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Duplicator', avatar: 'https://example.com/rory-duplicator.png'};
+
+            // When it is duplicated
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                transaction: {...mockTransaction, amount: mockTransaction.amount * -1},
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails,
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                policyDraft: undefined,
+            });
+
+            // Then the duplicate is planned with those current user details
+            expect(planRequestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
             planRequestMoneySpy.mockRestore();
         });
 
@@ -2086,6 +2134,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2177,6 +2226,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -2247,6 +2297,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2313,6 +2364,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2372,6 +2424,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2446,6 +2499,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2529,6 +2583,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2599,6 +2654,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2661,6 +2717,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2733,6 +2790,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2790,6 +2848,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2841,6 +2900,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2893,6 +2953,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -2949,6 +3010,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3001,6 +3063,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -3060,6 +3123,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3141,6 +3205,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3150,7 +3215,8 @@ describe('actions/Duplicate', () => {
             expect(writeCall?.[1]).toEqual(expect.objectContaining({selectedRouteDistance: alternateRouteDistanceMeters}));
         });
 
-        it('should call submitPerDiemExpense for per diem transactions', async () => {
+        it('should send CreatePerDiemRequest for per diem transactions', async () => {
+            // Given a per diem expense with a complete custom unit
             const mockPerDiemTransaction = {
                 ...mockTransaction,
                 amount: mockTransaction.amount * -1,
@@ -3174,6 +3240,7 @@ describe('actions/Duplicate', () => {
 
             await Onyx.clear();
 
+            // When it is duplicated to a workspace
             duplicateExpenseTransaction({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
@@ -3205,11 +3272,12 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
 
-            // Verify API was called with CREATE_PER_DIEM_REQUEST
+            // Then it is written through the per diem command, since a regular request would lose its destination and days, and the action does not navigate
             expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, expect.objectContaining({}), expect.objectContaining({}));
             expect(Navigation.dismissModal).not.toHaveBeenCalled();
         });
@@ -3291,6 +3359,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -3376,6 +3445,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3435,6 +3505,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3505,6 +3576,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3691,6 +3763,8 @@ describe('actions/Duplicate', () => {
             participantsPolicyTags: {},
             conciergeChat: undefined,
             rules: undefined,
+            policyDraft: undefined,
+            optimisticTransactionDraft: undefined,
             ...overrides,
         });
 
@@ -3716,6 +3790,24 @@ describe('actions/Duplicate', () => {
             for (const spy of apiSpies) {
                 spy.mockRestore();
             }
+        });
+
+        it('plans distance copies with the given optimistic transaction draft', async () => {
+            // Given a report with a distance expense and the draft at the optimistic transaction ID
+            const planDistanceRequestSpy = jest.spyOn(require('@libs/actions/IOU/Split'), 'planDistanceRequest');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const distanceTransaction = createCashTransaction('distance_tx1', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit', customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            });
+
+            // When the report is duplicated
+            duplicateReport(getDefaultParams([distanceTransaction], {optimisticTransactionDraft}));
+            await waitForBatchedUpdates();
+
+            // Then the distance copy is planned with that draft
+            expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planDistanceRequestSpy.mockRestore();
         });
 
         it('should create a new report and duplicate all eligible transactions', async () => {
@@ -3826,7 +3918,8 @@ describe('actions/Duplicate', () => {
             expect(Navigation.dismissModal).not.toHaveBeenCalled();
         });
 
-        it('should route per diem transactions through submitPerDiemExpense', async () => {
+        it('should send CreatePerDiemRequest for each per diem transaction', async () => {
+            // Given a report holding one cash expense and one per diem expense
             const cashTx = createCashTransaction('cash1');
             const perDiemTx = createCashTransaction('pd1', {
                 iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
@@ -3842,9 +3935,11 @@ describe('actions/Duplicate', () => {
                 },
             });
 
+            // When the report is duplicated
             duplicateReport(getDefaultParams([cashTx, perDiemTx]));
             await waitForBatchedUpdates();
 
+            // Then one new report is created and each expense is written through its own command, with no navigation from the action
             expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
             expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(1);
             expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST)).toBe(1);
@@ -4296,9 +4391,8 @@ describe('actions/Duplicate', () => {
         });
 
         it('should total a per diem expense whose rate currency differs from the report currency', async () => {
-            // A per diem rate carries its own currency, so a per diem can sit on a report in another currency. That
-            // expense goes through submitPerDiemExpense rather than requestMoney, so the overrides have to reach it
-            // too, otherwise a report holding only per diems keeps the zero it was seeded with.
+            // Given a report holding only a per diem expense in another currency, which can happen because a per diem rate carries its own currency
+            // When the report is duplicated
             const copy = await duplicateCrossCurrencyReport([
                 {
                     currency: 'AUD',
@@ -4319,6 +4413,7 @@ describe('actions/Duplicate', () => {
                 },
             ]);
 
+            // Then the copy has the converted total, which shows the total overrides reach planPerDiemExpense too. Without them the report would keep the zero it was seeded with.
             expect(copy?.total).toBe(-46000);
             expect(copy?.reimbursableTotal).toBe(-46000);
         });
@@ -4533,6 +4628,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4598,6 +4694,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4657,6 +4754,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4707,6 +4805,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -4769,6 +4868,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4781,6 +4881,94 @@ describe('actions/Duplicate', () => {
             expect(signalExpenseAddedGrowl).toHaveBeenCalledTimes(1);
             expect(jest.mocked(signalExpenseAddedGrowl).mock.calls.at(0)?.at(0)).toBe(distanceCalls.at(-1)?.[1].transactionID);
             expect(jest.mocked(signalExpenseAddedGrowl).mock.calls.at(0)?.at(1)).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('should keep adding per diem copies to one report when one in the middle cannot be planned', async () => {
+            // Given three per diem expenses selected in Spend, where the second lost its sub-rates and so cannot be copied
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const buildPerDiemTransaction = (seed: number, transactionID: string, subRates: TransactionCustomUnit['subRates']): Transaction => ({
+                ...createRandomTransaction(seed),
+                transactionID,
+                currency: CONST.CURRENCY.USD,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitID: 'unit-123',
+                        customUnitRateID: 'rate-456',
+                        subRates,
+                        attributes: {dates: {start: '2024-01-01 00:00:00', end: '2024-01-02 00:00:00'}},
+                    },
+                },
+            });
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_per_diem_1`]: buildPerDiemTransaction(1, 'bulk_per_diem_1', [{id: 'full-day', quantity: 1, name: 'Full Day', rate: 10000}]),
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_per_diem_2`]: buildPerDiemTransaction(2, 'bulk_per_diem_2', []),
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_per_diem_3`]: buildPerDiemTransaction(3, 'bulk_per_diem_3', [{id: 'half-day', quantity: 1, name: 'Half Day', rate: 5000}]),
+            };
+
+            // Given the first copy has not reached Onyx by the time the third one is planned, so its report can only come from the batch itself
+            const heldUpdates: Array<() => void> = [];
+            const recordWriteAndHoldUpdates = (command: string, params: unknown, options?: {optimisticData?: OptimisticUpdates}) => {
+                writeSpy(command, params, options);
+                heldUpdates.push(() => applyOptimisticUpdates(options?.optimisticData));
+                return Promise.resolve();
+            };
+            for (const spy of apiSpies) {
+                spy.mockImplementation(recordWriteAndHoldUpdates);
+            }
+
+            // When they are duplicated in one bulk action
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: ['bulk_per_diem_1', 'bulk_per_diem_2', 'bulk_per_diem_3'],
+                allTransactions,
+                sourcePolicyIDMap: {},
+                targetPolicy: {...mockPolicy, outputCurrency: CONST.CURRENCY.USD},
+                targetPolicyCategories: fakePolicyCategories,
+                targetPolicyTags: {},
+                targetReport: policyExpenseChat,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+            for (const applyHeldUpdate of heldUpdates) {
+                applyHeldUpdate();
+            }
+            await waitForBatchedUpdates();
+
+            // Then only the two complete expenses are written, both onto the same report
+            const perDiemCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST));
+            expect(perDiemCalls).toHaveLength(2);
+            const copyReportID = String(perDiemCalls.at(0)?.[1].iouReportID);
+            expect(perDiemCalls.at(1)?.[1].iouReportID).toBe(copyReportID);
+
+            // Then the report counts both copies, so the expense that was skipped did not make the batch forget the first one
+            const copyReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${copyReportID}`);
+            expect(copyReport?.total).toBe(-15000);
+
+            // Then the growl names the last copy that was written
+            expect(signalExpenseAddedGrowl).toHaveBeenCalledTimes(1);
+            expect(signalExpenseAddedGrowl).toHaveBeenCalledWith(perDiemCalls.at(-1)?.[1].transactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
         });
 
         it('should not defer auto submit or signal the growl outside Spend when the last selected expense is unreported', async () => {
@@ -4834,6 +5022,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -4911,6 +5100,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5012,6 +5202,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5104,6 +5295,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules: undefined,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5215,6 +5407,7 @@ describe('actions/Duplicate', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 participantsPolicyTags: {},
                 rules,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -5341,6 +5534,8 @@ describe('actions/Duplicate', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             conciergeChat: undefined,
             rules: undefined,
+            allPolicyDrafts: {},
+            optimisticTransactionDraft: undefined,
             ...overrides,
         });
 
@@ -5360,6 +5555,41 @@ describe('actions/Duplicate', () => {
             for (const spy of apiSpies) {
                 spy.mockRestore();
             }
+        });
+
+        it('plans distance copies with the given optimistic transaction draft', async () => {
+            // Given a selected report with a distance expense and the draft at the optimistic transaction ID
+            const planDistanceRequestSpy = jest.spyOn(require('@libs/actions/IOU/Split'), 'planDistanceRequest');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const report: Report = {
+                reportID: 'rpt_distance',
+                policyID: SOURCE_POLICY_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                reportName: 'Distance Report',
+                chatReportID: ACTIVE_PEC_REPORT_ID,
+            };
+            const distanceTransaction = createCashTransaction('distance_tx1', 'rpt_distance', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit', customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            });
+
+            // When the selected report is duplicated
+            await bulkDuplicateReports(
+                getDefaultBulkParams(['rpt_distance'], {
+                    allReports: {
+                        [`${ONYXKEYS.COLLECTION.REPORT}rpt_distance`]: report,
+                        [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
+                    },
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}distance_tx1`]: distanceTransaction},
+                    optimisticTransactionDraft,
+                }),
+            );
+            await waitForBatchedUpdates();
+
+            // Then the distance copy is planned with that draft
+            expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planDistanceRequestSpy.mockRestore();
         });
 
         it('should duplicate multiple reports, calling CREATE_APP_REPORT for each', async () => {

@@ -7,7 +7,7 @@ type HookModule = {default: (windowHeight: number) => number};
 jest.mock('@libs/Browser', () => ({...jest.requireActual<typeof Browser>('@libs/Browser'), isMobileSafari: () => true}));
 
 // Jest resolves the native file, which has no browser bars, so the web one is loaded directly
-const useWindowHeightWhileTyping = jest.requireActual<HookModule>('@hooks/useWindowHeightWhileTyping/index.ts').default;
+const useWindowHeightWhileTyping = jest.requireActual<HookModule>('@hooks/useWindowHeightWhileTyping/index.web.ts').default;
 
 const FULL_HEIGHT = 714;
 const KEYBOARD_OPEN_HEIGHT = 384;
