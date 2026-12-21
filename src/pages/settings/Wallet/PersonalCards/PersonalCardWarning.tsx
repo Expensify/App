@@ -13,6 +13,8 @@ import {getPolicyExpenseChat} from '@libs/ReportUtils';
 
 import Navigation from '@navigation/Navigation';
 
+import {setAddNewPersonalCardStepAndData} from '@userActions/PersonalCards';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -74,6 +76,7 @@ function PersonalCardWarning() {
                         testID="confirmation-secondary-button"
                         style={styles.mt3}
                         onPress={() => {
+                            setAddNewPersonalCardStepAndData({data: {hasSeenPersonalCardWarning: true}});
                             Navigation.navigate(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
                         }}
                     >
