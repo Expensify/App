@@ -106,7 +106,7 @@ describe('localizeVictoryChartLabelText', () => {
 
             // Then both the alias conversion and explicit viewer locale are retained
             expect(label).toBe('Stand: 5. Juni 2026 21:47');
-            expect(formatInTimeZone).toHaveBeenLastCalledWith(new Date('2026-06-05T18:47:00Z'), timezoneNewToBackwardMap['Europe/Kyiv'], 'PPp', {locale: de});
+            expect(formatInTimeZone).toHaveBeenLastCalledWith(new Date('2026-06-05T18:47:00Z'), timezoneNewToBackwardMap['Europe/Kyiv'], CONST.DATE.LOCAL_DATE_TIME_FORMAT, {locale: de});
         });
 
         it('leaves non-As-of labels unchanged', () => {

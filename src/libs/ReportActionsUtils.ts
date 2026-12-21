@@ -5629,7 +5629,7 @@ function getActionableCardFraudAlertMessage(
     const resolution = fraudMessage?.resolution;
     // `PPp` is date-fns' medium localized date and time, so each language keeps its own date order and clock. A
     // hand-written `MMM. d - h:mma` forced the US order and a 12-hour clock on every language.
-    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), 'PPp', {locale: dateFnsLocale}) : '';
+    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), CONST.DATE.LOCAL_DATE_TIME_FORMAT, {locale: dateFnsLocale}) : '';
 
     if (resolution === CONST.CARD_FRAUD_ALERT_RESOLUTION.RECOGNIZED) {
         return translate('cardPage.cardFraudAlert.clearedMessage', {cardLastFour});
