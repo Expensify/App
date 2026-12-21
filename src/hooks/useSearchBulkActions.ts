@@ -475,7 +475,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
-    const {activePolicyID, activePolicy, defaultWorkspaceName, delegateEmail} = usePaymentContext();
+    const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
@@ -1270,7 +1270,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         amountOwed,
                         ownerBillingGracePeriodEnd,
                         ownerLogin: getLoginByAccountID(expenseReport.ownerAccountID, personalDetails),
-                        delegateEmail,
                         delegateAccountID,
                         full: true,
                         additionalOnyxData: getSearchApproveOnyxData(hash, reportID, currentSearchKey),
@@ -1320,7 +1319,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allReportNameValuePairs,
         allTransactionViolations,
         isBetaEnabled,
-        delegateEmail,
         currentSearchKey,
         isTrackIntentUser,
         personalDetails,
@@ -2847,6 +2845,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                         getCurrencyDecimals,
                                         rules,
                                         personalDetailsByLogins: getPersonalDetailsByLogin(),
+                                        delegateAccountID,
                                         currentSearchKey,
                                         managerEmail,
                                         managerAccountID,
@@ -2901,6 +2900,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                 getCurrencyDecimals,
                                 rules,
                                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                                delegateAccountID,
                                 shouldResolveAcknowledgedViolations: shouldResolveViolations,
                             });
                         } else {
