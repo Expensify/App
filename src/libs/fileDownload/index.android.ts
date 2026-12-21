@@ -17,7 +17,7 @@ import {
     getFileName,
     getMimeType,
     getMimeTypeFromUri,
-    isErrorResponseForFileDownload,
+    isInvalidDownloadResponse,
     readBlobAsBase64,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
@@ -94,16 +94,14 @@ const postDownloadFile = (
     };
 
     return fetch(url, fetchOptions)
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error('Failed to download file');
-            }
-            const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob().then(readBlobAsBase64);
-        })
+        .then((response) =>
+            response.blob().then((blob) => {
+                if (isInvalidDownloadResponse({status: response.status, contentType: response.headers.get('content-type'), size: blob.size, fileName})) {
+                    throw new Error('The download response is not the requested file');
+                }
+                return readBlobAsBase64(blob);
+            }),
+        )
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
             const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;

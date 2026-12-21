@@ -14,16 +14,8 @@ import Share from 'react-native-share';
 
 import type {FileDownload} from './types';
 
-import {
-    appendTimeToFileName,
-    getFileName,
-    getFileType,
-    isErrorResponseForFileDownload,
-    readBlobAsBase64,
-    showGeneralErrorAlert,
-    showPermissionErrorAlert,
-    showSuccessAlert,
-} from './FileUtils';
+import fetchFileToPath from './fetchFileToPath';
+import {appendTimeToFileName, getFileName, getFileType, isInvalidDownloadResponse, readBlobAsBase64, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
 const isUserCancelled = (err: unknown) => {
@@ -46,13 +38,17 @@ const isUserCancelled = (err: unknown) => {
  * Downloads the file to the given directory. Files the user asked to download go to Documents,
  * which the iOS Files app shows to the user as the app's folder because file sharing is enabled.
  * Files that only need a temporary local copy (e.g. for saving to Photos) go to the cache
- * directory, which the Files app never exposes.
+ * directory, which the Files app never exposes. An error response is removed instead of kept as the file.
  */
-function downloadFile(fileUrl: string, fileName: string, directory: string) {
-    return RNFetchBlob.config({
-        fileCache: true,
-        path: `${directory}/${fileName}`,
-    }).fetch('GET', fileUrl);
+async function downloadFile(fileUrl: string, fileName: string, directory: string): Promise<string> {
+    const path = `${directory}/${fileName}`;
+    try {
+        await fetchFileToPath(fileUrl, path, fileName);
+    } catch (error) {
+        RNFetchBlob.fs.unlink(path).catch(() => {});
+        throw error;
+    }
+    return path;
 }
 
 const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
@@ -63,16 +59,14 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
     };
 
     return fetch(url, fetchOptions)
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error('Failed to download file');
-            }
-            const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob().then(readBlobAsBase64);
-        })
+        .then((response) =>
+            response.blob().then((blob) => {
+                if (isInvalidDownloadResponse({status: response.status, contentType: response.headers.get('content-type'), size: blob.size, fileName})) {
+                    throw new Error('The download response is not the requested file');
+                }
+                return readBlobAsBase64(blob);
+            }),
+        )
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
             const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
@@ -119,12 +113,9 @@ function downloadVideo(fileUrl: string, fileName: string): Promise<PhotoIdentifi
 
         // Because CameraRoll doesn't allow direct downloads of video with remote URIs, we first download to the cache, then copy to photo lib and unlink the temporary file.
         downloadFile(fileUrl, fileName, RNFetchBlob.fs.dirs.CacheDir)
-            .then((attachment) => {
-                tempPathUri = attachment.path();
-                if (!tempPathUri) {
-                    throw new Error('Error downloading video');
-                }
-                return CameraRoll.saveAsset(tempPathUri);
+            .then((path) => {
+                tempPathUri = path;
+                return CameraRoll.saveAsset(path);
             })
             .then((attachment) => {
                 cameraRollAsset = attachment;
