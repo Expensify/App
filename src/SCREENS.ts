@@ -369,6 +369,7 @@ const SCREENS = {
 
     MONEY_REQUEST: {
         CREATE: 'Money_Request_Create',
+        CREATE_BILL: 'Money_Request_Create_Bill',
         DYNAMIC_HOLD_REASON: 'Dynamic_Money_Request_Hold_Reason',
         REJECT: 'Money_Request_Reject_Reason',
         REPORT_REJECT: 'Money_Request_Report_Reject',
@@ -1066,6 +1067,7 @@ const SCREENS = {
         DYNAMIC_MEMBER_DISPLAY_NAME: 'Dynamic_Workspace_Member_Display_Name',
         MEMBER_DETAILS_ROLE: 'Workspace_Member_Details_Role',
         MEMBER_DETAILS_CATEGORY_VISIBILITY: 'Workspace_Member_Details_Category_Visibility',
+        MEMBER_DETAILS_TAG_VISIBILITY: 'Workspace_Member_Details_Tag_Visibility',
         MEMBERS_ROLE: 'Workspace_Members_Role',
         MEMBER_WORK_ARRANGEMENT: 'Workspace_Member_Work_Arrangement',
         MEMBER_OFFICE_LOCATION: 'Workspace_Member_Office_Location',

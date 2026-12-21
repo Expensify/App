@@ -1,5 +1,6 @@
-import {render, screen, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
+import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -16,8 +17,11 @@ import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import type {CopyInsightsChart} from '@pages/Insights/exportInsightsDashboard/types';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 
 import CONST from '@src/CONST';
@@ -38,9 +42,13 @@ jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
 jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 jest.mock('@components/WidgetContainer', () => {
     const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
-    return ({titleRightContent, children}: React.PropsWithChildren<{titleRightContent?: React.ReactNode}>) => (
-        <MockView>
-            <MockView testID="widgetHeader">{titleRightContent}</MockView>
+    type MockWidgetProps = React.PropsWithChildren<{ref?: React.Ref<React.ComponentRef<typeof View>>; titleContent?: React.ReactNode; titleRightContent?: React.ReactNode}>;
+    return ({ref, titleContent, titleRightContent, children}: MockWidgetProps) => (
+        <MockView ref={ref}>
+            <MockView testID="widgetHeader">
+                {titleContent}
+                {titleRightContent}
+            </MockView>
             <MockView testID="widgetContent">{children}</MockView>
         </MockView>
     );
@@ -66,6 +74,7 @@ const FEBRUARY: GroupedItem = {
     sortKey: 202602,
 };
 const DATA: GroupedItem[] = [FEBRUARY];
+const chartCaptureLoading = jest.fn();
 
 function renderWidget({
     dashboardID = CONST.INSIGHTS.DASHBOARD.SPEND,
@@ -76,6 +85,9 @@ function renderWidget({
     isWorkspaceControlShown = true,
     isAwaitingData,
     eligiblePolicyIDs,
+    onCopyChartImage,
+    handledByStage,
+    filters = FILTERS,
     controls,
     children,
 }: React.PropsWithChildren<{
@@ -87,34 +99,147 @@ function renderWidget({
     isWorkspaceControlShown?: boolean;
     isAwaitingData?: boolean;
     eligiblePolicyIDs?: string[];
+    onCopyChartImage?: CopyInsightsChart;
+    handledByStage?: InsightsHandledByStage;
+    filters?: InsightsFilters;
     controls?: React.ReactNode;
 }> = {}) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
-            <InsightsChartWidget
-                dashboardID={dashboardID}
-                chart={chart}
-                queryJSON={queryJSON}
-                snapshot={undefined}
-                previousPeriodQueryJSON={undefined}
-                previousPeriodSnapshot={undefined}
-                average={undefined}
-                isAverageLoaded={undefined}
-                isAwaitingData={isAwaitingData}
-                eligiblePolicyIDs={eligiblePolicyIDs}
-                filters={FILTERS}
-                insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
-                supportsDrillIn={supportsDrillIn}
-                onRetry={jest.fn()}
-                asOfDate={asOfDate}
-                isWorkspaceControlShown={isWorkspaceControlShown}
-            >
-                {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
-                {children}
-            </InsightsChartWidget>
+            <ChartCaptureContext.Provider value={{isCapturing: false, reportLoading: chartCaptureLoading}}>
+                <InsightsChartWidget
+                    dashboardID={dashboardID}
+                    chart={chart}
+                    queryJSON={queryJSON}
+                    snapshot={undefined}
+                    previousPeriodQueryJSON={undefined}
+                    previousPeriodSnapshot={undefined}
+                    average={undefined}
+                    isAverageLoaded={undefined}
+                    isAwaitingData={isAwaitingData}
+                    eligiblePolicyIDs={eligiblePolicyIDs}
+                    filters={filters}
+                    insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: filters.date, groupCurrency: filters.groupCurrency}}
+                    supportsDrillIn={supportsDrillIn}
+                    onRetry={jest.fn()}
+                    asOfDate={asOfDate}
+                    isWorkspaceControlShown={isWorkspaceControlShown}
+                    onCopyChartImage={onCopyChartImage}
+                    handledByStage={handledByStage}
+                >
+                    {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
+                    {children}
+                </InsightsChartWidget>
+            </ChartCaptureContext.Provider>
         </ComposeProviders>,
+        {createNodeMock: () => ({})},
     );
 }
+
+describe('Insights chart image action', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    afterEach(() => {
+        jest.mocked(SearchChartView).mockReset();
+        return Onyx.clear();
+    });
+
+    it('waits for the plot to reveal and runs the copy on the menu click', async () => {
+        // Given ready data and a chart renderer whose first paint has not finished
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        function TestChartView() {
+            const [isPlotLoading, setIsPlotLoading] = React.useState(true);
+            useReportChartCaptureLoading(isPlotLoading);
+            return (
+                <Text
+                    onPress={() => setIsPlotLoading(false)}
+                    sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE}
+                >
+                    Finish rendering chart
+                </Text>
+            );
+        }
+        jest.mocked(SearchChartView).mockImplementation(TestChartView);
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined, isEveryItemExcluded: false});
+        const onCopyChartImage = jest.fn(() => Promise.resolve());
+        const getCopyAction = () => jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
+
+        // When the widget renders before and after its plot is ready
+        renderWidget({onCopyChartImage});
+        await waitForBatchedUpdatesWithAct();
+        expect(getCopyAction()).toBeUndefined();
+        fireEvent.press(screen.getByText('Finish rendering chart'));
+
+        // Then the action starts the clipboard write without waiting for the menu animation
+        const action = getCopyAction();
+        expect(action?.text).toBe(translateLocal('insightsPage.copyChartImage'));
+        expect(action?.shouldCallAfterModalHide).toBe(false);
+        action?.onSelected?.();
+        expect(onCopyChartImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('copies a loaded table from its menu alongside the CSV action', async () => {
+        // Given a loaded card that displays a ranking table instead of a chart
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined, isEveryItemExcluded: false});
+        const onCopyChartImage = jest.fn(() => Promise.resolve());
+
+        // When the user selects Copy as image from the table's menu
+        renderWidget({chart: {...CHART, view: CONST.SEARCH.VIEW.TABLE}, onCopyChartImage});
+        await waitForBatchedUpdatesWithAct();
+        const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
+        const copyAction = menuItems?.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
+        copyAction?.onSelected?.();
+
+        // Then copying starts on that click and CSV remains available
+        expect(copyAction?.shouldCallAfterModalHide).toBe(false);
+        expect(onCopyChartImage).toHaveBeenCalledTimes(1);
+        expect(menuItems?.map((item) => item.sentryLabel)).toContain(CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV);
+    });
+
+    it.each([
+        {
+            label: 'Approve',
+            dashboardID: CONST.INSIGHTS.DASHBOARD.EFFICIENCY,
+            chart: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.EFFICIENCY].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.HANDLED_BY),
+            handledByStage: CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE,
+            requiresCanvas: false,
+        },
+        {
+            label: 'Running total',
+            filters: {...FILTERS, groupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY} satisfies InsightsFilters,
+            requiresCanvas: true,
+        },
+    ])('keeps $label as plain text in the copied card', async ({label, requiresCanvas, ...chartProps}) => {
+        // Given a loaded card whose selected setting is normally shown in a control
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined, isEveryItemExcluded: false});
+        const finishCopy = Promise.withResolvers<void>();
+        const captureReady = jest.fn();
+        const onCopyChartImage = jest.fn(async (prepareChart: Parameters<CopyInsightsChart>[0]) => {
+            captureReady(await prepareChart());
+            await finishCopy.promise;
+        });
+        renderWidget({...chartProps, onCopyChartImage, controls: <Text>Chart controls</Text>});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user copies the card
+        const menuItems = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems;
+        const copyAction = menuItems?.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
+        await act(async () => copyAction?.onSelected?.());
+
+        // Then the copy keeps the selected label without including the interactive controls
+        const [liveHeader, copiedHeader] = screen.getAllByTestId('widgetHeader', {includeHiddenElements: true});
+        expect(captureReady).toHaveBeenCalledWith(expect.objectContaining({requiresCanvas}));
+        expect(within(liveHeader).queryByText(label)).toBeNull();
+        expect(within(copiedHeader).getByText(label, {includeHiddenElements: true})).toBeTruthy();
+        expect(within(copiedHeader).queryByText('Chart controls', {includeHiddenElements: true})).toBeNull();
+        await act(async () => {
+            finishCopy.resolve();
+            await onCopyChartImage.mock.results.at(0)?.value;
+        });
+    });
+});
 
 describe('Insights chart CSV action', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));

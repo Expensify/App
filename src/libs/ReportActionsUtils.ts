@@ -2187,6 +2187,7 @@ function getSortedReportActionsForDisplay(
     shouldIncludeInvisibleActions = false,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
+    currentUserAccountID?: number,
 ): ReportAction[] {
     const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
     if (canCache) {
@@ -2204,7 +2205,7 @@ function getSortedReportActionsForDisplay(
     if (shouldIncludeInvisibleActions) {
         filteredReportActions = Object.values(reportActions).filter(Boolean);
     } else {
-        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID);
+        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID);
     }
 
     const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
@@ -2222,6 +2223,7 @@ function getVisibleReportActionsForDisplay(
     canUserPerformWriteAction?: boolean,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     reportID?: string,
+    currentUserAccountID?: number,
 ): ReportAction[] {
     const visibleReportActions: ReportAction[] = [];
 
@@ -2235,7 +2237,7 @@ function getVisibleReportActionsForDisplay(
             continue;
         }
 
-        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData)) {
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
             visibleReportActions.push(reportAction);
         }
     }
@@ -3723,6 +3725,15 @@ function getExpenseCreationTransactionID(reportAction: ReportAction): string | u
  */
 function getExpenseCreationIOUActionForTransactionID(reportActions: ReportAction[], transactionID: string): OnyxEntry<ReportAction> {
     return reportActions.find((reportAction) => getExpenseCreationTransactionID(reportAction) === transactionID);
+}
+
+/**
+ * Get the pay action that sent money with Pay someone, for a transactionID. That money has no action that created it.
+ */
+function getSentMoneyReportActionForTransactionID(reportActions: ReportAction[], transactionID: string): OnyxEntry<ReportAction> {
+    return reportActions.find(
+        (reportAction) => isMoneyRequestAction(reportAction) && isSentMoneyReportAction(reportAction) && getOriginalMessage(reportAction)?.IOUTransactionID === transactionID,
+    );
 }
 
 /**
@@ -5618,7 +5629,7 @@ function getActionableCardFraudAlertMessage(
     const resolution = fraudMessage?.resolution;
     // `PPp` is date-fns' medium localized date and time, so each language keeps its own date order and clock. A
     // hand-written `MMM. d - h:mma` forced the US order and a 12-hour clock on every language.
-    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), 'PPp', {locale: dateFnsLocale}) : '';
+    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), CONST.DATE.LOCAL_DATE_TIME_FORMAT, {locale: dateFnsLocale}) : '';
 
     if (resolution === CONST.CARD_FRAUD_ALERT_RESOLUTION.RECOGNIZED) {
         return translate('cardPage.cardFraudAlert.clearedMessage', {cardLastFour});
@@ -6671,6 +6682,7 @@ export {
     getIOUActionsByTransactionID,
     createIOUActionForReportIDLookup,
     getExpenseCreationIOUActionForTransactionID,
+    getSentMoneyReportActionForTransactionID,
     getExpenseCreationTransactionID,
     getIOUReportIDFromReportActionPreview,
     getLastVisibleAction,

@@ -5242,6 +5242,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: createMock<Transaction>({}),
@@ -6499,6 +6500,30 @@ describe('getReportAccountingExportActions', () => {
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(false);
     });
 
+    it('includes EXPORT and MARK_AS_EXPORTED options for integration admin when auto-sync is disabled', () => {
+        // Given an approved expense report on a corporate workspace with QBO connected and an integration admin who is not the preferred exporter
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        const policy: Policy = {
+            ...createQBOPolicy(CONST.POLICY.ROLE.INTEGRATION_ADMIN, false, ADMIN_EMAIL),
+            type: CONST.POLICY.TYPE.CORPORATE,
+        };
+
+        // When computing accounting export actions for the integration admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then both export and mark as exported are included because integration admin has accounting write access
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(true);
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(true);
+    });
+
     it('does not include EXPORT option when policy is undefined', () => {
         const report: Report = {
             reportID: `${REPORT_ID}`,
@@ -6708,6 +6733,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions,
             reportTransaction: createMock<Transaction>({transactionID: originalMessageR14932.IOUTransactionID}),
@@ -6750,6 +6776,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: report,
+                parentReportOwnerLogin: undefined,
                 parentReportManagerLogin: undefined,
                 parentReportActions: undefined,
                 reportTransaction: createMock<Transaction>({}),
@@ -6784,6 +6811,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -6913,6 +6941,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
@@ -6932,6 +6961,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
@@ -6963,6 +6993,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: createMock<Transaction>({}),
@@ -7026,6 +7057,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
@@ -7219,6 +7251,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7284,6 +7317,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: survivingSplit,
@@ -7334,6 +7368,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7385,6 +7420,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7440,6 +7476,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7473,6 +7510,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: selfDMReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7507,6 +7545,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: createMock<Report>({chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}),
+                parentReportOwnerLogin: undefined,
                 parentReportManagerLogin: undefined,
                 parentReportActions: {[actionR14932.reportActionID]: actionR14932},
                 reportTransaction: createMock<Transaction>({}),
@@ -7579,6 +7618,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: transactionThreadReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7613,6 +7653,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: nonExpenseReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7648,6 +7689,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
@@ -7688,6 +7730,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
+            parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,

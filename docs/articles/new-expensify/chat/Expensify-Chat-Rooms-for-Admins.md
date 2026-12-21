@@ -40,12 +40,12 @@ The **#announce** room is ideal for sharing company-wide updates, policy announc
 
 ## What you can do in the #admins room
 
-The **#admins** room is designed for secure communication between admins and Expensify support contacts.
+The **#admins** room is designed for secure communication between admins and Expensify support contacts. For supported accounting connections with automatic exporting enabled, admins assigned to a failed-export alert can select its workspace settings link to fix the issue. Once the connection is ready, select **Re-export failed reports** in the alert to retry its failed reports.
 
 **You can use the #admins room to:**
 - Coordinate with your internal admin team.
 - Chat directly with your **Expensify Account Executive**.
-- Communicate with your **Account Manager** (available with subscriptions of 10+ members).
+- Select **Account > Help > Talk to a human** for human support. If you have an assigned account manager, you can contact them directly instead.
 - Track changes made to workspace settings by any admin or Expensify representative.
 
 🔐 **Note:** Only Workspace Admins can view or access this room.
@@ -69,7 +69,7 @@ Learn more about [finding rooms in a workspace](/articles/new-expensify/chat/Fin
 
 ## Why is someone I don’t recognize in my #admins room?
 
-If you're seeing an unfamiliar name in your **#admins** room, it’s likely your **Expensify Account Executive** or **Account Manager**. These team members are added automatically to help you onboard and provide product support.
+If you're seeing an unfamiliar name in your **#admins** room, it may be your **Expensify Account Executive** or an assigned **account manager**. Assigned support contacts may be added to help with onboarding and product support.
 
 ## Why don’t I see the #admins room in my Inbox?
 
