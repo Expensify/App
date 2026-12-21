@@ -59,6 +59,8 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
 
 PDFThumbnail.displayName = 'PDFThumbnail';
 
+// Match the web batch validator so useFilesValidation can use the same component on both platforms.
+// Native has no PDF.js worker to share. Remounting clears the previous receipt's error state.
 function PDFBatchValidation(props: PDFThumbnailProps) {
     return (
         <PDFThumbnail

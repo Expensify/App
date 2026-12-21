@@ -36,15 +36,22 @@ function PDFBatchValidation({previewSourceURL, style, onPassword, onLoadError, o
                     setOptions({...PDF_DOCUMENT_OPTIONS, worker});
                 }
             } catch {
-                // Let each Document use its normal loading and error handling if the shared worker fails.
-                if (!worker.destroyed) {
-                    setOptions(PDF_DOCUMENT_OPTIONS);
+                if (worker.destroyed) {
+                    return;
                 }
+                // Release the failed worker before each Document starts its own.
+                worker.destroy();
+                setOptions(PDF_DOCUMENT_OPTIONS);
             }
         }
 
         prepareWorker();
-        return () => worker.destroy();
+        return () => {
+            if (worker.destroyed) {
+                return;
+            }
+            worker.destroy();
+        };
     }, []);
 
     if (!options) {

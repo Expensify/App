@@ -15,7 +15,18 @@ type DocumentProps = {
 };
 type NativePDFProps = {source: {uri: string}; onError: (error: Error) => void; onLoadComplete: (pages: number) => void};
 
-const mockWorker = jest.fn<{promise: Promise<void>; destroy: () => void}, []>();
+function createWorker(promise: Promise<void>) {
+    const worker = {
+        promise,
+        destroyed: false,
+        destroy: jest.fn(() => {
+            worker.destroyed = true;
+        }),
+    };
+    return worker;
+}
+
+const mockWorker = jest.fn<ReturnType<typeof createWorker>, []>();
 const mockDocument = jest.fn<null, [DocumentProps]>(() => null);
 const mockNativePDF = jest.fn<null, [NativePDFProps]>(() => null);
 
@@ -40,7 +51,7 @@ describe('PDF batch validation', () => {
     it('waits for one web worker, reuses it for the next file and releases it at the end', async () => {
         // Given the first file must wait for worker initialization
         const {promise, resolve} = Promise.withResolvers<void>();
-        const worker = {promise, destroy: jest.fn()};
+        const worker = createWorker(promise);
         mockWorker.mockReturnValue(worker);
         const onLoadSuccess = jest.fn();
         const {rerender, unmount} = render(
@@ -71,14 +82,34 @@ describe('PDF batch validation', () => {
 
     it('falls back to normal document loading if worker initialization fails', async () => {
         // Given a shared worker that cannot start
-        mockWorker.mockImplementation(() => ({promise: Promise.reject(new Error('Worker unavailable')), destroy: jest.fn()}));
+        const worker = createWorker(Promise.reject(new Error('Worker unavailable')));
+        mockWorker.mockReturnValue(worker);
 
         // When the batch attempts to load the receipt
-        render(<WebValidator previewSourceURL="receipt.pdf" />);
+        const {unmount} = render(<WebValidator previewSourceURL="receipt.pdf" />);
 
         // Then PDF.js can load the document without the failed worker
         await waitFor(() => expect(mockDocument).toHaveBeenCalled());
+        expect(worker.destroy.mock.invocationCallOrder[0]).toBeLessThan(mockDocument.mock.invocationCallOrder[0]);
         expect(mockDocument.mock.calls.at(-1)?.[0].options).toBe(PDF_DOCUMENT_OPTIONS);
+        unmount();
+        expect(worker.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not retry a failed worker after the batch closes during startup', async () => {
+        // Given the worker is still starting when the user leaves
+        const {promise, reject} = Promise.withResolvers<void>();
+        const worker = createWorker(promise);
+        mockWorker.mockReturnValue(worker);
+        const {unmount} = render(<WebValidator previewSourceURL="receipt.pdf" />);
+
+        // When startup fails after cleanup
+        unmount();
+        await act(async () => reject(new Error('Worker terminated')));
+
+        // Then the closed batch neither opens a document nor destroys the worker twice
+        expect(mockDocument).not.toHaveBeenCalled();
+        expect(worker.destroy).toHaveBeenCalledTimes(1);
     });
 
     it('resets the native thumbnail after a corrupt file so the next receipt can load', () => {
