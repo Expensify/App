@@ -319,7 +319,7 @@ describe('getPersistedColumnLayout with a capped column group', () => {
         // Then only the width of the column still in the group is kept, so once the last one is pinned again, a 500px cap takes
         // the 30px it asks for from the first one, and not from the last one on its way back to 70px
         expect(resized.cappedColumnWidths).toEqual({a: 100});
-        expect(getLayout(resized, 1000).resolvedColumnWidths).toMatchObject({a: 170, b: 130, c: 200});
+        expect(getLayout(resized, 1000, 500, ['a', 'b', 'c']).resolvedColumnWidths).toMatchObject({a: 170, b: 130, c: 200});
     });
 
     it("doesn't let the group's columns absorb the room the table loses", () => {

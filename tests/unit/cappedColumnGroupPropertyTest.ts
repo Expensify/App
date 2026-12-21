@@ -31,7 +31,7 @@ const ABSORBER_MIN_WIDTH = {min: 80, max: 120};
 const FIXED_COLUMN_CHANCE = 0.2;
 const ARROW_CHANCE = 0.5;
 
-// How many pointer moves one drag has at most, and how many arrow key presses one keyboard resize has.
+// The most pointer moves one drag has, and the most arrow key presses one keyboard resize has.
 const MAX_POINTER_MOVES = 5;
 const MAX_KEY_PRESSES = 6;
 
