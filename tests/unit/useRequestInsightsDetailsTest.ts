@@ -144,6 +144,24 @@ describe('useRequestInsightsDetails', () => {
         expect(getInsightsDetails).toHaveBeenCalledTimes(1);
     });
 
+    it('requests again when the user returns to a panel that fetches on every return', async () => {
+        // Given a panel that fetches its sections every time the user returns to it, as Compliance does, and lost focus to an expense opened from it
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, undefined, true);
+        await waitForBatchedUpdatesWithAct();
+        mockIsFocused = false;
+        rerender({query: QUERY});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user goes back without changing anything
+        mockIsFocused = true;
+        rerender({query: QUERY});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it requests again with the same query
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+        expect(getInsightsDetails).toHaveBeenLastCalledWith(QUERY.hash, QUERY.jsonQuery, QUERY.topExpensesSnapshotHash);
+    });
+
     it('requests again once visible after an expense changed behind it', async () => {
         // Given a panel that requested its query and lost focus to an expense opened from it
         const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON);
