@@ -205,7 +205,6 @@ describe('PaymentUtils', () => {
             userBillingGracePeriodEnds: undefined,
             amountOwed: 0,
             ownerBillingGracePeriodEnd: undefined,
-            delegateEmail: undefined,
             delegateAccountID: undefined,
             isTrackIntentUser: false,
             ownerLogin: undefined,
@@ -313,7 +312,6 @@ describe('PaymentUtils', () => {
                 amountOwed: 42,
                 ownerBillingGracePeriodEnd: 999,
                 full: true,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: undefined,
@@ -345,7 +343,6 @@ describe('PaymentUtils', () => {
                 amountOwed: undefined,
                 ownerBillingGracePeriodEnd: undefined,
                 full: true,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: undefined,
@@ -522,6 +519,48 @@ describe('PaymentUtils', () => {
                 }),
             ];
             expect(getBusinessBankAccountOptions(methods)).toHaveLength(3);
+        });
+
+        it('keeps an open non-US Corpay account in another currency when the beta is on', () => {
+            // Given an open EUR Corpay account outside the US and a NOK workspace currency
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({
+                    bankCurrency: 'EUR',
+                    bankCountry: 'DE',
+                    accountData: {
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                        additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                    },
+                }),
+            ];
+
+            // When the beta is on and the company pays FX fees
+            const result = getBusinessBankAccountOptions(methods, 'NOK', undefined, true, true);
+
+            // Then the account is in the list
+            expect(result).toHaveLength(1);
+        });
+
+        it('does not offer a mismatched currency account when the employee pays FX fees', () => {
+            // Given an open non-US Corpay EUR account and a NOK workspace
+            const methods: PaymentMethod[] = [
+                createMockPaymentMethod({
+                    bankCurrency: 'EUR',
+                    bankCountry: 'DE',
+                    accountData: {
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                        additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                    },
+                }),
+            ];
+
+            // When the beta is on but the company does not pay FX fees
+            const result = getBusinessBankAccountOptions(methods, 'NOK', undefined, true, false);
+
+            // Then the account is not offered, because Auth rejects the payment
+            expect(result).toHaveLength(0);
         });
 
         it('drops methods with null or undefined methodID', () => {
