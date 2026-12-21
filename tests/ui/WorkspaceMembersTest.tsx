@@ -910,6 +910,37 @@ describe('WorkspaceMembers', () => {
             confirmModalSpy.mockRestore();
         });
 
+        it('names the member by email when their personal details have not loaded', async () => {
+            // Given removing the member deactivates their Expensify Card, and their personal details are missing
+            await flagMembers({[userEmail]: {hasExpensifyCardToDeactivateOnRemoval: true}});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[userAccountID]: null});
+            });
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes only that member, whose row shows their email
+            await screen.findByText(ADMIN_OPTION);
+            const row = screen.getByLabelText(new RegExp(`^${userEmail}`));
+            fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+            await openBulkActions();
+            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
+            fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the warning names them by email instead of leaving the name blank
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: userEmail}),
+                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: userEmail}),
+                }),
+            );
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
         it('lists the members who lose a card, without mentioning the others when every selected member loses one', async () => {
             // Given removing either member deactivates their Expensify Card
             await flagMembers({

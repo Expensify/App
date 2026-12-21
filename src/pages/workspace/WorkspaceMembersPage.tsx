@@ -366,7 +366,9 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        const getMemberDisplayName = (email: string) => getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, hiddenTranslation: hiddenText});
+        // A member whose personal details haven't loaded has no accountID here, so fall back to their email, as their row does, rather than leaving the name blank
+        const getMemberDisplayName = (email: string) =>
+            getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, shouldFallbackToHidden: false}) || formatPhoneNumber(email);
         const blockedEmployees = selectedEmployees.filter((email) => hasBlockingExpensifyCardExpenses(policy, email));
         const removableEmployees = selectedEmployees.filter((email) => !hasBlockingExpensifyCardExpenses(policy, email));
         // Blocked members are only left out of the request when others are removed with them, so the request doesn't fail for everyone.
