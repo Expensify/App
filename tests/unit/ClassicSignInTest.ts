@@ -12,6 +12,7 @@ const mockMaxCookieLength = 4096;
 
 // Stands in for the cookies of the domain both products share
 const mockSharedCookies = new Map<string, string>();
+const mockSharedCookieMaxAges = new Map<string, number>();
 jest.mock('@libs/ExperienceCookie', () => ({
     isSharedProductHost: () => mockIsSharedProductHost,
     readCookie: (name: string) => mockSharedCookies.get(name),
@@ -21,9 +22,11 @@ jest.mock('@libs/ExperienceCookie', () => ({
         }
         if (maxAgeSeconds > 0) {
             mockSharedCookies.set(name, value);
+            mockSharedCookieMaxAges.set(name, maxAgeSeconds);
             return;
         }
         mockSharedCookies.delete(name);
+        mockSharedCookieMaxAges.delete(name);
     },
 }));
 
@@ -44,7 +47,9 @@ const SIGN_OUT_URL = 'https://expensify.com.dev/signout';
 const ONE_MINUTE_MS = 60 * 1000;
 const SIGN_OUT_PAGE_LOAD_MS = 30 * 1000;
 const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * ONE_MINUTE_MS;
+const SIGN_IN_DESTINATION_COOKIE_MAX_AGE_SECONDS = 60 * 60;
 const REPORT_PATH = '/r/123';
+const OTHER_REPORT_PATH = '/r/456';
 const SIGN_IN_DESTINATION_COOKIE_NAME = 'newDotSignInDestination';
 
 /** Lets the cleanup promises settle */
@@ -121,6 +126,7 @@ beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     mockSharedCookies.clear();
+    mockSharedCookieMaxAges.clear();
 
     // Every copy of the module listens to the window, so the listeners are tracked and removed after each test
     addEventListenerSpy = jest.spyOn(window, 'addEventListener');
@@ -593,10 +599,11 @@ describe('ClassicSignIn', () => {
                 // When it opens the Classic sign-in page
                 openSignInPageFrom(path);
 
-                // Then the link is stored for the page Classic returns to, and in the cookie Classic reads
+                // Then the link is stored for the page Classic returns to, and in the cookie Classic reads, which lives as long as the stored link
                 expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
                 expect(getStoredDestinationPath()).toBe(path);
                 expect(mockSharedCookies.get(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(encodeURIComponent(path));
+                expect(mockSharedCookieMaxAges.get(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(SIGN_IN_DESTINATION_COOKIE_MAX_AGE_SECONDS);
             },
         );
 
@@ -640,7 +647,7 @@ describe('ClassicSignIn', () => {
 
         it('does not keep the page of an earlier sign-in when the new one is too long for a cookie', () => {
             // Given a cookie left by a sign-in that was abandoned
-            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent('/r/456'));
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(OTHER_REPORT_PATH));
 
             // When a page whose link is too long for a cookie opens the Classic sign-in page
             openSignInPageFrom(`${REPORT_PATH}?q=${'a'.repeat(mockMaxCookieLength)}`);
@@ -721,7 +728,7 @@ describe('ClassicSignIn', () => {
         it('returns the page this tab remembered when the cookie holds the page of another tab', () => {
             // Given a tab that stored a report link, and another tab that left for the sign-in page later with another link
             storeDestination(REPORT_PATH);
-            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent('/r/456'));
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(OTHER_REPORT_PATH));
 
             // When the page Classic returns to loads in the first tab
             const {takeClassicSignInDestination} = loadTransitionPage();

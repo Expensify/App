@@ -128,7 +128,7 @@ function readStoredSignInDestination(): string | undefined {
 let signInDestination = readStoredSignInDestination();
 
 function storeSignInDestination() {
-    // The cookie holds the destination of the sign-in that started last. A browser that rejects the new cookie, for example a too long one, would otherwise keep the old one
+    // The cookie holds the destination of the sign-in that started last. A browser that rejects the new cookie, for example one that is too long, would otherwise keep the old one
     deleteSignInDestinationCookie();
     if (hasHadSignedInSession || !isSignInDestination(loadedPath)) {
         return;
@@ -139,7 +139,7 @@ function storeSignInDestination() {
     } catch (error) {
         Log.hmmm('[ClassicSignIn] Unable to remember the page to open after signing in', {error});
     }
-    writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(loadedPath), SIGN_IN_DESTINATION_MAX_AGE_MS / 1000);
+    writeSharedCookie(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(loadedPath), SIGN_IN_DESTINATION_MAX_AGE_MS / CONST.MILLISECONDS_PER_SECOND);
 }
 
 function forgetSignInDestination() {
