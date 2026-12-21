@@ -171,6 +171,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '削除',
         archived: 'アーカイブ済み',
         contacts: '連絡先',
+        external: '外部',
         recents: '最近の項目',
         close: '閉じる',
         comment: 'コメント',
@@ -1500,6 +1501,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        copyChartImage: '画像としてコピー',
+        copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
+        chartImageCopied: '画像をコピーしました',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
@@ -8355,6 +8359,16 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 other: `${count} 件のカテゴリ`,
             }),
             categoryVisibilityRequiredModal: {title: 'メンバーには少なくとも 1 つのカテゴリーが必要です', description: 'このメンバーが使用できるカテゴリを少なくとも 1 つ選択してください。'},
+            tagVisibility: (tagListName: string) => `${tagListName} の表示`,
+            allTags: 'すべてのタグ',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 件のタグ',
+                other: `${count} 件のタグ`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'メンバーには少なくとも 1 つのタグが必要です',
+                description: (tagListName: string) => `このメンバーが使用できる ${tagListName} タグを少なくとも 1 つ選択してください。`,
+            },
             changeOfficeLocation: 'オフィスの所在地を変更',
             changeWorkArrangement: '勤務形態を変更',
             editCategoryVisibility: 'カテゴリの表示を編集',
@@ -8440,6 +8454,11 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 deactivateConfirmation: 'このカードを無効化すると今後のすべての取引が拒否され、元に戻すことはできません。',
             },
             searchRules: '支出ルールを検索',
+            deactivatedCard: {
+                title: 'カードは無効化されました',
+                heading: 'カードを無効化しました。新しいカードを発行しますか？',
+                description: 'カードは正常に無効化されました。このメンバーに新しいカードを発行しますか？',
+            },
         },
         accounting: {
             settings: '設定',
