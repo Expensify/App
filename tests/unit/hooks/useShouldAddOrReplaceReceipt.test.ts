@@ -90,7 +90,6 @@ describe('useShouldAddOrReplaceReceipt', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
-        await Onyx.set(ONYXKEYS.BETAS, []);
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'submitter@test.com'});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, expenseReport);
@@ -99,28 +98,24 @@ describe('useShouldAddOrReplaceReceipt', () => {
     });
 
     it.each([
-        {beta: true, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: false},
-        {beta: true, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
-        {beta: false, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: true},
-    ])('routes a receipt drop with beta=$beta and view=$view', async ({beta, view, shouldReplace}) => {
+        {view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: false},
+        {view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
+    ])('routes a receipt drop with view=$view', async ({view, shouldReplace}) => {
         // Given one editable expense and a saved presentation preference
-        await Onyx.set(ONYXKEYS.BETAS, beta ? [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW] : []);
         await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, view);
 
         // When the composer decides how to handle a dropped receipt
         const result = await renderForTransaction(buildTransaction(CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE, CONST.IOU.REQUEST_TYPE.MANUAL));
 
-        // Then only the beta-gated table scans a new expense instead of replacing this expense's receipt
+        // Then only the table scans a new expense instead of replacing this expense's receipt
         expect(result.current.shouldAddOrReplaceReceipt).toBe(shouldReplace);
         expect(result.current.transactionID).toBe(shouldReplace ? TRANSACTION_ID : undefined);
     });
 
     it.each([
-        {beta: true, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
-        {beta: false, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
-        {beta: false, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: true},
-        {beta: true, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: false},
-    ])('targets the surviving expense after deletion with beta=$beta and view=$view', async ({beta, view, shouldReplace}) => {
+        {view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
+        {view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: false},
+    ])('targets the surviving expense after deletion with view=$view', async ({view, shouldReplace}) => {
         // Given a deleted expense's action is first, but only the second expense's transaction remains
         const deletedAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
             ...iouAction,
@@ -131,7 +126,6 @@ describe('useShouldAddOrReplaceReceipt', () => {
             [deletedAction.reportActionID]: deletedAction,
             [iouAction.reportActionID]: iouAction,
         });
-        await Onyx.set(ONYXKEYS.BETAS, beta ? [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW] : []);
         await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, view);
 
         // When receipt-drop behavior is resolved from the remaining expense
@@ -144,7 +138,6 @@ describe('useShouldAddOrReplaceReceipt', () => {
 
     it('updates receipt-drop behavior when the same report switches between table and expense view', async () => {
         // Given a single editable expense initially displayed inline
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
         await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE);
         const result = await renderForTransaction(buildTransaction(CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE, CONST.IOU.REQUEST_TYPE.MANUAL));
         expect(result.current.shouldAddOrReplaceReceipt).toBe(true);
@@ -163,7 +156,6 @@ describe('useShouldAddOrReplaceReceipt', () => {
     it('keeps receipt replacement in an expense thread while the parent report uses table view', async () => {
         // Given an eligible parent table and its editable expense thread
         const threadID = '101';
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
         await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, buildTransaction(CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE, CONST.IOU.REQUEST_TYPE.MANUAL));
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadID}`, {
@@ -184,7 +176,6 @@ describe('useShouldAddOrReplaceReceipt', () => {
 
     it.each([CONST.REPORT.TYPE.INVOICE, CONST.REPORT.TYPE.IOU])('preserves receipt-drop permissions for an excluded %s report with a table preference', async (type) => {
         // Given an invoice or Pay someone report, which cannot use the single-expense table
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
         await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {type});
         if (type === CONST.REPORT.TYPE.IOU) {

@@ -1495,10 +1495,7 @@ describe('MoneyRequestReportPreview', () => {
             // The press reads the report's actions to tell a sent-money report apart
             jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue(reportActions);
             await act(async () => {
-                await Onyx.multiSet({
-                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
-                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
-                });
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
                 await waitForBatchedUpdatesWithAct();
             });
         };

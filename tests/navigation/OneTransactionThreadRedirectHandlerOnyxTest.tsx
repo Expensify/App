@@ -119,10 +119,9 @@ describe('OneTransactionThreadRedirectHandler with real Onyx data', () => {
     });
 
     it('keeps a table row expense open, including while its parent transaction is loading', async () => {
-        // Given a single-expense report using the beta-gated table view
+        // Given a single-expense report using the table view
         await seedOnyx(1, [createIOUAction('action1', 'transaction1', THREAD_REPORT_ID)]);
         await act(async () => {
-            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
             await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
         });
 
@@ -163,15 +162,22 @@ describe('OneTransactionThreadRedirectHandler with real Onyx data', () => {
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
-    it('ignores a saved table preference when the beta is disabled', async () => {
-        // Given a saved table preference without beta access
+    it('waits for the account data, which holds the saved view, before redirecting', async () => {
+        // Given the only expense of a report, opened before the account data has loaded, as on a fresh sign-in
         await seedOnyx(1, [createIOUAction('action1', 'transaction1', THREAD_REPORT_ID)]);
-        await act(async () => Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE));
+        await act(async () => Onyx.set(ONYXKEYS.BETAS, null));
 
-        // When opening its only expense
+        // When the thread opens
         render(<OneTransactionThreadRedirectHandler />, {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
 
-        // Then the existing inline-expense redirect is unchanged
+        // Then it stays, because the user may have chosen the table view, which keeps the thread open
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        // When the account data loads without a table preference
+        await act(async () => Onyx.set(ONYXKEYS.BETAS, []));
+
+        // Then the thread is replaced by its report, which shows the expense inline
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(`r/${EXPENSE_REPORT_ID}`, {forceReplace: true}));
     });
 
