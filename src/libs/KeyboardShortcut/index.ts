@@ -15,7 +15,7 @@ type EventHandler = {
     captureOnInputs: boolean;
     shouldPreventDefault: boolean;
     shouldBubble: boolean | (() => void);
-    excludedNodes: string[];
+    excludedNodes: readonly string[];
     shouldStopPropagation: boolean;
 };
 
@@ -145,7 +145,7 @@ function subscribe(
     shouldBubble: boolean | (() => boolean) = false,
     priority = 0,
     shouldPreventDefault = true,
-    excludedNodes: string[] = [],
+    excludedNodes: readonly string[] = [],
     shouldStopPropagation = false,
 ) {
     const platformAdjustedModifiers = getPlatformEquivalentForKeys(modifiers);
