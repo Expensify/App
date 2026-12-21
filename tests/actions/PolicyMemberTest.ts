@@ -1780,6 +1780,71 @@ describe('actions/PolicyMember', () => {
             expect(policyResult?.employeeList?.[nextApproverEmail]?.pendingAction).toBeUndefined();
             await mockFetch?.resume?.();
         });
+
+        it('leaves members blocked by Expensify Card expenses out of the request and shows why they stayed', async () => {
+            // Given a workspace where one selected member's Expensify Card expenses block removing them
+            const policyID = '9101';
+            const ownerEmail = 'owner@gmail.com';
+            const removableEmail = 'removable@gmail.com';
+            const blockedEmail = 'blocked@gmail.com';
+            const removableAccountID = 9102;
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+                    [removableEmail]: {role: CONST.POLICY.ROLE.USER},
+                    [blockedEmail]: {role: CONST.POLICY.ROLE.USER, hasBlockingExpensifyCardExpenses: true},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When the admin removes both, and the page passes the blocked member separately
+            Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, [blockedEmail]);
+            await waitForBatchedUpdates();
+
+            // Then only the removable member is sent, since sending the blocked one would fail the whole request
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, 0, {policyID, emailList: removableEmail});
+
+            // And the removable member is gone, while the blocked member stays with an error that says why
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[removableEmail]).toBeUndefined();
+            const blockedMember = policyResult?.employeeList?.[blockedEmail];
+            expect(blockedMember?.role).toBe(CONST.POLICY.ROLE.USER);
+            expect(blockedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(Object.values(blockedMember?.errors ?? {})).toEqual([TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses')]);
+        });
+
+        it('shows why blocked members stayed when the removal of the others fails', async () => {
+            // Given a workspace where one selected member's Expensify Card expenses block removing them
+            const policyID = '9201';
+            const ownerEmail = 'owner@gmail.com';
+            const removableEmail = 'removable@gmail.com';
+            const blockedEmail = 'blocked@gmail.com';
+            const removableAccountID = 9202;
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+                    [removableEmail]: {role: CONST.POLICY.ROLE.USER},
+                    [blockedEmail]: {role: CONST.POLICY.ROLE.USER, hasBlockingExpensifyCardExpenses: true},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When the request to remove the other member fails
+            mockFetch?.fail?.();
+            Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, [blockedEmail]);
+            await waitForBatchedUpdates();
+
+            // Then the blocked member still shows why they weren't removed, and the other member shows the usual removal error
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(Object.values(policyResult?.employeeList?.[blockedEmail]?.errors ?? {})).toEqual([
+                TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses'),
+            ]);
+            expect(Object.values(policyResult?.employeeList?.[removableEmail]?.errors ?? {})).toEqual([TestHelper.translateLocal('workspace.people.error.genericRemove')]);
+        });
     });
 
     describe('importPolicyMembers', () => {
