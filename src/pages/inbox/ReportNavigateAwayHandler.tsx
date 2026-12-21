@@ -31,7 +31,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useIsFocused, useRoute} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {useEffect, useEffectEvent, useRef} from 'react';
-import Onyx from 'react-native-onyx';
 
 import useReportWasDeleted from './hooks/useReportWasDeleted';
 
@@ -101,6 +100,8 @@ function ReportNavigateAwayHandler() {
         preexistingReportID: deletedReportPreexistingReportID,
     } = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
     const previousReportWasDeleted = usePrevious(reportWasDeleted);
+    // The parent is kept from when the report was still there, so it is known after the report is removed.
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(deletedReportParentID)}`);
 
     // Track whether the current route is an own workspace chat. A vacation delegate split sends
     // a temporary Onyx SET that wipes the report; by the time effects fire, report is undefined
@@ -154,11 +155,8 @@ function ReportNavigateAwayHandler() {
             });
         }
         if (prevParentReportID) {
-            // The parent report is only needed when navigating away, so read it once here instead of subscribing to it.
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces isMoneyRequestReportPendingDeletion's module-level Onyx.connect fallback, which never read a Search snapshot
-            const prevParentReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${prevParentReportID}`);
             // Prevent navigation to the IOU/Expense Report if it is pending deletion.
-            if (isMoneyRequestReportPendingDeletion(prevParentReport)) {
+            if (isMoneyRequestReportPendingDeletion(parentReport)) {
                 return;
             }
             await Navigation.isNavigationReady();
@@ -272,7 +270,7 @@ function ReportNavigateAwayHandler() {
             return;
         }
 
-        Navigation.isNavigationReady().then(async () => {
+        Navigation.isNavigationReady().then(() => {
             // Drop the deleted report from the split navigator stack before navigating away. Otherwise, it stays
             // mounted underneath the destination, and tapping back refocuses it and re-triggers this effect,
             // trapping the user in a navigation loop
@@ -281,14 +279,9 @@ function ReportNavigateAwayHandler() {
             }
 
             // Try to navigate to parent report if available
-            if (deletedReportParentID) {
-                // The parent report is only needed when navigating away, so read it once here instead of subscribing to it.
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces isMoneyRequestReportPendingDeletion's module-level Onyx.connect fallback, which never read a Search snapshot
-                const deletedReportParent = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${deletedReportParentID}`);
-                if (!isMoneyRequestReportPendingDeletion(deletedReportParent)) {
-                    Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(deletedReportParentID));
-                    return;
-                }
+            if (deletedReportParentID && !isMoneyRequestReportPendingDeletion(parentReport)) {
+                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(deletedReportParentID));
+                return;
             }
 
             // Fallback to Concierge
@@ -301,6 +294,7 @@ function ReportNavigateAwayHandler() {
         isPendingCreationFromRoute,
         isInSidePanel,
         deletedReportParentID,
+        parentReport,
         deletedReportPreexistingReportID,
         conciergeReportID,
         introSelected,
