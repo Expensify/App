@@ -1,5 +1,5 @@
 /**
- * Native apps switch products without the browser, so there is no experience cookie to manage.
+ * Native apps switch products and sign in without the browser, so there are no cookies to manage.
  */
 import type {ClearExperienceCookie, IsSharedProductHost, ReadCookie, ReadExperienceCookie, WriteExperienceCookie, WriteSharedCookie} from './types';
 

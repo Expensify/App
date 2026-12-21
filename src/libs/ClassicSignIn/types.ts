@@ -38,6 +38,7 @@ type NoteSignedInSession = () => void;
 
 /**
  * Returns the page this tab loaded with before it left for the Expensify Classic sign-in page, so the sign-in that brought the user back can open it.
+ * A tab without its own page gets the page of the tab that left for the sign-in page last.
  * Returns it only once, and only within an hour of leaving. Returns undefined on any host other than the one that serves both products.
  */
 type TakeClassicSignInDestination = () => string | undefined;

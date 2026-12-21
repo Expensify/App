@@ -19,7 +19,7 @@ type ClearExperienceCookie = () => boolean;
 /** Returns the value of the cookie with the given name, or undefined when the browser has none. */
 type ReadCookie = (name: string) => string | undefined;
 
-/** Writes a cookie on the domain both products share. A lifetime of zero seconds deletes it. */
+/** Writes a cookie on the domain both products share. It writes on any host, so callers check for the host that serves both products first. A lifetime of zero seconds deletes it. */
 type WriteSharedCookie = (name: string, value: string, maxAgeSeconds: number) => void;
 
 export type {ClearExperienceCookie, ExperienceCookieValue, IsSharedProductHost, ReadCookie, ReadExperienceCookie, WriteExperienceCookie, WriteSharedCookie};

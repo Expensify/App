@@ -102,7 +102,7 @@ describe('ExperienceCookie', () => {
 
     it('reads a cookie by its exact name', () => {
         // Given cookies whose names share a prefix
-        jest.spyOn(Document.prototype, 'cookie', 'get').mockReturnValue('examples=other; example=value');
+        const cookieGetter = jest.spyOn(Document.prototype, 'cookie', 'get').mockReturnValue('examples=other; example=value');
 
         // When one of them and a name that isn't there are read
         const value = readCookie('example');
@@ -111,6 +111,7 @@ describe('ExperienceCookie', () => {
         // Then only the cookie with the exact name is returned
         expect(value).toBe('value');
         expect(missingValue).toBeUndefined();
+        cookieGetter.mockRestore();
     });
 
     it('clears both the host-only and the shared-domain cookie', () => {
