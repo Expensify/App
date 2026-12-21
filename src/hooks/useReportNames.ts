@@ -29,5 +29,4 @@ function useReportNameEntries(reportIDs: Array<string | undefined>) {
     return useReportAttributesSelector((attributes) => reportNamesByIDsSelector(attributes, reportIDs));
 }
 
-export default useReportNames;
 export {useReportName, useReportNameEntries, useReportNames};
