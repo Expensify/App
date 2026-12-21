@@ -81,7 +81,6 @@ type ApproveMoneyRequestFunctionParams = {
     full?: boolean;
     onApproved?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     ownerLogin: string | undefined;
     additionalOnyxData?: AdditionalPayOnyxData;
@@ -106,7 +105,6 @@ type SubmitReportFunctionParams = {
     amountOwed: OnyxEntry<number>;
     onSubmitted?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     submitterLogin: string | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
@@ -178,7 +176,6 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         full,
         onApproved,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
         ownerLogin,
         expenseReportPolicy,
@@ -219,7 +216,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         expenseReport.currency ?? '',
         expenseReport.reportID,
         currentUserAccountIDParam,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
 
@@ -744,7 +741,7 @@ function retractReport(
     currentUserEmailParam: string,
     hasViolations: boolean,
     isASAPSubmitBetaEnabled: boolean,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     isTrackIntentUser: boolean | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
 ) {
@@ -752,7 +749,7 @@ function retractReport(
         return;
     }
 
-    const optimisticRetractReportAction = buildOptimisticRetractedReportAction(delegateEmail);
+    const optimisticRetractReportAction = buildOptimisticRetractedReportAction(delegateAccountID);
     const predictedNextState = CONST.REPORT.STATE_NUM.OPEN;
     const predictedNextStatus = CONST.REPORT.STATUS_NUM.OPEN;
 
@@ -903,7 +900,7 @@ type UnapproveExpenseReportFunctionParams = {
     currentUserEmailParam: string;
     hasViolations: boolean;
     isASAPSubmitBetaEnabled: boolean;
-    delegateEmail: string | undefined;
+    delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
@@ -918,7 +915,7 @@ function unapproveExpenseReport({
     currentUserEmailParam,
     hasViolations,
     isASAPSubmitBetaEnabled,
-    delegateEmail,
+    delegateAccountID,
     isTrackIntentUser,
     getCurrencyDecimals,
     rules,
@@ -932,7 +929,7 @@ function unapproveExpenseReport({
         expenseReport.total ?? 0,
         expenseReport.currency ?? '',
         expenseReport.reportID,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
 
@@ -1073,7 +1070,6 @@ function submitReport({
     amountOwed,
     onSubmitted,
     ownerBillingGracePeriodEnd,
-    delegateEmail,
     delegateAccountID,
     submitterLogin,
     personalDetailsByLogins,
@@ -1126,7 +1122,7 @@ function submitReport({
         expenseReport.reportID,
         adminAccountID,
         policy?.approvalMode,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
     // For DEW policies, only add optimistic submit action when offline

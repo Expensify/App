@@ -36,7 +36,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -96,7 +95,6 @@ const approveAndSubmitOnyxKeys = [
     ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
     ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
     ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-    ONYXKEYS.ACCOUNT,
 ] as const;
 
 /**
@@ -224,7 +222,7 @@ function useLifecycleActions({
     const confirmApproveReportViolations = useConfirmApproveReportViolations({report: moneyRequestReport, policy, transactions, violationsCollection: violations});
 
     const approveExpenseReport = async (isFullApproval: boolean, skipAnimation = false, menuHidden?: Promise<void>) => {
-        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, account] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
         await menuHidden;
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
@@ -234,7 +232,6 @@ function useLifecycleActions({
             showLockedAccountModal();
             return;
         }
-        const delegateEmail = delegateEmailSelector(account);
         confirmApproveReportViolations(() => {
             approveMoneyRequest({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
@@ -257,7 +254,6 @@ function useLifecycleActions({
                     }
                     startApprovedAnimation(attempt);
                 },
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 rules,
@@ -321,7 +317,7 @@ function useLifecycleActions({
             return;
         }
 
-        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, account] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
         await menuHidden;
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
@@ -346,7 +342,6 @@ function useLifecycleActions({
             return;
         }
 
-        const delegateEmail = delegateEmailSelector(account);
         confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
             submitReport({
                 getCurrencyDecimals,
@@ -367,7 +362,6 @@ function useLifecycleActions({
                     startSubmittedAnimation(attempt);
                 },
                 ownerBillingGracePeriodEnd,
-                delegateEmail,
                 delegateAccountID,
                 submitterLogin,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
@@ -390,7 +384,6 @@ function useLifecycleActions({
     };
 
     const handleUnapproveReport = async (shouldClearSelection = false, menuHidden?: Promise<void>) => {
-        const account = await Onyx.get(ONYXKEYS.ACCOUNT);
         await menuHidden;
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
@@ -418,7 +411,6 @@ function useLifecycleActions({
             }
         }
 
-        const delegateEmail = delegateEmailSelector(account);
         unapproveExpenseReport({
             expenseReport: moneyRequestReport,
             policy,
@@ -426,7 +418,7 @@ function useLifecycleActions({
             currentUserEmailParam: email ?? '',
             hasViolations,
             isASAPSubmitBetaEnabled,
-            delegateEmail,
+            delegateAccountID,
             isTrackIntentUser,
             getCurrencyDecimals,
             rules,
@@ -560,8 +552,6 @@ function useLifecycleActions({
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.RETRACT,
             shouldPassMenuHidden: true,
             onSelected: async (menuHidden) => {
-                // Read Onyx before the menu hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
-                const account = await Onyx.get(ONYXKEYS.ACCOUNT);
                 await menuHidden;
                 if (isExported) {
                     const reopenExportedReportWarningText = (
@@ -588,8 +578,7 @@ function useLifecycleActions({
                     }
                 }
 
-                const delegateEmail = delegateEmailSelector(account);
-                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateEmail, isTrackIntentUser, rules);
+                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateAccountID, isTrackIntentUser, rules);
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.REOPEN]: {

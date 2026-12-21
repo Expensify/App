@@ -50,7 +50,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -99,7 +98,6 @@ function ReportSubmitToContent({
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [personalDetails] = useAllPersonalDetails();
@@ -314,7 +312,6 @@ function ReportSubmitToContent({
             amountOwed,
             shouldResolveAcknowledgedViolations,
             ownerBillingGracePeriodEnd,
-            delegateEmail,
             delegateAccountID,
             submitterLogin,
             personalDetailsByLogins: getPersonalDetailsByLogin(),

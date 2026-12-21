@@ -24,7 +24,6 @@ import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {autoReportedRejectedExpenseViolationsSelector} from '@selectors/TransactionViolations';
@@ -62,7 +61,6 @@ function useConfirmApproval(
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [ownerLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
     const {transactions, violations: warningViolations, liveViolations: transactionViolations} = useReportApprovalWarningData(reportID, fallbackTransactions, fallbackViolations);
@@ -108,7 +106,6 @@ function useConfirmApproval(
                 ownerLogin,
                 full,
                 onApproved: startApprovedAnimation,
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 allTransactionViolations: {...autoReportedRejectedExpenseViolations, ...transactionViolations},
