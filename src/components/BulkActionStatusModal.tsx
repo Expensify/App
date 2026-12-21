@@ -9,7 +9,7 @@ import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
+import {buildExpenseReportsSearchQuery, buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 
 import {sendBulkActionSummaryFromConcierge} from '@userActions/BulkAction';
 import {close} from '@userActions/Modal';
@@ -200,7 +200,7 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
         // close() runs the modal's onClose, which clears the record.
         close(() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildSearchQueryString(queryJSON)})));
     };
-    const viewUnpaidReports = () => viewInSearch(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID}:${reportIDsToView.join(',')}`);
+    const viewUnpaidReports = () => viewInSearch(buildExpenseReportsSearchQuery(reportIDsToView));
     const viewUnreportedExpenses = () =>
         viewInSearch(
             `type:${CONST.SEARCH.DATA_TYPES.EXPENSE} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:${CONST.SEARCH.STATUS.EXPENSE.UNREPORTED} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM}:${accountID}`,
