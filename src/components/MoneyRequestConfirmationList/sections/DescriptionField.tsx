@@ -182,7 +182,6 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                                     onFocus={() => {
                                         recordFocusedConfirmationField(transactionID, 'description');
                                         scrollFocusedInputIntoView?.(fieldContainerRef.current);
-                                        scrollFocusedInputIntoView?.(fieldContainerRef.current);
                                         onActiveFieldChange?.(descriptionInputRef);
                                     }}
                                     submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
