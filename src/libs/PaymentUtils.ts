@@ -435,4 +435,4 @@ export {
     isSecondaryActionAWorkspacePolicyOption,
     getActivePaymentType,
 };
-export type {KYCFlowEvent, TriggerKYCFlow, PaymentOrApproveOption, SelectPaymentTypeParams, SkippedABAReportsMessage, WorkspacePolicyPaymentOption};
+export type {KYCFlowEvent, TriggerKYCFlow, PaymentOrApproveOption, SelectPaymentTypeParams, WorkspacePolicyPaymentOption};
