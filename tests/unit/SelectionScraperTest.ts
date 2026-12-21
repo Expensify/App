@@ -269,6 +269,22 @@ describe('SelectionScraper', () => {
         expect(getClipboardText(selectionHTML)).toBe('Sep 10, 2026 at 4:42 PM\nadded nischay.extension@gmail.com as a member');
     });
 
+    it('keeps list markers beside their item text', () => {
+        // Given rendered list items whose marker and content are separate flex children
+        selectFixture(
+            `<div data-testid="report-actions-list">` +
+                `<div data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"><div id="number">1.</div><div><div id="first">First item</div></div></div>` +
+                `<div data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"><div id="bullet">•</div><div><div id="second">Second item</div></div></div>` +
+                `</div>`,
+        );
+
+        // When the list is copied
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then each marker stays on the same line as its item text
+        expect(getClipboardText(selectionHTML)).toBe('1. First item\n• Second item');
+    });
+
     it('strips copied content when the row wrapper carries the selection-scraper hidden marker', () => {
         selectFixture(
             `<div data-${CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT}="true"><div data-testid="text-fragment">first</div></div>` +
