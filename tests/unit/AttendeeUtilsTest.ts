@@ -5,7 +5,6 @@ import {
     isNameOnlyAttendee,
     normalizeAttendee,
     normalizeAttendees,
-    normalizeAttendeesForAPI,
     syncMissingAttendeesViolation,
 } from '@libs/AttendeeUtils';
 
@@ -181,40 +180,6 @@ describe('AttendeeUtils', () => {
                 {email: 'one@example.com', displayName: 'One', avatarUrl: ''},
                 {displayName: '', avatarUrl: ''},
             ]);
-        });
-    });
-
-    describe('normalizeAttendeesForAPI', () => {
-        it.each([undefined, [], {}])('returns an empty list for %p', (attendees) => {
-            // Given missing or empty saved attendees
-            // When preparing them for an API request
-            const result = normalizeAttendeesForAPI(attendees);
-
-            // Then no placeholder is sent to the server
-            expect(result).toEqual([]);
-        });
-
-        it.each([false, true])('fills missing fields and drops blank entries without changing saved values (object input: %s)', (useObject) => {
-            // Given saved attendees with missing API fields and blank placeholders, possibly deserialized by Onyx as an object
-            const attendees = [
-                {email: 'member@example.com', displayName: 'Member', avatarUrl: 'member.png'},
-                {displayName: '  Zed Guest  ', accountID: 123},
-                {email: 'email-only@example.com'},
-                {displayName: '', avatarUrl: ''},
-                {email: '  ', displayName: ' \t ', avatarUrl: 'avatar.png'},
-            ];
-            const originalAttendees = attendees.map((attendee) => ({...attendee}));
-
-            // When preparing the list shared by duplicate and merge requests
-            const result = normalizeAttendeesForAPI(useObject ? {...attendees} : attendees);
-
-            // Then valid entries retain their order and supplied values, while every API field is present
-            expect(result).toEqual([
-                {email: 'member@example.com', displayName: 'Member', avatarUrl: 'member.png'},
-                {email: '', displayName: '  Zed Guest  ', avatarUrl: '', accountID: 123},
-                {email: 'email-only@example.com', displayName: '', avatarUrl: ''},
-            ]);
-            expect(attendees).toEqual(originalAttendees);
         });
     });
 

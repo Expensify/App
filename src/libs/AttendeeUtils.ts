@@ -69,18 +69,6 @@ function convertAttendeesToArray(rawAttendees: unknown): Attendee[] {
     return (Array.isArray(rawAttendees) ? rawAttendees : Object.values(rawAttendees)) as Attendee[];
 }
 
-/** The API requires all three fields, even for name-only attendees, and rejects wholly blank placeholders. */
-function normalizeAttendeesForAPI(rawAttendees: unknown): Attendee[] {
-    return convertAttendeesToArray(rawAttendees)
-        .filter((attendee) => !!(attendee.email?.trim() || attendee.displayName?.trim()))
-        .map((attendee) => ({
-            ...attendee,
-            email: attendee.email ?? '',
-            displayName: attendee.displayName ?? '',
-            avatarUrl: attendee.avatarUrl ?? '',
-        }));
-}
-
 /**
  * Counts the attendees other than the expense owner. The backend leaves out the report owner rather than the viewer, so this does the same.
  * If the owner is unknown, assumes they're one of the attendees.
@@ -209,7 +197,6 @@ export {
     normalizeAttendee,
     normalizeAttendeeName,
     normalizeAttendees,
-    normalizeAttendeesForAPI,
     syncMissingAttendeesViolation,
     convertAttendeesToArray,
 };
