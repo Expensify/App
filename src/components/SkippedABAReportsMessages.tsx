@@ -1,5 +1,5 @@
 /**
- * Shows why reports were left out of an ABA file, each reason followed by a link that opens its reports in Search.
+ * Shows why reports were left out of an ABA file, with a link after each reason the admin can act on that opens its reports in Search.
  */
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -38,13 +38,18 @@ function SkippedABAReportsMessages({skippedReportIDs}: SkippedABAReportsMessages
             key={message}
             style={styles.mb2}
         >
-            {message}{' '}
-            <TextLink
-                onPress={() => viewReports(reportIDs)}
-                sentryLabel={CONST.SENTRY_LABEL.SKIPPED_ABA_REPORTS_MESSAGES.VIEW_REPORTS}
-            >
-                {viewReportsText}
-            </TextLink>
+            {message}
+            {!!reportIDs && (
+                <>
+                    {' '}
+                    <TextLink
+                        onPress={() => viewReports(reportIDs)}
+                        sentryLabel={CONST.SENTRY_LABEL.SKIPPED_ABA_REPORTS_MESSAGES.VIEW_REPORTS}
+                    >
+                        {viewReportsText}
+                    </TextLink>
+                </>
+            )}
         </Text>
     ));
 }

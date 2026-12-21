@@ -393,11 +393,11 @@ type SkippedABAReportsMessage = {
     /** Why the reports were left out of the ABA file */
     message: string;
 
-    /** The reports left out for this reason */
-    reportIDs: string[];
+    /** The reports left out for this reason, when the admin can do something about them */
+    reportIDs?: string[];
 };
 
-/** Returns the reasons why reports were left out of an ABA file, each with the reports left out for it */
+/** Returns the reasons why reports were left out of an ABA file, each with the reports left out for it when the admin can act on them */
 function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): SkippedABAReportsMessage[] {
     const getReportIDs = (reason: string) => (skippedReportIDs?.[reason] ?? []).map(String);
     const messages: SkippedABAReportsMessage[] = [];
@@ -405,9 +405,9 @@ function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedR
     if (missingDepositAccountReportIDs.length) {
         messages.push({message: translate('iou.submittersMissingABADepositAccount'), reportIDs: missingDepositAccountReportIDs});
     }
-    const noAmountToPayReportIDs = getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY);
-    if (noAmountToPayReportIDs.length) {
-        messages.push({message: translate('iou.reportsWithNothingToPayViaABA'), reportIDs: noAmountToPayReportIDs});
+    // Reports with nothing to pay are purely informational, so this message doesn't link to them
+    if (getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY).length) {
+        messages.push({message: translate('iou.reportsWithNothingToPayViaABA')});
     }
     // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
     const unknownReasonReportIDs = Object.keys(skippedReportIDs ?? {})

@@ -444,11 +444,11 @@ describe('ExportDownloadStatusModal', () => {
         renderModal();
         await waitForBatchedUpdatesWithAct();
 
-        // Then each reason is shown with its own link to the reports left out for it
+        // Then each reason is shown, and only the missing deposit account one links to its reports since the admin can't do anything about reports with nothing to pay
         expect(screen.getByText('exportDownload.readyTitle')).toBeTruthy();
         expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeTruthy();
-        expect(screen.getByText('iou.reportsWithNothingToPayViaABA', {exact: false})).toBeTruthy();
-        expect(screen.getAllByText('bulkAction.viewFailedReports')).toHaveLength(2);
+        expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeTruthy();
+        expect(screen.getAllByText('bulkAction.viewFailedReports')).toHaveLength(1);
         expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
     });
 

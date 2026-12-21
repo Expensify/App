@@ -766,11 +766,8 @@ describe('PaymentUtils', () => {
             // When the skipped-report messages are built
             const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
 
-            // Then each reason gets its own message and list of reportIDs, with the deposit account one first
-            expect(messages).toEqual([
-                {message: translateLocal('iou.submittersMissingABADepositAccount'), reportIDs: ['1']},
-                {message: translateLocal('iou.reportsWithNothingToPayViaABA'), reportIDs: ['2']},
-            ]);
+            // Then each reason gets its own message, with the deposit account one first, and only that one lists its reports since the admin can't do anything about reports with nothing to pay
+            expect(messages).toEqual([{message: translateLocal('iou.submittersMissingABADepositAccount'), reportIDs: ['1']}, {message: translateLocal('iou.reportsWithNothingToPayViaABA')}]);
         });
 
         it('ignores known reasons with no reports', () => {
