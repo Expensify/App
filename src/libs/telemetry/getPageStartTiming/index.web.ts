@@ -1,18 +1,15 @@
-/**
- * Reads the browser's navigation timing so web ManualAppStartup can start when the user began waiting (page start)
- * instead of when our bundle starts running, and splits the time before our JavaScript into stages.
- */
+/** Tells when the user started waiting for the page, and how long the HTML and scripts took to download. */
 import CONST from '@src/CONST';
 
 import type {PageStartSkipReason, PageStartTiming} from './types';
 
-/** A longer wait before our JavaScript runs means the load was interrupted (device sleep, a stalled tab), not slow. */
+/** Anything longer means the load was interrupted (device asleep, stuck tab), not just slow. */
 const MAX_PRE_JS_DURATION_MS = 60_000;
 
-/** `activationStart` is newer than the DOM typings we ship with. */
+/** `activationStart` is missing from our DOM types. */
 type NavigationTimingWithActivation = PerformanceNavigationTiming & {activationStart?: number};
 
-/** The Network Information API is not in the DOM typings and only Chromium implements it. */
+/** `connection` is missing from our DOM types, and only Chrome has it. */
 type NavigatorWithConnection = Navigator & {connection?: {effectiveType?: string}};
 
 function isNavigationTiming(entry: PerformanceEntry): entry is NavigationTimingWithActivation {
@@ -23,7 +20,6 @@ function isResourceTiming(entry: PerformanceEntry): entry is PerformanceResource
     return entry.entryType === 'resource';
 }
 
-/** Returns undefined when the browser has no navigation timing entry for this document. */
 function getPageStartTiming(): PageStartTiming | undefined {
     if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') {
         return undefined;
@@ -36,16 +32,16 @@ function getPageStartTiming(): PageStartTiming | undefined {
 
     const jsStart = performance.now();
 
-    // Prerendered pages load before the user opens them, so the wait starts at activation, not at navigation start
+    // A prerendered page loads before the user opens it, so the wait starts when it is shown
     const pageStart = Math.min(navigationEntry.activationStart ?? 0, jsStart);
-    // A prerendered document finished downloading before it was shown, so its stage can't start before page start
+    // Keeps the download stage from starting before the page was shown
     const documentLoaded = Math.min(Math.max(navigationEntry.responseEnd, pageStart), jsStart);
 
     let lastScriptResponseEnd = documentLoaded;
     let scriptTransferBytes = 0;
     for (const entry of performance.getEntriesByType('resource').filter(isResourceTiming)) {
-        // Third-party scripts are left out because their transfer size is hidden from us without Timing-Allow-Origin, and
-        // scripts that finish after our bundle runs (lazy chunks) are not part of the wait before it
+        // Only our own scripts that finished before the app started. We can't see the size of third-party scripts,
+        // and lazy chunks load after the app is already running
         if (entry.initiatorType !== 'script' || !entry.name.startsWith(window.location.origin) || entry.responseEnd > jsStart) {
             continue;
         }

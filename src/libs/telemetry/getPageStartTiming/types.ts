@@ -4,29 +4,29 @@ import type {ValueOf} from 'type-fest';
 
 type PageStartSkipReason = ValueOf<typeof CONST.TELEMETRY.PAGE_START_SKIP_REASON>;
 
-/** Timestamps are in milliseconds since `performance.timeOrigin`. */
+/** All times are in ms since `performance.timeOrigin`. */
 type PageStartTiming = {
-    /** The navigation timing entry's `type`, such as navigate, reload, back_forward or prerender */
+    /** navigate, reload, back_forward or prerender */
     navigationType: string;
 
-    /** Navigation start, or the moment a prerendered page was shown */
+    /** When the user started waiting (for a prerendered page, when it was shown) */
     pageStart: number;
 
-    /** When the HTML document finished downloading */
+    /** When the HTML finished downloading */
     documentLoaded: number;
 
-    /** When the last of our own scripts finished downloading, never before `documentLoaded` */
+    /** When the last of our scripts finished downloading */
     scriptsLoaded: number;
 
-    /** When this code runs, which is when ManualAppStartup started before page start was used */
+    /** When our JavaScript started running, the old start of ManualAppStartup */
     jsStart: number;
 
-    /** Bytes of our own scripts fetched over the network before `jsStart`; 0 when all of them came from the cache */
+    /** Script bytes downloaded before the app started, 0 when all came from the cache */
     scriptTransferBytes: number;
 
     effectiveConnectionType?: string;
 
-    /** Set when the span must keep starting at `jsStart`, because page start would not measure the user's wait */
+    /** Why the span starts at `jsStart` instead, when page start would not be the user's real wait */
     skipReason?: PageStartSkipReason;
 };
 

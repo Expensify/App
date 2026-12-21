@@ -11,15 +11,12 @@ import * as Sentry from '@sentry/react-native';
 import reportModuleInitTimes from './reportModuleInitTimes';
 import setupSentry from './setupSentry';
 
-/** Converts a time relative to `performance.timeOrigin` into the epoch milliseconds Sentry expects. */
+/** Sentry wants epoch ms, the browser gives ms since page start. */
 function toEpochMs(relativeMs: number): number {
     return performance.timeOrigin + relativeMs;
 }
 
-/**
- * Adds backdated child spans for the time before our JavaScript ran, the web counterpart of the native startup markers.
- * StartupNewDotJSInit keeps its native meaning: everything between the last download and this telemetry setup.
- */
+/** Adds child spans for the time before our JavaScript ran, like the startup stages we report on native. */
 function reportPageStartStages(startupSpan: Span, timing: PageStartTiming) {
     const stages = [
         {name: CONST.TELEMETRY.SPAN_STARTUP_WEB_DOCUMENT_LOAD, start: timing.pageStart, end: timing.documentLoaded},
@@ -67,7 +64,7 @@ function startAppStartupSpan() {
         reportPageStartStages(startupSpan, timing);
     }
 
-    // Ended together with ManualAppStartup, so dashboards can keep comparing against the duration measured before page start was counted
+    // Measures startup the old way, from JS start, so we can still compare with past data
     startSpan(CONST.TELEMETRY.SPAN_APP_STARTUP_FROM_JS_START, {
         name: CONST.TELEMETRY.SPAN_APP_STARTUP_FROM_JS_START,
         op: CONST.TELEMETRY.SPAN_APP_STARTUP_FROM_JS_START,

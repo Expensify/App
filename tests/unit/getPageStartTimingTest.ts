@@ -39,7 +39,7 @@ describe('getPageStartTiming', () => {
         // When the timing is read
         const timing = getPageStartTiming();
 
-        // Then there is nothing to backdate to, so the caller keeps starting the span when our JavaScript runs
+        // Then there is no page start to use, so the span keeps starting when our JavaScript runs
         expect(timing).toBeUndefined();
     });
 

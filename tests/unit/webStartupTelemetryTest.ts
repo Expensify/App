@@ -73,7 +73,7 @@ describe('web startup telemetry', () => {
         Reflect.deleteProperty(performance, 'timeOrigin');
     });
 
-    it('starts ManualAppStartup at page start and backdates one child span per stage before our JavaScript', () => {
+    it('starts ManualAppStartup at page start and adds one child span per stage before our JavaScript', () => {
         // Given a load where the HTML arrived at 300 ms, our scripts at 1,200 ms, and our JavaScript ran at 2,000 ms
         mockGetPageStartTiming.mockReturnValue(BASE_TIMING);
 
@@ -109,7 +109,7 @@ describe('web startup telemetry', () => {
         // When telemetry is set up
         setupTelemetry();
 
-        // Then a child span with no backdated start runs alongside ManualAppStartup
+        // Then a child span that starts now runs alongside ManualAppStartup
         const childOptions = getStartSpanOptions(CONST.TELEMETRY.SPAN_APP_STARTUP_FROM_JS_START);
         expect(childOptions?.parentSpan).toBe(startupSpan);
         expect(childOptions?.startTime).toBeUndefined();
@@ -122,7 +122,7 @@ describe('web startup telemetry', () => {
         // When telemetry is set up
         setupTelemetry();
 
-        // Then the span is not backdated and has no stage spans, since background time is not the user's wait
+        // Then the span starts now and has no stage spans, since background time is not the user's wait
         expect(getStartSpanOptions(CONST.TELEMETRY.SPAN_APP_STARTUP)?.startTime).toBeUndefined();
         expect(recordedStages).toEqual([]);
         expect(startupSpan.setAttributes).toHaveBeenCalledWith(
@@ -140,7 +140,7 @@ describe('web startup telemetry', () => {
         // When telemetry is set up
         setupTelemetry();
 
-        // Then the span behaves as before and is marked so it can be told apart from backdated ones
+        // Then the span behaves as before and is marked so it can be told apart from ones that start at page start
         expect(getStartSpanOptions(CONST.TELEMETRY.SPAN_APP_STARTUP)?.startTime).toBeUndefined();
         expect(startupSpan.setAttributes).toHaveBeenCalledWith(
             expect.objectContaining({

@@ -3174,7 +3174,6 @@ const CONST = {
             REPORT_CREATION: 'report_creation',
             API_RESPONSE: 'api_response',
         },
-        /** Why web ManualAppStartup kept starting when our JavaScript runs instead of at page start. */
         PAGE_START_SKIP_REASON: {
             HIDDEN: 'hidden',
             STALE: 'stale',
@@ -3202,7 +3201,6 @@ const CONST = {
         SPAN_OPEN_REPORT: 'ManualOpenReport',
         SPAN_APP_STARTUP: 'ManualAppStartup',
         SPAN_APP_STARTUP_NETWORK_REQUEST: 'ManualAppStartupNetworkRequest',
-        /** Child of web ManualAppStartup that starts when our JavaScript runs, so the definition before page start was counted stays queryable. */
         SPAN_APP_STARTUP_FROM_JS_START: 'AppStartupFromJSStart',
         /** Phases of the OpenApp/ReconnectApp data load. */
         SPAN_STARTUP_DATA: {
@@ -3349,7 +3347,6 @@ const CONST = {
         ATTRIBUTE_NAVIGATION_TYPE: 'navigation_type',
         ATTRIBUTE_PRE_JS_DURATION_MS: 'pre_js_duration_ms',
         ATTRIBUTE_SCRIPT_TRANSFER_BYTES: 'script_transfer_bytes',
-        /** Same key Sentry's browser tracing writes on pageload spans, so both can be filtered the same way. */
         ATTRIBUTE_NETWORK_EFFECTIVE_TYPE: 'network.connection.effective_type',
         ATTRIBUTE_FAILED: 'failed',
         ATTRIBUTE_IS_WARM: 'is_warm',
