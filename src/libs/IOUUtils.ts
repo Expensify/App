@@ -14,7 +14,7 @@ import Navigation from './Navigation/Navigation';
 import {isGroupPolicy} from './PolicyUtils';
 import {getOriginalMessage} from './ReportActionMessageUtils';
 import {isMoneyRequestAction} from './ReportActionTypeGuards';
-import {canAddTransaction, generateReportID, getChatByParticipants, isArchivedReport, isSelfDM, willScanRequestCreateNewReport} from './ReportUtils';
+import {canAddTransaction, generateReportID, getChatByParticipants, isArchivedReport, isSelfDM, shouldEnableNegative, willScanRequestCreateNewReport} from './ReportUtils';
 import {endSpan, getSpan, startSpan} from './telemetry/activeSpans';
 import {getTagArrayFromName, hasRoute, isDistanceRequest, isScanRequest} from './TransactionUtils';
 
@@ -633,6 +633,20 @@ function isP2PRecipient(participant: Participant | undefined, currentUserAccount
 }
 
 /**
+ * Whether the amount of an expense being created may be negative. The route report doesn't reflect a recipient picked
+ * from the confirmation page's "To" field, so a 1:1 recipient is read from the participants.
+ */
+function canEnterNegativeAmount(
+    report: OnyxEntry<Report>,
+    policy: OnyxEntry<Policy>,
+    iouType: IOUType,
+    participants: Participant[] | undefined,
+    currentUserAccountID: number | undefined,
+): boolean {
+    return shouldEnableNegative(report, policy, iouType, participants) && !isP2PRecipient(participants?.at(0), currentUserAccountID);
+}
+
+/**
  * An expense targets the current user's self-DM (and therefore must be tracked rather than requested) when it has a
  * single selected participant that resolves to the current user's self-DM. SPLIT/INVOICE/PAY are never self-DM
  * destinations. This is the single source of truth shared by the confirmation step (to resolve the destination report)
@@ -722,6 +736,7 @@ export {
     getReusableP2PReportID,
     isParticipantP2P,
     isP2PRecipient,
+    canEnterNegativeAmount,
     isSelfDMSoleDestination,
     isLookingAroundSearchRoutingActive,
     resolveOptimisticChatReportID,

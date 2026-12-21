@@ -36,7 +36,7 @@ type ConfirmContentProps = {
     title: string;
 
     /** A callback to call when the form has been submitted */
-    onConfirm: () => void;
+    onConfirm: () => void | Promise<void>;
 
     /** A callback to call when the form has been closed */
     onCancel?: () => void;
@@ -57,6 +57,9 @@ type ConfirmContentProps = {
     shouldDisableConfirmButtonWhenOffline?: boolean;
     shouldShowCancelButton?: boolean;
 
+    /** Allow Enter to confirm even when the confirm button is not focused. Defaults to true. */
+    shouldEnableConfirmShortcut?: boolean;
+
     /** Icon to display above the title */
     iconSource?: IconAsset;
 
@@ -75,6 +78,10 @@ type ConfirmContentProps = {
     shouldReverseStackedButtons?: boolean;
     titleStyles?: StyleProp<TextStyle>;
     titleContainerStyles?: StyleProp<ViewStyle>;
+
+    /** Maximum number of lines before the title truncates. 0 shows the full title */
+    numberOfTitleLines?: number;
+
     promptStyles?: StyleProp<TextStyle>;
     subtitleStyles?: StyleProp<TextStyle>;
     contentStyles?: StyleProp<ViewStyle>;
@@ -119,11 +126,13 @@ function ConfirmContent({
     buttonVariant = CONST.BUTTON_VARIANT.SUCCESS,
     shouldDisableConfirmButtonWhenOffline = false,
     shouldShowCancelButton = false,
+    shouldEnableConfirmShortcut = true,
     iconSource,
     iconFill,
     shouldCenterContent = false,
     shouldStackButtons = true,
     titleStyles,
+    numberOfTitleLines,
     promptStyles,
     contentStyles,
     iconAdditionalStyles,
@@ -194,7 +203,12 @@ function ConfirmContent({
     const titleContent = (
         <View style={[styles.flexRow, isTitleLoading ? styles.justifyContentBetween : {}, styles.alignItemsCenter, isCentered ? {} : styles.mb4, titleContainerStyles]}>
             <HeaderTitle>
-                <HeaderTitle.Text style={titleStyles}>{title}</HeaderTitle.Text>
+                <HeaderTitle.Text
+                    style={titleStyles}
+                    numberOfLines={numberOfTitleLines}
+                >
+                    {title}
+                </HeaderTitle.Text>
             </HeaderTitle>
             {isTitleLoading && <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.SMALL} />}
         </View>
@@ -299,7 +313,7 @@ function ConfirmContent({
                             isLoading={isConfirmLoading}
                             sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
                         >
-                            <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />
+                            {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
                             <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
                         </Button>
                         {shouldShowCancelButton && !shouldReverseStackedButtons && (
@@ -333,7 +347,7 @@ function ConfirmContent({
                             isLoading={isConfirmLoading}
                             sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
                         >
-                            <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />
+                            {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
                             <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
                         </Button>
                     </View>
