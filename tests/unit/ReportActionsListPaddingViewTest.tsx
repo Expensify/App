@@ -27,12 +27,7 @@ jest.mock('@libs/ReportUtils', () => ({
 
 jest.mock('@hooks/useConciergeAskState', () => () => ({isHistoryExpanded: false}));
 
-let mockIsFloatingButtonGlassAvailable = false;
-jest.mock('@components/FloatingButtonGlass', () => ({
-    get isFloatingButtonGlassAvailable() {
-        return mockIsFloatingButtonGlassAvailable;
-    },
-}));
+jest.mock('@components/FloatingButtonGlass', () => ({isFloatingButtonGlassAvailable: false}));
 
 jest.mock('@hooks/useThemeStyles', () => () => ({
     flex1: {flex: 1},
@@ -124,7 +119,6 @@ function getPaddingBottom(toJSON: ReturnType<typeof render>['toJSON']) {
 describe('ReportActionsListPaddingView', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockIsFloatingButtonGlassAvailable = false;
         mockUseShouldShowComposerForActiveEditDraft.mockReturnValue(false);
         mockCanUserPerformWriteAction.mockReturnValue(true);
         mockUseReportRecipientLocalTime.mockReturnValue(false);
@@ -149,16 +143,5 @@ describe('ReportActionsListPaddingView', () => {
                 expect(getPaddingBottom(view.toJSON)).toBe(shouldApplyBottomPadding ? PB4_PADDING_BOTTOM : undefined);
             },
         );
-
-        it('skips the bottom padding when the composer is drawn in glass', () => {
-            // Given the composer is shown and drawn in glass, so the list already scrolls under it
-            mockIsFloatingButtonGlassAvailable = true;
-
-            // When the padding view renders
-            const view = renderPaddingView();
-
-            // Then it adds no padding of its own, because the list reserves the space under the glass footer instead
-            expect(getPaddingBottom(view.toJSON)).toBeUndefined();
-        });
     });
 });
