@@ -2,9 +2,12 @@ import {act, render} from '@testing-library/react-native';
 
 import ExpenseAddedGrowl from '@components/ExpenseAddedGrowl';
 import type GrowlNotificationContent from '@components/GrowlNotification/GrowlNotificationContent';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
+import DateUtils from '@libs/DateUtils';
+import {getMicroSecondOnyxErrorWithMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 
@@ -64,6 +67,13 @@ function seedExpense(transactionID: string, reportID: string, dataType: SearchDa
     });
 }
 
+function seedPendingExpense(transactionID: string, reportID: string, dataType: SearchDataTypes = EXPENSE) {
+    return flush(async () => {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {transactionID, reportID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, {[transactionID]: dataType});
+    });
+}
+
 function lastGrowlProps() {
     return mockGrowlContent.mock.calls.at(-1)?.[0];
 }
@@ -105,6 +115,128 @@ describe('ExpenseAddedGrowl', () => {
 
         // Then the invoice copy is used instead of the expense one
         expect(lastGrowlProps()?.bodyText).toBe('iou.invoiceSent');
+    });
+
+    it('waits for the server to accept the create before showing the "Expense added" growl', async () => {
+        // Given the growl is mounted while online
+        render(<ExpenseAddedGrowl />);
+
+        // When an expense is created and its create request hasn't been answered yet
+        await seedPendingExpense('1', 'report-1');
+
+        // Then no growl shows yet, because the server could still reject the expense
+        expect(mockGrowlContent).not.toHaveBeenCalled();
+
+        // When the server accepts the create and its success data clears the pending action
+        await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {pendingAction: null}));
+
+        // Then the "Expense added" growl shows, and only as a success
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.SUCCESS);
+        expect(lastGrowlProps()?.bodyText).toBe('iou.expenseAdded');
+        expect(mockGrowlContent.mock.calls.every(([props]) => props.type === CONST.GROWL.SUCCESS)).toBe(true);
+    });
+
+    it.each([
+        [EXPENSE, 'iou.error.genericCreateFailureMessage'],
+        [INVOICE, 'iou.error.genericCreateInvoiceFailureMessage'],
+    ] as const)('shows only an error growl for a %s when the server rejects the create', async (dataType, failureMessage) => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1', dataType);
+
+        // When the server rejects the create and its failure data adds errors to the transaction
+        await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {errors: getMicroSecondOnyxErrorWithTranslationKey(failureMessage)}));
+
+        // Then the only growl is the error, because Search drops the rejected expense and nothing else on Spend says it failed
+        expect(mockGrowlContent).toHaveBeenCalled();
+        expect(mockGrowlContent.mock.calls.every(([props]) => props.type === CONST.GROWL.ERROR)).toBe(true);
+        expect(lastGrowlProps()?.bodyText).toBe(failureMessage);
+
+        // And View still opens the expense, where the user can read and dismiss the error
+        expect(lastGrowlProps()?.action?.label).toBe('common.view');
+    });
+
+    it('shows the latest error the expense carries, so a server rejection gives its reason', async () => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1');
+
+        // When the client's failure data and the server's newer rejection both add an error to the transaction
+        await flush(() =>
+            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {
+                errors: {
+                    ...getMicroSecondOnyxErrorWithMessage('Unexpected error submitting this expense.', 1),
+                    ...getMicroSecondOnyxErrorWithMessage('The selected rate has been deleted', 2),
+                },
+            }),
+        );
+
+        // Then the error growl says why the server rejected it, the same error the expense shows when "View" opens it
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe('The selected rate has been deleted');
+    });
+
+    it('shows the split failure when a failed split moves the growl to the original expense', async () => {
+        // Given the growl is mounted while online
+        render(<ExpenseAddedGrowl />);
+
+        // When a split is rejected, which removes the new split and points the growl at the restored original expense
+        await flush(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}original`, {
+                transactionID: 'original',
+                reportID: 'report-1',
+                errors: getMicroSecondOnyxErrorWithMessage('Unexpected error splitting this expense. Please try again later.'),
+            });
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, {original: EXPENSE});
+        });
+
+        // Then the growl says the split failed, and View opens the original expense that still exists
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe('Unexpected error splitting this expense. Please try again later.');
+        expect(lastGrowlProps()?.action?.label).toBe('common.view');
+    });
+
+    it('falls back to the generic failure message when the expense only has a receipt error', async () => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1');
+
+        // When the failure leaves only a receipt error, which is an object rather than text
+        await flush(() =>
+            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {
+                errors: {[DateUtils.getMicroseconds()]: {error: CONST.IOU.RECEIPT_ERROR, source: 'receipt.jpg', filename: 'receipt.jpg'}},
+            }),
+        );
+
+        // Then the error growl still has readable text
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe('iou.error.genericCreateFailureMessage');
+    });
+
+    it('shows the "Expense added" growl right away when the expense is created offline', async () => {
+        // Given the user is offline
+        await flush(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true}));
+        render(<ExpenseAddedGrowl />);
+
+        // When an expense is created and its create request waits in the offline queue
+        await seedPendingExpense('1', 'report-1');
+
+        // Then the success growl shows without waiting, because no answer comes until the queue syncs
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.SUCCESS);
+        expect(lastGrowlProps()?.bodyText).toBe('iou.expenseAdded');
+    });
+
+    it("suppresses the growl when the user opens the expense's report before the server answers", async () => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1');
+
+        // When the user opens the expense's report and then the server accepts the create
+        mockGetFocusedReportId.mockReturnValue('report-1');
+        await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {pendingAction: null}));
+
+        // Then no growl shows, because the report the user is viewing already shows the new expense
+        expect(mockGrowlContent).not.toHaveBeenCalled();
     });
 
     it("suppresses the growl when the user is already viewing the expense's report", async () => {
@@ -221,7 +353,69 @@ describe('ExpenseAddedGrowl', () => {
         // Then the existing thread is initialized and opened without creating a replacement
         expect(mockSetOptimisticTransactionThread).toHaveBeenCalledWith('thread-1', undefined, undefined, undefined);
         expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
-        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith({threadReportID: 'thread-1', transactionID: '1', iouReportID: undefined, reportTransactions: []});
+        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith({
+            threadReportID: 'thread-1',
+            transactionID: '1',
+            iouReportID: undefined,
+            reportTransactions: [],
+            isOneTransactionIOUReport: false,
+            isSingleExpenseTableView: false,
+        });
+    });
+
+    it.each([
+        [CONST.REPORT.TYPE.EXPENSE, 1],
+        [CONST.REPORT.TYPE.EXPENSE, 5],
+        [CONST.REPORT.TYPE.EXPENSE, undefined],
+        [CONST.REPORT.TYPE.INVOICE, 1],
+        [CONST.REPORT.TYPE.INVOICE, 5],
+        [CONST.REPORT.TYPE.INVOICE, undefined],
+    ] as const)('passes the report count confirmation for report type %s and count %s', async (type, transactionCount) => {
+        // Given only the newly created expense is cached, independently of its parent's transaction count
+        render(<ExpenseAddedGrowl />);
+        await flush(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}report-1`, {reportID: 'report-1', type, transactionCount});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {transactionID: '1', reportID: 'report-1', transactionThreadReportID: 'thread-1'});
+            const signal: Record<string, SearchDataTypes> = {};
+            signal['1'] = type === CONST.REPORT.TYPE.INVOICE ? INVOICE : EXPENSE;
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, signal);
+        });
+
+        // When the user presses View
+        lastGrowlProps()?.action?.onPress();
+
+        // Then navigation trusts the report's count rather than assuming that the cache is complete
+        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith(expect.objectContaining({iouReportID: 'report-1', isOneTransactionIOUReport: transactionCount === 1}));
+    });
+
+    it.each([
+        [CONST.REPORT.TYPE.EXPENSE, true],
+        [CONST.REPORT.TYPE.INVOICE, false],
+    ] as const)('tells navigation whether a %s report shows its only expense in the table view', async (type, isSingleExpenseTableView) => {
+        // Given the user views single-expense reports in the table view, which invoices don't use. The betas are read
+        // from the provider the app mounts the growl under.
+        render(
+            <OnyxListItemProvider>
+                <ExpenseAddedGrowl />
+            </OnyxListItemProvider>,
+        );
+        await flush(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
+                [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}report-1`, {reportID: 'report-1', type, transactionCount: 1});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {transactionID: '1', reportID: 'report-1', transactionThreadReportID: 'thread-1'});
+            const signal: Record<string, SearchDataTypes> = {};
+            signal['1'] = type === CONST.REPORT.TYPE.INVOICE ? INVOICE : EXPENSE;
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, signal);
+        });
+
+        // When the user presses View
+        lastGrowlProps()?.action?.onPress();
+
+        // Then navigation opens the report only when it shows the expense as a table row
+        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith(expect.objectContaining({iouReportID: 'report-1', isSingleExpenseTableView}));
     });
 
     it('does nothing when View is pressed after the expense was deleted offline', async () => {
@@ -273,7 +467,14 @@ describe('ExpenseAddedGrowl', () => {
         expect(closePopover).toHaveBeenCalled();
         expect(mockNavigateToCreatedExpense).not.toHaveBeenCalled();
         onModalDidClose();
-        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith({threadReportID: 'thread-1', transactionID: '1', iouReportID: undefined, reportTransactions: []});
+        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith({
+            threadReportID: 'thread-1',
+            transactionID: '1',
+            iouReportID: undefined,
+            reportTransactions: [],
+            isOneTransactionIOUReport: false,
+            isSingleExpenseTableView: false,
+        });
         removeCloseListener();
     });
 
@@ -304,6 +505,8 @@ describe('ExpenseAddedGrowl', () => {
             transactionID,
             iouReportID: undefined,
             reportTransactions: [],
+            isOneTransactionIOUReport: false,
+            isSingleExpenseTableView: false,
         });
     });
 
@@ -325,7 +528,14 @@ describe('ExpenseAddedGrowl', () => {
             }),
         );
         expect(mockSetOptimisticTransactionThread).not.toHaveBeenCalled();
-        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith({threadReportID: 'created-thread', transactionID: '1', iouReportID: undefined, reportTransactions: []});
+        expect(mockNavigateToCreatedExpense).toHaveBeenCalledWith({
+            threadReportID: 'created-thread',
+            transactionID: '1',
+            iouReportID: undefined,
+            reportTransactions: [],
+            isOneTransactionIOUReport: false,
+            isSingleExpenseTableView: false,
+        });
     });
 
     it('does not show a growl when there is no pending signal', () => {

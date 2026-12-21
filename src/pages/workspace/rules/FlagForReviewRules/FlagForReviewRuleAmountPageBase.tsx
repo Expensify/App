@@ -1,4 +1,4 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -11,7 +11,7 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
-import useCategoryFlagLimits from '@hooks/useCategoryFlagLimits';
+import {useFlagLimitsForCategory} from '@hooks/useCategoryFlagLimits';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
@@ -67,8 +67,9 @@ function FlagForReviewRuleAmountPageBase({policyID, categoryName, ruleID, isCate
     const [storedDraft] = useOnyx(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM);
     const [categories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const category = categoryName ? (categories?.[categoryName] ?? Object.values(categories ?? {}).find((entry) => entry.previousCategoryName === categoryName)) : undefined;
-    useLoadPolicyCategories(categoryName && !category ? policyID : undefined);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded} = useCategoryFlagLimits(policyID, category);
+    const shouldLoadCategory = !!categoryName && !category && !!policy?.areCategoriesEnabled;
+    const {isLoadingCompletePolicyCategories} = useLoadPolicyCategories(shouldLoadCategory ? policyID : undefined);
+    const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed} = useFlagLimitsForCategory(policyID, category);
     const resolvedRuleID = ruleID ?? getCategoryFlagLimit(category, categoryFlagLimits)?.ruleID;
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${resolvedRuleID}`);
     const conditions = rule?.scope === CONST.RULES.SCOPE.POLICY && rule.scopeID === policyID ? getFlagForReviewConditions(rule) : undefined;
@@ -128,18 +129,21 @@ function FlagForReviewRuleAmountPageBase({policyID, categoryName, ruleID, isCate
         Navigation.goBack(getBackToRoute(), {shouldSkipFocusRestore: true});
     };
 
-    if ((ruleID || categoryName) && !conditions && areCategoryFlagLimitsLoading) {
+    if (((ruleID || categoryName) && areRulesLoading) || isLoadingCompletePolicyCategories) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
     }
 
-    if ((categoryName && !category) || ((ruleID || categoryName) && !conditions && !haveCategoryFlagLimitsLoaded)) {
+    if ((categoryName && !category) || ((ruleID || categoryName) && (hasRulesFetchFailed || (!conditions && !haveRulesLoaded)))) {
         return (
             <ScreenWrapper testID="FlagForReviewRuleAmountPage">
                 <HeaderWithBackButtonAndTitle
                     title={translate('iou.amount')}
                     onBackButtonPress={goBack}
                 />
-                <CategoryFlagLimitsLoadError missingCategoriesPolicyID={categoryName && !category ? policyID : undefined} />
+                <CategoryFlagLimitsLoadError
+                    policyID={policyID}
+                    shouldLoadCategories={shouldLoadCategory}
+                />
             </ScreenWrapper>
         );
     }
@@ -174,14 +178,12 @@ function FlagForReviewRuleAmountPageBase({policyID, categoryName, ruleID, isCate
                 >
                     <View style={[styles.mb4, styles.ph5]}>
                         <InputWrapper
-                            displayAsTextInput
                             ref={inputCallbackRef}
                             label={translate('iou.amount')}
-                            InputComponent={AmountForm}
+                            InputComponent={AmountFormInline}
                             inputID={INPUT_IDS.MAX_AMOUNT}
                             currency={currency}
                             defaultValue={defaultValue}
-                            isCurrencyPressable={false}
                         />
                     </View>
                     {!isMerchantRule && (

@@ -59,10 +59,12 @@ const booleanValues = Object.values(CONST.SEARCH.BOOLEAN);
 
 function RuleBooleanBase({fieldID, titleKey, formID, onSelect, onBack, hash, useStringValues = false, unsetTranslationKey = 'common.dontChange', selectedValue}: RuleBooleanBaseProps) {
     const {translate} = useLocalize();
-    const [form] = useOnyx(formID);
+    const [storedValue] = useOnyx(formID, {
+        selector: (form) => (selectedValue === undefined ? (form as Record<string, boolean | string | undefined>)?.[fieldID] : undefined),
+    });
     const styles = useThemeStyles();
 
-    const formValue = selectedValue === undefined ? (form as Record<string, boolean | string | undefined>)?.[fieldID] : selectedValue;
+    const formValue = selectedValue === undefined ? storedValue : selectedValue;
 
     // When the field is unset the selector defaults to "Don't change" - it is a true radio group that can never be cleared to nothing
     let selectedItem: ValueOf<typeof CONST.SEARCH.BOOLEAN> | typeof KEEP_UNCHANGED = KEEP_UNCHANGED;

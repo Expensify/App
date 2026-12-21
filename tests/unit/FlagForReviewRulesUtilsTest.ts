@@ -48,7 +48,7 @@ describe('mirrored category flag limits', () => {
     });
 
     it('reads only migrated-shaped transaction flags in this workspace', () => {
-        // Given rules from multiple workspaces, including rule shapes the flag editor cannot round-trip.
+        // Given rules from multiple workspaces, including budgets that only cover one tag or submitter.
         const expenseRule = {
             ...dailyRule,
             filters: {
@@ -71,16 +71,20 @@ describe('mirrored category flag limits', () => {
             [ruleKey('7')]: {...dailyRule, filters: {...dailyRule.filters, operator: OR, right: {...dailyCap, right: '30 USD'}}},
             [ruleKey('8')]: {...dailyRule, filters: {...dailyRule.filters, right: {...dailyCap, right: '4000'}}},
             [ruleKey('9')]: {...dailyRule, filters: {left: dailyRule.filters, operator: AND, right: {...categoryFilter, right: 'Other'}}},
+            [ruleKey('10')]: {...dailyRule, filters: {left: dailyRule.filters, operator: AND, right: {left: TAG, operator: EQUAL_TO, right: 'Client A', tagLevel: 2}}},
+            [ruleKey('11')]: {...dailyRule, filters: {left: dailyRule.filters, operator: AND, right: {left: FROM, operator: EQUAL_TO, right: '123'}}},
         } satisfies Record<string, Rule>;
 
         // When selecting category limits from the rules collection.
         const limits = selectFlagLimits(rules);
+        const flags = selectFlagRules(rules);
 
-        // Then the category names stay in stored form, and monetary operands keep their own currency and type.
-        expect(limits).toEqual({
-            [mealCategory.name]: {amount: 10025, currency: CONST.CURRENCY.USD, expenseLimitType: DAILY, ruleID: '2'},
-            Travel: {amount: 300000, currency: 'JPY', expenseLimitType: EXPENSE, ruleID: '3'},
-        });
+        // Then scoped budgets stay visible on the Rules tab without replacing the category cap.
+        expect(getCategoryFlagLimit(mealCategory, limits)).toMatchObject({amount: 10025, currency: CONST.CURRENCY.USD, expenseLimitType: DAILY, ruleID: '2'});
+        expect(getCategoryFlagLimit({name: 'Travel', enabled: true}, limits)).toMatchObject({amount: 300000, currency: 'JPY', expenseLimitType: EXPENSE, ruleID: '3'});
+        expect(Object.keys(limits.byRuleKey)).toEqual([ruleKey('2'), ruleKey('3')]);
+        expect(flags['10']?.dailyBudget?.amount).toBe(10025);
+        expect(flags['11']?.dailyBudget?.amount).toBe(10025);
     });
 
     it('uses the mirrored limit for the list and edit draft, not the settled category threshold', () => {
@@ -233,6 +237,31 @@ describe('mirrored category flag limits', () => {
         expect(reopenedDraft && buildFlagForReviewRule(reopenedDraft, 'USD', reopenedDraft.enforcement === enforcement ? enforcement : undefined)).toEqual(rule);
     });
 
+    it('keeps matching both tax codes when a flag rule’s tax rate is renamed', () => {
+        // Given a workspace rate that was renamed after expenses were coded.
+        const currentTaxCode = 'id_GST5';
+        const previousTaxCode = 'id_GST';
+        const taxPolicy = {
+            ...policy,
+            taxRates: {
+                name: 'GST',
+                defaultExternalID: currentTaxCode,
+                defaultValue: '5%',
+                foreignTaxDefault: currentTaxCode,
+                taxes: {[currentTaxCode]: {name: 'GST 5%', value: '5%', previousTaxCode}},
+            },
+        };
+
+        // When the picker saves the current code and the rule is reopened.
+        const rule = buildFlagForReviewRule({taxRatesToMatch: [currentTaxCode]}, 'USD', undefined, taxPolicy);
+        const conditions = getFlagForReviewConditions(rule);
+        const draft = conditions && getFlagForReviewDraft(conditions, () => 2, false, taxPolicy);
+
+        // Then the rule still matches older expenses and shows one selected rate.
+        expect(getRuleFilterLeaves(rule?.filters)).toEqual([{left: TAX_RATE, operator: EQUAL_TO, right: [currentTaxCode, previousTaxCode]}]);
+        expect(draft?.taxRatesToMatch).toEqual([currentTaxCode]);
+    });
+
     it('writes exact scalar budget selectors and separates receipt and expense amount checks', () => {
         // Given a budget scoped to one category, tag dimension and submitter, with additional expense checks.
         const draft = {
@@ -264,7 +293,7 @@ describe('mirrored category flag limits', () => {
             ]),
         );
         expect(reopenedDraft).toMatchObject({...draft, enforcement});
-        expect(rule && selectFlagLimits({[ruleKey('1')]: {...dailyRule, ...rule}})).toEqual({});
+        expect(rule && selectFlagLimits({[ruleKey('1')]: {...dailyRule, ...rule}})).toEqual({byName: {}, byRuleKey: {}});
     });
 
     it.each([

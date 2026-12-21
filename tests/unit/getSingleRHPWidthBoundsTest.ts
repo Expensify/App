@@ -33,7 +33,7 @@ describe('getSingleRHPWidthBounds', () => {
     it('leaves the content beside the card its reserve when the Side Panel is open', () => {
         // Given a window where the open Side Panel makes the content reserve the tighter limit
         const windowWidth = 1400;
-        const sidePanelWidth = variables.sidePanelWidth;
+        const sidePanelWidth = variables.sidePanelDefaultWidth;
         expect(getWidthLeftForCard(windowWidth, sidePanelWidth)).toBeLessThan(
             calculateWideRHPWidth(windowWidth) - CONST.RHP_RESIZE.WIDE_RHP_INSET - 2 * variables.rhpFloatingCardBorderWidth,
         );
@@ -50,7 +50,7 @@ describe('getSingleRHPWidthBounds', () => {
         const windowWidth = 900;
 
         // When the bounds are computed
-        const {min, max} = getSingleRHPWidthBounds(windowWidth, variables.sidePanelWidth);
+        const {min, max} = getSingleRHPWidthBounds(windowWidth, variables.sidePanelDefaultWidth);
 
         // Then the range collapses onto the min, so a drag can't push the card narrower than it may ever be
         expect(max).toBe(min);

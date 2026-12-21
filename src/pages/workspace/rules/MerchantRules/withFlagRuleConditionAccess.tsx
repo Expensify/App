@@ -43,7 +43,7 @@ function FlagRuleConditionAccess({policyID, ruleID, children}: FlagRuleCondition
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {canWrite} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
-    const {areRulesLoading, haveRulesLoaded} = useRulesPrefetch(canWrite && !!ruleID);
+    const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed} = useRulesPrefetch(policyID, canWrite && !!ruleID);
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`);
     const [categories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [draftKey] = useOnyx(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM, {selector: selectFlagRuleDraftKey});
@@ -52,20 +52,24 @@ function FlagRuleConditionAccess({policyID, ruleID, children}: FlagRuleCondition
     const needsCategories = canWrite && !!policy?.areCategoriesEnabled && !!getFlagCategoryLimit(conditions) && !categories;
     const {isLoadingPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
     const isBlocked = !canWrite || (!!ruleID && (!conditions || (!!rule?.pendingAction && !rule.errors))) || usesLegacyFlagLimitEditor(ruleID, categories, conditions);
+    const needsRuleSnapshot = !!ruleID && (!conditions || !hasDraft);
 
-    if ((canWrite && ruleID && (!conditions || !hasDraft) && areRulesLoading) || isLoadingPolicyCategories) {
+    if ((canWrite && needsRuleSnapshot && areRulesLoading) || isLoadingPolicyCategories) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
     }
 
     const backToRoute = ruleID ? ROUTES.RULES_FLAG_FOR_REVIEW_RULE_EDIT.getRoute(policyID, ruleID) : ROUTES.RULES_FLAG_FOR_REVIEW_RULE_NEW.getRoute(policyID);
-    if (canWrite && (needsCategories || (!!ruleID && !conditions && !haveRulesLoaded))) {
+    if (canWrite && ((needsRuleSnapshot && hasRulesFetchFailed) || needsCategories || (!!ruleID && !conditions && !haveRulesLoaded))) {
         return (
             <ScreenWrapper testID="FlagRuleConditionAccess">
                 <HeaderWithBackButtonAndTitle
                     title={translate('workspace.rules.flagForReviewRule.title')}
                     onBackButtonPress={() => Navigation.goBack(backToRoute)}
                 />
-                <CategoryFlagLimitsLoadError missingCategoriesPolicyID={needsCategories ? policyID : undefined} />
+                <CategoryFlagLimitsLoadError
+                    policyID={policyID}
+                    shouldLoadCategories={needsCategories}
+                />
             </ScreenWrapper>
         );
     }
@@ -78,7 +82,9 @@ function FlagRuleConditionAccess({policyID, ruleID, children}: FlagRuleCondition
             policyFeature={CONST.POLICY.POLICY_FEATURE.RULES}
             shouldBeBlocked={isBlocked}
         >
-            <FlagRuleConditionValuesContext.Provider value={conditions && getFlagForReviewDraft(conditions, getCurrencyDecimals)}>{children}</FlagRuleConditionValuesContext.Provider>
+            <FlagRuleConditionValuesContext.Provider value={conditions && getFlagForReviewDraft(conditions, getCurrencyDecimals, false, policy)}>
+                {children}
+            </FlagRuleConditionValuesContext.Provider>
         </AccessOrNotFoundWrapper>
     );
 }

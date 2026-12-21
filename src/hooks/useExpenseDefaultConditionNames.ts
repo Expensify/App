@@ -10,9 +10,9 @@ import useExpenseDefaultSubmitterNames from './useExpenseDefaultSubmitterNames';
 /** The names every condition of an expense default rule reads as, for the places that list a whole rule. */
 function useExpenseDefaultConditionNames(policy: OnyxEntry<Policy>, shouldLoadCards = true): ExpenseDefaultConditionNames {
     const submitters = useExpenseDefaultSubmitterNames(policy);
-    const {cards, areCardsLoaded} = useExpenseDefaultCardNames(shouldLoadCards);
+    const cards = useExpenseDefaultCardNames(shouldLoadCards);
 
-    return {submitters, cards, areCardsLoaded};
+    return {submitters, cards};
 }
 
 export default useExpenseDefaultConditionNames;

@@ -15,6 +15,7 @@ import {
     shouldShowBrokenConnectionViolation,
     shouldShowBrokenConnectionViolationForMultipleTransactions,
 } from '@libs/TransactionUtils';
+import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
 
 import CONST from '@src/CONST';
@@ -31,7 +32,15 @@ import type {Routes, TransactionCustomUnit} from '../../src/types/onyx/Transacti
 import type {TransactionViolation} from '../../src/types/onyx/TransactionViolation';
 
 import * as TransactionUtils from '../../src/libs/TransactionUtils';
-import {buildMergeDuplicatesParams, buildNewTransactionAfterReviewingDuplicates, canMergeDuplicates, compareDuplicateTransactionFields} from '../../src/libs/TransactionUtils/duplicates';
+import {
+    buildMergeDuplicatesParams,
+    buildNewTransactionAfterReviewingDuplicates,
+    canMergeDuplicates,
+    compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
+    hasMultipleCardImports,
+    wouldDeleteCardExpense,
+} from '../../src/libs/TransactionUtils/duplicates';
 import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
@@ -349,7 +358,7 @@ describe('TransactionUtils', () => {
 
     describe('getCategoryTaxCode', () => {
         const POLICY_ID = '0';
-        const policyWithTaxTracking: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+        const policyWithTaxTracking: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
 
         it('should return the associated tax when the category matches a category rule', () => {
             // Given a policy with an expense default that sets a tax for a category
@@ -377,6 +386,48 @@ describe('TransactionUtils', () => {
             // Then neither the rule nor its workspace fallback writes a tax
             expect(categoryTaxCode).toBeUndefined();
             expect(categoryTaxDetails).toEqual({categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined});
+        });
+
+        it('ignores a matching category rule while Rules is off (Case A)', () => {
+            // Given a workspace with Rules off that still holds a rule setting 5% for Advertising
+            const category = 'Advertising';
+            const policyWithRulesOff = {...policyWithTaxTracking, areRulesEnabled: false};
+            const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+            const transaction = generateTransaction();
+
+            // When resolving tax after editing to that category
+            const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, transaction, policyWithRulesOff, rules);
+            const categoryTaxDetails = TransactionUtils.getCategoryTaxDetails(category, transaction, policyWithRulesOff, rules, getCurrencyDecimalsLocal);
+
+            // Then the rule is not applied, matching the server, which ignores rules while Rules is off
+            expect(categoryTaxCode).toBeUndefined();
+            expect(categoryTaxDetails).toEqual({categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined});
+        });
+
+        it('does not reset tax to the workspace default while Rules is off (Case B)', () => {
+            // Given a workspace with Rules off that holds a rule for Advertising, editing to Insurance which has no rule
+            const policyWithRulesOff = {...policyWithTaxTracking, areRulesEnabled: false};
+            const rules = createCategoryTaxRulesCollection(POLICY_ID, 'Advertising', 'id_TAX_RATE_1');
+            const transaction = generateTransaction({taxCode: 'id_TAX_RATE_1', taxValue: '5%'});
+
+            // When resolving tax after editing to the ruleless category
+            const categoryTaxDetails = TransactionUtils.getCategoryTaxDetails('Insurance', transaction, policyWithRulesOff, rules, getCurrencyDecimalsLocal);
+
+            // Then nothing is written, so the manually picked rate is preserved instead of reset to the workspace default
+            expect(categoryTaxDetails).toEqual({categoryTaxCode: undefined, categoryTaxAmount: undefined, categoryTaxValue: undefined});
+        });
+
+        it('treats an undefined Rules flag as off, matching the server', () => {
+            // Given a workspace whose areRulesEnabled is undefined, as migrated Control workspaces can be
+            const category = 'Advertising';
+            const policyWithRulesUndefined = {...policyWithTaxTracking, areRulesEnabled: undefined};
+            const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+
+            // When resolving the category tax
+            const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, generateTransaction(), policyWithRulesUndefined, rules);
+
+            // Then no rule applies, because the server reads an undefined flag as off
+            expect(categoryTaxCode).toBeUndefined();
         });
 
         it("should return undefined when the category doesn't match any category rule", () => {
@@ -545,6 +596,7 @@ describe('TransactionUtils', () => {
             ({
                 ...createRandomPolicy(0),
                 tax: {trackingEnabled: true},
+                areRulesEnabled: true,
                 taxRates: {
                     ...CONST.DEFAULT_TAX,
                     taxes: {
@@ -723,6 +775,7 @@ describe('TransactionUtils', () => {
 
             // When the merchant is edited and marked pending while offline
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Zero Scan edited'},
@@ -749,6 +802,7 @@ describe('TransactionUtils', () => {
 
             // When the merchant is edited and marked pending while offline
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Failed Scan edited'},
@@ -769,6 +823,7 @@ describe('TransactionUtils', () => {
 
             // When its amount is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: 2500},
@@ -787,6 +842,7 @@ describe('TransactionUtils', () => {
 
             // When its amount is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: 2500},
@@ -805,6 +861,7 @@ describe('TransactionUtils', () => {
 
             // When only its merchant is edited
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'New merchant'},
@@ -920,6 +977,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: undefined,
@@ -967,6 +1025,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate while waypoints are still pending
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1015,6 +1074,7 @@ describe('TransactionUtils', () => {
 
             // When: changing the rate while waypoints are still pending
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1029,7 +1089,7 @@ describe('TransactionUtils', () => {
             expect(updatedTransaction.modifiedAmount).not.toBe(20);
         });
 
-        it('defers amount/merchant recalculation on a rate change when the pending waypoint edit invalidated the amount', () => {
+        it('defers amount/merchant recalculation on a rate change after a waypoint edit cleared the prior route', () => {
             // Given: a policy with two mileage rates
             const fakePolicy: Policy = {
                 ...createRandomPolicy(0),
@@ -1047,18 +1107,15 @@ describe('TransactionUtils', () => {
                     },
                 },
             };
-            // And: the waypoints of an existing distance expense were just edited, so the amount/merchant were
-            // zeroed out while the server computes the new route. The quantity/routes left over from the
-            // pre-edit route are stale and must not be used to recalculate.
+            // And: an existing distance expense with a known route
             const transaction = generateTransaction({
-                amount: CONST.IOU.DEFAULT_AMOUNT,
-                modifiedAmount: CONST.IOU.DEFAULT_AMOUNT,
                 comment: {
                     customUnit: {
                         customUnitRateID: 'rate1',
                         distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
                         quantity: 10,
                     },
+                    waypoints: {waypoint0: {lat: 0, lng: 0}, waypoint1: {lat: 1, lng: 1}},
                 },
                 routes: {
                     route0: {
@@ -1073,12 +1130,28 @@ describe('TransactionUtils', () => {
                     },
                 },
                 currency: CONST.CURRENCY.USD,
-                pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             });
 
-            // When: changing the rate before the new route arrives
-            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+            // When: the waypoints are edited and the new route hasn't arrived from the server yet
+            const transactionAfterWaypointEdit = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
+                isFromExpenseReport: false,
+                policy: fakePolicy,
+                transactionChanges: {waypoints: {waypoint0: {lat: 2, lng: 2}, waypoint1: {lat: 3, lng: 3}}},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then: the prior route's distance is cleared, since it no longer describes the edited trip
+            expect(transactionAfterWaypointEdit.comment?.customUnit?.quantity).toBeFalsy();
+            expect(transactionAfterWaypointEdit.routes).toBeFalsy();
+
+            // When: the rate is changed before the new route arrives
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
+                transaction: transactionAfterWaypointEdit,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
                 transactionChanges: {customUnitRateID: 'rate2'},
@@ -1087,7 +1160,7 @@ describe('TransactionUtils', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
             });
 
-            // Then: the rate id updates, but the stale distance is not turned into an amount/merchant
+            // Then: the rate id updates, but there is no local distance left to recalculate from
             expect(updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('rate2');
             expect(updatedTransaction.modifiedAmount).toBe(CONST.IOU.DEFAULT_AMOUNT);
         });
@@ -1141,6 +1214,7 @@ describe('TransactionUtils', () => {
                 });
 
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: fakePolicy,
@@ -1210,6 +1284,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1288,6 +1363,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1359,6 +1435,7 @@ describe('TransactionUtils', () => {
 
             const updateRate = (transactionToUpdate: Transaction, policy: Policy | undefined, policies?: OnyxCollection<Policy>) =>
                 TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction: transactionToUpdate,
                     isFromExpenseReport: false,
                     policy,
@@ -1439,6 +1516,7 @@ describe('TransactionUtils', () => {
                 });
 
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: undefined,
@@ -1481,6 +1559,7 @@ describe('TransactionUtils', () => {
 
                 // 32186.88 m ≈ 20 mi; at the EUR P2P rate of 30¢ the amount is 600.
                 const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                    translate: translateLocal,
                     transaction,
                     isFromExpenseReport: false,
                     policy: undefined,
@@ -1547,6 +1626,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1602,6 +1682,7 @@ describe('TransactionUtils', () => {
 
             // When its waypoints are edited to a 20 mile trip, the preview having been cleared with the routes
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1657,6 +1738,7 @@ describe('TransactionUtils', () => {
             });
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 policy: fakePolicy,
@@ -1681,6 +1763,7 @@ describe('TransactionUtils', () => {
             const newAmount = 500;
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {amount: newAmount},
@@ -1697,6 +1780,7 @@ describe('TransactionUtils', () => {
             const newAmount = 500;
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {amount: newAmount},
@@ -1712,6 +1796,7 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction();
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: true,
                 transactionChanges: {taxCode: 'id_TAX_RATE_1', taxAmount: 50, taxValue: '5%'},
@@ -1729,6 +1814,7 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction({taxValue: '10%'});
 
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {taxValue: '5%'},
@@ -1743,11 +1829,12 @@ describe('TransactionUtils', () => {
         it("resolves the category rule's tax when an existing expense's category changes", () => {
             // Given an expense on a policy whose expense default sets a tax for the category being picked
             const transaction = generateTransaction({category: 'Meals', taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0});
-            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
             const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
 
             // When the category is edited, which an existing expense does without passing through the confirmation page
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {category: 'Advertising'},
@@ -1767,11 +1854,12 @@ describe('TransactionUtils', () => {
         it('leaves the tax alone when the category is cleared on a server backed edit', () => {
             // Given an expense carrying the tax its category rule set
             const transaction = generateTransaction({category: 'Advertising', taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 5});
-            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}};
+            const policy: Policy = {...createRandomPolicy(0), id: '0', taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
             const rules = createCategoryTaxRulesCollection('0', 'Advertising', 'id_TAX_RATE_1');
 
             // When the category is cleared
             const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
                 transaction,
                 isFromExpenseReport: false,
                 transactionChanges: {category: ''},
@@ -1923,6 +2011,80 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction({managedCard: true, feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US});
 
             expect(TransactionUtils.getDetailedExpenseTypeTranslationKey(transaction)).toBe('cardTransactions.travelCard');
+        });
+    });
+
+    describe('hasHeldCorporateCardExpenses', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns true for a held managed card expense with a corporate liability', () => {
+            // Given a held company card expense marked as a corporate liability
+            const transaction = generateTransaction({managedCard: true, comment: {...holdComment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT}});
+
+            // When checking the report's expenses
+            // Then it counts, because the backend can't move it off its statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(true);
+        });
+
+        it('returns true for a held managed card expense without a stored liability', () => {
+            // Given a held Expensify Card expense, which stores no liability
+            const transaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking the report's expenses
+            // Then it counts, because the backend treats a managed card expense without a liability as corporate
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(true);
+        });
+
+        it('returns false for a held managed card expense with a personal liability', () => {
+            // Given a held company card expense that the domain marked as a personal liability
+            const transaction = generateTransaction({managedCard: true, comment: {...holdComment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW}});
+
+            // When checking the report's expenses
+            // Then it doesn't count, because personal liability expenses can leave the statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(false);
+        });
+
+        it('returns false when the corporate card expense is not held or the held expense is not on a managed card', () => {
+            // Given an unheld corporate card expense and a held cash expense
+            const unheldCardTransaction = generateTransaction({managedCard: true, comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT}});
+            const heldCashTransaction = generateTransaction({managedCard: false, comment: holdComment});
+
+            // When checking the report's expenses
+            // Then neither counts, because only held corporate card expenses get moved off the statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([unheldCardTransaction, heldCashTransaction])).toBe(false);
+        });
+    });
+
+    describe('getSubmitBlockReason', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns the pending card reason when every expense is a pending card transaction', () => {
+            // Given a report with only a pending card transaction
+            const pendingTransaction = generateTransaction({status: CONST.TRANSACTION.STATUS.PENDING});
+
+            // When checking whether Submit is blocked
+            // Then it is blocked because pending card transactions can't be submitted
+            expect(TransactionUtils.getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('returns the all held reason when every expense is held', () => {
+            // Given a card statement report whose only expense is a held corporate card expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking whether Submit is blocked
+            // Then the all held reason wins, because nothing would be left to submit
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+        });
+
+        it('returns the held corporate card reason only for a card statement report', () => {
+            // Given a held corporate card expense next to an unheld expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+            const unheldTransaction = generateTransaction({managedCard: false});
+
+            // When checking whether Submit is blocked on a statement report and on a regular report
+            // Then only the statement report is blocked, because only there the held expense can't be moved off the report
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
         });
     });
 
@@ -2369,7 +2531,7 @@ describe('TransactionUtils', () => {
     describe('shouldShowBrokenConnectionViolation', () => {
         it('should return false when no broken connection violations are found for the provided transaction', () => {
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, undefined, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, undefined, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(false);
         });
@@ -2377,7 +2539,7 @@ describe('TransactionUtils', () => {
         it('should return true when a broken connection violation exists for one transaction and the user is the policy member', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.USER});
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2385,7 +2547,7 @@ describe('TransactionUtils', () => {
         it('should return true for a 531 (temporary, retry later) broken connection violation', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.USER});
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION_531}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2393,7 +2555,7 @@ describe('TransactionUtils', () => {
         it('should return true when a re-auth broken connection violation exists and the user is the policy member', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.USER});
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION_REAUTH}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(undefined, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2432,7 +2594,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
             const report = processingReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2441,7 +2603,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
             const report = secondUserOpenReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2450,7 +2612,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN, autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT});
             const report = processingReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(true);
         });
@@ -2459,7 +2621,7 @@ describe('TransactionUtils', () => {
             const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
             const report = approvedReport;
             const transactionViolations = [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.RTER, data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION}}];
-            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations);
+            const showBrokenConnectionViolation = shouldShowBrokenConnectionViolation(report, policy, transactionViolations, CURRENT_USER_ID);
 
             expect(showBrokenConnectionViolation).toBe(false);
         });
@@ -3529,12 +3691,28 @@ describe('TransactionUtils', () => {
         });
 
         it('should return report owner as attendee for reported expense', () => {
+            // Given a reported card expense whose card holder differs from the report owner
             const transaction = generateTransaction({
                 reportID: FAKE_OPEN_REPORT_SECOND_USER_ID,
             });
 
-            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID);
+            // When resolving the default attendee with both owners available
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID, CURRENT_USER_ID);
 
+            // Then the report owner still takes precedence over the card holder
+            expect(result).toBe(SECOND_USER_ID);
+        });
+
+        it('should return the card holder instead of the viewing admin for an unreported card expense', () => {
+            // Given another member's unreported card expense viewed by the current user
+            const transaction = generateTransaction({
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            });
+
+            // When resolving the default attendee with the card holder available
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, CURRENT_USER_ID, undefined, SECOND_USER_ID);
+
+            // Then the attendee is the card holder, not the admin viewing the expense
             expect(result).toBe(SECOND_USER_ID);
         });
 
@@ -5201,6 +5379,46 @@ describe('TransactionUtils', () => {
         });
 
         describe('description field comparison', () => {
+            it('normalizes and deduplicates description choices before review', () => {
+                // Given API descriptions can contain numbers or missing text despite the declared string type
+                const descriptions = [12345, '12345', 0, '0', undefined, null, '', 'Lunch', 'Lunch'];
+                const [reviewingTransaction, ...duplicates] = descriptions.map((description): Transaction => Object.assign(generateTransaction(), {comment: {comment: description}}));
+                duplicates.push(generateTransaction({comment: {}}), generateTransaction({comment: undefined}));
+
+                // When different descriptions require a review step
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then each normalized value appears once, with zero distinct from an empty description
+                expect(result.change.description).toEqual(['12345', '0', '', 'Lunch']);
+                expect(result.keep.description).toBeUndefined();
+            });
+
+            it.each([12345, 0])('keeps a normalized string when numeric %s matches a string description', (description) => {
+                // Given the first transaction has a numeric API description and its duplicate has equivalent text
+                const reviewingTransaction = Object.assign(generateTransaction(), {comment: {comment: description}});
+                const duplicates = [generateTransaction({comment: {comment: description.toString()}})];
+
+                // When matching descriptions bypass the review screen
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then review state still receives a string rather than the raw number
+                expect(result.keep.description).toBe(description.toString());
+                expect(result.change.description).toBeUndefined();
+            });
+
+            it.each([undefined, {}, {comment: null}, {comment: ''}])('keeps an empty string for empty comment %j', (comment) => {
+                // Given empty API comment variants should all mean no description
+                const reviewingTransaction = Object.assign(generateTransaction(), {comment});
+                const duplicates = [generateTransaction({comment: {comment: ''}})];
+
+                // When the descriptions are compared
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then an empty comment object cannot leak into review state
+                expect(result.keep.description).toBe('');
+                expect(result.change.description).toBeUndefined();
+            });
+
             it('should keep description when all descriptions are the same', () => {
                 const reviewingTransaction = generateTransaction({
                     comment: {comment: 'Business meeting'},
@@ -5876,6 +6094,85 @@ describe('TransactionUtils', () => {
         });
     });
 
+    describe('hasMultipleCardImports', () => {
+        const buildCardTransaction = (id: number): Transaction => ({...createRandomTransaction(id), managedCard: true, bank: 'vcf', cardName: 'Visa'});
+        const buildCashTransaction = (id: number): Transaction => ({
+            ...createRandomTransaction(id),
+            managedCard: false,
+            bank: '',
+            cardNumber: '',
+            cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
+        });
+
+        it('flags two card expenses', () => {
+            // Given two expenses imported from a card
+            const transactions = [buildCardTransaction(1), buildCardTransaction(2)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is flagged, because Auth rejects merging two card expenses
+            expect(isBlocked).toBe(true);
+        });
+
+        it('does not flag a single card expense among cash duplicates', () => {
+            // Given one card expense and two cash expenses
+            const transactions = [buildCardTransaction(1), buildCashTransaction(2), buildCashTransaction(3)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is allowed, because Auth accepts merging cash expenses into a card expense
+            expect(isBlocked).toBe(false);
+        });
+
+        it('counts a card expense listed twice only once', () => {
+            // Given one card expense that appears twice, as when the duplicate violation also lists the reviewed expense, and one cash expense
+            const cardTransaction = buildCardTransaction(1);
+            const transactions = [cardTransaction, {...cardTransaction}, buildCashTransaction(2)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is allowed, because there is only one card expense
+            expect(isBlocked).toBe(false);
+        });
+    });
+
+    describe('wouldDeleteCardExpense', () => {
+        const cardTransaction: Transaction = {...createRandomTransaction(1), transactionID: 'card', managedCard: true, bank: 'vcf', cardName: 'Visa'};
+        const cashTransaction: Transaction = {
+            ...createRandomTransaction(2),
+            transactionID: 'cash',
+            managedCard: false,
+            bank: '',
+            cardNumber: '',
+            cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
+        };
+
+        it('is true when the cash expense of a card and cash pair is kept', () => {
+            // Given a card expense and a cash expense
+            const transactions = [cardTransaction, cashTransaction];
+
+            // When the cash expense is kept
+            const isBlocked = wouldDeleteCardExpense(cashTransaction.transactionID, transactions);
+
+            // Then the merge is blocked, since Auth rejects a merge that deletes a card expense
+            expect(isBlocked).toBe(true);
+        });
+
+        it('is false when the card expense of a card and cash pair is kept', () => {
+            // Given a card expense and a cash expense
+            const transactions = [cardTransaction, cashTransaction];
+
+            // When the card expense is kept
+            const isBlocked = wouldDeleteCardExpense(cardTransaction.transactionID, transactions);
+
+            // Then the merge is allowed, since only the cash expense gets deleted
+            expect(isBlocked).toBe(false);
+        });
+    });
+
     describe('canMergeDuplicates', () => {
         const DUPLICATE_IDS = ['1', '2'];
 
@@ -5933,7 +6230,86 @@ describe('TransactionUtils', () => {
         });
     });
 
+    describe('doesReportKeepExpensesAfterMerge', () => {
+        const DISCARDED_TRANSACTION_ID = 'discarded';
+        const OTHER_TRANSACTION_ID = 'other';
+
+        it('returns true when another expense stays on the report', () => {
+            // Given a report with the discarded expense and another active expense
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID},
+            ];
+
+            // When the merge discards one of them
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report still has the other one, so it isn't deleted
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns false when the merge discards the only expense on the report', () => {
+            // Given a report whose only expense is the one being discarded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 1);
+
+            // Then the report has no expenses left, so it is deleted and going back to it would show "Not here"
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns false when the only other expense is already pending deletion', () => {
+            // Given a report with the discarded expense and another expense that is already being deleted
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ];
+
+            // When the merge discards the first one
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the pending delete doesn't count, so the report has no expenses left
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns true when the report transactions are not loaded', () => {
+            // Given no transactions loaded for the report, so there is nothing to tell that it would be emptied
+
+            // When the merge discards an expense
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge([], new Set([DISCARDED_TRANSACTION_ID]), 1);
+
+            // Then the report is treated as keeping its expenses, so the app goes back to it as before
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns true when not every expense of the report is loaded', () => {
+            // Given a report with two expenses, of which only the discarded one is loaded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report is treated as keeping its expenses, because the expense that hasn't loaded stays on it
+            expect(doesKeepExpenses).toBe(true);
+        });
+    });
+
     describe('buildNewTransactionAfterReviewingDuplicates', () => {
+        it.each(['0', ''])('preserves selected description %j through confirmation and merge', (description) => {
+            // Given a reviewed description must not fall back to the original text, even when it is empty
+            const transaction = generateTransaction({comment: {comment: 'Original', customUnit: {name: 'Distance'}}});
+            const reviewDuplicates = createMock<ReviewDuplicates>({description, comment: transaction.comment});
+
+            // When confirmation and the merge request are built
+            const updatedTransaction = buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, transaction);
+            const params = buildMergeDuplicatesParams(reviewDuplicates, [], updatedTransaction, transaction);
+
+            // Then both retain the selected string without discarding comment metadata
+            expect(updatedTransaction.comment).toEqual({...transaction.comment, comment: description});
+            expect(params.comment).toBe(description);
+        });
+
         it('preserves the kept transaction tax amount when the selected tax code matches the existing tax code', () => {
             const duplicatedTransaction = generateTransaction({
                 transactionID: 'transaction1',
@@ -6971,16 +7347,36 @@ describe('isCardTransactionReimbursableEditable', () => {
     });
 });
 
-describe('showHeldExpensesBlockModal', () => {
+describe('showSubmitBlockModal', () => {
+    const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
+
     it('shows a confirm modal explaining that a report with only held expenses cannot be submitted', () => {
+        // Given a report blocked because every expense is held
         const showConfirmModal = jest.fn();
-        const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
 
-        TransactionUtils.showHeldExpensesBlockModal(showConfirmModal, mockTranslate);
+        // When showing the block modal for a Submit button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
 
+        // Then the modal uses the Submit copy for held expenses
         expect(showConfirmModal).toHaveBeenCalledWith({
             title: mockTranslate('iou.error.unableToSubmitReport'),
             prompt: mockTranslate('iou.error.allExpensesOnHoldDescription'),
+            confirmText: mockTranslate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+        });
+    });
+
+    it('uses the mark as done copy for held corporate card expenses on a statement report', () => {
+        // Given a statement report blocked by a held corporate card expense
+        const showConfirmModal = jest.fn();
+
+        // When showing the block modal for a Mark as done button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
+
+        // Then the modal matches the button's Mark as done copy
+        expect(showConfirmModal).toHaveBeenCalledWith({
+            title: mockTranslate('iou.error.unableToMarkAsDone'),
+            prompt: mockTranslate('iou.error.heldCorporateCardExpensesMarkAsDoneDescription'),
             confirmText: mockTranslate('common.buttonConfirm'),
             shouldShowCancelButton: false,
         });
@@ -7316,5 +7712,55 @@ describe('buildOptimisticTransaction distance customUnit', () => {
         expect(optimisticTransaction.comment?.customUnit?.customUnitRateID).toBe('newRateID');
         expect(existingTransaction.comment?.customUnit?.customUnitRateID).toBe(existingRateID);
         expect(existingTransaction.comment?.customUnit?.quantity).toBe(10);
+    });
+});
+
+describe('getTransactionsByID', () => {
+    it('returns the transaction find would return for every ID', () => {
+        // Given two transactions sharing an ID, because callers replaced transactions.find with this index and find returns the first match
+        const first = {...createRandomTransaction(1), transactionID: 'shared', amount: 100};
+        const duplicate = {...createRandomTransaction(2), transactionID: 'shared', amount: 200};
+        const other = {...createRandomTransaction(3), transactionID: 'other'};
+        const transactions = [first, duplicate, other];
+
+        // When indexing the transactions
+        const transactionsByID = TransactionUtils.getTransactionsByID(transactions);
+
+        // Then each ID, including a missing one, gives the same transaction as find
+        for (const transactionID of ['shared', 'other', 'missing']) {
+            expect(transactionsByID.get(transactionID)).toBe(transactions.find((transaction) => transaction.transactionID === transactionID));
+        }
+        expect(transactionsByID.get('shared')?.amount).toBe(100);
+    });
+});
+
+describe('removeSettledAndApprovedTransactions', () => {
+    const DRAFT_ONLY_REPORT_ID = '700';
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+        return waitForBatchedUpdates();
+    });
+
+    afterAll(() => Onyx.clear());
+
+    it('ignores the REPORT_DRAFT collection when deciding whether an expense is still mergeable', async () => {
+        // Given an open report that exists only in REPORT_DRAFT, and an expense pointing at it. Expense reports are
+        // never drafts, so reading one here would mean the resolution went to the collection behind the caller's back.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${DRAFT_ONLY_REPORT_ID}`, {
+            reportID: DRAFT_ONLY_REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        await waitForBatchedUpdates();
+
+        // When filtering that expense down to the ones Auth's MergeTransactions command would accept
+        const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: DRAFT_ONLY_REPORT_ID};
+        const mergeable = removeSettledAndApprovedTransactions([transaction]);
+
+        // Then the draft's open status does not make the expense mergeable: the report counts as not loaded, which Auth
+        // would reject anyway, so REPORT_DRAFT can no longer let a merge through (https://github.com/Expensify/App/issues/66414)
+        expect(mergeable).toEqual([]);
     });
 });

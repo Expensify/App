@@ -29,6 +29,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import lodashIntersection from 'lodash/intersection';
 import lodashPick from 'lodash/pick';
 import React, {useEffect, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type SearchApproverPageProps = {
     isReassignment?: boolean;
@@ -45,12 +46,10 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {selectedReports} = useSearchSelectionContext();
     const {isLoading, startWithLoading} = usePressLoading();
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
 
     const currentUserDetails = useCurrentUserPersonalDetails();
     const isLoadingReportData = selectedReports.some(
@@ -146,19 +145,20 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
         const canReassignCurrentReport = canReassignAsApprover({
             report,
             currentUserAccountID: currentUserDetails.accountID,
-            isLoadingSecurityGroup,
             areStrictPolicyRulesEnabled,
         });
         return !!policy && (isPolicyAdmin(policy) || canReassignCurrentReport) && !isPendingDeletePolicy(policy);
     });
 
+    const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
     const addApprover = () => {
-        const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
         if (hasSelectedDEWEnabledPolicy || (isReassignment && !canReassignAllReports) || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
 
-        startWithLoading(() => {
+        startWithLoading(async () => {
+            const [rules, introSelected] = await Onyx.multiGet([ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED]);
+            const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
             for (const selectedReport of selectedReports) {
                 const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
                 const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.reportID}`];
@@ -192,7 +192,7 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const button = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.SEARCH.APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedApproverEmail}
+            isDisabled={!employeeAccountID}
             buttonText={translate('common.save')}
             onSubmit={addApprover}
             isLoading={isLoading}

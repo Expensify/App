@@ -15,11 +15,11 @@ const localFileDownload: LocalFileDownload = (fileName, textContent, translate, 
         const {fileExtension} = splitExtensionFromFileName(newFileName);
         const mimeType = getMimeType(fileExtension);
         const tryMediaStore = (name: string) =>
-            RNFetchBlob.MediaCollection.copyToMediaStore(
+            RNFetchBlob.media.copyToMediaStore(
                 {
                     name,
                     parentFolder: '', // subdirectory in the Media Store, empty goes to 'Downloads'
-                    mimeType,
+                    mime: mimeType,
                 },
                 'Download',
                 path,

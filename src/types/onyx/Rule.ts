@@ -23,6 +23,7 @@ type FlagRuleEnforcement = ValueOf<typeof CONST.RULES.FLAG_FOR_REVIEW.ENFORCEMEN
 type FlagForReviewRule = {
     triggers: ExpenseDefaultTriggers;
     filters: RuleFilterNode;
+    /** Auth indexes the single violation action at "1". */
     actions: Record<
         string,
         {

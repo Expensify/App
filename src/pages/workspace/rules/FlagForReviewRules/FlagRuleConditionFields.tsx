@@ -13,7 +13,7 @@ import {getTaxRateDisplayName, hasUsableTaxRates} from '@libs/CategoryTaxRulesUt
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMerchantTypeLabel} from '@libs/ExpenseDefaultRuleUtils';
 import {getFlagTagDisplayName} from '@libs/FlagForReviewRulesUtils';
-import {getDateComparisonText, getHasConditionText} from '@libs/MerchantTypeRulesUtils';
+import {getCardConditionName, getDateComparisonText, getHasConditionText, getSubmitterConditionName} from '@libs/MerchantTypeRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {parseAmountFilterValue} from '@libs/SearchAmountFilterUtils';
 
@@ -74,7 +74,7 @@ function FlagRuleConditionFields({policyID, ruleID, canEdit, form}: FlagRuleCond
     const policy = usePolicy(policyID);
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {submitters, cards, areCardsLoaded} = useExpenseDefaultConditionNames(policy, !!form?.cardsToMatch?.length);
+    const {submitters, cards} = useExpenseDefaultConditionNames(policy, !!form?.cardsToMatch?.length);
     const icons = useMemoizedLazyExpensifyIcons(['Basket', 'Calendar', 'Cash', 'CreditCard', 'InvoiceGeneric', 'Paperclip', 'Paycheck', 'Tag']);
     const budget = form?.dailyBudgetToMatch ? parseAmountFilterValue(form.dailyBudgetToMatch) : undefined;
     const getBooleanValue = (value: boolean | '' | undefined) => (typeof value === 'boolean' ? translate(value ? 'common.yes' : 'common.no') : undefined);
@@ -83,7 +83,7 @@ function FlagRuleConditionFields({policyID, ruleID, canEdit, form}: FlagRuleCond
         <>
             <FlagConditionField
                 name={translate('common.submitter')}
-                value={form?.submittersToMatch?.map((id) => submitters?.[id] ?? translate('common.hidden')).join(', ') || translate('common.any')}
+                value={form?.submittersToMatch?.map((id) => getSubmitterConditionName(id, submitters, translate)).join(', ') || translate('common.any')}
                 icon={icons.Paycheck}
                 route={canEdit ? ROUTES.RULES_SUBMITTER_TO_MATCH.getRoute(policyID, ruleID, 'flag') : undefined}
                 sentryLabel={LABELS.FLAG_FOR_REVIEW_RULE_SUBMITTER}
@@ -148,7 +148,7 @@ function FlagRuleConditionFields({policyID, ruleID, canEdit, form}: FlagRuleCond
             {(!!policy?.areExpensifyCardsEnabled || !!policy?.areCompanyCardsEnabled || !!form?.cardsToMatch?.length) && (
                 <FlagConditionField
                     name={translate('common.card')}
-                    value={form?.cardsToMatch?.map((id) => cards?.[id] ?? (areCardsLoaded ? translate('workspace.companyCards.deletedCard') : id)).join(', ')}
+                    value={form?.cardsToMatch?.map((id) => getCardConditionName(id, cards, translate)).join(', ')}
                     icon={icons.CreditCard}
                     route={canEdit ? ROUTES.RULES_CARD_TO_MATCH.getRoute(policyID, ruleID, 'flag') : undefined}
                     sentryLabel={LABELS.FLAG_FOR_REVIEW_RULE_CARD}

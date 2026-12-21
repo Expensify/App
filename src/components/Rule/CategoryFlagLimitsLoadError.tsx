@@ -5,22 +5,23 @@ import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOffli
 import useLocalize from '@hooks/useLocalize';
 
 import {getPolicyCategories} from '@libs/actions/Policy/Category';
-import {getRules} from '@libs/actions/Policy/Rules';
+import {getPolicyRules} from '@libs/actions/Policy/Rules';
 
 import React from 'react';
 
 type CategoryFlagLimitsLoadErrorProps = {
-    missingCategoriesPolicyID?: string;
+    policyID: string;
+    shouldLoadCategories?: boolean;
 };
 
-function CategoryFlagLimitsLoadError({missingCategoriesPolicyID}: CategoryFlagLimitsLoadErrorProps) {
+function CategoryFlagLimitsLoadError({policyID, shouldLoadCategories}: CategoryFlagLimitsLoadErrorProps) {
     const {translate} = useLocalize();
 
     const retry = () => {
-        if (missingCategoriesPolicyID) {
-            getPolicyCategories(missingCategoriesPolicyID);
+        if (shouldLoadCategories) {
+            getPolicyCategories(policyID);
         }
-        getRules();
+        getPolicyRules(policyID);
     };
 
     return (

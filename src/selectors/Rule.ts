@@ -1,16 +1,14 @@
 /**
  * Selectors for the `rules_` collection.
  *
- * `GetRules` SETs every rule the user can see across every workspace, so the collection reference changes
- * on any rule write anywhere. A consumer that only needs a count or a flag reduces the collection to that
- * value here, which keeps `useOnyx` from deep-comparing a filtered copy of it on each of those writes.
+ * The collection reference changes on any rule write. Consumers that need only a count or a flag reduce
+ * the collection here to avoid comparing every field after each write.
  */
 import {getExpenseDefaultRuleCount, hasExpenseDefaultRuleErrors} from '@libs/ExpenseDefaultRuleUtils';
 import type {CategoryFlagLimits, FlagForReviewConditions} from '@libs/FlagForReviewRulesUtils';
 import {getFlagCategoryLimit, getFlagForReviewConditions} from '@libs/FlagForReviewRulesUtils';
-import {filterRulesForPolicy, isApprovalWorkflowRule} from '@libs/RuleUtils';
+import {filterRulesForPolicy} from '@libs/RuleUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategory, Rule} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
@@ -33,19 +31,24 @@ function getFlagForReviewRulesForPolicy(rules: OnyxCollection<Rule>, policyID: s
 const createFlagForReviewRulesSelector = (policyID: string) => (rules: OnyxCollection<Rule>) => getFlagForReviewRulesForPolicy(rules, policyID);
 
 function getCategoryFlagLimitsForPolicy(rules: OnyxCollection<Rule>, policyID: string, policyCategory?: PolicyCategory): CategoryFlagLimits {
-    const limits: Array<[string, NonNullable<CategoryFlagLimits[string]>]> = [];
-    for (const [ruleID, conditions] of Object.entries(getFlagForReviewRulesForPolicy(rules, policyID))) {
-        const {categoryName, pendingAction} = conditions;
+    const ruleKeys: Array<[string, string]> = [];
+    const byRuleKey: CategoryFlagLimits['byRuleKey'] = {};
+    const migrationRuleKey = policyCategory?.maxExpenseAmountMigrationID ? `${ONYXKEYS.COLLECTION.RULE}${policyCategory.maxExpenseAmountMigrationID}` : undefined;
+    for (const [ruleKey, rule] of Object.entries(filterRulesForPolicy(rules, policyID))) {
+        const conditions = getFlagForReviewConditions(rule ?? undefined);
+        const categoryName = conditions?.categoryName;
         const limit = getFlagCategoryLimit(conditions);
         if (!categoryName || !limit) {
             continue;
         }
-        if (policyCategory && categoryName !== policyCategory.name && ruleID !== String(policyCategory.maxExpenseAmountMigrationID)) {
+        if (policyCategory && categoryName !== policyCategory.name && ruleKey !== migrationRuleKey) {
             continue;
         }
-        limits.push([categoryName, {...limit, ruleID, pendingAction}]);
+        // Keep a queued delete addressable until it settles so an editor can't create a duplicate cap.
+        ruleKeys.push([categoryName, ruleKey]);
+        byRuleKey[ruleKey] = {...limit, ruleID: ruleKey.slice(ONYXKEYS.COLLECTION.RULE.length), pendingAction: rule?.pendingAction};
     }
-    return Object.fromEntries(limits);
+    return {byName: Object.fromEntries(ruleKeys), byRuleKey};
 }
 
 const createCategoryFlagLimitsSelector = (policyID: string, category?: PolicyCategory) => (rules: OnyxCollection<Rule>) => getCategoryFlagLimitsForPolicy(rules, policyID, category);
@@ -59,22 +62,7 @@ const createHasExpenseDefaultRulesSelector = (policyID: string | undefined) => (
 /** Whether any of the policy's expense default rules failed to save. */
 const createHasExpenseDefaultRuleErrorsSelector = (policyID: string | undefined) => (rules: OnyxCollection<Rule>) => hasExpenseDefaultRuleErrors(rules, policyID);
 
-/**
- * The policy-scoped approval workflow rules, keyed like the collection. Approval routing only reads these, and they are a tiny
- * share of the collection on accounts with many expense rules, so code that routes many reports reads this instead of every rule.
- */
-const approvalWorkflowRulesSelector = (rules: OnyxCollection<Rule>): OnyxCollection<Rule> => {
-    const approvalWorkflowRules: NonNullable<OnyxCollection<Rule>> = {};
-    for (const [onyxKey, rule] of Object.entries(rules ?? {})) {
-        if (rule?.scope === CONST.RULES.SCOPE.POLICY && isApprovalWorkflowRule(rule)) {
-            approvalWorkflowRules[onyxKey] = rule;
-        }
-    }
-    return approvalWorkflowRules;
-};
-
 export {
-    approvalWorkflowRulesSelector,
     createCategoryFlagLimitsSelector,
     createExpenseDefaultRuleCountSelector,
     createHasExpenseDefaultRuleErrorsSelector,

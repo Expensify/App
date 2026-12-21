@@ -1,26 +1,32 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import {close} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {mergeExpenseAddedGrowlTransactionIDs} from '@libs/actions/Transaction';
+import {getLatestStringErrorMessage} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
+import {canUseSingleExpenseTableView} from '@libs/MoneyRequestReportUtils';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {findSelfDMReportID, isInvoiceReport, isMoneyRequestReport} from '@libs/ReportUtils';
+import {findSelfDMReportID, isInvoiceReport, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 import {isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Dispatch, SetStateAction} from 'react';
 
+import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {useEffect, useRef, useState} from 'react';
 
@@ -51,7 +57,10 @@ type ExpenseAddedGrowlContentProps = {
     setActive: Dispatch<SetStateAction<ActiveGrowl | null>>;
 };
 
-/** Watches the "an expense was just added" Onyx signal and shows an "Expense added" growl with a "View" action. */
+/**
+ * Watches the "an expense was just added" Onyx signal and, once the server answers, shows a growl with a "View" action:
+ * "Expense added" when the create succeeds, or an error when the server rejects it. Offline it shows "Expense added" right away.
+ */
 function ExpenseAddedGrowl() {
     const [active, setActive] = useState<ActiveGrowl | null>(null);
     const [signal] = useOnyx(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
@@ -75,8 +84,10 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const nonceRef = useRef(0);
 
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const [hasCompletedGuidedSetupFlow] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasCompletedGuidedSetupFlowSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
@@ -97,6 +108,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const iouReport = isMoneyRequestReport(report) || isInvoiceReport(report) ? report : undefined;
     const iouReportID = iouReport?.reportID;
     const reportTransactions = useReportTransactions(iouReportID);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(iouReport?.policyID)}`, {
         selector: fullPolicySnapshotLastModifiedSelector,
     });
@@ -115,6 +127,14 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
             return;
         }
 
+        // Wait for the server's answer, so a single growl says whether the expense was added. A rejected create is
+        // dropped from Spend by the next Search refetch, so the growl is the only place on screen that shows the failure.
+        // Offline, nothing answers until the queue syncs and the expense already counts as added, so the growl shows now.
+        const isCreatePending = transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && isEmptyObject(transaction.errors);
+        if (isCreatePending && !isOffline) {
+            return;
+        }
+
         // Clear every pending ID but surface only the latest: rapid creations that pile up before this runs
         // collapse into a single growl for the newest expense.
         mergeExpenseAddedGrowlTransactionIDs(Object.fromEntries(pendingTransactionIDs.map((id) => [id, null])));
@@ -125,7 +145,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
         }
         nonceRef.current += 1;
         setActive({transactionID: latestTransactionID, dataType, nonce: nonceRef.current});
-    }, [signal, active, transaction, setActive]);
+    }, [signal, active, transaction, isOffline, setActive]);
 
     if (!active) {
         return null;
@@ -153,6 +173,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
                 iouReportAction: iouAction,
                 transaction,
                 personalDetails,
+                hasCompletedGuidedSetupFlow,
                 fullPolicySnapshotLastModified,
             });
             threadReportID = optimisticThread?.reportID;
@@ -161,17 +182,37 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
             Log.warn('[ExpenseAddedGrowl] Unable to resolve transaction thread reportID on View press.');
             return;
         }
+        // Invoices and sent-money reports keep showing their only expense in the table view. Whether this expense is the
+        // report's only one is checked when navigating, from the report's count.
+        const isSingleExpenseTableView = shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(iouReport, [transaction], Object.values(reportActions ?? {}));
         // The growl sits above popovers, so close any open one first, the same as tapping a notification.
-        close(() => navigateToCreatedExpense({threadReportID, transactionID: active.transactionID, iouReportID, reportTransactions}));
+        close(() =>
+            navigateToCreatedExpense({
+                threadReportID,
+                transactionID: active.transactionID,
+                iouReportID,
+                reportTransactions,
+                isOneTransactionIOUReport: isOneTransactionReport(iouReport),
+                isSingleExpenseTableView,
+            }),
+        );
     };
+
+    const hasCreateFailed = !isEmptyObject(transaction?.errors);
+    let bodyText = translate(isInvoice ? 'iou.invoiceSent' : 'iou.expenseAdded');
+    if (hasCreateFailed) {
+        // Show the error the expense itself carries, so the growl matches what "View" opens: a rejected split says the
+        // split failed, and a server rejection gives its reason. Receipt errors are objects, not text, so those fall back.
+        bodyText = getLatestStringErrorMessage(transaction?.errors) ?? translate(isInvoice ? 'iou.error.genericCreateInvoiceFailureMessage' : 'iou.error.genericCreateFailureMessage');
+    }
 
     return (
         <GrowlNotificationContent
             key={active.nonce}
             nonce={active.nonce}
-            type={CONST.GROWL.SUCCESS}
+            type={hasCreateFailed ? CONST.GROWL.ERROR : CONST.GROWL.SUCCESS}
             duration={CONST.GROWL.DURATION_WITH_ACTION}
-            bodyText={translate(isInvoice ? 'iou.invoiceSent' : 'iou.expenseAdded')}
+            bodyText={bodyText}
             action={{label: translate('common.view'), onPress: navigateToExpense}}
             onDismissed={(dismissedNonce) => setActive((prev) => (prev?.nonce === dismissedNonce ? null : prev))}
         />

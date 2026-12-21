@@ -5,6 +5,7 @@ import type {FormOnyxValues} from '@components/Form/types';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Picker from '@components/Picker';
+import CategoryFlagLimitsLoadError from '@components/Rule/CategoryFlagLimitsLoadError';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -48,10 +49,11 @@ function FlagForReviewRuleMerchantPage({route}: FlagForReviewRuleMerchantPagePro
     const draftKey = getFlagForReviewDraftKey(policyID, ruleID);
     const draft = storedDraft?.draftKey === draftKey ? storedDraft : undefined;
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`);
-    const [categories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const {areRulesLoading} = useRulesPrefetch(isEditing);
+    const {areRulesLoading, hasRulesFetchFailed} = useRulesPrefetch(policyID, isEditing);
     const conditions = rule?.scope === CONST.RULES.SCOPE.POLICY && rule.scopeID === policyID ? getFlagForReviewConditions(rule) : undefined;
-    const usesCategoryLimitEditor = usesLegacyFlagLimitEditor(ruleID, categories, conditions);
+    const [usesCategoryLimitEditor] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {
+        selector: (categories) => usesLegacyFlagLimitEditor(ruleID, categories, conditions),
+    });
     const [matchType, setMatchType] = useState<string>();
     const selectedMatchType = matchType ?? draft?.matchType ?? conditions?.merchant?.matchType ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS;
     const matchTypes = MATCH_TYPE_OPTIONS.matchType.map(({value, translationKey}) => ({value, label: translate(translationKey)}));
@@ -65,8 +67,20 @@ function FlagForReviewRuleMerchantPage({route}: FlagForReviewRuleMerchantPagePro
         Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
     };
 
-    if (isEditing && areRulesLoading && !conditions) {
+    if (areRulesLoading) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
+    }
+
+    if (hasRulesFetchFailed) {
+        return (
+            <ScreenWrapper testID="FlagForReviewRuleMerchantPage">
+                <HeaderWithBackButtonAndTitle
+                    title={translate('common.merchant')}
+                    onBackButtonPress={() => Navigation.goBack(backToRoute)}
+                />
+                <CategoryFlagLimitsLoadError policyID={policyID} />
+            </ScreenWrapper>
+        );
     }
 
     return (

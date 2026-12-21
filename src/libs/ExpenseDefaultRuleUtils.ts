@@ -24,6 +24,7 @@ import type {ValueOf} from 'type-fest';
 
 import {rand64} from './NumberUtils';
 import Parser from './Parser';
+import {getMatchableTaxCodes, resolveCurrentTaxCode} from './PolicyUtils/tax';
 import {fromIndexMap, getRuleFilterLeaves, isExpenseDefaultRule, isRuleFilterComparison, isRuleFilterNode, toIndexMap} from './RuleUtils';
 
 /** The form shape the merchant rule editor round-trips a rule through. */
@@ -232,7 +233,7 @@ function getRuleActions(rule: Rule | ExpenseDefaultRule | undefined): Array<Rule
     return fromIndexMap<Rule['actions'][string]>(rule?.actions);
 }
 
-/** `GetRules` returns every rule the user can see, so callers have to narrow the collection to one policy themselves. */
+/** The cache can hold rules from multiple workspaces. */
 function isPolicyScopedRule(rule: Rule | undefined, policyID: string | undefined): boolean {
     return !!rule && !!policyID && rule.scope === CONST.RULES.SCOPE.POLICY && rule.scopeID === policyID;
 }
@@ -305,13 +306,15 @@ function buildTaxActionValue(taxKey: string | undefined, policy: Policy | undefi
         return undefined;
     }
 
-    const tax = policy?.taxRates?.taxes?.[taxKey];
+    // A rate is keyed by its code, so renaming the code leaves a rule setting a key no rate answers to.
+    const externalID = resolveCurrentTaxCode(policy, taxKey);
+    const tax = policy?.taxRates?.taxes?.[externalID];
 
     return {
         // field_id_TAX is the name the rules engine gives this key, so it can't follow our casing convention
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: {
-            externalID: taxKey,
+            externalID,
             ...(tax ? {value: tax.value, name: tax.name} : {}),
         },
     };
@@ -344,13 +347,8 @@ function getNonEmptyValues(values: string[] | undefined): string[] {
     return (values ?? []).map((value) => value.trim()).filter(Boolean);
 }
 
-/**
- * Builds the filter tree for a merchant rule, ANDing every condition the form set.
- *
- * The tree is left nested, so three conditions become `and(and(a, b), c)`. Each node only takes two children,
- * and nesting to the left keeps the order the form reads them back in.
- */
-function buildExpenseConditionComparisons(formValues: Partial<EditableConditions>): RuleFilterComparison[] {
+/** Use the policy to keep matching historical codes when a tax rate has been renamed. */
+function buildExpenseConditionComparisons(formValues: Partial<EditableConditions>, policy?: Policy): RuleFilterComparison[] {
     const comparisons: RuleFilterComparison[] = [];
 
     const merchantToMatch = formValues.merchantToMatch?.trim();
@@ -375,7 +373,8 @@ function buildExpenseConditionComparisons(formValues: Partial<EditableConditions
 
     const taxRatesToMatch = getNonEmptyValues(formValues.taxRatesToMatch);
     if (taxRatesToMatch.length > 0) {
-        comparisons.push({left: CONDITION.TAX_RATE, operator: EQUAL_TO, right: taxRatesToMatch});
+        const taxCodesToMatch = [...new Set(taxRatesToMatch.flatMap((taxRateKey) => getMatchableTaxCodes(policy, taxRateKey)))];
+        comparisons.push({left: CONDITION.TAX_RATE, operator: EQUAL_TO, right: taxCodesToMatch});
     }
 
     if (formValues.reimbursableToMatch !== undefined) {
@@ -419,8 +418,9 @@ function buildExpenseConditionComparisons(formValues: Partial<EditableConditions
     return comparisons;
 }
 
-function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues>): RuleFilterNode | undefined {
-    const [firstComparison, ...rest] = buildExpenseConditionComparisons(formValues);
+/** Left-nest the comparisons to keep the order the form reads them back in. */
+function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues>, policy?: Policy): RuleFilterNode | undefined {
+    const [firstComparison, ...rest] = buildExpenseConditionComparisons(formValues, policy);
     if (!firstComparison) {
         return undefined;
     }
@@ -444,6 +444,11 @@ function getMerchantTypeLabel(merchantType: string, translate: LocalizedTranslat
 /** Whether the form matches on anything. A rule with no conditions would apply to every expense, and the API rejects it. */
 function hasExpenseDefaultConditions(formValues: Partial<ExpenseDefaultFormValues>): boolean {
     return !!buildExpenseDefaultFilters(formValues);
+}
+
+/** A card expense takes its amount from the card, so a rule cannot both match on a card and set an amount. */
+function hasCardAndAmountConflict(cardsToMatch: string[] | undefined, amount: string | undefined): boolean {
+    return !!cardsToMatch?.length && !!amount;
 }
 
 /** Compares two multi-select conditions, which are ORed lists rather than ordered ones. */
@@ -544,7 +549,7 @@ function buildExpenseDefaultActions(formValues: Partial<ExpenseDefaultFormValues
  * Returns undefined when the form has nothing to match on or nothing to set, which the API rejects.
  */
 function buildExpenseDefaultRule(formValues: Partial<ExpenseDefaultFormValues>, policy: Policy | undefined, existingTriggers?: Rule['triggers']): BuiltExpenseDefaultRule | undefined {
-    const filters = buildExpenseDefaultFilters(formValues);
+    const filters = buildExpenseDefaultFilters(formValues, policy);
     const actions = buildExpenseDefaultActions(formValues, policy);
 
     if (!filters || Object.keys(actions).length === 0) {
@@ -613,7 +618,7 @@ type EditableConditions = Pick<
  *
  * Returns undefined when the form can't represent the leaf, which makes the whole rule read-only.
  */
-function getConditionFromLeaf(leaf: RuleFilterComparison): EditableConditions | undefined {
+function getConditionFromLeaf(leaf: RuleFilterComparison, policy?: Policy): EditableConditions | undefined {
     // The backend ORs a list of values together, and stores a single value unwrapped.
     const values: string[] = [];
     for (const value of [leaf.right].flat()) {
@@ -682,7 +687,19 @@ function getConditionFromLeaf(leaf: RuleFilterComparison): EditableConditions | 
     }
 
     if (leaf.left === CONDITION.TAX_RATE) {
-        return {taxRatesToMatch: values};
+        // A rule matches on every code its rate has answered to, which is one condition the editor shows as one
+        // rate rather than as a row per code. The code the rule carries is the one kept, so a rename that rolls
+        // back while the editor is open leaves the draft on a code the policy still has.
+        const seenTaxRates = new Set<string>();
+        const taxRatesToMatch = values.filter((value) => {
+            const currentTaxCode = resolveCurrentTaxCode(policy, value);
+            if (seenTaxRates.has(currentTaxCode)) {
+                return false;
+            }
+            seenTaxRates.add(currentTaxCode);
+            return true;
+        });
+        return {taxRatesToMatch};
     }
 
     if (leaf.left === CONDITION.SUBMITTER) {
@@ -705,14 +722,14 @@ function getConditionFromLeaf(leaf: RuleFilterComparison): EditableConditions | 
 }
 
 /** The conditions the editor can show for a rule, or undefined when its filter tree can't be represented. */
-function getEditableConditions(filters: RuleFilterNode | undefined): EditableConditions | undefined {
+function getEditableConditions(filters: RuleFilterNode | undefined, policy: Policy | undefined): EditableConditions | undefined {
     // Rules arrive from the server, so a node can be malformed even though the type says otherwise.
     if (!filters || !isRuleFilterNode(filters)) {
         return undefined;
     }
 
     if (isRuleFilterComparison(filters)) {
-        return getConditionFromLeaf(filters);
+        return getConditionFromLeaf(filters, policy);
     }
 
     // The form lists conditions that all have to match, so only an `and` tree round-trips.
@@ -720,8 +737,8 @@ function getEditableConditions(filters: RuleFilterNode | undefined): EditableCon
         return undefined;
     }
 
-    const left = getEditableConditions(filters.left);
-    const right = getEditableConditions(filters.right);
+    const left = getEditableConditions(filters.left, policy);
+    const right = getEditableConditions(filters.right, policy);
     if (!left || !right) {
         return undefined;
     }
@@ -742,13 +759,13 @@ function getEditableConditions(filters: RuleFilterNode | undefined): EditableCon
  * Callers MUST treat undefined as "show this rule read-only": rendering a partial form and saving it back
  * would silently drop everything the form couldn't represent.
  */
-function getExpenseDefaultFormValues(rule: Rule | ExpenseDefaultRule | undefined): ExpenseDefaultFormValues | undefined {
+function getExpenseDefaultFormValues(rule: Rule | ExpenseDefaultRule | undefined, policy?: Policy): ExpenseDefaultFormValues | undefined {
     // Every trigger has to be one the editor knows about, otherwise saving the form would drop the rest.
     if (!rule || !getEditableTriggers(rule.triggers)) {
         return undefined;
     }
 
-    const conditions = getEditableConditions(rule.filters);
+    const conditions = getEditableConditions(rule.filters, policy);
     if (!conditions) {
         return undefined;
     }
@@ -1069,6 +1086,7 @@ export {
     getExpenseDefaultFormValues,
     getConditionFromLeaf,
     getPolicyExpenseDefaultRules,
+    hasCardAndAmountConflict,
     hasExpenseDefaultConditions,
     hasCategoryExpenseDefaultTaxRule,
     hasExpenseDefaultRuleErrors,

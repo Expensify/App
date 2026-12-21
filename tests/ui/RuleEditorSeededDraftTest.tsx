@@ -4,12 +4,17 @@ import usePolicy from '@hooks/usePolicy';
 import usePolicyData from '@hooks/usePolicyData';
 import type PolicyData from '@hooks/usePolicyData/types';
 
+import {buildFlagForReviewRule} from '@libs/FlagForReviewRulesUtils';
+import {toIndexMap} from '@libs/RuleUtils';
+
 import FlagForReviewRulePageBase from '@pages/workspace/rules/FlagForReviewRules/FlagForReviewRulePageBase';
 import RequireFieldsRulePageBase from '@pages/workspace/rules/RequireFieldsRules/RequireFieldsRulePageBase';
 import SpendRulePageBase from '@pages/workspace/rules/SpendRules/SpendRulePageBase';
+import useRuleDeleteHeaderProps from '@pages/workspace/rules/useRuleDeleteHeaderProps';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Rule} from '@src/types/onyx';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
@@ -62,7 +67,6 @@ jest.mock('@hooks/usePermissions', () => jest.fn(() => ({isBetaEnabled: () => fa
 jest.mock('@hooks/useCategoryRuleCreateBackPath', () => jest.fn(() => undefined));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({accountID: 1})));
 jest.mock('@hooks/useOnboardingTaskInformation', () => jest.fn(() => ({})));
-jest.mock('@hooks/useRulesPrefetch', () => jest.fn(() => ({areRulesLoading: false, haveRulesLoaded: true})));
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: () => ({convertToDisplayString: (amount: number) => String(amount), getCurrencyDecimals: () => 2}),
 }));
@@ -73,6 +77,8 @@ jest.mock('@hooks/useDefaultFundID', () => jest.fn(() => 1));
 jest.mock('@hooks/usePressLoading', () => jest.fn(() => ({isLoading: false, startWithLoading: jest.fn()})));
 jest.mock('@pages/workspace/rules/useRuleDeleteHeaderProps', () => jest.fn(() => ({deleteIconButtonProps: undefined})));
 jest.mock('@pages/workspace/rules/DescribeRuleModal', () => () => null);
+jest.mock('@components/Rule/CategoryFlagLimitsLoadError', () => () => null);
+jest.mock('@components/FullscreenLoadingIndicator', () => () => null);
 jest.mock(
     '@pages/workspace/AccessOrNotFoundWrapper',
     () =>
@@ -114,6 +120,7 @@ jest.mock('@components/SpendRules/SpendRuleRestrictionTypeToggleRevamp', () => {
 
 const POLICY_ID = 'policy1';
 const TEST_ID = 'RuleEditorSeededDraftTest';
+const RULES_STATUS_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${POLICY_ID}` as const;
 
 const mockedUsePolicy = jest.mocked(usePolicy);
 const mockedUsePolicyData = jest.mocked(usePolicyData);
@@ -128,17 +135,67 @@ async function seedDraft(
 }
 
 describe('Rule editors opened with a draft from the describe flow', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
         const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled: false};
         mockedUsePolicy.mockReturnValue(policy);
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only policy data. The editors read only the policy and its categories.
         mockedUsePolicyData.mockReturnValue({policy, categories: {}, tags: {}, reports: []} as unknown as PolicyData);
+        await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADED);
     });
 
     afterEach(async () => {
         await act(async () => {
             await Onyx.clear();
+        });
+    });
+
+    it('seeds a linked flag editor from the first workspace snapshot even when an older rule is cached', async () => {
+        // Given a cached per-expense cap while GetRules is still loading
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}101` as const;
+        const cachedRule = {
+            scope: CONST.RULES.SCOPE.POLICY,
+            scopeID: POLICY_ID,
+            triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION, CONST.RULES.TRIGGERS.UPDATE_TRANSACTION]),
+            actions: toIndexMap([{name: CONST.RULES.ACTIONS.TRIGGER_VIOLATION}]),
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: 'Meals'},
+                right: {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, right: '39.20 USD'},
+            },
+        } satisfies Rule;
+        await Promise.all([
+            Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Meals: {name: 'Meals', enabled: true}}),
+            Onyx.set(ruleKey, cachedRule),
+            Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADING),
+        ]);
+        render(
+            <FlagForReviewRulePageBase
+                policyID={POLICY_ID}
+                categoryName="Meals"
+                testID={TEST_ID}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(await getOnyxValue(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM)).toBeUndefined();
+
+        // When the same rule comes back with a new daily limit
+        await act(async () => {
+            await Onyx.set(ruleKey, {
+                ...cachedRule,
+                filters: {...cachedRule.filters, right: {...cachedRule.filters.right, left: CONST.RULES.DAILY_BUDGET_FILTER, right: '100.25 USD'}},
+            });
+            await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADED);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then saving the form would keep both the new amount and the new limit type
+        expect(await getOnyxValue(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM)).toEqual({
+            category: 'Meals',
+            maxExpenseAmount: '100.25',
+            expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY,
+            currency: CONST.CURRENCY.USD,
+            draftKey: `${POLICY_ID}/101`,
         });
     });
 
@@ -159,6 +216,34 @@ describe('Rule editors opened with a draft from the describe flow', () => {
         // Then the editor shows the seeded values, because it must not reset a draft that already exists
         expect(await getOnyxValue(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM)).toEqual(draft);
         expect(screen.getByLabelText('common.category, Meals')).toBeOnTheScreen();
+    });
+
+    it('opens a flag by ID and allows deleting it when its category no longer exists', async () => {
+        // Given a saved flag whose category is absent from the completed category list
+        const ruleBody = buildFlagForReviewRule({category: 'Old Meals', maxExpenseAmount: '50'}, CONST.CURRENCY.USD, undefined);
+        if (!ruleBody) {
+            throw new Error('Could not create the test flag');
+        }
+        mockedUsePolicy.mockReturnValue({...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled: true});
+        await Promise.all([
+            Onyx.set(`${ONYXKEYS.COLLECTION.RULE}101`, {...ruleBody, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID}),
+            Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Travel: {name: 'Travel', enabled: true}}),
+            Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${POLICY_ID}`, {hasOnceLoaded: true}),
+        ]);
+
+        // When the workspace rules table opens the flag by its stable ID
+        render(
+            <FlagForReviewRulePageBase
+                policyID={POLICY_ID}
+                ruleID="101"
+                testID={TEST_ID}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the admin can replace the category or delete the rule from the editor
+        expect(screen.getByLabelText('common.category, Old Meals')).toBeOnTheScreen();
+        expect(jest.mocked(useRuleDeleteHeaderProps)).toHaveBeenLastCalledWith(expect.objectContaining({canDelete: true}));
     });
 
     it('does not seed a new flag with a cached edit for another rule', async () => {

@@ -19,7 +19,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef, ForwardedRef, RefObject} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {ScrollView as RNScrollView, StyleProp, View, ViewStyle} from 'react-native';
+import type {NativeScrollEvent, NativeSyntheticEvent, ScrollView as RNScrollView, StyleProp, View, ViewStyle} from 'react-native';
 
 import React, {useContext, useImperativeHandle, useRef} from 'react';
 import {Keyboard} from 'react-native';
@@ -49,6 +49,9 @@ type FormWrapperProps = ChildrenProps &
         /** should render the extra button above submit button */
         shouldRenderFooterAboveSubmit?: boolean;
 
+        /** Whether to render the footer above the alert, so the alert sits directly above the submit button */
+        shouldRenderFooterAboveAlert?: boolean;
+
         isLoading?: boolean;
 
         /** Whether the fix errors alert should be visible */
@@ -66,7 +69,7 @@ type FormWrapperProps = ChildrenProps &
         shouldSubmitButtonStickToBottom?: boolean;
 
         /** Fires at most once per frame during scrolling. */
-        onScroll?: () => void;
+        onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 
         /** Prevents the submit button from triggering blur on mouse down. */
         shouldPreventDefaultFocusOnPressSubmit?: boolean;
@@ -99,6 +102,7 @@ function FormWrapper({
     enterKeyEventListenerPriority = 1,
     isSubmitDisabled = false,
     shouldRenderFooterAboveSubmit = false,
+    shouldRenderFooterAboveAlert = false,
     isLoading = false,
     isAlertVisible = false,
     serverErrorFields,
@@ -218,6 +222,7 @@ function FormWrapper({
             disablePressOnEnter={disablePressOnEnter}
             enterKeyEventListenerPriority={enterKeyEventListenerPriority}
             shouldRenderFooterAboveSubmit={shouldRenderFooterAboveSubmit}
+            shouldRenderFooterAboveAlert={shouldRenderFooterAboveAlert}
             shouldPreventDefaultFocusOnPress={shouldPreventDefaultFocusOnPressSubmit}
             sentryLabel={sentryLabel}
             buttonAndFooterContainerStyles={submitButtonAndFooterContainerStyles}

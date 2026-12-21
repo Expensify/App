@@ -1,8 +1,10 @@
-import {cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import {cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import FloatingActionButton from '@components/FloatingActionButton';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useTheme from '@hooks/useTheme';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import colors from '@styles/theme/colors';
 
@@ -27,6 +29,8 @@ jest.mock('@components/ProductTrainingContext', () => ({
 // useResponsiveLayout determines LHB visibility. Mock a wide layout to keep behaviour deterministic.
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
+jest.mock('@hooks/useWindowDimensions', () => jest.fn());
+const mockedUseWindowDimensions = jest.mocked(useWindowDimensions);
 
 let mockUseAnimatedStyleUpdater: () => Record<string, unknown>;
 // Silence react-native-reanimated warnings in Jest
@@ -71,8 +75,9 @@ describe('FloatingActionButton hover', () => {
         jest.clearAllMocks();
     });
 
-    beforeAll(() => {
+    beforeEach(() => {
         mockedUseResponsiveLayout.mockReturnValue({...CONST.NAVIGATION_TESTS.DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE, shouldUseNarrowLayout: false});
+        mockedUseWindowDimensions.mockReturnValue({windowWidth: 1200, windowHeight: 800});
     });
 
     it('changes background color on hover', () => {
@@ -103,5 +108,35 @@ describe('FloatingActionButton hover', () => {
         const animatedContainer = screen.getByTestId('fab-animated-container');
 
         expect(animatedContainer).toBeVisible();
+    });
+
+    it('uses the primary background and hover color after the desktop window becomes short', () => {
+        // Given a tall desktop window with the secondary create button
+        const {result} = renderHook(() => useTheme());
+        const {rerender} = renderFAB();
+        const defaultBackground = mockUseAnimatedStyleUpdater().backgroundColor;
+
+        // When the viewport is resized below the compact navigation breakpoint
+        mockedUseWindowDimensions.mockReturnValue({windowWidth: 1200, windowHeight: 500});
+        rerender(
+            <NavigationContainer>
+                <FloatingActionButton
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                    onPress={onPress}
+                    isActive={false}
+                    accessibilityLabel="fab"
+                    role={CONST.ROLE.BUTTON}
+                />
+            </NavigationContainer>,
+        );
+
+        // Then the create button takes the green primary styling, including its hover state
+        const fab = screen.getByTestId('floating-action-button');
+        expect(mockUseAnimatedStyleUpdater().backgroundColor).toBe(result.current.success);
+        expect(mockUseAnimatedStyleUpdater().backgroundColor).not.toBe(defaultBackground);
+        fireEvent(fab, 'hoverIn');
+        expect(mockUseAnimatedStyleUpdater().backgroundColor).toBe(result.current.successHover);
+        fireEvent.press(fab);
+        expect(onPress).toHaveBeenCalledTimes(1);
     });
 });

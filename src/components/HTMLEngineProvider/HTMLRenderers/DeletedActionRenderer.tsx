@@ -9,11 +9,11 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
 import {View} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 function DeletedActionRenderer({tnode}: CustomRendererProps<TText | TPhrasing>) {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowsLeftRight', 'EyeDisabled', 'Trashcan']);

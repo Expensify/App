@@ -1,4 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
 
@@ -23,8 +23,9 @@ function FixCompanyCardConnectionSkeleton() {
                     horizontalPadding={horizontalPadding}
                     rowHeight={rowHeight}
                 />
-                <SkeletonRect
-                    transform={[{translateX: titleX}, {translateY: (rowHeight - BAR_HEIGHT) / 2}]}
+                <Skeleton.Rect
+                    x={titleX}
+                    y={(rowHeight - BAR_HEIGHT) / 2}
                     width={TITLE_BAR_WIDTH}
                     height={BAR_HEIGHT}
                 />

@@ -24,6 +24,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
+import type {Icon} from '@src/types/onyx/OnyxCommon';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
@@ -41,6 +42,9 @@ type RuleConditionItem = {
 
     /** Further text the search matches on, such as a currency's full name */
     searchableText?: string;
+
+    /** The avatar the row leads with, which a condition listing people has and the others do not */
+    icons?: Icon[];
 };
 
 type RuleConditionListItem = ListItem & {
@@ -49,11 +53,11 @@ type RuleConditionListItem = ListItem & {
 };
 
 type RuleConditionMultiSelectPageProps = {
-    draftValues?: string[];
+    /** Pass null when a previous selection cannot transfer and the user must pick again. */
+    draftValues?: string[] | null;
 
     /** Use radio buttons and an explicit Any option. */
     isSingleSelection?: boolean;
-    shouldAlwaysShowSearch?: boolean;
 
     title: string;
 
@@ -65,15 +69,27 @@ type RuleConditionMultiSelectPageProps = {
 
     items: RuleConditionItem[];
 
+    /**
+     * Maps a saved value onto the value it is listed under now, for a field whose values can be renamed, such as
+     * a tax rate. Defaults to listing a saved value under itself.
+     */
+    resolveValue?: (value: string) => string;
+
     onSave: (values: string[]) => void;
 
     /**
-     * Words a saved value the page has no row for, which defaults to the stored value itself.
+     * Asked before saving, so a page can warn that the picked values clear another field of the rule. Resolving
+     * false leaves the page open with the picks untouched.
+     */
+    confirmSave?: (values: string[]) => Promise<boolean>;
+
+    /**
+     * Builds the row for a saved value the page has no row for, which defaults to the stored value itself.
      *
      * A value can outlive the workspace that named it, such as a card of a feed the workspace no longer has, and
      * a merchant type is labelled from a list rather than named by the workspace at all.
      */
-    getFallbackText?: (value: string) => string;
+    getFallbackItem?: (value: string) => Pick<RuleConditionItem, 'text' | 'alternateText' | 'icons'>;
 
     /** Whether the items are still arriving, which an empty list would otherwise read as none existing */
     isLoading?: boolean;
@@ -90,14 +106,15 @@ const ANY_RULE_CONDITION = 'any';
 function RuleConditionMultiSelectPage({
     draftValues,
     isSingleSelection,
-    shouldAlwaysShowSearch,
     title,
     testID,
     sentryLabel,
     backToRoute,
     items,
+    resolveValue,
     onSave,
-    getFallbackText,
+    confirmSave,
+    getFallbackItem,
     isLoading,
 }: RuleConditionMultiSelectPageProps) {
     const styles = useThemeStyles();
@@ -110,19 +127,21 @@ function RuleConditionMultiSelectPage({
         if (initialValues.length > 1) {
             // Picking a budget must never silently keep one of several previous matches.
             initialValues = [];
-        } else if (initialValues.length === 0) {
+        } else if (initialValues.length === 0 && draftValues !== null) {
             initialValues = [ANY_RULE_CONDITION];
         }
     }
-    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(initialValues, isSingleSelection);
+    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(initialValues, resolveValue, isSingleSelection);
+    const selectedValueSet = new Set(selectedValues);
 
-    const listItems: RuleConditionListItem[] = items.map(({value, text, alternateText, searchableText}) => ({
+    const listItems: RuleConditionListItem[] = items.map(({value, text, alternateText, searchableText, icons}) => ({
         keyForList: value,
         text,
         alternateText,
         searchableText,
+        icons,
         value,
-        isSelected: selectedValues.includes(value),
+        isSelected: selectedValueSet.has(value),
     }));
 
     const listedValues = new Set(listItems.map((item) => item.value));
@@ -134,7 +153,7 @@ function RuleConditionMultiSelectPage({
         if (listedValues.has(value) || (isSingleSelection && !draftValues?.includes(value))) {
             continue;
         }
-        listItems.push({keyForList: value, text: getFallbackText ? getFallbackText(value) : value, value, isSelected: true});
+        listItems.push({keyForList: value, text: value, ...getFallbackItem?.(value), value, isSelected: true});
     }
 
     const filterItem = (item: RuleConditionListItem, searchInput: string) =>
@@ -147,8 +166,9 @@ function RuleConditionMultiSelectPage({
         initialSelectedValues,
     );
 
-    const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem);
-    const anyItem = {keyForList: ANY_RULE_CONDITION, value: ANY_RULE_CONDITION, text: translate('common.any'), isSelected: selectedValues.includes(ANY_RULE_CONDITION)};
+    // Keep the query when clearing a saved value removes its row.
+    const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem, undefined, undefined, 0);
+    const anyItem = {keyForList: ANY_RULE_CONDITION, value: ANY_RULE_CONDITION, text: translate('common.any'), isSelected: selectedValueSet.has(ANY_RULE_CONDITION)};
     const selectableItems = isSingleSelection ? [anyItem, ...filteredItems] : filteredItems;
     const isLoadingOptions = !!isLoading && listItems.length === 0;
     const isSaveDisabled = isLoadingOptions || (isSingleSelection && (selectedValues.length !== 1 || hasUnavailableSelection));
@@ -159,12 +179,26 @@ function RuleConditionMultiSelectPage({
     const goBackToRule = () => Navigation.goBack(backToRoute);
 
     // Clearing every value leaves the rule matching on whatever its other conditions are.
-    const handleSave = () => {
+    const saveSelection = () => {
         if (isSaveDisabled) {
             return;
         }
-        onSave(isSingleSelection ? selectedValues.filter((value) => value !== ANY_RULE_CONDITION) : selectedValues);
-        Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
+        const values = isSingleSelection ? selectedValues.filter((value) => value !== ANY_RULE_CONDITION) : selectedValues;
+        const save = () => {
+            onSave(values);
+            Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
+        };
+        if (!confirmSave) {
+            save();
+            return;
+        }
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        confirmSave(values).then((isConfirmed) => {
+            if (!isConfirmed) {
+                return;
+            }
+            save();
+        });
     };
 
     return (
@@ -189,15 +223,11 @@ function RuleConditionMultiSelectPage({
                 onSelectRow={toggleItem}
                 onSelectionButtonPress={toggleItem}
                 onSelectAll={!isSingleSelection && filteredItems.length > 0 ? toggleSelectAll : undefined}
-                textInputOptions={
-                    shouldAlwaysShowSearch || sortedItems.length >= CONST.STANDARD_LIST_ITEM_LIMIT
-                        ? {
-                              value: inputValue,
-                              label: translate('common.search'),
-                              onChangeText: setInputValue,
-                          }
-                        : undefined
-                }
+                textInputOptions={{
+                    value: inputValue,
+                    label: translate('common.search'),
+                    onChangeText: setInputValue,
+                }}
                 style={{
                     listHeaderWrapperStyle: [styles.pt5, styles.pb2],
                     listHeaderSelectAllTextStyle: [styles.textLabelSupporting],
@@ -228,7 +258,7 @@ function RuleConditionMultiSelectPage({
                         isAlertVisible={hasUnavailableSelection}
                         message={hasUnavailableSelection ? translate('common.error.fieldRequired') : undefined}
                         isDisabled={isSaveDisabled}
-                        onSubmit={handleSave}
+                        onSubmit={saveSelection}
                         enabledWhenOffline
                         containerStyles={[styles.flexReset, styles.flexGrow0, styles.flexShrink0, styles.flexBasisAuto]}
                     />

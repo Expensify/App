@@ -40,7 +40,7 @@ function FlagForReviewRuleCategoryPageBase({policyID, ruleID}: FlagForReviewRule
     const styles = useThemeStyles();
 
     const [storedDraft] = useOnyx(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM);
-    const {areRulesLoading, haveRulesLoaded} = useRulesPrefetch(!!ruleID);
+    const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed} = useRulesPrefetch(policyID, !!ruleID);
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`);
 
     const {
@@ -74,14 +74,14 @@ function FlagForReviewRuleCategoryPageBase({policyID, ruleID}: FlagForReviewRule
     let content: React.ReactNode;
     if (!areCategoriesEnabled) {
         content = <RuleCategoriesDisabledEmptyState policyID={policyID} />;
+    } else if (hasRulesFetchFailed || (ruleID && !conditions && !haveRulesLoaded && !areRulesLoading)) {
+        content = <CategoryFlagLimitsLoadError policyID={policyID} />;
     } else if (arePolicyCategoriesLoading || areRulesLoading) {
         content = (
             <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                 <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
             </View>
         );
-    } else if (ruleID && !conditions && !haveRulesLoaded) {
-        content = <CategoryFlagLimitsLoadError />;
     } else {
         content = (
             <RuleSelectionBase.Picker
@@ -104,7 +104,7 @@ function FlagForReviewRuleCategoryPageBase({policyID, ruleID}: FlagForReviewRule
             shouldBeBlocked={
                 !canWriteRules ||
                 usesLegacyFlagLimitEditor(ruleID, policyCategories, conditions) ||
-                (!!ruleID && ((!conditions && haveRulesLoaded) || (!!rule?.pendingAction && !rule.errors)))
+                (!!ruleID && ((!conditions && haveRulesLoaded && !areRulesLoading) || (!!rule?.pendingAction && !rule.errors)))
             }
         >
             <RuleSelectionBase

@@ -45,9 +45,11 @@ function AddTagToMatchPage({route}: AddTagToMatchPageProps) {
 
     const isDailyBudget = !!form && 'dailyBudgetToMatch' in form && !!form.dailyBudgetToMatch;
     const savedBudgetTagLevel = form && 'budgetTagLevel' in form ? form.budgetTagLevel : undefined;
+    const shouldReselectBudgetTag = isDailyBudget && !savedBudgetTagLevel && !!form?.tagsToMatch?.length;
     const savedTags = isDailyBudget === !!savedBudgetTagLevel ? (form?.tagsToMatch ?? []) : [];
     const savedTagLevel = isDailyBudget ? savedBudgetTagLevel : undefined;
     const draftValues = savedTags.map((name) => getTagOptionValue(name, savedTagLevel));
+    const draftValueSet = new Set(draftValues);
 
     // Ordinary tags share a row for the same name. Daily budgets match the exact tag in one list.
     const options = new Map<string, TagOption>();
@@ -60,7 +62,7 @@ function AddTagToMatchPage({route}: AddTagToMatchPageProps) {
             const value = getTagOptionValue(tagName, tagLevel);
             const isPendingBudgetTag = isDailyBudget && (tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || !!tag.pendingFields?.name);
             const isUnavailable = !tag.enabled || tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || isPendingBudgetTag;
-            if (options.has(value) || (isUnavailable && !draftValues.includes(value))) {
+            if (options.has(value) || (isUnavailable && !draftValueSet.has(value))) {
                 continue;
             }
             const text = isDailyBudget ? Str.htmlDecode(tagName) : getCleanedTagName(tagName);
@@ -88,9 +90,8 @@ function AddTagToMatchPage({route}: AddTagToMatchPageProps) {
 
     return (
         <RuleConditionMultiSelectPage
-            draftValues={draftValues}
+            draftValues={shouldReselectBudgetTag ? null : draftValues}
             isSingleSelection={isDailyBudget}
-            shouldAlwaysShowSearch
             title={translate('common.tag')}
             testID="AddTagToMatchPage"
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.TAG_TO_MATCH_SAVE}
