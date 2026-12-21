@@ -3689,6 +3689,14 @@ const translations = {
                 heading: 'Approved to pay worldwide',
                 description: 'Pay members wherever they are.',
             },
+            setupInProgress: {
+                heading: 'Setup is already in progress',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>${name} is setting up the account ending in ${lastFourDigits}. Can't reach ${firstName}? <concierge-link>Chat with Concierge</concierge-link>.</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>Another admin is setting up the account ending in ${lastFourDigits}. Need help? <concierge-link>Chat with Concierge</concierge-link>.</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `Message ${firstName}`,
+            },
             unsupportedIndustry: {
                 heading: "This industry isn't supported",
                 description: "Our payments partner doesn't usually support this industry. Chat with Concierge and we'll ask if an exception is possible.",

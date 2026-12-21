@@ -47,6 +47,7 @@ import {getKeptSourceOfFunds, SOURCE_OF_FUNDS_PAGE_KEY} from './forms/requiremen
 import getWiseBusinessOnboardingPrefill, {getMissingPrefill, WISE_BUSINESS_ACCOUNT_KEYS} from './getWiseBusinessOnboardingPrefill';
 import getWiseOnboardingForm, {getFieldOverNewFileLimit, getFirstUnansweredRequirementPageKey, getOnboardingStep, getRoutePageKey} from './getWiseOnboardingForm';
 import {getStringList} from './kycRequirementAttributes';
+import WiseSetupInProgressContent from './WiseSetupInProgressContent';
 import WiseUnsupportedIndustryContent from './WiseUnsupportedIndustryContent';
 
 type WiseBusinessOnboardingPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_BUSINESS_ONBOARDING>;
@@ -314,6 +315,26 @@ function WiseBusinessOnboardingPage({route}: WiseBusinessOnboardingPageProps) {
 
     if (!isEligible) {
         return <NotFoundPage onBackButtonPress={goBackToIntro} />;
+    }
+
+    const sharedOnboardingAccountID = isBusinessAccountForThisBank ? businessAccount?.data?.wise?.sharedOnboardingAccountID : undefined;
+    if (sharedOnboardingAccountID) {
+        return (
+            <ScreenWrapper
+                testID="WiseBusinessOnboardingPage"
+                includeSafeAreaPaddingBottom
+            >
+                <Header>
+                    <Header.BackButton onPress={goBackToIntro} />
+                    <Header.Title title={translate('walletPage.wiseGlobalReimbursementsIntro.headerTitle')} />
+                </Header>
+                <WiseSetupInProgressContent
+                    bankAccountID={bankAccountID}
+                    adminAccountID={sharedOnboardingAccountID}
+                    onDone={goBackToIntro}
+                />
+            </ScreenWrapper>
+        );
     }
 
     if (shouldShowUnsupportedIndustry) {

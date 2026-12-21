@@ -3564,6 +3564,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Concierge とチャットする',
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
+            setupInProgress: {
+                heading: '設定はすでに進行中です',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>${name} さんが末尾 ${lastFourDigits} の口座を設定しています。${firstName} さんに連絡が取れない場合は、<concierge-link>Concierge にチャットでお問い合わせください</concierge-link>。</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>別の管理者が末尾 ${lastFourDigits} の口座を設定しています。お困りの場合は、<concierge-link>Concierge にチャットでお問い合わせください</concierge-link>。</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `${firstName} さんにメッセージを送る`,
+            },
             unsupportedIndustry: {
                 heading: 'この業種には対応していません',
                 description: '当社の決済パートナーは通常、この業種には対応していません。Concierge にチャットでお問い合わせいただければ、例外対応が可能かどうか確認いたします。',

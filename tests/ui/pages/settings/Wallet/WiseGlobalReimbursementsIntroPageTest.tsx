@@ -15,6 +15,7 @@ import SCREENS from '@src/SCREENS';
 import type {BankAccount, DismissedProductTraining} from '@src/types/onyx';
 import type {BankAccountAdditionalData} from '@src/types/onyx/BankAccount';
 
+import type ReactNative from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
@@ -25,8 +26,15 @@ import * as TestHelper from '../../../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
 
 const BANK_ACCOUNT_ID = 9053192;
+const OTHER_ADMIN_ACCOUNT_ID = 4471;
 const PRIMARY_BUTTON_TEST_ID = 'confirmation-primary-button';
 
+jest.mock('@components/RenderHTML', () => {
+    const ReactMock = jest.requireActual<typeof React>('react');
+    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
+
+    return ({html}: {html: string}) => ReactMock.createElement(Text, null, html);
+});
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet'));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 
@@ -111,6 +119,40 @@ describe('WiseGlobalReimbursementsIntroPage', () => {
 
         // Then the button names what it does, and it opens the page where the admin left off, or the onboarding's first page for a new setup
         expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`${pageSuffix}$`)));
+    });
+
+    it('names the admin who is already setting up the shared bank account instead of offering the setup', async () => {
+        // Given a shared bank account whose business details name the admin setting up their own copy of it
+        jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ADMIN_ACCOUNT_ID]: {accountID: OTHER_ADMIN_ACCOUNT_ID, displayName: 'Sam Carter', firstName: 'Sam'}});
+            await Onyx.set(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {achData: {bankAccountID: BANK_ACCOUNT_ID, wise: {sharedOnboardingAccountID: OTHER_ADMIN_ACCOUNT_ID}}});
+        });
+
+        // When its intro opens
+        await renderPage(createBusinessBankAccount(undefined, undefined));
+
+        // Then the admin is told the setup is in progress and can message that admin or leave, since a second setup would be refused
+        expect(screen.getByText('walletPage.wiseOnboarding.setupInProgress.heading')).toBeOnTheScreen();
+        expect(screen.getByText('walletPage.wiseOnboarding.setupInProgress.description')).toBeOnTheScreen();
+        expect(screen.getByText('walletPage.wiseOnboarding.setupInProgress.messageAdmin')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseGlobalReimbursementsIntro.getStarted')).not.toBeOnTheScreen();
+        fireEvent.press(screen.getByTestId(PRIMARY_BUTTON_TEST_ID));
+        expect(Navigation.goBack).toHaveBeenCalledWith('settings/wallet');
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('keeps offering the setup when the business details read is for another bank account', async () => {
+        // Given business details left on the device by another bank account that an admin is already setting up
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {achData: {bankAccountID: BANK_ACCOUNT_ID + 1, wise: {sharedOnboardingAccountID: OTHER_ADMIN_ACCOUNT_ID}}});
+        });
+
+        // When the intro opens for a bank account nobody is setting up
+        await renderPage(createBusinessBankAccount(undefined, undefined));
+
+        // Then it offers the setup, since the other account's details say nothing about this one
+        expect(screen.getByTestId(PRIMARY_BUTTON_TEST_ID)).toHaveTextContent('walletPage.wiseGlobalReimbursementsIntro.getStarted');
     });
 
     it.each([

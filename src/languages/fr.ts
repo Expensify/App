@@ -3613,6 +3613,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Discuter avec Concierge',
             },
             approved: {title: 'Compte approuvé', heading: 'Approuvé pour être payé dans le monde entier', description: "Payez les membres où qu'ils soient."},
+            setupInProgress: {
+                heading: 'La configuration est déjà en cours',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>${name} configure le compte se terminant par ${lastFourDigits}. Impossible de joindre ${firstName} ? <concierge-link>Discutez avec Concierge</concierge-link>.</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>Un autre administrateur configure le compte se terminant par ${lastFourDigits}. Besoin d’aide ? <concierge-link>Discutez avec Concierge</concierge-link>.</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `Envoyer un message à ${firstName}`,
+            },
             unsupportedIndustry: {
                 heading: 'Ce secteur n’est pas pris en charge',
                 description:
