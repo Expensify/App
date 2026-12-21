@@ -5,13 +5,15 @@
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 
 import blurActiveElement from '@libs/Accessibility/blurActiveElement';
-import {exitExpenseTableEdit, removeExpenseTableEditDrafts, waitForExpenseTableEditDrafts} from '@libs/actions/ExpenseTableEdit';
+import {exitExpenseTableEdit, waitForExpenseTableEditDrafts} from '@libs/actions/ExpenseTableEdit';
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import {markInFlightSearchRequestsStale} from '@libs/actions/Search';
+import {getExpenseTableEditChanges, getExpenseTableEditChangesError} from '@libs/ExpenseTableEditDraftUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Growl from '@libs/Growl';
 import Log from '@libs/Log';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
+import showInlineEditError from '@libs/showInlineEditError';
 
 import {withSnapshotReportActions, withSnapshotReports, withSnapshotTransactions} from '@pages/Search/SearchEditMultiple/SearchEditMultipleUtils';
 
@@ -102,7 +104,7 @@ function useSaveExpenseTableEdit() {
             } else if (sourceHash !== undefined && snapshotDataByHash.get(sourceHash)?.[transactionKey]) {
                 snapshotHash = sourceHash;
             } else if (!allTransactions?.[transactionKey]) {
-                // An expense only live Onyx holds is saved without a snapshot row to update. One found nowhere keeps its draft.
+                // An expense only live Onyx holds is saved without a snapshot row to update. One found nowhere can't be saved.
                 missingTransactionIDs.push(transactionID);
                 continue;
             }
@@ -150,41 +152,40 @@ function useSaveExpenseTableEdit() {
             return;
         }
         isSavingRef.current = true;
-        // Blurring runs the focused editor's blur cleanup, which can revert an invalid value, so wait for that write before reading the drafts.
+        // Blurring runs the focused editor's blur cleanup, so wait for that write before reading the drafts.
         blurActiveElement();
-        let sentTransactionIDs: string[] = [];
-        let missingTransactionIDs: string[] = [];
         try {
             await waitForExpenseTableEditDrafts();
             const tableEdit = await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT);
-            // A cell changed back to its original leaves an empty row behind.
-            const changesByTransactionID = Object.fromEntries(Object.entries(tableEdit?.drafts ?? {}).filter(([, changes]) => Object.keys(changes).length > 0));
-            if (Object.keys(changesByTransactionID).length > 0) {
-                const result = await commit(changesByTransactionID, tableEdit?.snapshotHashes);
-                missingTransactionIDs = result.missingTransactionIDs;
-                const missing = new Set(missingTransactionIDs);
-                sentTransactionIDs = Object.keys(changesByTransactionID).filter((transactionID) => !missing.has(transactionID));
-                // Only the expenses that were sent count. One whose draft matches its current value sends nothing.
-                const expenseCount = result.updatedTransactionIDs.length;
-                if (expenseCount > 0) {
-                    Growl.success({bodyText: translate('tableEditMode.expensesUpdated', {count: expenseCount}), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
-                }
+            const changesByTransactionID = getExpenseTableEditChanges(tableEdit?.drafts);
+            // Blur keeps an invalid value in its cell, and a reload restores it with no blur at all. Edit mode stays open to fix it.
+            const error = getExpenseTableEditChangesError(translate, changesByTransactionID);
+            if (error) {
+                showInlineEditError(error);
+                return;
+            }
+            // Save takes the drafts and ends the session before its first slow read. A Discard, a new session or typing
+            // during the save then can't change what it sends, and nothing it does afterwards can touch a newer session.
+            exitExpenseTableEdit();
+            if (Object.keys(changesByTransactionID).length === 0) {
+                return;
+            }
+            const {updatedTransactionIDs, missingTransactionIDs} = await commit(changesByTransactionID, tableEdit?.snapshotHashes);
+            // Only the expenses that were sent count. One whose draft matches its current value sends nothing.
+            if (updatedTransactionIDs.length > 0) {
+                Growl.success({bodyText: translate('tableEditMode.expensesUpdated', {count: updatedTransactionIDs.length}), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+            }
+            if (missingTransactionIDs.length > 0) {
+                // Their cached search results were evicted when storage filled up, so there is nothing to build the update from.
+                Log.warn('[useSaveExpenseTableEdit] Could not save drafts of expenses not found in Onyx', {missingTransactionIDs});
+                Growl.error({bodyText: translate('common.genericErrorMessage'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
             }
         } catch (error) {
             Log.warn('[useSaveExpenseTableEdit] Save failed', {message: String(error)});
-            // The drafts stay, so the user can retry.
             Growl.error({bodyText: translate('common.genericErrorMessage'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
-            return;
         } finally {
             isSavingRef.current = false;
         }
-        if (missingTransactionIDs.length > 0) {
-            // Their snapshots were evicted from storage. Edit mode stays with only these drafts, so they save once a search loads those expenses again.
-            Log.warn('[useSaveExpenseTableEdit] Kept drafts of expenses not found in Onyx', {missingTransactionIDs});
-            removeExpenseTableEditDrafts(sentTransactionIDs);
-            return;
-        }
-        exitExpenseTableEdit();
     };
 }
 

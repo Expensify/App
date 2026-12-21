@@ -4,9 +4,10 @@ import type EditableCell from '@components/EditableCell/EditableCell';
 import type TextInput from '@components/TextInput';
 import MerchantOrDescriptionCell from '@components/TransactionItemRow/DataCells/MerchantCell';
 
-import {startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
+import {flushExpenseTableEditDrafts, startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
 import showInlineEditError from '@libs/showInlineEditError';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {PressableProps, TextInputProps, TextProps} from 'react-native';
@@ -180,5 +181,32 @@ describe('table edit mode merchant cell', () => {
         // Then the cell goes back to the old merchant and no change is drafted, because an empty merchant is never allowed
         expect(screen.getByLabelText('common.merchant').props.value).toBe('Coffee shop');
         expect((await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.drafts?.['transaction-1']?.merchant).toBeUndefined();
+    });
+
+    it('keeps an invalid merchant in the cell and shows its error when the cell is left', async () => {
+        // Given a drafting merchant cell
+        render(
+            <MerchantOrDescriptionCell
+                merchantOrDescription="Coffee shop"
+                shouldShowTooltip={false}
+                canEdit
+                onSave={jest.fn()}
+                draftTransactionID="transaction-1"
+            />,
+        );
+        const input = screen.getByLabelText('common.merchant');
+
+        // When the user types a merchant past the limit and leaves the cell
+        const tooLongMerchant = 'M'.repeat(CONST.MERCHANT_NAME_MAX_BYTES + 1);
+        fireEvent.changeText(input, tooLongMerchant);
+        fireEvent(input, 'blur');
+        await waitForBatchedUpdates();
+
+        // Then the error shows and the typed merchant stays, like inline edit, so the user can fix it instead of retyping it
+        expect(showInlineEditError).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('common.merchant').props.value).toBe(tooLongMerchant);
+        flushExpenseTableEditDrafts();
+        await waitForBatchedUpdates();
+        expect((await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.drafts?.['transaction-1']?.merchant).toBe(tooLongMerchant);
     });
 });

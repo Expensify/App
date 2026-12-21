@@ -5,9 +5,10 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import useSaveExpenseTableEdit from '@hooks/useSaveExpenseTableEdit';
 
 import blurActiveElement from '@libs/Accessibility/blurActiveElement';
-import {setExpenseTableEditDraft} from '@libs/actions/ExpenseTableEdit';
+import {flushExpenseTableEditDrafts, setExpenseTableEditDraft, startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import Growl from '@libs/Growl';
+import showInlineEditError from '@libs/showInlineEditError';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -19,6 +20,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Accessibility/blurActiveElement', () => jest.fn());
+jest.mock('@libs/showInlineEditError', () => jest.fn());
 jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn(), success: jest.fn()}}));
 jest.mock('@libs/actions/IOU/BulkEdit', () => ({updateMultipleMoneyRequests: jest.fn()}));
 
@@ -121,7 +123,7 @@ describe('useSaveExpenseTableEdit', () => {
         expect(updateMultipleMoneyRequests).toHaveBeenCalledTimes(1);
     });
 
-    it('stays in edit mode with the drafts when the save fails', async () => {
+    it('shows an error and leaves edit mode when building the update fails', async () => {
         // Given a save that throws
         await startWithDrafts({expense1: {merchant: 'Bakery'}});
         jest.mocked(updateMultipleMoneyRequests).mockImplementationOnce(() => {
@@ -132,10 +134,10 @@ describe('useSaveExpenseTableEdit', () => {
         // When the user saves
         await act(() => result.current());
 
-        // Then an error toast shows, and the user can retry because edit mode and its draft are kept
+        // Then an error toast shows, and edit mode doesn't come back, because a pressed Save never returns to editing
         expect(Growl.error).toHaveBeenCalledTimes(1);
         expect(Growl.success).not.toHaveBeenCalled();
-        expect(await getTableEdit()).toEqual(expect.objectContaining({isActive: true, drafts: {expense1: {merchant: 'Bakery'}}}));
+        expect(await getTableEdit()).toBeUndefined();
     });
 
     it('saves an expense a sort moved off the loaded page, from the snapshot it was edited in', async () => {
@@ -160,7 +162,7 @@ describe('useSaveExpenseTableEdit', () => {
         expect(await getTableEdit()).toBeUndefined();
     });
 
-    it('keeps edit mode with only the drafts of expenses it could not find', async () => {
+    it('saves what it can and shows an error for an expense it could not find', async () => {
         // Given expense2's snapshot is gone from storage and Onyx has no copy of it
         mockCurrentSnapshotData = buildSnapshotData(['expense1']);
         await startWithDrafts({expense1: {merchant: 'Bakery'}, expense2: {merchant: 'Florist'}}, {expense1: CURRENT_HASH, expense2: SORTED_AWAY_HASH});
@@ -169,11 +171,12 @@ describe('useSaveExpenseTableEdit', () => {
         // When the user saves
         await act(() => result.current());
 
-        // Then only expense1 is sent and counted, and expense2's draft stays so it can be saved once a search loads it again
+        // Then expense1 is sent and counted, an error shows for expense2, and edit mode doesn't come back
         expect(updateMultipleMoneyRequests).toHaveBeenCalledTimes(1);
         expect(getSentChanges()).toEqual({expense1: {merchant: 'Bakery'}});
         expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: '1 expense updated'}));
-        expect(await getTableEdit()).toEqual({isActive: true, drafts: {expense2: {merchant: 'Florist'}}, snapshotHashes: {expense2: SORTED_AWAY_HASH}});
+        expect(Growl.error).toHaveBeenCalledTimes(1);
+        expect(await getTableEdit()).toBeUndefined();
     });
 
     it('counts only the expenses an update was sent for', async () => {
@@ -187,5 +190,64 @@ describe('useSaveExpenseTableEdit', () => {
 
         // Then the toast counts one expense
         expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: '1 expense updated'}));
+    });
+
+    it('leaves a session the user started while the save was still running alone', async () => {
+        // Given a save that is still sending when the user starts a new edit session and drafts another merchant, as after a Discard during the save
+        await startWithDrafts({expense1: {merchant: 'Bakery'}});
+        jest.mocked(updateMultipleMoneyRequests).mockImplementationOnce(({changesByTransactionID}) => {
+            startExpenseTableEdit(CURRENT_HASH);
+            setExpenseTableEditDraft('expense2', 'merchant', 'Florist', CURRENT_HASH);
+            flushExpenseTableEditDrafts();
+            return Object.keys(changesByTransactionID ?? {});
+        });
+        const {result} = renderSave();
+
+        // When the first save finishes
+        await act(() => result.current());
+        await waitForBatchedUpdates();
+
+        // Then it sent only its own draft, and the new session keeps edit mode and its draft
+        expect(getSentChanges()).toEqual({expense1: {merchant: 'Bakery'}});
+        expect(await getTableEdit()).toEqual(expect.objectContaining({isActive: true, queryHash: CURRENT_HASH, drafts: {expense2: {merchant: 'Florist'}}}));
+    });
+
+    it('cleans up drafts the way blur does before sending them', async () => {
+        // Given a merchant restored after a reload with spaces around it, which its editor never blurred to trim
+        await startWithDrafts({expense1: {merchant: '  Bakery '}});
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then the merchant is sent trimmed
+        expect(getSentChanges()).toEqual({expense1: {merchant: 'Bakery'}});
+    });
+
+    it('sends nothing and stays in edit mode while a draft is invalid', async () => {
+        // Given a valid draft and a merchant past the limit, restored after a reload, so no blur showed its error
+        const tooLongMerchant = 'M'.repeat(CONST.MERCHANT_NAME_MAX_BYTES + 1);
+        await startWithDrafts({expense1: {merchant: 'Bakery'}, expense2: {merchant: tooLongMerchant}});
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then the error shows, nothing is sent, and both drafts stay so the user can fix the invalid one
+        expect(showInlineEditError).toHaveBeenCalledTimes(1);
+        expect(updateMultipleMoneyRequests).not.toHaveBeenCalled();
+        expect(await getTableEdit()).toEqual(expect.objectContaining({isActive: true, drafts: {expense1: {merchant: 'Bakery'}, expense2: {merchant: tooLongMerchant}}}));
+    });
+
+    it('leaves an emptied merchant unchanged, as its blur does', async () => {
+        // Given a merchant emptied and restored after a reload, so its blur never put the old merchant back
+        await startWithDrafts({expense1: {merchant: ' '}, expense2: {merchant: 'Bakery'}});
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then only the other expense is sent, because edit mode never clears a merchant
+        expect(getSentChanges()).toEqual({expense2: {merchant: 'Bakery'}});
     });
 });

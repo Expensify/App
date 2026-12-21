@@ -11,12 +11,12 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {EXPENSE_DRAFT_FIELD} from '@libs/actions/ExpenseTableEdit';
+import {getMerchantOrDescriptionDraftError, normalizeMerchantOrDescription} from '@libs/ExpenseTableEditDraftUtils';
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
-import isValidMoneyRequestDescription, {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
 import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
-import {getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
 
 import variables from '@styles/variables';
 
@@ -65,14 +65,9 @@ function useEditableValue(merchantOrDescription: string, isDescription: boolean 
     return {editableValue, accountIDToName};
 }
 
-// Match the save action's cleanup so whitespace-only edits do not send updates.
-function getNormalizedValue(value: string, isDescription: boolean | undefined) {
-    return isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim();
-}
-
 /** Inline edit and table edit mode must agree on whether a value changed */
 function isSameNormalizedValue(value: string, originalValue: string, isDescription: boolean | undefined) {
-    return getNormalizedValue(value, isDescription) === getNormalizedValue(originalValue, isDescription);
+    return normalizeMerchantOrDescription(value, isDescription) === normalizeMerchantOrDescription(originalValue, isDescription);
 }
 
 function MerchantOrDescriptionInput({isDescription, value, onChangeText, onBlur, onSubmitEditing, onFocus, onCancel, autoFocus}: MerchantOrDescriptionInputProps) {
@@ -155,7 +150,7 @@ function InlineMerchantOrDescriptionCell({merchantOrDescription, shouldShowToolt
                       showInlineEditError(translate('iou.error.descriptionTooLong'));
                       return false;
                   }
-                  return onSave(getNormalizedValue(value, isDescription));
+                  return onSave(normalizeMerchantOrDescription(value, isDescription));
               }
             : undefined,
         (value, originalValue) => isSameNormalizedValue(value, originalValue, isDescription),
@@ -220,15 +215,18 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, t
         if (draft.value === editableValue) {
             return;
         }
-        const value = getNormalizedValue(draft.value, isDescription);
+        const value = normalizeMerchantOrDescription(draft.value, isDescription);
         // Edit mode never clears a merchant, even on unreported expenses that can have none.
         if (!isDescription && !value) {
             draft.setValue(editableValue);
             return;
         }
-        const error = isDescription ? getInlineDescriptionErrorMessage(translate, value) : getInlineMerchantErrorMessage(translate, value, true);
-        showInlineEditError(error);
-        draft.setValue(error ? editableValue : value);
+        const error = getMerchantOrDescriptionDraftError(translate, value, isDescription);
+        if (error) {
+            showInlineEditError(error);
+            return;
+        }
+        draft.setValue(value);
     };
 
     return (

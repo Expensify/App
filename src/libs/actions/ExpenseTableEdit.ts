@@ -55,12 +55,6 @@ function exitExpenseTableEdit() {
     Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, null);
 }
 
-/** Drops the drafts of the given expenses and keeps edit mode, after a Save that couldn't send every draft */
-function removeExpenseTableEditDrafts(transactionIDs: string[]) {
-    const removed = Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, null]));
-    Onyx.merge(ONYXKEYS.EXPENSE_TABLE_EDIT, {drafts: removed, snapshotHashes: removed});
-}
-
 /** Null drops the draft, when the cell is back to its original value. The write is debounced, see waitForExpenseTableEditDrafts. */
 function setExpenseTableEditDraft(transactionID: string, field: keyof ExpenseTableEditDraft, value: string | null, snapshotHash: number) {
     pendingDrafts = {...pendingDrafts, [transactionID]: {...pendingDrafts[transactionID], [field]: value}};
@@ -82,4 +76,4 @@ function waitForExpenseTableEditDrafts(): Promise<void> {
     return Onyx.merge(ONYXKEYS.EXPENSE_TABLE_EDIT, {});
 }
 
-export {EXPENSE_DRAFT_FIELD, exitExpenseTableEdit, flushExpenseTableEditDrafts, removeExpenseTableEditDrafts, setExpenseTableEditDraft, startExpenseTableEdit, waitForExpenseTableEditDrafts};
+export {EXPENSE_DRAFT_FIELD, exitExpenseTableEdit, flushExpenseTableEditDrafts, setExpenseTableEditDraft, startExpenseTableEdit, waitForExpenseTableEditDrafts};
