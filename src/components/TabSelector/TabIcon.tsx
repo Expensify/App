@@ -23,12 +23,7 @@ type TabIconProps = {
 function TabIcon({icon, activeOpacity = 0, inactiveOpacity = 1}: TabIconProps) {
     const theme = useTheme();
     return (
-        // The tab names itself, so the icon must not show up as a separate unnamed element next to it
-        <View
-            accessible={false}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-        >
+        <View>
             {!!icon && (
                 <>
                     <Animated.View style={{opacity: inactiveOpacity}}>

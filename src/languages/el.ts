@@ -12938,6 +12938,7 @@ ${reportName}`,
         message: 'Μήνυμα',
         error: 'Σφάλμα',
         chatDetails: (chatName: string) => `Λεπτομέρειες ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Περισσότερες επιλογές για ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Διαγραμμένη αναφορά',

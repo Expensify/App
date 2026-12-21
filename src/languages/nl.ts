@@ -12659,6 +12659,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         message: 'Bericht',
         error: 'Fout',
         chatDetails: (chatName: string) => `Details van ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Meer opties voor ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Verwijderd rapport',

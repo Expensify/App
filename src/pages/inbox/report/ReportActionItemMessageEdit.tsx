@@ -352,6 +352,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                                 }
                             }}
                             autoFocus={!shouldUseNarrowLayout}
+                            accessibilityLabel={translate('accessibilityHints.message')}
                             onChangeText={updateDraft} // Debounced saveDraftComment
                             onKeyPress={triggerSaveOrCancel}
                             value={draft}

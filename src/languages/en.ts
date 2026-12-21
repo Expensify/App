@@ -13146,6 +13146,8 @@ const translations = {
         chatWelcomeMessage: 'Chat welcome message',
         // @context Screen reader label of the avatar at the top of a chat, which opens that chat's details page. chatName is the chat's name, such as a person, room or workspace.
         chatDetails: (chatName: string) => `${chatName} details`,
+        // @context Screen reader label of the arrow half of a split button that opens more options for the main button. buttonText is the main button's text, such as Submit.
+        moreButtonOptions: (buttonText: string) => `More options for ${buttonText}`,
         navigatesToChat: 'Navigates to a chat',
         newMessageLineIndicator: 'New message line indicator',
         chatMessage: 'Chat message',

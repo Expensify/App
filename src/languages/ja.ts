@@ -12492,6 +12492,7 @@ ${reportName}`,
         message: 'メッセージ',
         error: 'エラー',
         chatDetails: (chatName: string) => `${chatName}の詳細`,
+        moreButtonOptions: (buttonText: string) => `${buttonText} のその他のオプション`,
     },
     parentReportAction: {
         deletedReport: '削除されたレポート',

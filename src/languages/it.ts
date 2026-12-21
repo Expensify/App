@@ -12682,6 +12682,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         message: 'Messaggio',
         error: 'Errore',
         chatDetails: (chatName: string) => `Dettagli ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Altre opzioni per ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Report eliminato',

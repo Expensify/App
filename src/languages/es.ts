@@ -13080,6 +13080,7 @@ ${reportName}`,
         message: 'Mensaje',
         error: 'Error',
         chatDetails: (chatName: string) => `Detalles de ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Más opciones para ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Informe eliminado',

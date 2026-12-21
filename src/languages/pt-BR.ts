@@ -12663,6 +12663,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         message: 'Mensagem',
         error: 'Erro',
         chatDetails: (chatName: string) => `Detalhes de ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Mais opções para ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Relatório excluído',

@@ -12754,6 +12754,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         message: 'Nachricht',
         error: 'Fehler',
         chatDetails: (chatName: string) => `${chatName}-Details`,
+        moreButtonOptions: (buttonText: string) => `Weitere Optionen für ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Gelöschter Bericht',

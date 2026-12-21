@@ -12157,6 +12157,7 @@ ${reportName}`,
         message: '消息',
         error: '错误',
         chatDetails: (chatName: string) => `${chatName} 详情`,
+        moreButtonOptions: (buttonText: string) => `${buttonText} 的更多选项`,
     },
     parentReportAction: {
         deletedReport: '已删除的报告',

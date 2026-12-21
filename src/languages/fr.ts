@@ -12779,6 +12779,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         message: 'Message',
         error: 'Erreur',
         chatDetails: (chatName: string) => `Détails de ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Plus d’options pour ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Note de frais supprimée',

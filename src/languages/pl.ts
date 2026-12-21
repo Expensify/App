@@ -12771,6 +12771,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         message: 'Wiadomość',
         error: 'Błąd',
         chatDetails: (chatName: string) => `Szczegóły: ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Więcej opcji dla ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Usunięty raport',

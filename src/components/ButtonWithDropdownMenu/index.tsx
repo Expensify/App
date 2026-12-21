@@ -119,6 +119,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const {isSmallScreenWidth} = useResponsiveLayout();
     const dropdownButtonRef = mergeRefs(buttonRef, isSplitButton ? undefined : dropdownAnchor);
     const selectedItem = options.at(selectedItemIndex) ?? options.at(0);
+    const buttonText = customText ?? selectedItem?.text ?? '';
     const areAllOptionsDisabled = options.every((option) => option.disabled);
     const innerStyleDropButton = StyleUtils.getDropDownButtonHeight(size);
     const isButtonSizeLarge = size === CONST.BUTTON_SIZE.LARGE;
@@ -240,7 +241,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                         )}
                         {secondLineText ? (
                             <DoubleLineButtonText
-                                primaryText={customText ?? selectedItem?.text ?? ''}
+                                primaryText={buttonText}
                                 primaryTextStyle={[
                                     isTextTooLong && shouldUseShortForm ? {...styles.textExtraSmall, ...styles.textBold} : {},
                                     !!splitButtonIcon && styles.textAlignLeft,
@@ -249,9 +250,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                                 secondLineText={secondLineText}
                             />
                         ) : (
-                            <Button.Text style={[isTextTooLong && shouldUseShortForm ? {...styles.textExtraSmall, ...styles.textBold} : {}]}>
-                                {customText ?? selectedItem?.text ?? ''}
-                            </Button.Text>
+                            <Button.Text style={[isTextTooLong && shouldUseShortForm ? {...styles.textExtraSmall, ...styles.textBold} : {}]}>{buttonText}</Button.Text>
                         )}
                         {!isSplitButton && !isLoading && options?.length > 0 && (
                             <Button.Icon
@@ -268,7 +267,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                             ref={dropdownAnchor}
                             variant={variant}
                             isDisabled={isDisabled}
-                            accessibilityLabel={translate('common.more')}
+                            accessibilityLabel={buttonText ? translate('accessibilityHints.moreButtonOptions', buttonText) : translate('common.more')}
                             accessibilityState={{expanded: isMenuVisible}}
                             stayNormalOnDisable={stayNormalOnDisable}
                             style={[styles.pl0]}
