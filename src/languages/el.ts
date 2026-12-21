@@ -38,9 +38,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
+        createBill: 'Δημιουργία λογαριασμού',
+        vendorEmail: 'Email προμηθευτή',
+        createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
-        dateSegments: {year: 'Έτος', month: 'Μήνας', day: 'Ημέρα'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -59,6 +61,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Το πρόγραμμα περιήγησής σας δεν υποστηρίζει WebGL. Παρακαλούμε ενεργοποιήστε το ή αλλάξτε πρόγραμμα περιήγησης.',
         webAssemblyNotSupported: 'Το WebAssembly δεν είναι διαθέσιμο στο πρόγραμμα περιήγησής σας. Δοκιμάστε άλλο πρόγραμμα περιήγησης για να δείτε τα γραφήματα.',
         chartFailedToLoad: 'Δεν ήταν δυνατή η φόρτωση του γραφήματος. Ανανεώστε τη σελίδα και δοκιμάστε ξανά.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Στοιχεία έως: ${dateTime}`,
         dismiss: 'Κλείσιμο',
         resizeColumn: ({columnName}: {columnName: string}) => `Αλλαγή μεγέθους της στήλης ${columnName}`,
         resizePanel: 'Αλλαγή μεγέθους πλαισίου',
@@ -608,7 +611,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Επόμενη δαπάνη',
         previousReport: 'Προηγούμενη αναφορά',
         nextReport: 'Επόμενη αναφορά',
-        showCalendar: (fieldName: string) => `Εμφάνιση ημερολογίου για ${fieldName}`,
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -3657,6 +3659,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Συνομιλήστε με το Concierge',
             },
             approved: {title: 'Ο λογαριασμός εγκρίθηκε', heading: 'Εγκρίθηκε για πληρωμές παγκοσμίως', description: 'Πληρώστε τα μέλη όπου κι αν βρίσκονται.'},
+            unsupportedIndustry: {
+                heading: 'Αυτός ο κλάδος δεν υποστηρίζεται',
+                description: 'Ο συνεργάτης πληρωμών μας συνήθως δεν υποστηρίζει αυτόν τον κλάδο. Συνομιλήστε με το Concierge και θα ρωτήσουμε αν είναι δυνατή κάποια εξαίρεση.',
+            },
             rejected: {
                 title: 'Ο λογαριασμός τράπεζας απορρίφθηκε',
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
@@ -7695,6 +7701,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             assignCardFailedError: 'Η ανάθεση κάρτας απέτυχε.',
             unassignCardFailedError: 'Η κατάργηση ανάθεσης της κάρτας απέτυχε.',
             cardAlreadyAssignedError: 'Αυτή η κάρτα έχει ήδη αντιστοιχιστεί σε χρήστη σε άλλο χώρο εργασίας.',
+            linkFeedFailedError: 'Δεν ήταν δυνατή η σύνδεση αυτής της ροής καρτών με τον χώρο εργασίας σας. Δοκιμάστε ξανά.',
             importTransactions: {
                 title: 'Εισαγωγή συναλλαγών από αρχείο',
                 description: 'Παρακαλούμε προσαρμόστε τις ρυθμίσεις για το αρχείο σας που θα εφαρμοστούν κατά την εισαγωγή.',
@@ -12741,6 +12748,9 @@ ${reportName}`,
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Ανοίξτε την εφαρμογή Expensify στο κινητό για να ελέγξετε τη συναλλαγή ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''} σας`;
                 },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Μια συναλλαγή${merchant ? ` από ${merchant}` : ''}${amount ? ` (${amount})` : ''} απορρίφθηκε λόγω υποψίας απάτης.`;
+                },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `παρουσιάστηκε πρόβλημα με το συγχρονισμό με ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Διορθώστε το ζήτημα στις <a href="${workspaceAccountingLink}">ρυθμίσεις του χώρου εργασίας</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Επαναλήφθηκε ${count} φορές.)`,
@@ -12897,6 +12907,7 @@ ${reportName}`,
         reason: 'Αιτία',
         workingPercentage: 'Ποσοστό εργασίας',
         dateRequired: 'Η ημερομηνία έναρξης είναι υποχρεωτική.',
+        workingPercentageRequired: 'Το ποσοστό εργασίας είναι υποχρεωτικό.',
         endDateBeforeStart: 'Η ημερομηνία λήξης δεν μπορεί να είναι πριν από την ημερομηνία έναρξης.',
         invalidTimeFormat: 'Παρακαλούμε εισαγάγετε μια έγκυρη ώρα 24ώρου (π.χ. 14:30).',
         enterANumber: 'Παρακαλώ εισαγάγετε έναν αριθμό.',
@@ -14334,6 +14345,7 @@ ${reportName}`,
         domainMembers: 'Μέλη τομέα',
         members: {
             title: 'Μέλη',
+            accountMergeRequestDenied: 'Η συγχώνευση λογαριασμού απορρίφθηκε.',
             findMember: 'Εύρεση μέλους',
             addMember: 'Προσθήκη μέλους',
             emptyMembers: {

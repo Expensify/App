@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
         paymentFailed: '无法支付此账单。请重试。',
+        createBill: '创建账单',
+        vendorEmail: '供应商邮箱',
+        createFailed: '无法创建此账单。请重试。',
     },
     common: {
-        dateSegments: {year: '年份', month: '月份', day: '天'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -573,6 +575,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: '您的浏览器不支持 WebGL。请启用该功能或更换浏览器。',
         webAssemblyNotSupported: '您的浏览器中无法使用 WebAssembly。请尝试使用其他浏览器查看图表。',
         chartFailedToLoad: '无法加载图表。请刷新页面后重试。',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `截至 ${dateTime}`,
         apiKey: 'API 密钥',
         exportsTo: '导出到',
         shareReport: '分享报表',
@@ -607,7 +610,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',
         nextReport: '下一份报告',
-        showCalendar: (fieldName: string) => `显示${fieldName}的日历`,
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -3468,6 +3470,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: '与 Concierge 聊天',
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
+            unsupportedIndustry: {heading: '不支持该行业', description: '我们的支付合作伙伴通常不支持该行业。请与 Concierge 聊天，我们会询问是否可以例外处理。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
             kycReviewError: {title: '验证问题', description: '我们的支付合作方出现问题。请重试。'},
             directDebitRequired: {
@@ -7272,6 +7275,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             assignCardFailedError: '卡片分配失败。',
             unassignCardFailedError: '卡取消分配失败。',
             cardAlreadyAssignedError: '此卡已分配给另一个工作区中的用户。',
+            linkFeedFailedError: '无法将此卡片交易源关联到您的工作区。请重试。',
             importTransactions: {
                 title: '从文件导入交易',
                 description: '请调整将于导入时应用到您的文件的设置。',
@@ -12088,6 +12092,9 @@ ${reportName}`,
                 reimbursementHeld: '在我们的合作伙伴完成审核期间，付款已暂时搁置。请留意后续更新。与 <concierge-link>Concierge</concierge-link> 聊天。',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `付款已发出，预计在 ${expectedDate} 前到账。`,
                 reimbursementReleasedWithoutDate: '付款已释放。',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `一笔${merchant ? `来自 ${merchant} 的` : ''}交易${amount ? `（${amount}）` : ''}因涉嫌欺诈而被拒绝。`;
+                },
             },
             error: {
                 invalidCredentials: '凭证无效，请检查您的连接配置。',
@@ -12114,6 +12121,7 @@ ${reportName}`,
         reason: '原因',
         workingPercentage: '工作百分比',
         dateRequired: '开始日期为必填项。',
+        workingPercentageRequired: '工作百分比为必填项。',
         endDateBeforeStart: '结束日期不能早于开始日期。',
         invalidTimeFormat: '请输入有效的 24 小时制时间（例如：14:30）。',
         enterANumber: '请输入一个数字。',
@@ -13514,6 +13522,7 @@ ${reportName}`,
         domainMembers: '域成员',
         members: {
             title: '成员',
+            accountMergeRequestDenied: '账户合并被拒绝。',
             findMember: '查找成员',
             addMember: '添加成员',
             allMembers: '所有成员',
