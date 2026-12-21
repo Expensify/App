@@ -29,6 +29,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEnvironment from '@hooks/useEnvironment';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -108,6 +109,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {authTokenTypeSelector} from '@src/selectors/Session';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -119,7 +121,34 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
+import MemberTagVisibilityFields from './memberDetails/MemberTagVisibilityFields';
+
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
+
+type MemberDisplayNameFieldProps = {
+    policy: WorkspaceMemberDetailsPageProps['policy'];
+    currentUserLogin: string;
+    hasDisplayNameSet: boolean;
+    displayName: string;
+    pendingAction?: PendingAction;
+};
+
+function MemberDisplayNameField({policy, currentUserLogin, hasDisplayNameSet, displayName, pendingAction}: MemberDisplayNameFieldProps) {
+    const {translate} = useLocalize();
+    const canSetDisplayName = !hasDisplayNameSet && isPolicyAdmin(policy, currentUserLogin);
+
+    return (
+        <OfflineWithFeedback pendingAction={pendingAction}>
+            <MenuItemField
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
+                name={translate('displayNamePage.headerTitle')}
+                value={hasDisplayNameSet ? displayName : ''}
+                onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
+                testID="member-display-name-menu-item"
+            />
+        </OfflineWithFeedback>
+    );
+}
 
 function isNameValuePairsObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -192,6 +221,7 @@ const createMemberChatReportIDSelector = (memberAccountID: number, currentUserAc
 function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageProps) {
     const [personalDetails] = useAllPersonalDetails();
     const policyID = route.params.policyID;
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'RemoveMembers', 'Transfer']);
@@ -245,6 +275,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
+    const {canWrite: canWriteTags} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
     const shouldShowTravelSettings = isWorkspaceProvisionedForTravel(policy?.travelSettings) && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
 
@@ -286,11 +317,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             visibleCategoriesCount === enabledCategoriesCount ? translate('workspace.people.allCategories') : translate('workspace.people.categoriesCount', {count: visibleCategoriesCount});
     }
     const canEditCategoryVisibility = canWriteMembers && canWriteCategories && !!memberPersonalDetails?.accountID;
+    const shouldShowTagVisibility = isBetaEnabled(CONST.BETAS.TAG_VISIBILITY) && isControlPolicy(policy) && !!policy?.areTagsEnabled;
+    const canEditTagVisibility = canWriteMembers && canWriteTags && !!memberPersonalDetails?.accountID;
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const isCustomAgent = !!details.isCustomAgent;
-    const hasDisplayNameSet = !!details.firstName || !!details.lastName;
-    const canSetDisplayName = !hasDisplayNameSet && isPolicyAdmin(policy, currentUserLogin);
     const shouldShowLocalTime = shouldShowLocalTimeUtil({accountID, timezone: details.timezone, isCustomAgent, isValidated: !!details.validated});
 
     // Like ProfilePage, your own row only offers Message when your self DM already exists, so we never optimistically create one
@@ -319,7 +350,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const isApprovalsEnabled = areApprovalsEnabled(policy);
     // An HR or recruiting integration in a read-only approval mode owns the workflows, so the editor rejects manual
     // edits. Keep the row visible for reference but inert, the same way the Workflows tab disables its own actions.
-    const shouldAllowApproverEdit = canWriteMembers && !isApprovalWorkflowLockedByIntegration(policy);
+    const shouldAllowApproverEdit = canWriteMembers && !isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules);
 
     // A Dynamic External Workflow set to hide people takes the whole approval configuration off screen rather than
     // disabling it, so the row follows the Workflows tab and disappears instead of pointing at a Not Found editor.
@@ -539,6 +570,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         return <NotFoundPage />;
     }
 
+    // Compute labels before JSX so React Compiler can cache the field rows.
+    const officeLocationTitle = translate('workspace.people.officeLocation');
+    const workArrangementTitle = translate('workspace.people.workArrangement');
+    const officeLocationValue =
+        shouldShowOfficeLocation && memberOfficeLocation
+            ? translate('workspace.people.officeLocationWithAddress', {name: memberOfficeLocation.name, address: memberOfficeLocation.address})
+            : '';
+    const shouldShowWorkArrangement = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled;
+    const workArrangementValue = shouldShowWorkArrangement ? getWorkArrangementLabel(translate, memberWorkArrangement) : '';
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -619,15 +660,13 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             >
                                 <MenuItem.Copy value={memberLoginToCopy} />
                             </MenuItemField>
-                            <OfflineWithFeedback pendingAction={details.pendingFields?.displayName}>
-                                <MenuItemField
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
-                                    name={translate('displayNamePage.headerTitle')}
-                                    value={hasDisplayNameSet ? displayName : ''}
-                                    onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
-                                    testID="member-display-name-menu-item"
-                                />
-                            </OfflineWithFeedback>
+                            <MemberDisplayNameField
+                                policy={policy}
+                                currentUserLogin={currentUserLogin}
+                                hasDisplayNameSet={!!details.firstName || !!details.lastName}
+                                displayName={displayName}
+                                pendingAction={details.pendingFields?.displayName}
+                            />
                             {shouldShowLocalTime && !!details.timezone && <AutoUpdateTime timezone={details.timezone} />}
                             <MenuItem.Root
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE}
@@ -675,6 +714,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     />
                                 </OfflineWithFeedback>
                             )}
+                            {shouldShowTagVisibility && (
+                                <MemberTagVisibilityFields
+                                    policyID={policyID}
+                                    policy={policy}
+                                    memberLogin={memberLogin}
+                                    accountID={accountID}
+                                    member={member}
+                                    canEdit={canEditTagVisibility}
+                                />
+                            )}
                             {isApprovalsEnabled && !shouldHideApprovalWorkflows && (
                                 <OfflineWithFeedback
                                     pendingAction={approverPendingActionByMemberEmail[memberLogin]}
@@ -712,17 +761,13 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             {shouldShowOfficeLocation && (
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_OFFICE_LOCATION}
-                                    name={translate('workspace.people.officeLocation')}
+                                    name={officeLocationTitle}
                                     onPress={canChangeOfficeLocation ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.getRoute(policyID, accountID)) : undefined}
                                     testID="member-office-location-menu-item"
-                                    value={
-                                        memberOfficeLocation
-                                            ? translate('workspace.people.officeLocationWithAddress', {name: memberOfficeLocation.name, address: memberOfficeLocation.address})
-                                            : ''
-                                    }
+                                    value={officeLocationValue}
                                 />
                             )}
-                            {policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled && (
+                            {shouldShowWorkArrangement && (
                                 <MenuItem.Root
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_WORK_ARRANGEMENT}
                                     testID="member-work-arrangement-menu-item"
@@ -733,8 +778,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     }
                                 >
                                     <MenuItemField.Row
-                                        name={translate('workspace.people.workArrangement')}
-                                        value={getWorkArrangementLabel(translate, memberWorkArrangement)}
+                                        name={workArrangementTitle}
+                                        value={workArrangementValue}
                                     >
                                         {canWriteMembers && <MenuItem.Chevron />}
                                     </MenuItemField.Row>

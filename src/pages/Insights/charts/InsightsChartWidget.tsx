@@ -1,4 +1,5 @@
-import {useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
+import AlwaysPaintedView from '@components/AlwaysPaintedView';
+import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import type {ChartAverage} from '@components/Search/buildChartSeries';
 import type {ChartStackStage} from '@components/Search/buildStackedSeries';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
@@ -10,6 +11,8 @@ import ChartOfflineState from '@components/Search/ChartOfflineState';
 import SearchChartView from '@components/Search/SearchChartView';
 import type {GroupedItem, SearchChartCountDimension, SearchQueryJSON} from '@components/Search/types';
 import Text from '@components/Text';
+import ThemeProvider from '@components/ThemeProvider';
+import ThemeStylesProvider from '@components/ThemeStylesContextProvider';
 import WidgetContainer from '@components/WidgetContainer';
 import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
 
@@ -32,6 +35,7 @@ import InsightsGroupByDropdown from '@pages/Insights/controls/InsightsGroupByDro
 import type {InsightsChartSpec, InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getChartViewForComparison, isStackedChart} from '@pages/Insights/dashboardSpecs';
 import {getInsightsDetailsItemParams} from '@pages/Insights/details/insightsDetailsItem';
+import type {CopyInsightsChart, InsightsChartImageSource} from '@pages/Insights/exportInsightsDashboard/types';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {buildExclusionsFilterQuery} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
@@ -49,10 +53,11 @@ import type {InsightsDashboardID, InsightsScope, SearchResults} from '@src/types
 import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {NonEmptyTuple} from 'type-fest';
 
-import React from 'react';
+import React, {useContext, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
@@ -146,16 +151,30 @@ type InsightsChartWidgetProps = {
     /** Whether the page controls above the dashboard show Workspace, so an empty chart suggests picking another workspace */
     isWorkspaceControlShown: boolean;
 
+    /** Must start the clipboard write during the menu click so Safari allows it. */
+    onCopyChartImage?: CopyInsightsChart;
+
     /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
     children?: React.ReactNode;
 };
+
+type ResolveChartImage = (image: InsightsChartImageSource) => void;
+
+type InsightsChartCardProps = Omit<InsightsChartWidgetProps, 'onCopyChartImage'> & {
+    onCopyChart?: () => void;
+
+    /** Receives the offscreen light-mode card once it can be captured. */
+    onImageReady?: ResolveChartImage;
+};
+
+const CHART_IMAGE_READY_TIMEOUT_MS = 10_000;
 
 /** Marks header controls so chart notes can remain below the plot. */
 function InsightsChartControls({children}: React.PropsWithChildren) {
     return children;
 }
 
-function InsightsChartWidget({
+function InsightsChartCard({
     dashboardID,
     chart,
     queryJSON,
@@ -184,13 +203,23 @@ function InsightsChartWidget({
     handledByStage,
     asOfDate,
     isWorkspaceControlShown,
+    onCopyChart,
+    onImageReady,
     children,
-}: InsightsChartWidgetProps) {
+}: InsightsChartCardProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
-    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled']);
+    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled', 'Copy']);
+    const [chartElement, setChartElement] = useState<ComponentRef<typeof View> | null>(null);
+    const captureContext = useContext(ChartCaptureContext);
+    const reportDashboardLoading = onImageReady ? undefined : captureContext?.reportLoading;
+    const [isPlotLoading, setIsPlotLoading] = useState(false);
+    const reportPlotLoading = (id: string, isLoading: boolean) => {
+        reportDashboardLoading?.(id, isLoading);
+        setIsPlotLoading(isLoading);
+    };
     const {getCurrencyDecimals} = useCurrencyListActions();
     const controls: React.ReactNode[] = [];
     const notes: React.ReactNode[] = [];
@@ -238,8 +267,17 @@ function InsightsChartWidget({
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
     const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
-    useReportChartCaptureLoading(isLoading || isSummaryLoading);
+    useReportChartCaptureLoading(!onImageReady && (isLoading || isSummaryLoading));
     const view = getChartViewForComparison(chart, !!comparison);
+    const isTableView = view === CONST.SEARCH.VIEW.TABLE;
+    const isChartReady = state === INSIGHTS_CHART_STATE.READY && !isSummaryLoading && !isPlotLoading;
+    // Chart data can be ready before Skia paints the plot.
+    useLayoutEffect(() => {
+        if (!chartElement || !isChartReady) {
+            return;
+        }
+        onImageReady?.({element: chartElement, backgroundColor: theme.appBG, requiresCanvas: !isTableView});
+    }, [chartElement, isChartReady, isTableView, onImageReady, theme.appBG]);
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
     const [firstStackStage, ...otherStackStages] = isStackedChart(chart)
@@ -355,17 +393,36 @@ function InsightsChartWidget({
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
     const tableSpec = chart.table;
-    const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
+    const copyChartAction: InsightsChartMenuAction | undefined =
+        onCopyChart && isChartReady && !captureContext?.isCapturing
+            ? {
+                  text: translate('insightsPage.copyChartImage'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE,
+                  icon: icons.Copy,
+                  onSelected: onCopyChart,
+                  // The clipboard write must begin before the popover finishes closing.
+                  shouldCallAfterModalHide: false,
+              }
+            : undefined;
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
-    if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
-        shownMenuActions.push({
-            text: excludedItemKeys.length > 0 ? translate('insightsPage.exclude.titleWithCount', excludedItemKeys.length) : translate('insightsPage.exclude.title'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_EXCLUDE,
-            icon: icons.EyeDisabled,
-            onSelected: openExcludePanel,
-        });
-    }
+    const excludeAction =
+        rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)
+            ? {
+                  text: excludedItemKeys.length > 0 ? translate('insightsPage.exclude.titleWithCount', excludedItemKeys.length) : translate('insightsPage.exclude.title'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_EXCLUDE,
+                  icon: icons.EyeDisabled,
+                  onSelected: openExcludePanel,
+              }
+            : undefined;
+    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
+    const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
+    const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
+    const subtitleLabels = Object.entries({
+        subtitle: chart.subtitleKey ? translate(chart.subtitleKey) : undefined,
+        stage: violationStageLabel ?? handledByStageLabel,
+        runningTotal: onImageReady && shouldShowRunningTotal ? translate('insightsPage.runningTotal') : undefined,
+    }).filter(([, label]) => label !== undefined);
     let headerMenu: React.ReactNode = null;
     // The stage row stays reachable while the picked stage is empty or failed, so the user can switch back
     if (shownViolationStage && onViolationStageChange) {
@@ -384,7 +441,7 @@ function InsightsChartWidget({
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={shownMenuActions.map((action) => ({...action, shouldCallAfterModalHide: true}))}
+                menuItems={shownMenuActions.map((action) => ({shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
@@ -400,35 +457,28 @@ function InsightsChartWidget({
 
     return (
         <WidgetContainer
+            ref={onImageReady ? setChartElement : undefined}
             title={translate(chart.titleKey)}
             titleContent={
-                shownViolationStage || exclusionsNote || chart.subtitleKey ? (
+                subtitleLabels.length > 0 || exclusionsNote ? (
                     <>
                         <Text style={styles.getWidgetContainerTitleStyle(theme.text)}>{translate(chart.titleKey)}</Text>
-                        {!!chart.subtitleKey && (
+                        {subtitleLabels.map(([key, label]) => (
                             <Text
+                                key={key}
                                 variant="label"
                                 style={styles.textSupporting}
                                 numberOfLines={1}
                             >
-                                {translate(chart.subtitleKey)}
+                                {label}
                             </Text>
-                        )}
-                        {!!shownViolationStage && (
-                            <Text
-                                variant="label"
-                                style={styles.textSupporting}
-                                numberOfLines={1}
-                            >
-                                {translate(`insightsPage.violationStage.${shownViolationStage}`)}
-                            </Text>
-                        )}
+                        ))}
                         {exclusionsNote}
                     </>
                 ) : undefined
             }
             titleRightContent={
-                controls.length > 0 || !!groupByControl || !!explainButton || !!headerMenu ? (
+                !onImageReady && (controls.length > 0 || !!groupByControl || !!explainButton || !!headerMenu) ? (
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1]}>
                         {controls}
                         {groupByControl}
@@ -441,7 +491,7 @@ function InsightsChartWidget({
             {/* Loading and ready share a key, so data landing doesn't replay the fade over the skeleton */}
             <Animated.View
                 key={isLoading ? INSIGHTS_CHART_STATE.READY : state}
-                entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
+                entering={onImageReady ? undefined : FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
             >
                 {state === INSIGHTS_CHART_STATE.OFFLINE && <ChartOfflineState />}
                 {state === INSIGHTS_CHART_STATE.ERROR && <ChartErrorState onRetry={onRetry} />}
@@ -477,7 +527,7 @@ function InsightsChartWidget({
                     />
                 )}
                 {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
-                    (view === CONST.SEARCH.VIEW.TABLE ? (
+                    (isTableView ? (
                         !!tableSpec &&
                         (handledByStage ? (
                             <InsightsHandledByTable
@@ -507,44 +557,46 @@ function InsightsChartWidget({
                             />
                         ))
                     ) : (
-                        <View style={cardPaddingBottom}>
-                            <SearchChartView
-                                queryJSON={queryJSON}
-                                view={view}
-                                groupBy={groupBy}
-                                data={data}
-                                metric={chart.metric}
-                                countDimension={countDimension}
-                                isLoading={isLoading}
-                                shouldDrillDownOnPress={supportsDrillIn && (!!openDetails || !!queryJSONForSearch)}
-                                drillDownQueryJSON={queryJSONForSearch}
-                                comparison={comparison}
-                                shouldShowRunningTotal={shouldShowRunningTotal}
-                                stages={stackStages}
-                                chartContainerStyle={cardPaddingHorizontal}
-                                dateFilterKey={chart.dateFilterKey}
-                                trackedFrom={trackedFrom}
-                                shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
-                                today={today}
-                                shouldShowSinglePointAsBar
-                                shouldShowGroupLabels={isTimeGrouped}
-                                onGroupPress={openDetails}
-                                tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
-                                renderDetails={
-                                    shouldShowTable
-                                        ? ({rows, formatValue}) => (
-                                              <InsightsDataTable
-                                                  rows={rows}
-                                                  formatValue={formatValue}
-                                                  isLoading={isLoading}
-                                                  skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
-                                                  onRowPress={openDetails}
-                                              />
-                                          )
-                                        : undefined
-                                }
-                            />
-                        </View>
+                        <ChartCaptureContext.Provider value={captureContext && {...captureContext, reportLoading: reportPlotLoading}}>
+                            <View style={cardPaddingBottom}>
+                                <SearchChartView
+                                    queryJSON={queryJSON}
+                                    view={view}
+                                    groupBy={groupBy}
+                                    data={data}
+                                    metric={chart.metric}
+                                    countDimension={countDimension}
+                                    isLoading={isLoading}
+                                    shouldDrillDownOnPress={supportsDrillIn && (!!openDetails || !!queryJSONForSearch)}
+                                    drillDownQueryJSON={queryJSONForSearch}
+                                    comparison={comparison}
+                                    shouldShowRunningTotal={shouldShowRunningTotal}
+                                    stages={stackStages}
+                                    chartContainerStyle={cardPaddingHorizontal}
+                                    dateFilterKey={chart.dateFilterKey}
+                                    trackedFrom={trackedFrom}
+                                    shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
+                                    today={today}
+                                    shouldShowSinglePointAsBar
+                                    shouldShowGroupLabels={isTimeGrouped}
+                                    onGroupPress={openDetails}
+                                    tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
+                                    renderDetails={
+                                        shouldShowTable
+                                            ? ({rows, formatValue}) => (
+                                                  <InsightsDataTable
+                                                      rows={rows}
+                                                      formatValue={formatValue}
+                                                      isLoading={isLoading}
+                                                      skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
+                                                      onRowPress={openDetails}
+                                                  />
+                                              )
+                                            : undefined
+                                    }
+                                />
+                            </View>
+                        </ChartCaptureContext.Provider>
                     ))}
             </Animated.View>
             {(state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (
@@ -554,6 +606,62 @@ function InsightsChartWidget({
                 </>
             )}
         </WidgetContainer>
+    );
+}
+
+function InsightsChartWidget({onCopyChartImage, ...chartProps}: InsightsChartWidgetProps) {
+    const styles = useThemeStyles();
+    const [resolveChartImage, setResolveChartImage] = useState<ResolveChartImage | null>(null);
+    const pendingImage = useRef<PromiseWithResolvers<InsightsChartImageSource> | null>(null);
+
+    useLayoutEffect(
+        () => () => {
+            pendingImage.current?.reject(new Error('Insights chart was closed before it rendered for copy'));
+            pendingImage.current = null;
+        },
+        [],
+    );
+
+    const copyChart = () => {
+        let request: PromiseWithResolvers<InsightsChartImageSource> | undefined;
+        onCopyChartImage?.(() => {
+            const image = Promise.withResolvers<InsightsChartImageSource>();
+            pendingImage.current = image;
+            request = image;
+            const readyTimeout = setTimeout(() => image.reject(new Error('Insights chart did not finish rendering for copy')), CHART_IMAGE_READY_TIMEOUT_MS);
+            setResolveChartImage(() => image.resolve);
+            return image.promise.finally(() => clearTimeout(readyTimeout));
+        }).finally(() => {
+            if (!request || pendingImage.current !== request) {
+                return;
+            }
+            pendingImage.current = null;
+            setResolveChartImage(null);
+        });
+    };
+
+    return (
+        <>
+            <InsightsChartCard
+                {...chartProps}
+                onCopyChart={onCopyChartImage ? copyChart : undefined}
+            />
+            {!!resolveChartImage && (
+                <AlwaysPaintedView inert>
+                    {/* Clip the light copy without hiding its contents from the capture. */}
+                    <View style={[styles.pAbsolute, styles.t0, styles.l0, styles.r0, styles.h0, styles.overflowHidden]}>
+                        <ThemeProvider theme={CONST.THEME.LIGHT}>
+                            <ThemeStylesProvider>
+                                <InsightsChartCard
+                                    {...chartProps}
+                                    onImageReady={resolveChartImage}
+                                />
+                            </ThemeStylesProvider>
+                        </ThemeProvider>
+                    </View>
+                </AlwaysPaintedView>
+            )}
+        </>
     );
 }
 

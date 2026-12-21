@@ -1,6 +1,6 @@
 import {render} from '@testing-library/react-native';
 
-import ScreenSafeAreaInsets, {WindowSafeAreaInsets} from '@components/ScreenSafeAreaInsets/index.ios';
+import ScreenSafeAreaInsets, {NavigationStackSideSafeAreaInsets, WindowSafeAreaInsets} from '@components/ScreenSafeAreaInsets/index.ios';
 
 import type {EdgeInsets, SafeAreaListenerProps} from 'react-native-safe-area-context';
 
@@ -73,5 +73,33 @@ describe('ScreenSafeAreaInsets', () => {
         // Then the sheet keeps the window's insets, while the nested modal leaves room for its bar like the screen does
         expect(onReadInSheet).toHaveBeenLastCalledWith(windowInsets);
         expect(onReadInNestedModal).toHaveBeenLastCalledWith({...windowInsets, left: 84});
+    });
+
+    it('gives a screen presented as a modal over the whole window the side insets of the screens in the navigation stack', () => {
+        // Given the app in the left half of Split View on a foldable iPhone, where only the screens in the navigation stack
+        // get the vertical bar's inset
+        const windowInsets: EdgeInsets = {top: 0, right: 0, bottom: 34, left: 0};
+        mockScreenInsets = {top: 0, right: 0, bottom: 34, left: 84};
+        render(
+            <SafeAreaInsetsContext.Provider value={windowInsets}>
+                <ScreenSafeAreaInsets>{null}</ScreenSafeAreaInsets>
+            </SafeAreaInsetsContext.Provider>,
+        );
+        const onReadInModalScreen = jest.fn<void, [EdgeInsets | null]>();
+
+        // When a screen is presented as a native modal, like onboarding, with only the window's insets
+        mockScreenInsets = windowInsets;
+        render(
+            <SafeAreaInsetsContext.Provider value={windowInsets}>
+                <ScreenSafeAreaInsets isInNavigationStack={false}>
+                    <NavigationStackSideSafeAreaInsets>
+                        <Reader onRead={onReadInModalScreen} />
+                    </NavigationStackSideSafeAreaInsets>
+                </ScreenSafeAreaInsets>
+            </SafeAreaInsetsContext.Provider>,
+        );
+
+        // Then the modal screen gets the stack's left inset, and its own insets don't overwrite the stack's
+        expect(onReadInModalScreen).toHaveBeenLastCalledWith({...windowInsets, left: 84});
     });
 });

@@ -17,6 +17,9 @@ type InsightsGraphKey = ValueOf<typeof CONST.INSIGHTS.GRAPH>;
 /** Saved filter key holding the items the user excluded from one graph */
 type InsightsExclusionsSearchKey = `${typeof CONST.INSIGHTS.EXCLUSIONS_SEARCH_KEY_PREFIX}${InsightsGraphKey}`;
 
+/** Saved filter key holding the violation stage the user picked for one graph */
+type InsightsViolationStageSearchKey = `${typeof CONST.INSIGHTS.VIOLATION_STAGE_SEARCH_KEY_PREFIX}${InsightsGraphKey}`;
+
 /** Keys of the items the user excluded, by the graph they are excluded from */
 type InsightsExclusions = Partial<Record<InsightsGraphKey, string[]>>;
 
@@ -232,6 +235,7 @@ export type {
     InsightsDashboardID,
     InsightsExclusions,
     InsightsExclusionsSearchKey,
+    InsightsViolationStageSearchKey,
     InsightsExplanationContext,
     InsightsFutureExpenses,
     InsightsGraphKey,

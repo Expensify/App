@@ -97,17 +97,26 @@ function isChartComparisonLoaded(
     }
 }
 
+/** Checks whether the chart left its loading state, which waits for the data the compare mode adds when the chart has expenses. */
+function isChartLoaded(chart: InsightsDashboardChart, filters: InsightsFilters): boolean {
+    return isSnapshotLoaded(chart.snapshot, chart.queryJSON) && !chart.isAwaitingData && (isChartComparisonLoaded(chart, filters) || !hasSnapshotExpenses(chart.snapshot));
+}
+
+/** Checks whether the AI row shows: when a loaded chart has data, or while the charts load if it was shown before. */
+function shouldShowAIRow(charts: InsightsDashboardChart[], filters: InsightsFilters, wasShown: boolean): boolean {
+    const loadedCharts = charts.filter((chart) => isChartLoaded(chart, filters));
+    if (loadedCharts.some(({snapshot}) => hasSnapshotExpenses(snapshot))) {
+        return true;
+    }
+    return wasShown && loadedCharts.length < charts.length;
+}
+
 /** Checks whether every chart has its rows or the response confirmed an empty state, which READY alone does not tell because its charts can still be loading. */
 function isDashboardContentVisible(state: InsightsDashboardState, charts: InsightsDashboardChart[], filters: InsightsFilters): boolean {
     if (state === INSIGHTS_DASHBOARD_STATE.EMPTY || state === INSIGHTS_DASHBOARD_STATE.NO_EXPENSES) {
         return true;
     }
-    return (
-        state === INSIGHTS_DASHBOARD_STATE.READY &&
-        charts.every(
-            (chart) => isSnapshotLoaded(chart.snapshot, chart.queryJSON) && !chart.isAwaitingData && (isChartComparisonLoaded(chart, filters) || !hasSnapshotExpenses(chart.snapshot)),
-        )
-    );
+    return state === INSIGHTS_DASHBOARD_STATE.READY && charts.every((chart) => isChartLoaded(chart, filters));
 }
 
 /** Resolves the page's state from the dashboard record and the snapshot of every chart on screen. */
@@ -154,5 +163,5 @@ function getDashboardState(
     return INSIGHTS_DASHBOARD_STATE.READY;
 }
 
-export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, isDashboardContentVisible};
+export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, isDashboardContentVisible, shouldShowAIRow};
 export type {InsightsDashboardState, InsightsDashboardChart};
