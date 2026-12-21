@@ -57,6 +57,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {
     accountMergeRequestDenySuccessSelector,
@@ -172,7 +173,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     // A failed denial never yields a success marker, so stop awaiting its toast once its retryable error shows, or its id would linger in the set until the page unmounts.
     useEffect(() => {
         for (const requestID of submittedDenials.current) {
-            if (!getLatestError(accountMergeRequestErrors?.[requestID]?.errors)) {
+            if (isEmptyObject(accountMergeRequestErrors?.[requestID]?.errors)) {
                 continue;
             }
             submittedDenials.current.delete(requestID);
