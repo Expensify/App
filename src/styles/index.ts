@@ -2206,6 +2206,7 @@ const staticStyles = (theme: ThemeColors) =>
         // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
         moreMenuCardGlass: {
             backgroundColor: 'transparent',
+            borderWidth: 0,
             boxShadow: 'none',
             borderRadius: variables.componentBorderRadiusXLarge,
         },
@@ -7571,6 +7572,9 @@ const dynamicStyles = (theme: ThemeColors) =>
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
+                // The dark theme draws the card in the color of the sidebar under it, where the shadow alone doesn't show.
+                borderWidth: variables.hairlineBorderWidth,
+                borderColor: theme.border,
                 boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 
