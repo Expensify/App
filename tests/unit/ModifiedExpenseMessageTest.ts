@@ -1278,6 +1278,45 @@ describe('ModifiedExpenseMessage', () => {
                 // Then it names the settings as plain text
                 expect(result).toBe('changed the date to 2026-12-14 (previously 2026-12-12), which removed 10.00 commuter miles based on workspace distance settings');
             });
+
+            it('says the new date added the commute back when the date change also switched the distance rate', () => {
+                // Given an admin, and a date change that moved a distance expense onto a weekend that another rate covers,
+                // so the server records the new distance and rate together with the date change in one action
+                jest.mocked(isPolicyAdmin).mockReturnValue(true);
+                const reportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    originalMessage: {
+                        oldMerchant: '20.00 mi @ $0.70 / mi',
+                        merchant: '30.00 mi @ $0.95 / mi',
+                        oldAmount: 1400,
+                        amount: 2850,
+                        oldCurrency: CONST.CURRENCY.USD,
+                        currency: CONST.CURRENCY.USD,
+                        oldCreated: '2026-12-11',
+                        created: '2026-12-12',
+                        commuterExclusionChange: {distance: '10.00', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, isAddedBack: true},
+                    },
+                };
+
+                // When that action is shown, which builds its message through the distance path because the rate also changed
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction,
+                    policy: commuterPolicy,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then the date line still says how much commute distance the new date added back, since that explains the new distance
+                expect(result).toBe(
+                    `changed the distance to 30.00 mi @ $0.95 / mi (previously 20.00 mi @ $0.70 / mi), which updated the amount to $28.50 (previously $14.00)\nchanged the date to 2026-12-12 (previously 2026-12-11), which added back 10.00 commuter miles based on <a href="${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(commuterPolicyID)}">workspace distance settings</a>`,
+                );
+            });
         });
 
         describe('when the created date was not changed', () => {

@@ -359,6 +359,11 @@ function getForReportAction({
 
     const hasModifiedMerchant = isReportActionOriginalMessageAnObject && 'oldMerchant' in reportActionOriginalMessage && 'merchant' in reportActionOriginalMessage;
 
+    // Only admins can open the workspace distance settings, so members get plain text instead of a link
+    const commuterExclusionChange = reportActionOriginalMessage?.commuterExclusionChange;
+    const workspaceDistanceSettingsLink =
+        commuterExclusionChange && policy?.id && isPolicyAdmin(policy, currentUserLogin) ? `${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policy.id)}` : '';
+
     if (hasModifiedAmount) {
         const currency = reportActionOriginalMessage?.currency;
         const oldCurrency = reportActionOriginalMessage?.oldCurrency ?? currency;
@@ -376,7 +381,16 @@ function getForReportAction({
             // change into a single MODIFIED_EXPENSE action. getForDistanceRequest only describes the rate/distance
             // change, so append the date change here instead of letting it be dropped by the early return.
             const dateChangeFragments: string[] = [];
-            buildDateChangeFragment(translate, reportActionOriginalMessage?.oldCreated, reportActionOriginalMessage?.created, [], [], dateChangeFragments);
+            buildDateChangeFragment(
+                translate,
+                reportActionOriginalMessage?.oldCreated,
+                reportActionOriginalMessage?.created,
+                [],
+                [],
+                dateChangeFragments,
+                commuterExclusionChange,
+                workspaceDistanceSettingsLink,
+            );
             if (dateChangeFragments.length > 0) {
                 return `${distanceMessage}${getMessageLine(translate, `\n${translate('iou.changed')}`, dateChangeFragments)}`;
             }
@@ -416,10 +430,6 @@ function getForReportAction({
         );
     }
 
-    // Only admins can open the workspace distance settings, so members get plain text instead of a link
-    const commuterExclusionChange = reportActionOriginalMessage?.commuterExclusionChange;
-    const workspaceDistanceSettingsLink =
-        commuterExclusionChange && policy?.id && isPolicyAdmin(policy, currentUserLogin) ? `${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policy.id)}` : '';
     buildDateChangeFragment(
         translate,
         reportActionOriginalMessage?.oldCreated,
