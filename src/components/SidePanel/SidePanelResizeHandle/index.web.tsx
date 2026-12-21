@@ -29,7 +29,7 @@ function SidePanelResizeHandle() {
             bounds={sidePanelWidthBounds}
             defaultWidth={variables.sidePanelDefaultWidth}
             liveWidth={sidePanelWidthVariable}
-            style={styles.sidePanelResizeHandle}
+            style={styles.paneEdgeResizeHandle}
         />
     );
 }

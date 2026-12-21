@@ -2,6 +2,7 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSplitNavigatorSidebarWidth from '@hooks/useSplitNavigatorSidebarWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -11,6 +12,7 @@ import {signOutAndRedirectToSignIn} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -32,7 +34,9 @@ function AnonymousReportFooter({reportID}: AnonymousReportFooterProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {windowWidth} = useWindowDimensions();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const isSmallSizeLayout = windowWidth - (shouldUseNarrowLayout ? 0 : variables.inboxSideBarWidth) < variables.anonymousReportFooterBreakpoint || isInSidePanel;
+    // The report sits beside the Inbox LHN, which the user may have dragged off its default width.
+    const {width: inboxSidebarWidth} = useSplitNavigatorSidebarWidth(SCREENS.INBOX);
+    const isSmallSizeLayout = windowWidth - (shouldUseNarrowLayout ? 0 : inboxSidebarWidth) < variables.anonymousReportFooterBreakpoint || isInSidePanel;
 
     return (
         <View style={[styles.anonymousRoomFooter, styles.anonymousRoomFooterFlexDirection(isSmallSizeLayout)]}>

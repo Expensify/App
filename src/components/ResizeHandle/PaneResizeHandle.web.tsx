@@ -1,4 +1,4 @@
-/** The draggable edge of a right-docked pane (the RHP, the side panel) on web, which relies on DOM pointer capture. */
+/** The draggable edge of a docked pane (the RHP, the side panel, the LHN) on web, which relies on DOM pointer capture. */
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -49,8 +49,11 @@ type PaneResizeHandleProps = {
     /** Paints the width mid-drag without rendering. Also keys `lastDragRefByLiveWidth`, so handles over one pane don't clear each other's drag. */
     liveWidth: LiveSizeVariable;
 
-    /** Positions the strip that picks up a drag over the pane's left edge. */
+    /** Positions the strip that picks up a drag over the pane's edge. */
     style: StyleProp<ViewStyle>;
+
+    /** The edge of the pane the handle sits on: the left one for a right-docked pane, the right one for a left-docked pane. */
+    edge?: 'left' | 'right';
 
     /** The handle's element, holding the range input that takes its focus. */
     ref?: Ref<HTMLDivElement>;
@@ -71,24 +74,28 @@ const HANDLE_STYLE: React.CSSProperties = {
     touchAction: 'none',
 };
 
-// Flush against the outside of the pane's border, which the handle straddles, so the line runs straight past rounded corners.
 const LINE_STYLE: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     bottom: 0,
-    right: '50%',
     borderRadius: CONST.RESIZE_HANDLE.PANE_SNAPPED_INDICATOR_WIDTH / 2,
     pointerEvents: 'none',
 };
+
+// Flush against the outside of the pane's border, which the handle straddles, so the line runs straight past rounded corners.
+const LINE_SIDE_STYLE = {
+    left: {right: '50%'},
+    right: {left: '50%'},
+} satisfies Record<'left' | 'right', React.CSSProperties>;
 
 // Delayed, so a pointer sweeping past the edge doesn't flash the line.
 const HOVER_REVEAL_TRANSITION = `opacity ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DURATION}ms ease-out ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms`;
 
 /**
- * Pressing and dragging left widens the pane, a click resets it, and coming near the default snaps onto it.
+ * Pressing and dragging away from the pane widens it, a click resets it, and coming near the default snaps onto it.
  * Focused, the arrow keys step the edge and Enter or Space reset it.
  */
-function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liveWidth, style, ref}: PaneResizeHandleProps) {
+function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liveWidth, style, edge = 'left', ref}: PaneResizeHandleProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isHovered, setIsHovered] = useState(false);
@@ -131,7 +138,7 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
         isDragging: () => !!dragRef.current,
         // The painted width until the saved one renders, so the next step builds on it.
         readSize: () => liveWidth.read() ?? width,
-        isLeftEdge: true,
+        isLeftEdge: edge === 'left',
         getBounds: () => ({min, max}),
         paintSize: (_, size) => liveWidth.write(size),
         // Compared with the width the keys started from, which can be saved but not rendered yet.
@@ -158,7 +165,9 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                 drag.hasMovedPointer = true;
             }
 
-            const draggedWidth = getDraggedSize(drag.startWidth, drag.startClientX - clientX, {min, max, snap});
+            // A left edge widens its pane when it moves left, a right edge when it moves right.
+            const travel = edge === 'left' ? drag.startClientX - clientX : clientX - drag.startClientX;
+            const draggedWidth = getDraggedSize(drag.startWidth, travel, {min, max, snap});
 
             // Pressing an edge already on the default and moving within the threshold changes nothing, so the snapped line waits for a real snap.
             if (draggedWidth === (drag.liveWidth ?? drag.startWidth)) {
@@ -223,6 +232,7 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                     aria-hidden
                     style={{
                         ...LINE_STYLE,
+                        ...LINE_SIDE_STYLE[edge],
                         width: isDragging ? CONST.RESIZE_HANDLE.PANE_ACTIVE_INDICATOR_WIDTH : CONST.RESIZE_HANDLE.INDICATOR_WIDTH,
                         opacity: isHovered || isDragging || isFocusVisible ? 1 : 0,
                         transition: isOnlyHovered ? HOVER_REVEAL_TRANSITION : 'none',

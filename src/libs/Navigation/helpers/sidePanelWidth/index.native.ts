@@ -19,8 +19,12 @@ function subscribeToLiveSidePanelWidth(): () => void {
     return () => {};
 }
 
+function getSidePanelInsetReference(): string {
+    return '0px';
+}
+
 function getSidePanelInsetStyleValue(): DimensionValue {
     return 0;
 }
 
-export {getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};
+export {getSidePanelInsetReference, getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};

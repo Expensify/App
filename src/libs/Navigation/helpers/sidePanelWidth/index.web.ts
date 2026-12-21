@@ -48,9 +48,14 @@ function writeSidePanelDockProgress(progress: number) {
     document.documentElement.style.setProperty(SIDE_PANEL_DOCK_PROGRESS_VARIABLE, `${progress}`);
 }
 
-/** How far the page beside the panel is inset, read by CSS so neither the open animation nor a drag renders the page. */
-function getSidePanelInsetStyleValue(width: number): DimensionValue {
+/** A CSS reference to how far the page beside the panel is inset, for composing into a larger CSS expression. */
+function getSidePanelInsetReference(width: number): string {
     return `calc(var(${SIDE_PANEL_DOCK_PROGRESS_VARIABLE}, 0) * ${sidePanelWidthVariable.getReference(width)})`;
 }
 
-export {getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};
+/** How far the page beside the panel is inset, read by CSS so neither the open animation nor a drag renders the page. */
+function getSidePanelInsetStyleValue(width: number): DimensionValue {
+    return getSidePanelInsetReference(width);
+}
+
+export {getSidePanelInsetReference, getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};

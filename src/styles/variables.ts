@@ -269,6 +269,11 @@ export default {
     chooseFilesViewMargin: 8,
     sideBarWithLHBWidth: 260,
     inboxSideBarWidth: 360,
+    // How far a split navigator's LHN can be dragged from its default, before the window or a docked side panel narrows it.
+    inboxSideBarMinWidth: 280,
+    inboxSideBarMaxWidth: 520,
+    sideBarWithLHBMinWidth: 220,
+    sideBarWithLHBMaxWidth: 400,
     superWideRHPLeftMargin: 360,
     // RHP panel width. Kept separate from sideBarWidth (the LHN) so the two can differ.
     rhpWidth: 440,
