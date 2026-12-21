@@ -1553,6 +1553,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
+        copyChartImage: 'Αντιγραφή ως εικόνα',
+        copyChartImageError: 'Δεν ήταν δυνατή η αντιγραφή της εικόνας. Δοκιμάστε ξανά.',
+        chartImageCopied: 'Η εικόνα αντιγράφηκε',
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',
@@ -8733,6 +8736,11 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 deactivate: 'Απενεργοποίηση',
                 deactivateCard: 'Απενεργοποίηση κάρτας',
                 deactivateConfirmation: 'Απενεργοποιώντας αυτήν την κάρτα, όλες οι μελλοντικές συναλλαγές θα απορρίπτονται και η ενέργεια δεν μπορεί να αναιρεθεί.',
+            },
+            deactivatedCard: {
+                title: 'Η κάρτα απενεργοποιήθηκε',
+                heading: 'Η κάρτα απενεργοποιήθηκε. Θέλετε να εκδώσετε νέα;',
+                description: 'Η κάρτα απενεργοποιήθηκε με επιτυχία. Θέλετε να εκδώσετε νέα κάρτα για αυτό το μέλος;',
             },
         },
         accounting: {

@@ -1487,6 +1487,9 @@ const translations = {
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
+        copyChartImage: 'Copy as image',
+        chartImageCopied: 'Image copied',
+        copyChartImageError: 'Couldn’t copy the image. Please try again.',
         explain: 'Explain',
         explainChartPrompt: (chartTitle: string) => `Explain the data in ${chartTitle}.`,
         // @context Screen reader label of a chart's Explain button. chartTitle is the chart's name, such as "Spend over time".
@@ -9480,6 +9483,11 @@ const translations = {
                 deactivate: 'Deactivate',
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
+            },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
             },
         },
         accounting: {

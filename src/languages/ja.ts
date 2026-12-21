@@ -1501,6 +1501,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        copyChartImage: '画像としてコピー',
+        copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
+        chartImageCopied: '画像をコピーしました',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
@@ -8451,6 +8454,11 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 deactivateConfirmation: 'このカードを無効化すると今後のすべての取引が拒否され、元に戻すことはできません。',
             },
             searchRules: '支出ルールを検索',
+            deactivatedCard: {
+                title: 'カードは無効化されました',
+                heading: 'カードを無効化しました。新しいカードを発行しますか？',
+                description: 'カードは正常に無効化されました。このメンバーに新しいカードを発行しますか？',
+            },
         },
         accounting: {
             settings: '設定',

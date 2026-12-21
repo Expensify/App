@@ -100,6 +100,7 @@ jest.mock('@userActions/Search', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
 const adminAccountID = 18439984;
+const COMPACT_DATE_RANGE_FORMATTER = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
 const adminEmail = 'admin@policy.com';
 const receiverAccountID = 18439985;
 const receiverEmail = 'receiver@policy.com';
@@ -4953,7 +4954,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the short labels show only the date range, without the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25 - 31', 'Feb 1 - 7']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25\u2009–\u200931', 'Feb 1\u2009–\u20097']);
         });
 
         it('should leave the year out of short week labels when the date filter trims the first week to the new year', () => {
@@ -4990,7 +4991,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the December days don't count, so no label shows the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1 - 3', 'Jan 4 - 10']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1\u2009–\u20093', 'Jan 4\u2009–\u200910']);
         });
 
         it('should calculate sortKey correctly for month groups', () => {
@@ -5045,7 +5046,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                 formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                shortFormattedWeek: 'Jan 25 - 31, ’26',
+                shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                 lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5707,7 +5708,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                    shortFormattedWeek: 'Jan 25 - 31, ’26',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -5720,7 +5721,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Dec 21\u2009–\u200927, 2025',
-                    shortFormattedWeek: 'Dec 21 - 27, ’25',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2025-12-21T00:00:00Z'), new Date('2025-12-27T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2025-12-21', undefined, new Date().getFullYear() !== 2025),
                     transactions: [],
                     transactionsQueryJSON: undefined,

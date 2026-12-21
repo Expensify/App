@@ -906,7 +906,6 @@
 "../../src/pages/Share/ShareTab.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/Share/SubmitDetailsPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/ShareCodePage.tsx"	"no-restricted-imports"	1
-"../../src/pages/signin/SAMLSignInPage/index.native.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/signin/SAMLSignInPage/index.native.tsx"	"no-restricted-imports"	1
 "../../src/pages/signin/SignInModal.tsx"	"no-restricted-imports"	1
 "../../src/pages/signin/SignInPage.tsx"	"react-hooks/set-state-in-effect"	1

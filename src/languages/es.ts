@@ -1504,6 +1504,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Crear',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
         },
+        copyChartImage: 'Copiar como imagen',
+        copyChartImageError: 'No se pudo copiar la imagen. Por favor, inténtalo de nuevo.',
+        chartImageCopied: 'Imagen copiada',
     },
     allSettingsScreen: {
         subscription: 'Suscripcion',
@@ -8929,6 +8932,11 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 deactivate: 'Desactivar',
                 deactivateCard: 'Desactivar tarjeta',
                 deactivateConfirmation: 'Al desactivar esta tarjeta, se rechazarán todas las transacciones futuras y no se podrá deshacer.',
+            },
+            deactivatedCard: {
+                title: 'Tarjeta desactivada',
+                heading: 'Tarjeta desactivada. ¿Emitir una nueva?',
+                description: 'La tarjeta se ha desactivado correctamente. ¿Quieres emitir una nueva tarjeta a este miembro?',
             },
         },
         hr: {
