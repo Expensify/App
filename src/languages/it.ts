@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `ha creato questa fattura per conto di ${sender}`,
         invoiceSubmitted: ({receiver}) => `ha inviato questa fattura a ${receiver}`,
         paymentFailed: 'Non è stato possibile pagare questa fattura. Riprova.',
+        createBill: 'Crea fattura da pagare',
+        vendorEmail: 'Email del fornitore',
+        createFailed: 'Non è stato possibile creare questa fattura. Riprova.',
     },
     common: {
-        dateSegments: {year: 'Anno', month: 'Mese', day: 'Giorno'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 giorno`,
             other: `${count} giorni`,
@@ -577,6 +579,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Il tuo browser non supporta WebGL. Abilitalo oppure passa a un altro browser.',
         webAssemblyNotSupported: 'WebAssembly non è disponibile nel tuo browser. Prova un altro browser per visualizzare i grafici.',
         chartFailedToLoad: 'Impossibile caricare il grafico. Aggiorna la pagina e riprova.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Al ${dateTime}`,
         apiKey: 'Chiave API',
         exportsTo: 'Esporta in',
         shareReport: 'Condividi report',
@@ -611,7 +614,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Spesa successiva',
         previousReport: 'Report precedente',
         nextReport: 'Report successivo',
-        showCalendar: (fieldName: string) => `Mostra il calendario per ${fieldName}`,
     },
     socials: {
         podcast: 'Seguici su Podcast',
@@ -3589,6 +3591,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatta con Concierge',
             },
             approved: {title: 'Account approvato', heading: 'Approvato per pagare in tutto il mondo', description: 'Paga i membri ovunque si trovino.'},
+            unsupportedIndustry: {
+                heading: 'Questo settore non è supportato',
+                description: "Il nostro partner per i pagamenti di solito non supporta questo settore. Chatta con Concierge e chiederemo se è possibile fare un'eccezione.",
+            },
             rejected: {title: 'Conto bancario rifiutato', heading: 'Il nostro partner ha rifiutato il tuo conto bancario', description: 'Chatta con Concierge per maggiori informazioni.'},
             kycReviewError: {title: 'Problema di verifica', description: 'Qualcosa è andato storto da parte del nostro partner di pagamento. Riprova.'},
             directDebitRequired: {
@@ -7545,6 +7551,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             assignCardFailedError: 'Assegnazione della carta non riuscita.',
             unassignCardFailedError: 'Assegnazione della carta non riuscita.',
             cardAlreadyAssignedError: 'Questa carta è già assegnata a un utente in un altro spazio di lavoro.',
+            linkFeedFailedError: 'Non è stato possibile collegare questo feed carte al tuo spazio di lavoro. Riprova.',
             importTransactions: {
                 title: 'Importa transazioni da file',
                 description: 'Modifica le impostazioni per il tuo file che verranno applicate durante l’importazione.',
@@ -12614,6 +12621,9 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     'Pagamento in sospeso mentre il nostro partner completa una verifica. Aspetta un altro aggiornamento. Chatta con <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento effettuato, i fondi dovrebbero arrivare entro il ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento effettuato.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Una transazione${merchant ? ` presso ${merchant}` : ''}${amount ? ` (${amount})` : ''} è stata rifiutata per sospetta frode.`;
+                },
             },
             error: {
                 invalidCredentials: 'Credenziali non valide, controlla la configurazione della tua connessione.',
@@ -12640,6 +12650,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         reason: 'Motivo',
         workingPercentage: 'Percentuale lavorativa',
         dateRequired: 'La data di inizio è obbligatoria.',
+        workingPercentageRequired: 'La percentuale lavorativa è obbligatoria.',
         endDateBeforeStart: 'La data di fine non può essere precedente alla data di inizio.',
         invalidTimeFormat: 'Inserisci un orario valido nel formato 24 ore (ad es. 14:30).',
         enterANumber: 'Inserisci un numero.',
@@ -14077,6 +14088,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         domainMembers: 'Membri del dominio',
         members: {
             title: 'Membri',
+            accountMergeRequestDenied: 'Unione dell’account negata.',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',
             allMembers: 'Tutti i membri',

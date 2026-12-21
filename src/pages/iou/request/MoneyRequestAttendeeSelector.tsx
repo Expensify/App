@@ -1,3 +1,5 @@
+import AvatarTooltip from '@components/Avatar/tooltips/AvatarTooltip';
+import {AvatarTooltipsProvider} from '@components/Avatar/tooltips/AvatarTooltipContext';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
 import EmptySelectionListContent from '@components/EmptySelectionListContent';
@@ -77,11 +79,18 @@ function MoneyRequestAttendeeListItem(props: ListItemProps<OptionData>) {
         >
             <ListItemComposed.Row testID="MoneyRequestNameOnlyAttendeeRow">
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
-                    <UserAvatar
-                        source={item.icons?.[0]?.source}
-                        accountID={item.accountID}
-                        containerStyles={[styles.actionAvatar, styles.mr3]}
-                    />
+                    <AvatarTooltipsProvider isEnabled={!!props.showTooltip}>
+                        <AvatarTooltip
+                            avatar={item.icons?.[0]}
+                            style={styles.mr3}
+                        >
+                            <UserAvatar
+                                source={item.icons?.[0]?.source}
+                                accountID={item.accountID}
+                                containerStyles={styles.actionAvatar}
+                            />
+                        </AvatarTooltip>
+                    </AvatarTooltipsProvider>
                     <ListItemComposed.TextColumn style={styles.optionRow}>
                         <ListItemComposed.Title
                             text={item.text}
