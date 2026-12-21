@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {acceptSpotnanaTerms} from '@libs/actions/Travel';
+
 import EnableTravelContent from '@pages/Travel/EnableTravel/EnableTravelContent';
 
 import CONST from '@src/CONST';
@@ -48,6 +50,19 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     },
 }));
 
+jest.mock('@libs/actions/Travel', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Travel'),
+    // Finishes like a request that didn't return a token
+    acceptSpotnanaTerms: jest.fn(async () => {
+        const {default: OnyxModule} = jest.requireActual<{default: typeof Onyx}>('react-native-onyx');
+        const {default: onyxKeys} = jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS');
+        await OnyxModule.merge(onyxKeys.TRAVEL_PROVISIONING, {isLoading: false});
+        return undefined;
+    }),
+}));
+
+jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+
 jest.mock('@hooks/useConfirmModal', () => jest.fn().mockImplementation(() => ({showConfirmModal: jest.fn(), closeModal: jest.fn()})));
 
 jest.mock('@components/RenderHTML', () => {
@@ -74,6 +89,7 @@ const VALIDATED_ACCOUNT: Partial<Account> = {validated: true, primaryLogin: 'adm
 const COMPLETE_PERSONAL_DETAILS: Partial<PrivatePersonalDetails> = {legalFirstName: 'Test', legalLastName: 'User'};
 
 const ADMIN_DOMAIN_A_EMAIL = 'admin1@domain-a.com';
+const DOMAIN_A = 'domain-a.com';
 const ADMIN_DOMAIN_B_EMAIL = 'admin2@domain-b.com';
 
 function renderContent(policy: Policy, account: Partial<Account>, privatePersonalDetails: Partial<PrivatePersonalDetails>, travelProvisioning?: Partial<TravelProvisioning>) {
@@ -207,6 +223,70 @@ describe('EnableTravelContent', () => {
         await waitFor(async () => {
             const travelProvisioning = await getTravelProvisioning();
             expect(travelProvisioning?.enabledSteps).toEqual([CONST.TRAVEL.ENABLE_FLOW.PAGE_NAME.TERMS]);
+        });
+    });
+
+    describe('when an admin of the domain already accepted the terms', () => {
+        // A workspace that isn't provisioned yet, with an address, so the terms step is the only one left
+        const unprovisionedPolicy: Policy = {
+            ...createRandomPolicy(3, CONST.POLICY.TYPE.CORPORATE),
+            id: POLICY_ID,
+            outputCurrency: CONST.CURRENCY.USD,
+            travelSettings: {},
+            address: {addressStreet: '5th street', city: 'New York', state: 'NY', zipCode: '10179', country: 'US'},
+            owner: ADMIN_DOMAIN_A_EMAIL,
+            employeeList: {[ADMIN_DOMAIN_A_EMAIL]: {role: CONST.POLICY.ROLE.ADMIN}},
+        };
+
+        // The flow entry already froze the steps and loaded the domain status, as it does before the terms step mounts
+        const enabledSteps = [CONST.TRAVEL.ENABLE_FLOW.PAGE_NAME.TERMS];
+
+        function renderTermsStep(travelProvisioning: Partial<TravelProvisioning>) {
+            return Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {...travelProvisioning, enabledSteps}).then(() =>
+                renderContent(unprovisionedPolicy, {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL}, COMPLETE_PERSONAL_DETAILS, {enabledSteps}),
+            );
+        }
+
+        it('enables Travel without showing the terms', async () => {
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
+            expect(acceptSpotnanaTerms).toHaveBeenCalledTimes(1);
+            expect(acceptSpotnanaTerms).toHaveBeenCalledWith(DOMAIN_A, POLICY_ID, undefined, true);
+        });
+
+        it('offers to try again when enabling Travel fails, instead of showing the terms', async () => {
+            // The mocked request resolves without a token, like a failed request that left no error behind
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.getByText(TestHelper.translateLocal('common.tryAgain'))).toBeTruthy();
+            expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
+        });
+
+        it('waits for the domain status before deciding whether to show the terms', async () => {
+            await renderTermsStep({isLoadingTermsStatus: true});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
+            expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
+        });
+
+        it('shows the terms when the server says the domain did not accept them', async () => {
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A], error: CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.getByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeTruthy();
+            expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
+        });
+
+        it('shows the terms when the domain did not accept them', async () => {
+            await renderTermsStep({domainsWithAcceptedTerms: []});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.getByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeTruthy();
+            expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
         });
     });
 });

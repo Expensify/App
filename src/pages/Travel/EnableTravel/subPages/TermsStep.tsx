@@ -1,3 +1,4 @@
+import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
@@ -10,6 +11,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -32,10 +34,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import {Str} from 'expensify-common';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import {ScrollView} from 'react-native-gesture-handler';
-import Onyx from 'react-native-onyx';
 
 /** Safely reads the provisioning error code from an onyxData update value without asserting its type. */
 function getProvisioningErrorCode(value: unknown): string | undefined {
@@ -57,20 +58,35 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     const [hasAcceptedTravelTerms, setHasAcceptedTravelTerms] = useState(false);
     const [travelProvisioning] = useOnyx(ONYXKEYS.TRAVEL_PROVISIONING);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergeReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+    const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: (account) => account?.primaryLogin});
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const errorMessage = getLatestErrorMessage(travelProvisioning);
     const isLoading = travelProvisioning?.isLoading;
     const domain = resolvedDomain === CONST.TRAVEL.DEFAULT_DOMAIN ? undefined : resolvedDomain;
+    const {isOffline} = useNetwork();
 
-    const createTravelEnablementIssue = async () => {
+    // A read made offline never finishes, so the terms are shown instead of waiting for it
+    const isLoadingTermsStatus = !!travelProvisioning?.isLoadingTermsStatus && !isOffline;
+
+    // When an admin of the domain already accepted the terms, they aren't shown again. Offline, or when the server says
+    // the domain didn't accept them, the admin accepts them here like anyone else.
+    const isTermsAcceptedByDomain =
+        !!domain &&
+        !isOffline &&
+        !isBlockedFromSpotnanaTravel &&
+        !!travelProvisioning?.domainsWithAcceptedTerms?.includes(domain) &&
+        travelProvisioning?.error !== CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN;
+    const hasSubmittedForDomainRef = useRef(false);
+
+    const createTravelEnablementIssue = () => {
         if (!conciergeReportID) {
             return;
         }
 
-        const [account, conciergeReport] = await Onyx.multiGet([ONYXKEYS.ACCOUNT, `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`]);
-        const message = translate('travel.verifyCompany.conciergeMessage', {domain: Str.extractEmailDomain(account?.primaryLogin ?? '')});
+        const message = translate('travel.verifyCompany.conciergeMessage', {domain: Str.extractEmailDomain(primaryLogin ?? '')});
 
         addComment({
             report: conciergeReport,
@@ -97,7 +113,7 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
             resetToPage?.(firstIncompletePrerequisitePageName);
             return;
         }
-        acceptSpotnanaTerms(domain, policyID, travelProvisioning?.taxID)
+        acceptSpotnanaTerms(domain, policyID, travelProvisioning?.taxID, isTermsAcceptedByDomain)
             .then((response) => {
                 // Extract the error code from onyxData - the backend sets errors in TRAVEL_PROVISIONING via onyxData
                 const travelProvisioningData = response?.onyxData?.find((data) => data.key === ONYXKEYS.TRAVEL_PROVISIONING);
@@ -130,12 +146,12 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
                         // close below can start playing at the same time as the modal's dismissal instead of
                         // only after it finishes.
                         isConfirmLoading: false,
-                    }).then(async (result) => {
+                    }).then((result) => {
                         // Only navigate to concierge on confirm, on backdrop just close modal (TermsStep stays visible)
                         if (result.action !== ModalActions.CONFIRM) {
                             return;
                         }
-                        await createTravelEnablementIssue();
+                        createTravelEnablementIssue();
                         closeModal();
                     });
                     return Promise.reject(new Error('Verification required'));
@@ -161,25 +177,52 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
             });
     };
 
+    // There's nothing for the admin to do on this step when the domain already accepted the terms, so it enables Travel
+    // as soon as it opens
+    useEffect(() => {
+        if (!isTermsAcceptedByDomain || isLoadingTermsStatus || hasSubmittedForDomainRef.current) {
+            return;
+        }
+        hasSubmittedForDomainRef.current = true;
+        acceptTermsAndOpenTravelDot();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the submit runs once, when the step first knows the domain accepted the terms
+    }, [isTermsAcceptedByDomain, isLoadingTermsStatus]);
+
+    // isLoading is cleared when the flow starts and is false once a submit finished, so a finished submit that didn't
+    // open Travel leaves the admin a button to try again
+    if (isLoadingTermsStatus || (isTermsAcceptedByDomain && isLoading !== false)) {
+        return (
+            <FullPageNotFoundView shouldShow={!CONFIG.IS_HYBRID_APP && isBlockedFromSpotnanaTravel}>
+                <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                    <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                </View>
+            </FullPageNotFoundView>
+        );
+    }
+
     return (
         <FullPageNotFoundView shouldShow={!CONFIG.IS_HYBRID_APP && isBlockedFromSpotnanaTravel}>
             <ScrollView contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5]}>
                 <View style={styles.flex1}>
-                    <Text style={styles.headerAnonymousFooter}>{`${translate('travel.termsAndConditions.title')}`}</Text>
-                    <View style={[styles.renderHTML, styles.mt4]}>
-                        <RenderHTML html={translate('travel.termsAndConditions.subtitle')} />
-                    </View>
-                    <CheckboxWithLabel
-                        style={styles.mt6}
-                        accessibilityLabel={translate('travel.termsAndConditions.label')}
-                        onInputChange={() => setHasAcceptedTravelTerms((prev) => !prev)}
-                        label={translate('travel.termsAndConditions.label')}
-                    />
+                    {!isTermsAcceptedByDomain && (
+                        <>
+                            <Text style={styles.headerAnonymousFooter}>{`${translate('travel.termsAndConditions.title')}`}</Text>
+                            <View style={[styles.renderHTML, styles.mt4]}>
+                                <RenderHTML html={translate('travel.termsAndConditions.subtitle')} />
+                            </View>
+                            <CheckboxWithLabel
+                                style={styles.mt6}
+                                accessibilityLabel={translate('travel.termsAndConditions.label')}
+                                onInputChange={() => setHasAcceptedTravelTerms((prev) => !prev)}
+                                label={translate('travel.termsAndConditions.label')}
+                            />
+                        </>
+                    )}
                 </View>
                 <FormAlertWithSubmitButton
                     sentryLabel={CONST.SENTRY_LABEL.TRAVEL.ENABLE_TERMS_CONFIRM}
-                    buttonText={translate('common.confirm')}
-                    isDisabled={!hasAcceptedTravelTerms}
+                    buttonText={isTermsAcceptedByDomain ? translate('common.tryAgain') : translate('common.confirm')}
+                    isDisabled={!isTermsAcceptedByDomain && !hasAcceptedTravelTerms}
                     onSubmit={acceptTermsAndOpenTravelDot}
                     message={errorMessage}
                     isAlertVisible={!!errorMessage}

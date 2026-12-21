@@ -1,6 +1,6 @@
 import * as API from '@libs/API';
-import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, RejectTravelBookingParams} from '@libs/API/parameters';
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, GetTravelTermsStatusParams, RejectTravelBookingParams} from '@libs/API/parameters';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildOptimisticRejectReportActionComment} from '@libs/ReportUtils';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
@@ -23,7 +23,7 @@ import {getAllSnapshots} from './IOU';
 /**
  * Accept Spotnana terms and conditions to receive a proper token used for authenticating further actions
  */
-function acceptSpotnanaTerms(domain?: string, policyID?: string, taxID?: string) {
+function acceptSpotnanaTerms(domain?: string, policyID?: string, taxID?: string, isAcceptedByDomain = false) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_TRAVEL_SETTINGS | typeof ONYXKEYS.TRAVEL_PROVISIONING>> = [
         {
             onyxMethod: 'merge',
@@ -79,7 +79,12 @@ function acceptSpotnanaTerms(domain?: string, policyID?: string, taxID?: string)
         },
     ];
 
-    const params: AcceptSpotnanaTermsParams = {domainName: domain, policyID, taxID};
+    const params: AcceptSpotnanaTermsParams = {
+        domainName: domain,
+        policyID,
+        taxID,
+        ...(isAcceptedByDomain ? {isAcceptedByDomain} : {}),
+    };
 
     // We need to call this API immediately to get the response and open the travel page.
     // See https://github.com/Expensify/App/pull/69769#discussion_r2368967354 for more info.
@@ -122,6 +127,32 @@ function setTravelProvisioningNextStep(nextStepRoute?: Route) {
 
 function setTravelProvisioningEnabledSteps(enabledSteps: string[]) {
     Onyx.merge(ONYXKEYS.TRAVEL_PROVISIONING, {enabledSteps});
+}
+
+/**
+ * Loads the domains whose Travel terms were already accepted, so enabling Travel on a workspace of one of them skips the terms
+ */
+function getTravelTermsStatus(policyID: string) {
+    // Clears what an earlier flow left, so only the server's answer for this flow decides whether the terms are skipped
+    const loadingData: Array<OnyxUpdate<typeof ONYXKEYS.TRAVEL_PROVISIONING>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.TRAVEL_PROVISIONING,
+            value: {isLoadingTermsStatus: true, domainsWithAcceptedTerms: null, error: null, isLoading: null},
+        },
+    ];
+    const finishedData: Array<OnyxUpdate<typeof ONYXKEYS.TRAVEL_PROVISIONING>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.TRAVEL_PROVISIONING,
+            value: {isLoadingTermsStatus: false},
+        },
+    ];
+    const params: GetTravelTermsStatusParams = {policyID};
+    API.read(READ_COMMANDS.GET_TRAVEL_TERMS_STATUS, params, {
+        optimisticData: loadingData,
+        finallyData: finishedData,
+    });
 }
 
 function cleanupTravelProvisioningSession() {
@@ -308,6 +339,7 @@ export {
     clearTravelBookingErrors,
     rejectTravelBooking,
     cleanupTravelProvisioningSession,
+    getTravelTermsStatus,
     requestTravelAccess,
     setTravelProvisioningDomain,
     setTravelProvisioningEnabledSteps,
