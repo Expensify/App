@@ -3606,6 +3606,7 @@ const SENTRY_LABEL = {
         CONTACT_METHOD_MENU: 'SettingsProfile-ContactMethodMenu',
         CONTACT_METHOD_MENU_SET_AS_DEFAULT: 'SettingsProfile-ContactMethodMenuSetAsDefault',
         CONTACT_METHOD_MENU_USE_FOR_ALERTS: 'SettingsProfile-ContactMethodMenuUseForAlerts',
+        CONTACT_METHOD_MENU_TOGGLE_WHATSAPP: 'SettingsProfile-ContactMethodMenuToggleWhatsApp',
         CONTACT_METHOD_MENU_REMOVE: 'SettingsProfile-ContactMethodMenuRemove',
         NEW_CONTACT_METHOD: 'SettingsProfile-NewContactMethod',
         TIMEZONE_SELECT: 'SettingsProfile-TimezoneSelect',

@@ -19,7 +19,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
 
-import {dismissContactMethodError, deleteContactMethod} from '@libs/actions/User';
+import {deleteContactMethod, dismissContactMethodError, setContactMethodWhatsAppPreference} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -37,23 +37,25 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
+import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
 // The menu's actions can fail after the user is back on the list, and a verified row has no details page to show the error on
-const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin'] as const;
+const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin', 'whatsAppPreference'] as const;
 
 type ContactMethodRowContentProps = {
     title: string;
     description: string;
     isDefault: boolean;
     isAlert: boolean;
+    isWhatsApp: boolean;
 
     /** Whether the description's links can be pressed, which they can't inside a row that is pressable itself */
     shouldShowDescriptionLinks: boolean;
 };
 
-function ContactMethodRowContent({title, description, isDefault, isAlert, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
+function ContactMethodRowContent({title, description, isDefault, isAlert, isWhatsApp, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -80,6 +82,13 @@ function ContactMethodRowContent({title, description, isDefault, isAlert, should
                         badgeStyles={[styles.ml0, styles.flexShrink0]}
                     />
                 )}
+                {isWhatsApp && (
+                    <Badge
+                        text={translate('contacts.whatsApp')}
+                        isCondensed
+                        badgeStyles={[styles.ml0, styles.flexShrink0]}
+                    />
+                )}
             </View>
             {!!description && shouldShowDescriptionLinks && <RenderHTML html={`<muted-text-label>${description}</muted-text-label>`} />}
             {!!description && !shouldShowDescriptionLinks && <MenuItem.Description>{Parser.htmlToText(description)}</MenuItem.Description>}
@@ -97,7 +106,7 @@ type ContactMethodRowProps = {
 function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Bell', 'Star', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['Bell', 'ChatBubble', 'Phone', 'Star', 'Trashcan']);
     const session = useSession();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const {securityGroup} = useUserSecurityGroup();
@@ -108,6 +117,11 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
     const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
+    const isPhone = Str.isSMSLogin(partnerUserID);
+    const e164Phone = isPhone ? Str.removeSMSDomain(partnerUserID) : '';
+    const [isWhatsApp = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {
+        selector: (whatsAppPhones) => (isPhone ? !!whatsAppPhones?.[e164Phone] : false),
+    });
 
     const openDetails = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(partnerUserID)));
 
@@ -125,6 +139,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                             description={description}
                             isDefault={isDefault}
                             isAlert={isAlert}
+                            isWhatsApp={false}
                             shouldShowDescriptionLinks={false}
                         />
                         <MenuItem.Trailing>
@@ -159,6 +174,18 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             return;
         }
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.getRoute(partnerUserID)));
+    };
+
+    const toggleWhatsAppPreference = () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        setContactMethodWhatsAppPreference(partnerUserID, !isWhatsApp);
     };
 
     const remove = async () => {
@@ -196,6 +223,14 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             onSelected: setAsAlertContactMethod,
         });
     }
+    if (isPhone) {
+        menuItems.push({
+            icon: isWhatsApp ? icons.Phone : icons.ChatBubble,
+            text: translate(isWhatsApp ? 'contacts.switchToSMS' : 'contacts.switchToWhatsApp'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_TOGGLE_WHATSAPP,
+            onSelected: toggleWhatsAppPreference,
+        });
+    }
     if (!isDefault) {
         menuItems.push({
             icon: icons.Trashcan,
@@ -205,8 +240,8 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         });
     }
 
-    // A queued alert change greys the row out like the other pending changes, so no second change starts from stale data
-    const rowPendingAction = pendingAction ?? loginList?.[partnerUserID]?.pendingFields?.alertLogin;
+    // A queued alert or WhatsApp change greys the row out like the other pending changes, so no second change starts from stale data
+    const rowPendingAction = pendingAction ?? loginList?.[partnerUserID]?.pendingFields?.alertLogin ?? loginList?.[partnerUserID]?.pendingFields?.whatsAppPreference;
 
     return (
         <OfflineWithFeedback
@@ -223,6 +258,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                         description={description}
                         isDefault={isDefault}
                         isAlert={isAlert}
+                        isWhatsApp={isWhatsApp}
                         shouldShowDescriptionLinks
                     />
                     <MenuItem.Trailing>

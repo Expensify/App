@@ -1,3 +1,4 @@
+import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -11,6 +12,7 @@ import TextInput from '@components/TextInput';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addErrorMessage, getLatestErrorField} from '@libs/ErrorUtils';
@@ -30,13 +32,17 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 function DynamicNewContactMethodPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
     const loginInputRef = useRef<AnimatedTextInputRef>(null);
+    const [phoneOrEmail, setPhoneOrEmail] = useState('');
+    const [sendViaWhatsApp, setSendViaWhatsApp] = useState(false);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [pendingContactAction] = useOnyx(ONYXKEYS.PENDING_CONTACT_ACTION);
@@ -45,6 +51,7 @@ function DynamicNewContactMethodPage() {
     const loginData = pendingContactAction?.contactMethod ? loginList?.[pendingContactAction?.contactMethod] : undefined;
     const validateLoginError = getLatestErrorField(loginData, 'addedLogin');
     const validateActionCodeError = getLatestErrorField(validateActionCode, 'addedLogin');
+    const isValidPhoneNumber = !!validateNumber(getPhoneLogin(phoneOrEmail, countryCode));
 
     useEffect(() => {
         updateIsVerifiedValidateActionCode(false);
@@ -72,11 +79,19 @@ function DynamicNewContactMethodPage() {
         };
     }, [loginList]);
 
+    const updatePhoneOrEmail = (value: string) => {
+        setPhoneOrEmail(value);
+        if (!validateNumber(getPhoneLogin(value, countryCode))) {
+            setSendViaWhatsApp(false);
+        }
+    };
+
     const handleAddSecondaryLogin = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM>) => {
         const phoneLogin = getPhoneLogin(values.phoneOrEmail, countryCode);
         const validateIfNumber = validateNumber(phoneLogin);
         const submitDetail = (validateIfNumber || values.phoneOrEmail).trim().toLowerCase();
-        addNewContactMethod(submitDetail, pendingContactAction?.validateActionCode ?? '');
+        const shouldSendViaWhatsApp = isAlertContactMethodEnabled && !!validateIfNumber && sendViaWhatsApp;
+        addNewContactMethod(submitDetail, pendingContactAction?.validateActionCode ?? '', shouldSendViaWhatsApp);
     };
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM>): Errors => {
@@ -156,7 +171,19 @@ function DynamicNewContactMethodPage() {
                             inputID={INPUT_IDS.PHONE_OR_EMAIL}
                             autoCapitalize="none"
                             enterKeyHint="done"
+                            onChangeText={updatePhoneOrEmail}
                         />
+                        {isAlertContactMethodEnabled && isValidPhoneNumber && (
+                            <View style={styles.mt4}>
+                                <CheckboxWithLabel
+                                    accessibilityLabel={translate('contacts.sendCodeViaWhatsApp')}
+                                    value={sendViaWhatsApp}
+                                    onInputChange={(checked) => setSendViaWhatsApp(!!checked)}
+                                    label={translate('contacts.sendCodeViaWhatsApp')}
+                                />
+                                <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('contacts.whatsAppDisclosure')}</Text>
+                            </View>
+                        )}
                     </View>
                 </FormProvider>
             </DelegateNoAccessWrapper>

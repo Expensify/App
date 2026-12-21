@@ -17,6 +17,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
@@ -53,6 +54,8 @@ import type {Login} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import KeyboardUtils from '@src/utils/keyboard';
 
+import type {OnyxEntry} from 'react-native-onyx';
+
 import {useIsFocused} from '@react-navigation/native';
 import {Str} from 'expensify-common';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -76,6 +79,12 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     const {showLockedAccountModal} = useLockedAccountActions();
 
     const {formatPhoneNumber, translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
+    const isPhone = Str.isSMSLogin(contactMethod);
+    const e164Phone = isPhone ? Str.removeSMSDomain(contactMethod) : '';
+    const isWhatsAppSelector = useCallback((whatsAppPhones: OnyxEntry<Record<string, boolean>>) => (isPhone ? !!whatsAppPhones?.[e164Phone] : false), [isPhone, e164Phone]);
+    const [isWhatsApp = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {selector: isWhatsAppSelector});
     const themeStyles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Star', 'Trashcan']);
 
@@ -379,7 +388,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                             if (!loginData.partnerUserID || loginData.pendingFields?.deletedLogin) {
                                 return;
                             }
-                            requestContactMethodValidateCode(contactMethod);
+                            requestContactMethodValidateCode(contactMethod, isAlertContactMethodEnabled && isWhatsApp);
                         }}
                         descriptionPrimary={translate('contacts.enterSecurityCode', formattedContactMethod)}
                         ref={validateCodeFormRef}
