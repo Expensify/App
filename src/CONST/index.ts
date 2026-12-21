@@ -1702,6 +1702,7 @@ const CONST = {
         NEW_DOT_BILL_PAY: 'newDotBillPay',
         HYBRID_WEB: 'hybridWeb',
         MILEAGE_UI: 'mileageUI',
+        TIERED_DISTANCE_RATES: 'tieredDistanceRates',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
@@ -1935,11 +1936,6 @@ const CONST = {
         BACKSPACE: {
             descriptionKey: null,
             shortcutKey: 'Backspace',
-            modifiers: [],
-        },
-        DELETE: {
-            descriptionKey: null,
-            shortcutKey: 'Delete',
             modifiers: [],
         },
         SPACE: {
@@ -3001,6 +2997,7 @@ const CONST = {
         EXPENSE: 'expense',
         TRACK_DISTANCE: 'track-distance',
         CREATE_REPORT: 'create-report',
+        CREATE_BILL: 'create-bill',
         NEW_CHAT: 'new-chat',
         INVOICE: 'invoice',
         TRAVEL: 'travel',
