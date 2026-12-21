@@ -32,7 +32,6 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useContext, useRef} from 'react';
 import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from './types';
 
@@ -83,6 +82,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         allTransactions,
         allReports,
         searchData,
+        bankAccountList,
+        userBillingGracePeriodEnds,
+        amountOwed,
+        ownerBillingGracePeriodEnd,
     } = useSearchBulkActions({queryJSON});
     const currentSelectedReportID = selectedTransactionReportIDs?.at(0) ?? selectedReportIDs?.at(0);
     const [selectedIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${currentSelectedReportID}`);
@@ -134,13 +137,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
     };
 
-    const payBulkSelectedItem = async (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) => {
-        const [bankAccountList, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
-            ONYXKEYS.BANK_ACCOUNT_LIST,
-            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
-            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-        ]);
+    const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>
         handleBulkPayItemSelected({
             item: subItem,
             triggerKYCFlow,
@@ -167,7 +164,6 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             verifyAccountAndResume,
             isBankPayBlockedForSelection,
         });
-    };
 
     const allMatchingItemsCount = currentSearchResults?.search?.count;
     // For expense-report searches `count` is the number of expenses, not reports, so it can't label the Reports tab.

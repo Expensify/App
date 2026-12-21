@@ -1,4 +1,4 @@
-import {act, render} from '@testing-library/react-native';
+import {render} from '@testing-library/react-native';
 
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion';
@@ -16,7 +16,6 @@ import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {ViolationName} from '@src/types/onyx/TransactionViolation';
 
 import React from 'react';
-import Onyx from 'react-native-onyx';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createMock from '../../utils/createMock';
@@ -24,7 +23,7 @@ import createMock from '../../utils/createMock';
 type MockBulkActionBarProps = {
     selectedCount: number;
     isSelectedCountLoading: boolean;
-    onSubItemSelected?: (subItem: PopoverMenuItem) => void | Promise<void>;
+    onSubItemSelected?: (subItem: PopoverMenuItem) => void;
 };
 
 type MockButtonProps = {
@@ -47,6 +46,7 @@ let mockShouldUseNarrowLayout = false;
 // The converted figures the server answered, which the shared groups' union count is read from
 let mockFooterConversion: unknown;
 let mockSearchCurrency: string | undefined = 'USD';
+let mockBulkPayData: Record<string, unknown> = {};
 
 jest.mock('@components/BulkActionBar', () => ({
     __esModule: true,
@@ -106,6 +106,7 @@ jest.mock('@hooks/useSearchBulkActions', () => ({
         allTransactions: {},
         allReports: {},
         searchData: mockSearchData,
+        ...mockBulkPayData,
     }),
 }));
 jest.mock('@components/Search/SearchContext', () => ({
@@ -558,43 +559,35 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
 });
 
 describe('SearchBulkActionsButton bulk pay', () => {
-    const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}1` as const;
-    const userBillingGracePeriodEnd = {value: 1700000001};
+    const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}1`;
     const BANK_ACCOUNT_ID = 5;
     const bankAccountList = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID}}});
+    const userBillingGracePeriodEnds = {[USER_BILLING_GRACE_PERIOD_END_KEY]: {value: 1700000001}};
 
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
-    beforeEach(async () => {
+    beforeEach(() => {
         jest.clearAllMocks();
         mockShouldUseNarrowLayout = false;
-        await Onyx.clear();
+        mockBulkPayData = {bankAccountList, userBillingGracePeriodEnds, amountOwed: 1500, ownerBillingGracePeriodEnd: 1700000000};
     });
 
-    it('pays with the bank accounts and billing state stored when the pay option is pressed', async () => {
-        // Given the bulk actions bar is shown, and then the bank accounts and billing state are stored
+    afterAll(() => {
+        mockBulkPayData = {};
+    });
+
+    it('pays in the same tick as the press, with the bank accounts and billing state from useSearchBulkActions', () => {
+        // Given the bulk actions bar is shown with the bank accounts and billing state useSearchBulkActions already subscribes to
         render(<SearchBulkActionsButton queryJSON={queryJSON} />);
-        await Onyx.multiSet({
-            [ONYXKEYS.BANK_ACCOUNT_LIST]: bankAccountList,
-            [USER_BILLING_GRACE_PERIOD_END_KEY]: userBillingGracePeriodEnd,
-            [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 1500,
-            [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: 1700000000,
-        });
 
         // When the user picks a payment option from the bar
         const payOption = createMock<PopoverMenuItem>({text: 'Pay elsewhere', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE});
-        await act(async () => {
-            await mockBulkActionBar.mock.calls.at(-1)?.at(0)?.onSubItemSelected?.(payOption);
-        });
+        mockBulkActionBar.mock.calls.at(-1)?.at(0)?.onSubItemSelected?.(payOption);
 
-        // Then the payment gets the values stored at the press, which decide whether the workspace is restricted and which account pays
+        // Then the payment runs before the pay menu starts closing, so on iOS a blocking modal can wait for that close instead of a 1s timeout
         expect(handleBulkPayItemSelected).toHaveBeenCalledWith(
             expect.objectContaining({
                 item: payOption,
                 bankAccountList,
-                userBillingGracePeriodEnds: {[USER_BILLING_GRACE_PERIOD_END_KEY]: userBillingGracePeriodEnd},
+                userBillingGracePeriodEnds,
                 amountOwed: 1500,
                 ownerBillingGracePeriodEnd: 1700000000,
             }),
