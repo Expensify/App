@@ -46,7 +46,7 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
     const isCustomFieldType = customFieldType in CONST.CUSTOM_FIELD_KEYS;
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
     const [customField, setCustomField] = useState(member?.[customFieldKey ?? ''] ?? '');
-    const customFieldText = translate(`workspace.common.${customFieldType}`);
+    const customFieldText = isCustomFieldType ? translate(`workspace.common.${customFieldType}`) : '';
     const policyID = params.policyID;
     const goBack = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
