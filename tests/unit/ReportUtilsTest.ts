@@ -234,6 +234,7 @@ import {
     isHarvestCreatedExpenseReport,
     isJoinRequestInAdminRoom,
     isMoneyRequestReportEligibleForMerge,
+    isMoneyRequestReportPendingDeletion,
     isOneOnOneChat,
     isOneTransactionThread,
     isPayer,
@@ -7237,6 +7238,62 @@ describe('ReportUtils', () => {
             // When it is checked for Chronos
             // Then it does not include Chronos
             expect(chatIncludesChronosWithID(undefined)).toBe(false);
+        });
+    });
+
+    describe('isMoneyRequestReportPendingDeletion', () => {
+        const chatReportID = '9101';
+        const expenseReport: Report = {
+            ...createRandomReport(2),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID,
+            parentReportID: chatReportID,
+            parentReportActionID: '9102',
+        };
+
+        afterEach(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`, null);
+            await waitForBatchedUpdates();
+        });
+
+        it('returns true for an expense report whose report preview is pending deletion', async () => {
+            // Given an expense report whose report preview in the workspace chat is being deleted
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`, {
+                '9102': {...createRandomReportAction(1), reportActionID: '9102', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            });
+            await waitForBatchedUpdates();
+
+            // When the report is checked for a pending deletion
+            // Then it is pending deletion
+            expect(isMoneyRequestReportPendingDeletion(expenseReport)).toBe(true);
+        });
+
+        it('returns false for an expense report whose report preview is not being deleted', async () => {
+            // Given an expense report whose report preview has no pending action
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`, {
+                '9102': {...createRandomReportAction(1), reportActionID: '9102', pendingAction: null},
+            });
+            await waitForBatchedUpdates();
+
+            // When the report is checked for a pending deletion
+            // Then it is not pending deletion
+            expect(isMoneyRequestReportPendingDeletion(expenseReport)).toBe(false);
+        });
+
+        it('returns false for a chat report', () => {
+            // Given a chat report, which is never a money request report
+            const chatReport: Report = {...createRandomReport(3), type: CONST.REPORT.TYPE.CHAT};
+
+            // When the report is checked for a pending deletion
+            // Then it is not pending deletion
+            expect(isMoneyRequestReportPendingDeletion(chatReport)).toBe(false);
+        });
+
+        it('returns false when there is no report', () => {
+            // Given no report, as when the report hasn't loaded yet
+            // When it is checked for a pending deletion
+            // Then it is not pending deletion
+            expect(isMoneyRequestReportPendingDeletion(undefined)).toBe(false);
         });
     });
 
