@@ -2127,6 +2127,33 @@ describe('WorkflowUtils', () => {
             expect(result).toEqual([{...approvalWorkflow, approvers: [buildApprover(2), buildApprover(4)]}]);
         });
 
+        it.each([
+            {isDefault: true, defaultHasOwner: false},
+            {isDefault: false, defaultHasOwner: false},
+            {isDefault: false, defaultHasOwner: true},
+        ])('handles removal of a sole optional approver using the existing fallback (default=$isDefault, defaultHasOwner=$defaultHasOwner)', ({isDefault, defaultHasOwner}) => {
+            // Given an optional approver left alone after an earlier removal in the same batch
+            const optionalApprover = buildApprover(2, {overLimitAmount: 100});
+            const workflow: ApprovalWorkflow = {members: [buildMember(5)], approvers: [optionalApprover], isDefault};
+            const defaultWorkflow = buildWorkflow([], [defaultHasOwner ? 1 : 3], {isDefault: true});
+
+            // When the remaining optional approver is removed
+            const result = updateWorkflowDataOnApproverRemoval({
+                approvalWorkflows: isDefault ? [workflow] : [defaultWorkflow, workflow],
+                removedApproverEmail: optionalApprover.email,
+                ownerEmail: '1@example.com',
+                ownerDetails: personalDetails[1],
+            });
+
+            // Then the workflow is removed or routed to the owner, without emitting an empty approver chain
+            const updatedWorkflow = result.at(-1);
+            expect(updatedWorkflow).toEqual(
+                defaultHasOwner
+                    ? {...workflow, removeApprovalWorkflow: true}
+                    : {...workflow, approvers: [{...optionalApprover, email: '1@example.com', avatar: personalDetails[1]?.avatar, displayName: personalDetails[1]?.displayName}]},
+            );
+        });
+
         it('Should drop a workflow that has no approvers instead of passing it through', () => {
             // A workflow with no approvers can't be converted back to policy employees, so it must never be emitted
             const emptyDefaultWorkflow: ApprovalWorkflow = {

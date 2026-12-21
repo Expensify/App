@@ -1216,8 +1216,9 @@ function updateWorkflowDataOnApproverRemoval({
         }
 
         // Reports over an amount only went to a removed optional over-limit approver on top of the other approvers, so they go
-        // without them
-        const approvers = workflow.approvers.filter((approver) => approver.email !== removedApproverEmail || !isOptionalOverLimitApprover(approver));
+        // without them. A sole approver must reach the last-approver handling below instead of leaving an empty chain.
+        const approvers =
+            workflow.approvers.length > 1 ? workflow.approvers.filter((approver) => approver.email !== removedApproverEmail || !isOptionalOverLimitApprover(approver)) : workflow.approvers;
         const updatedWorkflow = approvers.length < workflow.approvers.length ? {...workflow, approvers} : workflow;
 
         const [currentApprover] = approvers;
