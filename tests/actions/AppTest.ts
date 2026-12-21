@@ -21,6 +21,7 @@ import type {MockFetch} from '../utils/TestHelper';
 
 import * as App from '../../src/libs/actions/App';
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
+import {openTroubleshootSettingsPage} from '../../src/libs/actions/User';
 import {onServerDataReady, resetAllChecks} from '../../src/libs/actions/Welcome';
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
@@ -81,6 +82,36 @@ describe('actions/App', () => {
 
         // The lastFullReconnectTime should NOT be updated
         expect(await getOnyxValue(ONYXKEYS.LAST_FULL_RECONNECT_TIME)).toBeUndefined();
+    });
+
+    test('clears a pending bulk archive when expired update history forces a full reconnect', async () => {
+        // Given a loaded app with a pending archive and an update ID the server no longer recognizes
+        const policyID = '1';
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        await Onyx.multiSet({
+            [ONYXKEYS.HAS_LOADED_APP]: true,
+            [ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT]: 100,
+            [policyKey]: {id: policyID, isPendingBulkArchive: true},
+        });
+        await waitForBatchedUpdates();
+
+        // When a response omits the previous update ID, the full reconnect returns the workspace as active
+        const snapshotUpdateID = 5002;
+        mockFetch.mockAPICommand(READ_COMMANDS.OPEN_TROUBLESHOOT_SETTINGS_PAGE, () => ({lastUpdateID: 5001}));
+        const reconnect = jest.fn(() => ({
+            lastUpdateID: snapshotUpdateID,
+            onyxData: [{key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[policyKey]: {id: policyID, archivedDate: null}}}],
+        }));
+        mockFetch.mockAPICommand(WRITE_COMMANDS.RECONNECT_APP, reconnect);
+        openTroubleshootSettingsPage();
+        await waitForBatchedUpdates();
+
+        // Then the client reaches the snapshot's update ID and the workspace can return to Active
+        expect(reconnect).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(snapshotUpdateID);
+        const policy = await getOnyxValue(policyKey);
+        expect(policy?.id).toBe(policyID);
+        expect(policy?.isPendingBulkArchive).toBeFalsy();
     });
 
     test('reconnectAppWithSideEffects falls back to openApp when the app has not finished loading', async () => {

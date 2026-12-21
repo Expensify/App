@@ -11,7 +11,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
 
-import type {OnyxKey} from 'react-native-onyx';
+import type {OnyxKey, OnyxMergeCollectionInput} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -176,6 +176,29 @@ describe('OnyxUpdatesTest', () => {
 
         // Then the workspace returns to Active instead of staying hidden indefinitely
         expect((await getOnyxValue(policyKey))?.isPendingBulkArchive).toBeFalsy();
+    });
+
+    it('preserves pending bulk archives when the reconnect policy collection is invalid', async () => {
+        // Given a pending archive that needs a valid policy snapshot to settle
+        const policyID = '1';
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        await Onyx.merge(policyKey, {id: policyID, isPendingBulkArchive: true});
+
+        // When the server sends null instead of a policy collection
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise the runtime guard with a payload outside the API type.
+        const invalidCollection = null as unknown as OnyxMergeCollectionInput<typeof ONYXKEYS.COLLECTION.POLICY>;
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            lastUpdateID: 200,
+            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, isRecoveringExpiredOnyxUpdates: true},
+            response: {
+                jsonCode: 200,
+                onyxData: [{key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: invalidCollection}],
+            },
+        });
+
+        // Then the pending archive still keeps the workspace out of Active
+        expect(await getOnyxValue(policyKey)).toMatchObject({id: policyID, isPendingBulkArchive: true});
     });
 
     describe('pagination data', () => {
