@@ -253,7 +253,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
                 size={CONST.BUTTON_SIZE.SMALL}
                 style={[styles.w100, shouldDisablePointerEvents && styles.pointerEventsNone]}
                 wrapperStyle={[styles.w100]}
-                isDisabled={shouldDisablePointerEvents}
+                isDisabled={isOffline || shouldDisablePointerEvents}
                 stayNormalOnDisable={shouldDisablePointerEvents}
                 getAdditionalOnyxData={hash === undefined ? undefined : () => getSearchPayOnyxData(hash, reportID, currentSearchKey)}
             />
