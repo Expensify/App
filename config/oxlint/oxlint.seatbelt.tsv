@@ -1244,7 +1244,6 @@
 "../../tests/ui/ProfilePageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	5
 "../../tests/ui/PublicProfilePageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/ui/RecentlyAddedSectionTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/ui/ReportActionItemTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/ui/ReportActionsListTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/ReportActionsListTest.tsx"	"no-unsafe-optional-chaining"	2
 "../../tests/ui/SearchMoneyRequestReportPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	3
