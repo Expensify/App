@@ -1554,28 +1554,39 @@ function isDateStringInMonth(dateString: string, year: number, month: number): b
     return datePart >= monthRange.start && datePart <= monthRange.end;
 }
 
-/** Returns a compact date label, e.g. "Sep 15, ’26", or "Sep 15" when the year is left out. */
+/** Returns a localized compact date label, e.g. "Sep 15, 26", or "Sep 15" when the year is left out. */
 function getShortFormattedDayForSearch(day: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(parse(day, 'yyyy-MM-dd', new Date()), shouldShowYear ? 'MMM d, ’yy' : 'MMM d', {locale: dateFnsLocale});
+    const date = parse(day, CONST.DATE.FNS_FORMAT_STRING, new Date());
+    // Let the locale place and punctuate the compact year rather than imposing the English apostrophe.
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldShowYear ? '2-digit' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
+}
+
+/** Formats a calendar date as a full month and year in the language's order, e.g. September 2025. */
+function formatToMonthYear(date: Date, dateFnsLocale: DateFnsLocale | undefined): string {
+    return getDateTimeFormatter(dateFnsLocale, {month: 'long', year: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /** Returns a month label, e.g. "September 2025". */
 function getFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined): string {
-    return format(new Date(year, month - 1, 1), 'LLLL yyyy', {locale: dateFnsLocale});
+    return formatToMonthYear(new Date(year, month - 1, 1), dateFnsLocale);
 }
 
-/** Returns a compact month label, e.g. "Sep ’25". */
+/** Returns a localized compact month label, e.g. "Sep 25". */
 function getShortFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(new Date(year, month - 1, 1), shouldShowYear ? 'LLL ’yy' : 'LLL', {locale: dateFnsLocale});
+    const date = new Date(year, month - 1, 1);
+    if (!shouldShowYear) {
+        return format(date, 'LLL', {locale: dateFnsLocale});
+    }
+    return getDateTimeFormatter(dateFnsLocale, {month: 'short', year: '2-digit', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /**
  * Formats a Search date range with `Intl`'s range format, so each language orders the dates and joins them its own way,
  * and parts the two dates share (such as the month or year) are written once.
  */
-function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLocale | undefined, shouldIncludeYear: boolean): string {
+function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLocale | undefined, shouldIncludeYear: boolean, yearFormat: 'numeric' | '2-digit' = 'numeric'): string {
     // Hermes lacks `formatRange`, so native apps get it from polyfillDateTimeFormatRange.
-    return getDateTimeFormatter(dateFnsLocale, {year: shouldIncludeYear ? 'numeric' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).formatRange(
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldIncludeYear ? yearFormat : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).formatRange(
         toUTCWallClockDate(start),
         toUTCWallClockDate(end),
     );
@@ -1596,16 +1607,15 @@ function getFormattedDateRangeForSearch(startDate: string, endDate: string, date
     return formatSearchDateRange(start, end, dateFnsLocale, !shouldOmitYear);
 }
 
-/** Returns a compact date range, e.g. "Sep 1 - 7, ’25". */
+/** Returns a localized date range with an optional two-digit year. */
 function getShortFormattedDateRangeForSearch(startDate: string, endDate: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
     const start = parse(startDate, 'yyyy-MM-dd', new Date());
     const end = parse(endDate, 'yyyy-MM-dd', new Date());
-    if (!isSameYear(start, end)) {
-        return `${format(start, 'MMM d, ’yy', {locale: dateFnsLocale})} - ${format(end, 'MMM d, ’yy', {locale: dateFnsLocale})}`;
+    if (!isValid(start) || !isValid(end)) {
+        return '';
     }
-    const yearSuffix = shouldShowYear ? ', ’yy' : '';
-    const formattedEnd = format(end, isSameMonth(start, end) ? `d${yearSuffix}` : `MMM d${yearSuffix}`, {locale: dateFnsLocale});
-    return `${format(start, 'MMM d', {locale: dateFnsLocale})} - ${formattedEnd}`;
+    // Cross-year ranges need both years even when the caller omits years from the other chart labels.
+    return formatSearchDateRange(start, end, dateFnsLocale, shouldShowYear || !isSameYear(start, end), '2-digit');
 }
 
 /** Returns the start and end dates of a year in the format yyyy-MM-dd, or undefined when the year doesn't name a real year. */
@@ -1762,6 +1772,7 @@ const DateUtils = {
     getWeekDateRange,
     isDateStringInMonth,
     getShortFormattedDayForSearch,
+    formatToMonthYear,
     getFormattedMonthForSearch,
     getShortFormattedMonthForSearch,
     getFormattedDateRangeForSearch,

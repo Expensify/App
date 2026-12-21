@@ -43,7 +43,8 @@ function subscribeToRHPRouteKeys(): () => void {
     return () => {};
 }
 
-function getRHPRouteWidth(): RHPWidthHint | undefined {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- takes the route key like the web version, since Navigation asks it on every platform
+function getRHPRouteWidth(_routeKey: string | undefined): RHPWidthHint | undefined {
     return undefined;
 }
 
