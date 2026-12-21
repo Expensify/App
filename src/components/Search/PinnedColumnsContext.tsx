@@ -1,6 +1,5 @@
 /** Pinned Spend columns and how rows group them. */
 import useStyleUtils from '@hooks/useStyleUtils';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PinnedColumns, PinnedColumnSide} from '@libs/SearchPinnedColumnsUtils';
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
@@ -72,14 +71,15 @@ function useShouldHoldAnyPins(): boolean {
 }
 
 /**
- * Width the left pinned group adds to a row past its columns and gaps, 0 while left pins don't hold. The table's width math counts
- * it, so pinning doesn't push the last column out of the row.
+ * Width the pinned groups add to a row past its columns and gaps, one inset for each group that holds, so 0 while no pins hold.
+ * The table's width math counts it, so pinning doesn't push the last column out of the row.
  *
  * @param isListScrollingBothAxes Whether the list scrolls both ways. Passed in by callers above the list, where the context isn't set yet.
  */
 function usePinnedGroupTrailingInset(isListScrollingBothAxes: boolean): number {
-    const {left: leftPinned} = usePinnedColumns();
-    return getShouldHoldPins(leftPinned, isListScrollingBothAxes) ? PINNED_GROUP_TRAILING_INSET : 0;
+    const {left: leftPinned, right: rightPinned} = usePinnedColumns();
+    const heldGroups = [leftPinned, rightPinned].filter((sidePinned) => getShouldHoldPins(sidePinned, isListScrollingBothAxes));
+    return heldGroups.length * PINNED_GROUP_TRAILING_INSET;
 }
 
 type PinnedColumnSplitOptions<Column> = {
@@ -176,7 +176,9 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
         otherColumns,
         pinnedGroupFlexStyle: pinnedColumns.length ? getGroupFlexStyle(pinnedColumns, leftLeadingParts, [PINNED_GROUP_TRAILING_INSET]) : undefined,
         rightPinnedColumns,
-        rightPinnedGroupFlexStyle: rightPinnedColumns.length ? getGroupFlexStyle(rightPinnedColumns, [], [variables.searchTableColumnGap, variables.iconSizeNormal, edgeInset]) : undefined,
+        rightPinnedGroupFlexStyle: rightPinnedColumns.length
+            ? getGroupFlexStyle(rightPinnedColumns, [PINNED_GROUP_TRAILING_INSET], [variables.searchTableColumnGap, variables.iconSizeNormal, edgeInset])
+            : undefined,
     };
 }
 
@@ -197,15 +199,16 @@ function usePinnedLineStyle(rowPaddingHorizontal: number, isSelected?: boolean):
  * border down the line, so the line's text passes beneath it like the cells pass beneath the group.
  *
  * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's right group covers.
+ * @param isSelected Row is selected, so the strip's left border uses `borderSelected`, like the group's, and stays visible on the selected background.
  */
-function usePinnedEndLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
-    const styles = useThemeStyles();
+function usePinnedEndLineStyle(rowPaddingHorizontal: number, isSelected?: boolean): ViewStyle | undefined {
+    const StyleUtils = useStyleUtils();
     const shouldHoldRightPins = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT);
     const backgroundColor = usePinnedGroupBackground();
     if (!shouldHoldRightPins) {
         return undefined;
     }
-    return {...getPinnedEndLineStyle(rowPaddingHorizontal), ...styles.borderLeft, ...(backgroundColor ? {backgroundColor} : {})};
+    return {...getPinnedEndLineStyle(rowPaddingHorizontal), ...StyleUtils.getSelectedBorderLeftStyle(isSelected), ...(backgroundColor ? {backgroundColor} : {})};
 }
 
 function usePinnedGroupBackground(): ColorValue | undefined {

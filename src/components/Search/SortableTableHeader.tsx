@@ -98,7 +98,9 @@ function SortableTableHeader({
         columnStyleOptions,
     });
 
-    const renderHeading = (column: SearchColumnConfig, isLastPinned = false) => (
+    const hasRightGroupColumns = rightPinnedColumns.length > 0;
+
+    const renderHeading = (column: SearchColumnConfig, resizeEdgeOffset?: number) => (
         <SortableTableHeading
             key={column.columnName}
             column={column}
@@ -107,7 +109,7 @@ function SortableTableHeader({
             sortBy={sortBy}
             sortOrder={sortOrder}
             onSortPress={onSortPress}
-            resizeEdgeOffset={isLastPinned ? PINNED_GROUP_TRAILING_INSET : undefined}
+            resizeEdgeOffset={resizeEdgeOffset}
         >
             {children}
         </SortableTableHeading>
@@ -122,9 +124,10 @@ function SortableTableHeader({
                 >
                     {pinnedHeaderLeading}
                     {/* The last pinned column's resize line goes onto the group's border, so dragging it shows one line, not two. */}
-                    {pinnedColumns.map((column, index) => renderHeading(column, index === pinnedColumns.length - 1))}
+                    {pinnedColumns.map((column, index) => renderHeading(column, index === pinnedColumns.length - 1 ? PINNED_GROUP_TRAILING_INSET : undefined))}
                 </PinnedGroup>
-                {otherColumns.map((column) => renderHeading(column))}
+                {/* The right group's border sits a gap past the last column before it, so that column's resize line goes beside the border too. */}
+                {otherColumns.map((column, index) => renderHeading(column, hasRightGroupColumns && index === otherColumns.length - 1 ? variables.searchTableColumnGap : undefined))}
                 <PinnedGroup
                     side={CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT}
                     edgeInset={styles.listTableHeaderCompact.paddingHorizontal}

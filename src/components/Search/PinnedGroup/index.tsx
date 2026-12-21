@@ -18,8 +18,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {ViewStyle} from 'react-native';
-
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 
@@ -60,25 +58,26 @@ function PinnedGroup({edgeInset, side = CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT, is
 
     const isEndGroup = side === CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT;
 
-    // Covers the row's padding at the group's edge, so nothing shows past the row's end. The left group also keeps a gap after its last column.
-    const edgeStyle: ViewStyle = isEndGroup ? {marginRight: -edgeInset, paddingRight: edgeInset} : getPinnedGroupEdgeStyle(edgeInset);
-
     return (
         <View
             style={[
                 styles.flexRow,
                 styles.alignSelfStretch,
                 isEndGroup ? PINNED_END_GROUP_STYLE : PINNED_GROUP_STYLE,
-                edgeStyle,
+                getPinnedGroupEdgeStyle(edgeInset, isEndGroup),
                 !!backgroundColor && StyleUtils.getBackgroundColorStyle(backgroundColor),
                 style,
             ]}
             dataSet={isEndGroup ? PINNED_END_GROUP_DATA_SET : PINNED_GROUP_DATA_SET}
         >
-            {/* Border on the side facing the scrolling columns, shown as soon as a column is pinned. The left group's sits in the gap the group covers, clear of the last pinned column's content. Before the cells, so a pinned column's resize line draws over it. */}
+            {/* Border on the side facing the scrolling columns, shown as soon as a column is pinned. It sits in the gap the group covers, clear of the pinned columns' content. Before the cells, so a pinned column's resize line draws over it. */}
             <View
                 aria-hidden
-                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, isEndGroup ? styles.borderLeft : StyleUtils.getSelectedBorderRightStyle(isSelected)]}
+                style={[
+                    StyleSheet.absoluteFill,
+                    styles.pointerEventsNone,
+                    isEndGroup ? StyleUtils.getSelectedBorderLeftStyle(isSelected) : StyleUtils.getSelectedBorderRightStyle(isSelected),
+                ]}
             />
             {children}
             <div

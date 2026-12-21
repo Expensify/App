@@ -8464,7 +8464,7 @@ function getSearchTableRowInsetWidth(columnCount: number, pinnedGroupTrailingIns
  * Search row inset in the shape column resizing reads, so resizing works against the same room as the scroller. The
  * checkbox and the arrow are sized as columns of their own, so no selection width is reserved here.
  *
- * @param pinnedGroupTrailingInset Room the pinned group keeps after its last column, which the row spends like one more gap.
+ * @param pinnedGroupTrailingInset Room the pinned groups keep between their columns and their borders, which the row spends like more gaps.
  */
 function getSearchTableRowChromeWidths(columnCount: number, pinnedGroupTrailingInset = 0): RowChromeWidths {
     return {

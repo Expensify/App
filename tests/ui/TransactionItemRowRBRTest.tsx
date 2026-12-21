@@ -14,6 +14,8 @@ import type {TransactionWithOptionalSearchFields} from '@components/TransactionI
 
 import useTheme from '@hooks/useTheme';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, TransactionViolations} from '@src/types/onyx';
@@ -509,5 +511,53 @@ describe('TransactionItemRowRBR', () => {
             .map((view): unknown => StyleSheet.flatten(view.props.style))
             .filter((style) => typeof style === 'object' && style !== null && 'borderRightWidth' in style);
         expect(rightBorderStyles).toEqual([expect.objectContaining({borderColor: theme.borderSelected}), expect.objectContaining({borderColor: theme.borderSelected})]);
+    });
+
+    it("keeps the right group's divider and the border of the error line's end visible on a selected row", async () => {
+        // Given a transaction with an error line and Merchant pinned right, where the default border has the selected row's background color
+        const theme = renderHook(() => useTheme()).result.current;
+        const mockViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+        const mockTransaction = createBaseTransaction({violations: mockViolations});
+
+        // When the row renders selected while right pins hold
+        render(
+            <RightPinnedTableProvider>
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <TransactionItemRow
+                        transactionItem={mockTransaction}
+                        violations={mockViolations}
+                        {...defaultProps}
+                        isSelected
+                    />
+                </ComposeProviders>
+            </RightPinnedTableProvider>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the divider and the border of the error line's end both switch to the selected border color, so they don't blend into the background
+        const leftBorderStyles = screen
+            .UNSAFE_queryAllByType(View)
+            .map((view): unknown => StyleSheet.flatten(view.props.style))
+            .filter((style) => typeof style === 'object' && style !== null && 'borderLeftWidth' in style);
+        expect(leftBorderStyles).toEqual([expect.objectContaining({borderColor: theme.borderSelected}), expect.objectContaining({borderColor: theme.borderSelected})]);
+    });
+
+    it("keeps a column gap between a cut error line and the right group's edge that ends it", async () => {
+        // Given a row with an error line in a table with a right pin, where a long line is cut at the strip that carries the group's edge
+        const mockViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+        const mockTransaction = createBaseTransaction({violations: mockViolations});
+
+        // When the row renders
+        renderTransactionItemRow(mockTransaction, undefined, [RightPinnedTableProvider]);
+        await waitForBatchedUpdates();
+
+        // Then the line and the strip sit a column gap apart, so the ellipsis of a cut line doesn't touch the group's border
+        const strip = screen.getByTestId('TransactionItemRowRBRPinnedEnd', {includeHiddenElements: true});
+        // A host View and the component that renders it carry the same props, so the row around the strip is its first ancestor without its testID.
+        let lineRow = strip.parent;
+        while (lineRow && lineRow.props.testID === strip.props.testID) {
+            lineRow = lineRow.parent;
+        }
+        expect(StyleSheet.flatten(lineRow?.props.style)).toMatchObject({flexDirection: 'row', gap: variables.searchTableColumnGap});
     });
 });

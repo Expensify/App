@@ -167,4 +167,27 @@ describe('SortableTableHeader', () => {
             [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]: undefined,
         });
     });
+
+    it("puts the resize line of the last column before the right group beside the group's border", async () => {
+        // Given Comments, the header's last column, pinned right in a list that scrolls both ways, so the right group's border sits a gap past Title's edge
+        const wrapper = ({children}: React.PropsWithChildren) => (
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsContext.Provider value={{left: [], right: [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]}}>{children}</PinnedColumnsContext.Provider>
+            </ListScrollAxesContext.Provider>
+        );
+        mockColumnResizeHandle.mockClear();
+
+        // When the header renders
+        renderHeader({wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Title's resize line moves a gap over to that border, so dragging its edge shows one line instead of two,
+        // while the other columns' lines stay on their own edges
+        const edgeOffsets = Object.fromEntries(mockColumnResizeHandle.mock.calls.map(([props]) => [props.columnKey, props.edgeOffset]));
+        expect(edgeOffsets).toEqual({
+            [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: undefined,
+            [CONST.SEARCH.TABLE_COLUMNS.TITLE]: variables.searchTableColumnGap,
+            [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]: undefined,
+        });
+    });
 });

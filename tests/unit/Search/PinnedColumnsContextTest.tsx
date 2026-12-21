@@ -252,6 +252,19 @@ describe('pinned columns', () => {
         expect(withoutPins).toBe(0);
     });
 
+    it('asks the table for the room of every pinned group that holds', () => {
+        // Given Description pinned right, alone and together with Merchant pinned left, read from above the list
+        // When the table asks how much room the groups add, in a list that scrolls both ways and in one that doesn't
+        const rightOnly = renderWithRightPins([DESCRIPTION], () => usePinnedGroupTrailingInset(true));
+        const bothGroups = renderWithLeftPins([MERCHANT], () => usePinnedGroupTrailingInset(true), {rightPinned: [DESCRIPTION]});
+        const rightInOneAxis = renderWithRightPins([DESCRIPTION], () => usePinnedGroupTrailingInset(false));
+
+        // Then the right group's gap before its first column is counted like the left group's, so two held groups don't push the last column out of the row
+        expect(rightOnly).toBe(TRAILING);
+        expect(bothGroups).toBe(2 * TRAILING);
+        expect(rightInOneAxis).toBe(0);
+    });
+
     it('groups the right-pinned columns that end the row, with the Action column after them', () => {
         // Given Merchant and Description pinned right
         const pinned = [MERCHANT, DESCRIPTION];
@@ -323,13 +336,13 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [DATE, MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).rightPinnedGroupFlexStyle,
         );
 
-        // Then the basis adds up the columns and gaps, then the arrow and the padding after it, and the group grows like Merchant
+        // Then the basis adds up the gap the group keeps before its columns, the columns and gaps, then the arrow and the padding after it, and the group grows like Merchant
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
         const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
         expect(flexStyle).toEqual({
             flexGrow: 1,
             flexShrink: 1,
-            flexBasis: `calc(${merchantBasis}px + ${GAP}px + ${descriptionBasis}px + ${GAP}px + ${variables.iconSizeNormal}px + ${ROW_PADDING}px)`,
+            flexBasis: `calc(${TRAILING}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px + ${GAP}px + ${variables.iconSizeNormal}px + ${ROW_PADDING}px)`,
         });
     });
 
@@ -348,5 +361,19 @@ describe('pinned columns', () => {
             borderLeftWidth: 1,
             backgroundColor: '#123456',
         });
+    });
+
+    it("keeps the border of the error line's end visible on a selected row", () => {
+        // Given a right-pinned column, whose default border has the selected row's background color
+        // When an unselected and a selected row ask for their error line end
+        const {unselected, selected, theme} = renderWithRightPins([MERCHANT], () => ({
+            unselected: usePinnedEndLineStyle(ROW_PADDING, false),
+            selected: usePinnedEndLineStyle(ROW_PADDING, true),
+            theme: useTheme(),
+        }));
+
+        // Then only the selected row's border switches to the selected border color, like the right group's, so it doesn't blend into the background
+        expect(unselected?.borderColor).toBe(theme.border);
+        expect(selected?.borderColor).toBe(theme.borderSelected);
     });
 });

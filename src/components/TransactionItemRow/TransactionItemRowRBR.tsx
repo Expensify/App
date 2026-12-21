@@ -129,7 +129,8 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
     }
 
     return (
-        <View style={styles.flexRow}>
+        // The gap keeps messages that are cut short a column gap away from the trailing content.
+        <View style={[styles.flexRow, styles.gap3]}>
             {messages}
             {trailingContent}
         </View>

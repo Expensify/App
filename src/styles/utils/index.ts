@@ -2300,6 +2300,11 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderColor: isSelected ? theme.borderSelected : theme.border,
     }),
 
+    getSelectedBorderLeftStyle: (isSelected?: boolean): ViewStyle => ({
+        ...styles.borderLeft,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
+    }),
+
     getSearchRowBackgroundStyle: (isSelected?: boolean): ViewStyle => ({
         backgroundColor: isSelected ? theme.activeComponentBG : theme.highlightBG,
     }),

@@ -54,7 +54,7 @@ function queryGroup() {
     return screen.UNSAFE_queryAllByProps({dataSet: PINNED_GROUP_DATA_SET}).at(0);
 }
 
-/** Flattened style of the group's right border, its only hidden View. */
+/** Flattened style of the group's border, its only hidden View. */
 function getBorderStyle(): unknown {
     const border = screen.UNSAFE_queryAllByType(View).find((view) => view.props['aria-hidden'] === true);
     return StyleSheet.flatten(border?.props.style);
@@ -133,5 +133,34 @@ describe('PinnedGroup', () => {
         // instead of handing it back to the row, so the next column stays a gap away from the border too
         expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingRight: variables.searchTableColumnGap});
         expect(StyleSheet.flatten(group?.props.style)).not.toHaveProperty('marginRight');
+    });
+
+    it("keeps the right group's border visible on a selected row", () => {
+        // Given a right-pinned column, whose default border has the same color as a selected row's background
+        const theme = renderHook(() => useTheme()).result.current;
+
+        // When the right group renders on an unselected row, then on a selected one
+        renderGroup([], {rightPinned: PINNED, side: CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT});
+        const unselectedBorder = getBorderStyle();
+        screen.unmount();
+        renderGroup([], {rightPinned: PINNED, side: CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT, isSelected: true});
+        const selectedBorder = getBorderStyle();
+
+        // Then its left border, the one facing the scrolling columns, switches to the selected border color only on the selected row
+        expect(unselectedBorder).toMatchObject({borderLeftWidth: 1, borderColor: theme.border});
+        expect(selectedBorder).toMatchObject({borderLeftWidth: 1, borderColor: theme.borderSelected});
+    });
+
+    it("holds the right group's border a full gap before its first pinned column", () => {
+        // Given a right-pinned column whose content fills it, like a receipt thumbnail
+        renderGroup([], {rightPinned: PINNED, side: CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT});
+
+        // When the right group renders
+        const group = screen.UNSAFE_queryAllByProps({dataSet: PINNED_END_GROUP_DATA_SET}).at(0);
+
+        // Then it pads the gap its basis reserves before the column, and keeps that room instead of handing it back to the row,
+        // so the column before the border stays a gap away from it too
+        expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingLeft: variables.searchTableColumnGap});
+        expect(StyleSheet.flatten(group?.props.style)).not.toHaveProperty('marginLeft');
     });
 });

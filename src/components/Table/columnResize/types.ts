@@ -7,7 +7,7 @@ type ColumnResizeHandleProps = {
     /** The column's heading, which names its edge for assistive technology. */
     columnLabel: string;
 
-    /** How far past the column's edge the grip and line sit, so the last pinned column's land on the pinned group's border in the gap. */
+    /** How far past the column's edge the grip and line sit, so they land on a pinned group's border that sits a gap past that edge. */
     edgeOffset?: number;
 };
 

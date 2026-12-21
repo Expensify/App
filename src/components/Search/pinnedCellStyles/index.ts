@@ -8,18 +8,23 @@ import type {ViewStyle} from 'react-native';
 import {PINNED_END_LINE_WIDTH_VARIABLE, PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
 
 /**
- * Room the group keeps after its last column, a full gap. Its border then sits as far from the last pinned column's content as the
- * checkbox sits from the first column, and the row's gap after it keeps the next column just as far away.
+ * Room a group keeps on its side that faces the scrolling columns, a full gap: after the left group's last column and before the
+ * right group's first. Its border then sits as far from the pinned content as the checkbox sits from the first column, and the
+ * row's gap past the border keeps the next column just as far away.
  */
 const PINNED_GROUP_TRAILING_INSET = variables.searchTableColumnGap;
 
 /**
- * Covers the row padding before the group and keeps a gap after it. The negative margin hands the padding back to the row. The
- * trailing gap is the group's own, so the columns after it move right by it, and the table's width counts it while pins hold.
+ * Covers the row padding at the group's edge of the table and keeps a gap on its other side. The negative margin hands the padding
+ * back to the row. The gap is the group's own, so the columns beside it move over by it, and the table's width counts it while pins hold.
  *
- * @param edgeInset Row or header padding before the group.
+ * @param edgeInset Row or header padding at the group's edge of the table.
+ * @param isEndGroup Whether this is the right group, which covers the padding after it and keeps the gap before it.
  */
-function getPinnedGroupEdgeStyle(edgeInset: number): ViewStyle {
+function getPinnedGroupEdgeStyle(edgeInset: number, isEndGroup = false): ViewStyle {
+    if (isEndGroup) {
+        return {marginRight: -edgeInset, paddingRight: edgeInset, paddingLeft: PINNED_GROUP_TRAILING_INSET};
+    }
     return {marginLeft: -edgeInset, paddingLeft: edgeInset, paddingRight: PINNED_GROUP_TRAILING_INSET};
 }
 

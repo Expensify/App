@@ -89,7 +89,7 @@ type UseSearchColumnWidthsParams<TRow> = {
     /** `undefined` until the first drag. After it, content no longer sizes the columns. */
     storedTableColumnWidths: StoredTableColumnWidths | undefined;
 
-    /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
+    /** Room the pinned groups keep between their columns and their borders, 0 while pins don't hold. The row spends it like gaps. */
     pinnedGroupTrailingInset?: number;
 };
 
