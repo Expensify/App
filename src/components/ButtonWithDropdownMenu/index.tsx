@@ -18,9 +18,10 @@ import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, StyleProp, TextStyle} from 'react-native';
+import type {StyleProp, TextStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -66,6 +67,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         pressOnEnter = false,
         shouldAlwaysShowDropdownMenu = false,
         menuHeaderText = '',
+        forwardedFSClass,
         customText,
         style,
         buttonStyle,
@@ -146,7 +148,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         calculatePopoverPosition(dropdownAnchor, anchorAlignment).then(setPopoverAnchorPosition);
     }, [isMenuVisible, calculatePopoverPosition, anchorAlignment]);
 
-    const handleSingleOptionPress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleSingleOptionPress = (event: PressEvent | undefined) => {
         const option = options.at(0);
         if (!option) {
             return;
@@ -194,7 +196,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const nonSplitButtonStyle = buttonStyle ? [styles.w100, buttonStyle] : defaultStyle;
     const isTextTooLong = customText && customText?.length > 6;
 
-    const handlePress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const handlePress = (event?: PressEvent) => {
         if (!isSplitButton) {
             setIsMenuVisible(!isMenuVisible);
         } else if (selectedItem?.value) {
@@ -330,6 +332,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
             )}
             {(shouldAlwaysShowDropdownMenu || options.length > 1) && !!popoverAnchorPosition && (
                 <PopoverMenu
+                    forwardedFSClass={forwardedFSClass}
                     isVisible={isMenuVisible}
                     onClose={() => {
                         setIsMenuVisible(false);
@@ -393,12 +396,12 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                                   }
                                 : {}),
                             onSelected: item.onSelected
-                                ? () => {
+                                ? (menuHidden?: Promise<void>) => {
                                       // Enter routes here directly, bypassing the row's disabled press-guard, so block a disabled toggle.
                                       if (item.switchProps?.disabled) {
                                           return;
                                       }
-                                      item.onSelected?.();
+                                      item.onSelected?.(menuHidden);
                                       if (item.shouldUpdateSelectedIndex) {
                                           setSelectedItemIndex(index);
                                       }

@@ -21,9 +21,10 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
+import type Rule from '@src/types/onyx/Rule';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
@@ -71,6 +72,7 @@ type WorkspaceMembersTableProps = {
     ref?: React.Ref<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>> | undefined;
     members: WorkspaceMemberRowData[];
     policy: OnyxEntry<Policy>;
+    rulesCollection?: OnyxCollection<Rule>;
     canSelectMembers: boolean;
     selectedKeys: string[];
     shouldShowCustomField1Column: boolean;
@@ -95,6 +97,7 @@ const WORKSPACE_MEMBER_FILTER_VALUES = {
     CARD_ADMINS: 'cardAdmins',
     EDITORS: 'editors',
     GUESTS: 'guests',
+    INTEGRATION_ADMINS: 'integrationAdmins',
     MEMBERS: 'members',
     PAYMENTS_ADMINS: 'paymentsAdmins',
     TRAVEL_ADMINS: 'travelAdmins',
@@ -105,6 +108,7 @@ export default function WorkspaceMembersTable({
     ref,
     canSelectMembers,
     policy,
+    rulesCollection,
     selectedKeys,
     shouldShowCustomField1Column,
     shouldShowCustomField2Column,
@@ -298,7 +302,7 @@ export default function WorkspaceMembersTable({
         return results.length > 0;
     };
 
-    const approverLogins = getPolicyApproverLogins(policy);
+    const approverLogins = getPolicyApproverLogins(policy, rulesCollection);
 
     const isItemInFilter: IsItemInFilterCallback<WorkspaceMemberRowData> = (item, filterValues) => {
         if (!filterValues || filterValues.length === 0) {
@@ -321,6 +325,11 @@ export default function WorkspaceMembersTable({
 
         const isCardAdmin = item.role === CONST.POLICY.ROLE.CARD_ADMIN;
         if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.CARD_ADMINS) && isCardAdmin) {
+            return true;
+        }
+
+        const isIntegrationAdmin = item.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN;
+        if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.INTEGRATION_ADMINS) && isIntegrationAdmin) {
             return true;
         }
 
@@ -383,6 +392,11 @@ export default function WorkspaceMembersTable({
         filterConfig.role.options.push({
             label: translate('workspace.people.cardAdmins'),
             value: WORKSPACE_MEMBER_FILTER_VALUES.CARD_ADMINS,
+        });
+
+        filterConfig.role.options.push({
+            label: translate('workspace.people.integrationAdmins'),
+            value: WORKSPACE_MEMBER_FILTER_VALUES.INTEGRATION_ADMINS,
         });
 
         filterConfig.role.options.push({

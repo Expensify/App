@@ -26,6 +26,7 @@ import * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {generateAccountID} from '@libs/UserUtils';
+import {INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
@@ -216,7 +217,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         const root = screen.UNSAFE_getAllByType(MenuItem.Root).find((item) => item.props.testID === 'card-123');
         expect(root?.props.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
         navigate.mockClear();
-        fireEvent.press(row, {nativeEvent: {}});
+        fireEvent.press(row, {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then deleted cards cannot navigate and lose their chevron, while active cards open details
         expect(root?.props.isDisabled).toBe(isDeleted);
@@ -362,6 +363,30 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
         return unmount;
     };
+
+    it.each([true, false])('shows a tag visibility row per tag list only with the tag visibility beta: %s', async (betaEnabled) => {
+        // Given a Control workspace with tags, which has one independent tag list
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, betaEnabled ? [CONST.BETAS.TAG_VISIBILITY] : []);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areTagsEnabled: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, {
+                Department: {name: 'Department', orderWeight: 0, required: false, tags: {Sales: {name: 'Sales', enabled: true}}},
+            });
+        });
+
+        // When the admin opens a member's details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Department visibility row only shows when the beta is on
+        if (betaEnabled) {
+            expect(await screen.findByTestId('member-tag-visibility-menu-item-0')).toBeOnTheScreen();
+        } else {
+            expect(screen.queryByTestId('member-tag-visibility-menu-item-0')).not.toBeOnTheScreen();
+        }
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 
     it('shows the work arrangement item for home and office workspaces when the beta is enabled', async () => {
         // Given a home and office workspace and the work arrangement beta is enabled
@@ -826,8 +851,44 @@ describe('WorkspaceMemberDetailsPage', () => {
         fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
         await waitForBatchedUpdatesWithAct();
 
-        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, invitedEmail));
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, undefined, invitedEmail));
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.members.map((member) => member.email)).toEqual([invitedEmail]);
+        expect(draft?.memberWorkflow?.isConfirmed).toBe(false);
 
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('opens the detailed fork view for a member on a forked workflow and discards abandoned edits', async () => {
+        // Given an enforced workflow with alternate onward approvers and an abandoned editor draft
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {...INITIAL_APPROVAL_WORKFLOW, memberEmail: ownerEmail});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: ownerEmail,
+                employeeList: {
+                    [invitedEmail]: {email: invitedEmail, role: CONST.POLICY.ROLE.USER, submitsTo: adminPayerEmail},
+                    [adminPayerEmail]: {email: adminPayerEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ownerEmail, approvalLimit: 50000, overLimitForwardsTo: selfEmail},
+                    [selfEmail]: {email: selfEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+                },
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(expect.objectContaining({memberEmail: ownerEmail}));
+
+        // When the member's approver row is pressed
+        fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the branch details stay accessible instead of opening a flat member-scoped editor
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policy.id, adminPayerEmail));
+        expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, undefined, invitedEmail));
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toBeUndefined();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -863,9 +924,9 @@ describe('WorkspaceMemberDetailsPage', () => {
         fireEvent.press(approverItem, {nativeEvent: {}});
         await waitForBatchedUpdatesWithAct();
 
-        // The editor matches the member ahead of the approver, so naming them would reopen the inert workflow and let a
-        // save write to it. Leaving the member out opens the default workflow the row just showed.
-        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, ownerEmail));
+        // Then the preview uses the enforced chain rather than the dormant employee routing.
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, ownerEmail, undefined, invitedEmail));
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.approvers.at(0)?.email).toBe(ownerEmail);
         expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, ownerEmail, invitedEmail));
 
         unmount();
@@ -951,7 +1012,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // The row names them as their own approver, so a blank create page would contradict the value it shows.
-        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, ownerEmail, ownerEmail));
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, ownerEmail, undefined, ownerEmail));
         expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id));
 
         unmount();
@@ -975,10 +1036,9 @@ describe('WorkspaceMemberDetailsPage', () => {
         fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
         await waitForBatchedUpdatesWithAct();
 
-        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id));
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, invitedEmail, undefined, invitedEmail));
 
-        // The create page is the first step here, unlike the Workflows tab's wizard, so the draft must not look like
-        // it is still on that wizard's opening step. Expenses from discards such a draft when the user leaves it.
+        // Then a member without an approver must still confirm a destination before saving.
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.isInitialFlow).toBe(false);
 
         unmount();
@@ -1008,7 +1068,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
         await waitForBatchedUpdatesWithAct();
 
-        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, invitedEmail, invitedEmail));
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, invitedEmail, undefined, invitedEmail));
         expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id));
 
         unmount();
@@ -1058,7 +1118,11 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Only Control runs the workflows this would create, so a Collect workspace is asked to upgrade first.
         expect(navigateSpy).toHaveBeenCalledWith(
-            ROUTES.WORKSPACE_UPGRADE.getRoute(policy.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id)),
+            ROUTES.WORKSPACE_UPGRADE.getRoute(
+                policy.id,
+                CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias,
+                ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, invitedEmail, undefined, invitedEmail),
+            ),
         );
         expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id));
 
@@ -1202,15 +1266,17 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Given a member with no first or last name
         await setMemberPersonalDetails({firstName: '', lastName: '', displayName: invitedEmail});
 
-        // When the admin opens the member details and presses the display name row
+        // When the admin opens the member details and presses the display name row. It is a link, so the press also prevents the browser's own navigation.
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(await screen.findByTestId('member-display-name-menu-item'), {nativeEvent: {}});
+        const displayNameRow = await screen.findByTestId('member-display-name-menu-item');
+        fireEvent.press(displayNameRow, {nativeEvent: {}, preventDefault: jest.fn()});
 
-        // Then the display name editor opens on top of the member details
+        // Then the display name editor opens on top of the member details, and the row links to it so it can open in a new tab
         await waitFor(() => {
             expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
         });
+        expect(displayNameRow.props.href).toEqual(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

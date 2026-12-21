@@ -17,8 +17,8 @@ import {hasReasoning} from '@libs/ReportActionsUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -64,7 +64,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             introSelected,
             conciergeChat,
             isSelfTourViewed: hasSeenTourSelector(onboarding),
-            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
             hasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
             delegateAccountID,
             participantsPersonalDetails,
@@ -72,7 +72,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
         });
     };
 
-    const handleLinkPress = (event: GestureResponderEvent | KeyboardEvent, href: string) => {
+    const handleLinkPress = (event: PressEvent, href: string) => {
         // Handle the special "Explain" link
         if (href.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH)) {
             explainAction();

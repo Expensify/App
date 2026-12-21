@@ -94,5 +94,4 @@ Only Domain Admins can access the Reconciliation tool.
    - Amount
    - Last four digits of the card number
 
-**Note: Only posted transactions will be imported, except for cards connected through Plaid. Plaid cards also import pending transactions, which are marked as pending until they post.**
-
+**Note: Only posted transactions will be imported, except for cards connected through Plaid, American Express direct, and Chase direct. These connections also import pending transactions, which are marked as pending until they post.** [Learn which connections import pending transactions](/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Direct-Connection-for-Company-Cards#do-pending-transactions-import-from-a-direct-connection).
