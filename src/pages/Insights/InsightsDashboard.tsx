@@ -121,6 +121,9 @@ type InsightsDashboardContentProps = {
     /** Expenses in the date range dated after `asOfDate`, which every chart leaves out */
     futureExpenses: InsightsFutureExpenses | undefined;
 
+    /** Changes with every filter and control, so the headline shows their values at once instead of animating to them */
+    animationKey: string;
+
     /** Charts below the headline, left out when no workspace in scope is eligible for them */
     supportingCharts: InsightsDashboardChart[];
 
@@ -193,6 +196,7 @@ function InsightsDashboardContent({
     headlineChart,
     asOfDate,
     futureExpenses,
+    animationKey,
     supportingCharts,
     filters,
     upgradeablePolicyIDs,
@@ -363,6 +367,7 @@ function InsightsDashboardContent({
             average={average}
             headlineSummary={headlineSummary}
             isHeadline={isHeadline}
+            animationKey={isHeadline ? animationKey : undefined}
             shouldWaitForSummary={shouldWaitForSummary}
             isAverageLoaded={isAverageLoaded}
             eligiblePolicyIDs={eligiblePolicyIDs}
@@ -400,11 +405,13 @@ function InsightsDashboardContent({
                     />
                 </InsightsChartWidget.Controls>
             )}
-            {isHeadline && !!asOfDate && !!futureExpenses && shouldShowInsightsFutureExpensesNote(futureExpenses, headlineSummary) && (
+            {isHeadline && (
                 <InsightsFutureExpensesNote
+                    key={animationKey}
                     futureExpenses={futureExpenses}
                     asOfDate={asOfDate}
                     filters={filters}
+                    shouldShow={shouldShowInsightsFutureExpensesNote(futureExpenses, headlineSummary)}
                 />
             )}
         </InsightsChartWidget>
@@ -787,6 +794,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             headlineChart={headlineChart}
                             asOfDate={isCurrentDashboardLoaded ? dashboard?.asOfDate : reusableAsOfDate}
                             futureExpenses={dashboard?.futureExpenses}
+                            animationKey={loadKey}
                             supportingCharts={supportingCharts}
                             filters={filters}
                             upgradeablePolicyIDs={upgradeablePolicyIDs}

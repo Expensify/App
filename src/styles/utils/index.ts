@@ -54,6 +54,7 @@ import getHighResolutionInfoWrapperStyle from './getHighResolutionInfoWrapperSty
 import getMoneyRequestReportPreviewStyle from './getMoneyRequestReportPreviewStyle';
 import getNavigationBarType from './getNavigationBarType/index';
 import getNavigationModalCardStyle from './getNavigationModalCardStyles';
+import getRollingDigitClip from './getRollingDigitClip';
 import getSafeAreaInsets from './getSafeAreaInsets';
 import getSearchNarrowHeaderHeight from './getSearchNarrowHeaderHeight';
 import getSuccessReportCardLostIllustrationStyle from './getSuccessReportCardLostIllustrationStyle';
@@ -1567,6 +1568,7 @@ const staticStyleUtils = {
     hasSafeAreas,
     getBottomPinnedScrollViewStyle,
     getHeight,
+    getRollingDigitClip,
     getMinimumHeight,
     getMinimumWidth,
     getMaximumHeight,

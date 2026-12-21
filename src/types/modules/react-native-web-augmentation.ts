@@ -24,6 +24,7 @@ type WebOnlyStyleKey =
     | 'colorScheme'
     | 'gridTemplateColumns'
     | 'justifyItems'
+    | 'maskImage'
     | 'outline'
     | 'overflowAnchor'
     | 'overflowX'

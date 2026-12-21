@@ -1,0 +1,79 @@
+/** Translated sentence whose number rolls to its new values while the words around it stay still. */
+import Text from '@components/Text';
+
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import type {TextVariant} from '@styles/typography';
+
+import React from 'react';
+import {View} from 'react-native';
+
+import {splitAroundValue} from './insightsRollingDigits';
+import InsightsRollingNumber from './InsightsRollingNumber';
+
+type InsightsRollingSentenceProps = {
+    /** The translated sentence, with VALUE_PLACEHOLDER where the number goes */
+    sentence: string;
+
+    /** The formatted number */
+    text: string;
+
+    /** The number `text` shows, which says whether its digits roll up or down */
+    value: number;
+
+    variant: TextVariant;
+    color?: string;
+
+    /** How long after the number changes its first digit starts to move */
+    delay?: number;
+};
+
+function InsightsRollingSentence({sentence, text, value, variant, color, delay}: InsightsRollingSentenceProps) {
+    const styles = useThemeStyles();
+    const parts = splitAroundValue(sentence);
+    if (!parts) {
+        return (
+            <Text
+                variant={variant}
+                color={color}
+            >
+                {sentence}
+            </Text>
+        );
+    }
+    const [before, after] = parts;
+
+    return (
+        <View
+            style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}
+            accessible
+            accessibilityLabel={`${before}${text}${after}`}
+        >
+            {!!before && (
+                <Text
+                    variant={variant}
+                    color={color}
+                >
+                    {before}
+                </Text>
+            )}
+            <InsightsRollingNumber
+                text={text}
+                value={value}
+                variant={variant}
+                color={color}
+                delay={delay}
+            />
+            {!!after && (
+                <Text
+                    variant={variant}
+                    color={color}
+                >
+                    {after}
+                </Text>
+            )}
+        </View>
+    );
+}
+
+export default InsightsRollingSentence;
