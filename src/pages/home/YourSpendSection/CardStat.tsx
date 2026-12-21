@@ -22,7 +22,7 @@ import type {CardFeedWithDomainID, CardFeedWithNumber} from '@src/types/onyx/Car
 import type {HostInstance} from 'react-native';
 
 import {useFocusEffect} from '@react-navigation/native';
-import React, {useContext, useRef} from 'react';
+import React, {useContext, useRef, useState} from 'react';
 
 import type {YourSpendCardRow} from './useYourSpendData';
 
@@ -54,6 +54,10 @@ function CardStat({cardRow}: CardStatProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const {hasNarrowColumns} = useContext(SpendStatGridContext);
     const limitBarRef = useRef<HostInstance>(null);
+    const [isTextTooltipHovered, setIsTextTooltipHovered] = useState(false);
+
+    // Pressing a stat leaves Home without a mouseleave, which would keep the limit tooltip suppressed after navigating back.
+    useFocusEffect(() => () => setIsTextTooltipHovered(false));
 
     const isExpensifyCard = cardRow.kind === YOUR_SPEND_CARD_KIND.EXPENSIFY;
 
@@ -83,8 +87,13 @@ function CardStat({cardRow}: CardStatProps) {
         cardRow.remainingLimit !== undefined ? translate('homePage.yourSpend.remainingLimit', {amount: convertToDisplayString(cardRow.remainingLimit, cardRow.limitCurrency)}) : undefined;
 
     // The bar is too small to hover reliably, so hovering or keyboard-focusing anywhere on the stat opens its tooltip over the bar.
+    // A truncated label or amount shows its full text in a tooltip of its own while hovered, and the limit tooltip gives way
+    // to it so the two never overlap.
     return (
-        <GenericTooltip text={remainingLimitText}>
+        <GenericTooltip
+            text={remainingLimitText}
+            shouldRender={!isTextTooltipHovered}
+        >
             {({showTooltip, hideTooltip, updateTargetBounds}) => {
                 const showLimitTooltip = () => {
                     if (!limitBarRef.current) {
@@ -114,7 +123,10 @@ function CardStat({cardRow}: CardStatProps) {
                             onHoverIn={showLimitTooltip}
                             onHoverOut={hideTooltip}
                         >
-                            <SpendStat.Label text={label}>
+                            <SpendStat.Label
+                                text={label}
+                                onTooltipHoverChange={setIsTextTooltipHovered}
+                            >
                                 <CardFeedIcon
                                     isExpensifyCardFeed={isExpensifyCard}
                                     selectedFeed={selectedFeed}
@@ -122,7 +134,10 @@ function CardStat({cardRow}: CardStatProps) {
                                     isSmall
                                 />
                             </SpendStat.Label>
-                            <SpendStat.Amount text={amount}>
+                            <SpendStat.Amount
+                                text={amount}
+                                onTooltipHoverChange={setIsTextTooltipHovered}
+                            >
                                 {cardRow.spentFraction !== undefined && !!remainingLimitText && (
                                     <RemainingLimitBar
                                         ref={limitBarRef}

@@ -1,4 +1,7 @@
-import {fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
+
+import TextWithTooltip from '@components/TextWithTooltip';
+import GenericTooltip from '@components/Tooltip/GenericTooltip';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -91,6 +94,17 @@ jest.mock('@pages/home/YourSpendSection/RemainingLimitBar', () => {
         return <View testID="remaining-limit-bar" />;
     }
     return MockRemainingLimitBar;
+});
+
+// Spied on so tests can drive the hover a truncated text reports on web and read what the limit tooltip is told.
+jest.mock('@components/TextWithTooltip', () => {
+    const {default: ActualTextWithTooltip} = jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip');
+    return jest.fn(ActualTextWithTooltip);
+});
+
+jest.mock('@components/Tooltip/GenericTooltip', () => {
+    const {default: ActualGenericTooltip} = jest.requireActual<{default: typeof GenericTooltip}>('@components/Tooltip/GenericTooltip');
+    return jest.fn(ActualGenericTooltip);
 });
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({accountID: 12345})));
@@ -373,6 +387,31 @@ describe('YourSpendSection - Company spend', () => {
 
         // Then the remaining limit is part of the stat's accessibility label
         expect(screen.getByTestId('your-spend-card-row-1').props.accessibilityLabel).toContain('homePage.yourSpend.remainingLimit');
+    });
+
+    it('gives the limit tooltip up while a truncated label or amount shows its own tooltip', () => {
+        // Given an Expensify Card with a limit, whose label and amount each open a full-text tooltip when truncated
+        mockHook({cardRows: [expensifyCardRow()]});
+        jest.mocked(TextWithTooltip).mockClear();
+        render(<YourSpendSection />);
+        const isLimitTooltipRendered = () => jest.mocked(GenericTooltip).mock.lastCall?.[0].shouldRender;
+        const textTooltipHoverReporters = jest.mocked(TextWithTooltip).mock.calls.map(([textProps]) => textProps.onTooltipHoverChange);
+        expect(textTooltipHoverReporters).toHaveLength(2);
+        expect(isLimitTooltipRendered()).toBe(true);
+
+        for (const reportTooltipHover of textTooltipHoverReporters) {
+            // When the pointer is over the truncated label or amount, which opens that text's own tooltip
+            act(() => reportTooltipHover?.(true));
+
+            // Then the limit tooltip is not rendered, because the stat would show two overlapping tooltips otherwise
+            expect(isLimitTooltipRendered()).toBe(false);
+
+            // When the pointer moves on to the rest of the stat
+            act(() => reportTooltipHover?.(false));
+
+            // Then the limit tooltip is back, since hovering anywhere else on the stat opens it
+            expect(isLimitTooltipRendered()).toBe(true);
+        }
     });
 
     it('labels Expensify Cards and other cards differently', () => {

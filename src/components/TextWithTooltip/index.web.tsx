@@ -21,6 +21,7 @@ function TextWithTooltip({
     isSelectable = false,
     accessibilityRole,
     accessibilityLabel,
+    onTooltipHoverChange,
     children,
 }: TextWithTooltipProps) {
     const [showTooltip, setShowTooltip] = useState(false);
@@ -56,6 +57,9 @@ function TextWithTooltip({
                 numberOfLines={numberOfLines}
                 selectable={isSelectable}
                 onLayout={shouldShowTooltip ? checkTruncation : undefined}
+                onMouseEnter={onTooltipHoverChange && shouldShowTooltip && showTooltip ? () => onTooltipHoverChange(true) : undefined}
+                // Leaving is always reported, in case the text stopped being truncated while it was hovered.
+                onMouseLeave={onTooltipHoverChange ? () => onTooltipHoverChange(false) : undefined}
                 fsClass={forwardedFSClass}
                 dataSet={isSelectable ? COPYABLE_TEXT_DATA_SET : undefined}
             >

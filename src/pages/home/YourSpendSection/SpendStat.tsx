@@ -86,11 +86,14 @@ function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocu
 type SpendStatLabelProps = {
     text: string;
 
+    /** Tells the caller whether the pointer is over the text while it is truncated, which is when its full-text tooltip is open */
+    onTooltipHoverChange?: (isTooltipHovered: boolean) => void;
+
     /** Rendered before the text, e.g. the card image */
     children?: ReactNode;
 };
 
-function SpendStatLabel({text, children}: SpendStatLabelProps) {
+function SpendStatLabel({text, onTooltipHoverChange, children}: SpendStatLabelProps) {
     const styles = useThemeStyles();
 
     return (
@@ -99,6 +102,7 @@ function SpendStatLabel({text, children}: SpendStatLabelProps) {
             <TextWithTooltip
                 text={text}
                 shouldShowTooltip
+                onTooltipHoverChange={onTooltipHoverChange}
                 variant="label"
                 style={[styles.textSupporting, styles.flexShrink1]}
             />
@@ -113,11 +117,14 @@ type SpendStatAmountProps = {
     /** Greys the amount when a queued offline change may have made it stale */
     isStale?: boolean;
 
+    /** Tells the caller whether the pointer is over the amount while it is truncated, which is when its full-text tooltip is open */
+    onTooltipHoverChange?: (isTooltipHovered: boolean) => void;
+
     /** Rendered right after the amount, e.g. the remaining-limit bar */
     children?: ReactNode;
 };
 
-function SpendStatAmount({text, isStale = false, children}: SpendStatAmountProps) {
+function SpendStatAmount({text, isStale = false, onTooltipHoverChange, children}: SpendStatAmountProps) {
     const styles = useThemeStyles();
 
     if (text === undefined) {
@@ -130,6 +137,7 @@ function SpendStatAmount({text, isStale = false, children}: SpendStatAmountProps
             <TextWithTooltip
                 text={text}
                 shouldShowTooltip
+                onTooltipHoverChange={onTooltipHoverChange}
                 variant="h2"
                 style={[styles.flexShrink0, text.length > LONG_AMOUNT_LENGTH && styles.fontSizeLarge, isStale && styles.offlineFeedbackPending]}
             />
