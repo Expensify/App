@@ -25,8 +25,12 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isUserValidatedSelector} from '@selectors/Account';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
+import {queuedPaymentReportFieldsSelector} from '@selectors/Report';
 import {tierNameSelector} from '@selectors/UserWallet';
 import React, {useContext} from 'react';
+// Use the original useOnyx hook to get the real-time data from Onyx and not from the snapshot
+// eslint-disable-next-line no-restricted-imports
+import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type ReimbursementQueuedContentProps = {
     action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED>;
@@ -49,8 +53,12 @@ function ReimbursementQueuedContent({action, report, iouReport}: ReimbursementQu
 
     const targetReport = isChatThread(report) ? parentReport : report;
     const [payeeDisplayName = ''] = usePersonalDetail(getQueuedPaymentPayeeAccountID(targetReport), displayNameOrDefaultSelector(translate, formatPhoneNumber));
+    // On Search, `targetReport` can be the snapshot copy, so the live report is read to tell whether it is still unsettled
+    const [liveTargetReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(targetReport?.reportID)}`, {
+        selector: queuedPaymentReportFieldsSelector,
+    });
     const paymentType = getOriginalMessage(action)?.paymentType ?? '';
-    const missingPaymentMethod = getIndicatedMissingPaymentMethod(userWalletTierName, targetReport, action, bankAccountList);
+    const missingPaymentMethod = getIndicatedMissingPaymentMethod(userWalletTierName, liveTargetReport, action, bankAccountList);
 
     return (
         <ReportActionItemBasicMessage message={getReimbursementQueuedMessage(translate, targetReport, paymentType, payeeDisplayName)}>

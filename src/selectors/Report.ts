@@ -173,6 +173,22 @@ function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report,
     return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID, transactionCount: report.transactionCount};
 }
 
+/** Keeps only the fields used to show a report's stored name */
+function reportNameFieldsSelector(report: OnyxEntry<Report>): Pick<Report, 'reportID' | 'reportName'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {reportID: report.reportID, reportName: report.reportName};
+}
+
+/** Keeps only the fields that tell whether the current user still has to set up a payment method for a queued payment: the report type, its submitter and whether it is settled */
+function queuedPaymentReportFieldsSelector(report: OnyxEntry<Report>): Pick<Report, 'reportID' | 'type' | 'ownerAccountID' | 'statusNum' | 'isWaitingOnBankAccount'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {reportID: report.reportID, type: report.type, ownerAccountID: report.ownerAccountID, statusNum: report.statusNum, isWaitingOnBankAccount: report.isWaitingOnBankAccount};
+}
+
 function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
     if (!report) {
         return undefined;
@@ -511,6 +527,8 @@ export {
     reportPolicyAndChatReportIDsSelector,
     reportLastVisibleActionCreatedSelector,
     reportPolicyFieldsSelector,
+    reportNameFieldsSelector,
+    queuedPaymentReportFieldsSelector,
     reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,
     createMoveExpenseReportNVPSelector,
