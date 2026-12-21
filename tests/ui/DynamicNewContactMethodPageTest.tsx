@@ -6,6 +6,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as UserActions from '@libs/actions/User';
 import {translate} from '@libs/Localize';
+import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicNewContactMethodPage from '@pages/settings/Profile/Contacts/DynamicNewContactMethodPage';
 
@@ -124,6 +125,81 @@ describe('DynamicNewContactMethodPage', () => {
             expect(addSpy).toHaveBeenCalledWith('+16475551234@expensify.sms', '654321', true);
         } finally {
             addSpy.mockRestore();
+        }
+    });
+
+    it('allows connecting WhatsApp to an already-validated phone not yet in nvp_whatsAppPhones', async () => {
+        // Given a beta user with an already-validated US phone not yet connected to WhatsApp
+        const existingUsE164 = '+14155550199';
+        const existingUsPhone = `${existingUsE164}${CONST.SMS.DOMAIN}`;
+        const addSpy = jest.spyOn(UserActions, 'addNewContactMethod').mockImplementation(jest.fn());
+        const whatsAppSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+        jest.mocked(Navigation.goBack).mockClear();
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${existingUsPhone}`]: {partnerID: 1, partnerUserID: existingUsPhone, validatedDate: '2024-01-01'},
+        });
+        await waitForBatchedUpdates();
+
+        try {
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const checkboxLabel = translate(CONST.LOCALES.EN, 'contacts.sendCodeViaWhatsApp');
+            const input = screen.getByLabelText(`${translate(CONST.LOCALES.EN, 'common.email')}/${translate(CONST.LOCALES.EN, 'common.phoneNumber')}`);
+
+            // When submitting the validated phone with Send code via WhatsApp checked
+            fireEvent.changeText(input, existingUsE164);
+            fireEvent.press(screen.getByRole('checkbox', {name: checkboxLabel}));
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.add')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it connects WhatsApp via setContactMethodWhatsAppPreference and navigates back instead of calling addNewContactMethod
+            expect(whatsAppSpy).toHaveBeenCalledWith(existingUsPhone, true);
+            expect(Navigation.goBack).toHaveBeenCalled();
+            expect(addSpy).not.toHaveBeenCalled();
+        } finally {
+            addSpy.mockRestore();
+            whatsAppSpy.mockRestore();
+        }
+    });
+
+    const connectedUsE164 = '+12125550142';
+    it.each([
+        ['unchecked on an existing US phone', '+14155550199', false, {}],
+        ['already connected in nvp_whatsAppPhones', connectedUsE164, true, {[connectedUsE164]: true}],
+    ])('rejects an already-validated phone when %s', async (_label, phoneE164, shouldCheckWhatsApp, whatsAppPhones) => {
+        // Given a beta user with an already-validated phone
+        const phoneLogin = `${phoneE164}${CONST.SMS.DOMAIN}`;
+        const whatsAppSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${phoneLogin}`]: {partnerID: 1, partnerUserID: phoneLogin, validatedDate: '2024-01-01'},
+        });
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, whatsAppPhones);
+        await waitForBatchedUpdates();
+
+        try {
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const input = screen.getByLabelText(`${translate(CONST.LOCALES.EN, 'common.email')}/${translate(CONST.LOCALES.EN, 'common.phoneNumber')}`);
+            fireEvent.changeText(input, phoneE164);
+            if (shouldCheckWhatsApp) {
+                fireEvent.press(screen.getByRole('checkbox', {name: translate(CONST.LOCALES.EN, 'contacts.sendCodeViaWhatsApp')}));
+            }
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.add')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the duplicate contact method validation error is shown and no WhatsApp preference call is made
+            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.genericFailureMessages.enteredMethodIsAlreadySubmitted'))).toBeOnTheScreen();
+            expect(whatsAppSpy).not.toHaveBeenCalled();
+        } finally {
+            whatsAppSpy.mockRestore();
         }
     });
 });

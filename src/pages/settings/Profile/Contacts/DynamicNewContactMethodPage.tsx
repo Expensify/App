@@ -22,7 +22,14 @@ import Navigation from '@libs/Navigation/Navigation';
 import {addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
-import {addNewContactMethod, clearContactMethod, clearUnvalidatedNewContactMethodAction, setServerErrorsOnForm, updateIsVerifiedValidateActionCode} from '@userActions/User';
+import {
+    addNewContactMethod,
+    clearContactMethod,
+    clearUnvalidatedNewContactMethodAction,
+    setContactMethodWhatsAppPreference,
+    setServerErrorsOnForm,
+    updateIsVerifiedValidateActionCode,
+} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -46,6 +53,7 @@ function DynamicNewContactMethodPage() {
     const [whatsAppDeliveryMode, setWhatsAppDeliveryMode] = useState<WhatsAppDeliveryMode>('none');
     const [sendViaWhatsApp, setSendViaWhatsApp] = useState(false);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [whatsAppPhones] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [pendingContactAction] = useOnyx(ONYXKEYS.PENDING_CONTACT_ACTION);
     const [validateActionCode] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
@@ -94,10 +102,26 @@ function DynamicNewContactMethodPage() {
         }
     };
 
+    const canAddWhatsAppForExistingPhone = (validatedPhone: string) => {
+        if (!isAlertContactMethodEnabled || !validatedPhone || !loginList?.[validatedPhone]?.validatedDate) {
+            return false;
+        }
+        const e164Phone = Str.removeSMSDomain(validatedPhone);
+        if (whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone)) {
+            return false;
+        }
+        return !isSMSSupportedPhoneNumber(validatedPhone) || sendViaWhatsApp;
+    };
+
     const handleAddSecondaryLogin = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM>) => {
         const phoneLogin = getPhoneLogin(values.phoneOrEmail, countryCode);
         const validateIfNumber = validateNumber(phoneLogin);
         const submitDetail = (validateIfNumber || values.phoneOrEmail).trim().toLowerCase();
+        if (canAddWhatsAppForExistingPhone(validateIfNumber)) {
+            setContactMethodWhatsAppPreference(validateIfNumber, true);
+            Navigation.goBack(listPath);
+            return;
+        }
         const isWhatsAppOnlyPhone = !!validateIfNumber && !isSMSSupportedPhoneNumber(validateIfNumber);
         const shouldSendViaWhatsApp = isAlertContactMethodEnabled && !!validateIfNumber && (isWhatsAppOnlyPhone || sendViaWhatsApp);
         addNewContactMethod(submitDetail, pendingContactAction?.validateActionCode ?? '', shouldSendViaWhatsApp);
@@ -119,7 +143,7 @@ function DynamicNewContactMethodPage() {
             addErrorMessage(errors, 'phoneOrEmail', translate('contacts.genericFailureMessages.invalidContactMethod'));
         }
 
-        if (!!values.phoneOrEmail && loginList?.[validateIfNumber || values.phoneOrEmail.toLowerCase()]) {
+        if (!!values.phoneOrEmail && loginList?.[validateIfNumber || values.phoneOrEmail.toLowerCase()] && !canAddWhatsAppForExistingPhone(validateIfNumber)) {
             addErrorMessage(errors, 'phoneOrEmail', translate('contacts.genericFailureMessages.enteredMethodIsAlreadySubmitted'));
         }
 

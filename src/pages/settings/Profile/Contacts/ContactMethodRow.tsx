@@ -4,6 +4,7 @@
  */
 import Badge from '@components/Badge';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import Icon from '@components/Icon';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -16,6 +17,7 @@ import useConfirmRemoveContactMethod from '@hooks/useConfirmRemoveContactMethod'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
 
@@ -43,7 +45,8 @@ import React from 'react';
 import {View} from 'react-native';
 
 // The menu's actions can fail after the user is back on the list, and a verified row has no details page to show the error on
-const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin', 'whatsAppPreference'] as const;
+const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin'] as const;
+const WHATSAPP_ROW_ERROR_FIELDS = ['whatsAppPreference'] as const;
 
 type ContactMethodRowContentProps = {
     title: string;
@@ -58,14 +61,23 @@ type ContactMethodRowContentProps = {
 
 function ContactMethodRowContent({title, description, isDefault, isAlert, isWhatsApp, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
     const styles = useThemeStyles();
+    const theme = useTheme();
     const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['WhatsApp']);
 
     return (
         <MenuItem.Content>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
+                {isWhatsApp && (
+                    <Icon
+                        src={icons.WhatsApp}
+                        fill={theme.icon}
+                        size={CONST.ICON_SIZE.SMALL}
+                    />
+                )}
                 <MenuItem.Title
                     style={FontUtils.fontFamily.platform.EXP_NEUE}
-                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                    forwardedFSClass={isWhatsApp ? undefined : CONST.FULLSTORY.CLASS.MASK}
                 >
                     {title}
                 </MenuItem.Title>
@@ -79,13 +91,6 @@ function ContactMethodRowContent({title, description, isDefault, isAlert, isWhat
                 {isAlert && (
                     <Badge
                         text={translate('contacts.alerts')}
-                        isCondensed
-                        badgeStyles={[styles.ml0, styles.flexShrink0]}
-                    />
-                )}
-                {isWhatsApp && (
-                    <Badge
-                        text={translate('contacts.whatsApp')}
                         isCondensed
                         badgeStyles={[styles.ml0, styles.flexShrink0]}
                     />
@@ -107,7 +112,7 @@ type ContactMethodRowProps = {
 function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Bell', 'ChatBubble', 'Phone', 'Star', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['Bell', 'Star', 'Trashcan']);
     const session = useSession();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const {securityGroup} = useUserSecurityGroup();
@@ -117,14 +122,9 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
     const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
-    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
+    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated, isWhatsApp = false} = contactMethod;
     const isPhone = Str.isSMSLogin(partnerUserID);
     const isSMSSupportedPhone = isPhone && isSMSSupportedPhoneNumber(partnerUserID);
-    const e164Phone = isPhone ? Str.removeSMSDomain(partnerUserID) : '';
-    const [isWhatsAppEnabled = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {
-        selector: (whatsAppPhones) => (isPhone ? !!whatsAppPhones?.[e164Phone] : false),
-    });
-    const isWhatsApp = isPhone && (!isSMSSupportedPhone || isWhatsAppEnabled);
 
     const openDetails = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(partnerUserID)));
 
@@ -176,19 +176,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             showLockedAccountModal();
             return;
         }
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.getRoute(partnerUserID)));
-    };
-
-    const toggleWhatsAppPreference = () => {
-        if (isActingAsDelegate) {
-            showDelegateNoAccessModal();
-            return;
-        }
-        if (isAccountLocked) {
-            showLockedAccountModal();
-            return;
-        }
-        setContactMethodWhatsAppPreference(partnerUserID, !isWhatsApp);
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.getRoute(partnerUserID, isWhatsApp)));
     };
 
     const remove = async () => {
@@ -199,18 +187,24 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         if (!(await confirmRemoveContactMethod())) {
             return;
         }
+        if (isWhatsApp) {
+            setContactMethodWhatsAppPreference(partnerUserID, false, isAlert);
+            return;
+        }
         deleteContactMethod(partnerUserID, loginList ?? {});
     };
 
+    const errorFields = isWhatsApp ? WHATSAPP_ROW_ERROR_FIELDS : ROW_ACTION_ERROR_FIELDS;
     const rowActionErrors: Errors = {};
-    for (const field of ROW_ACTION_ERROR_FIELDS) {
+    for (const field of errorFields) {
         Object.assign(rowActionErrors, getLatestErrorField(loginList?.[partnerUserID], field));
     }
 
     const isRestrictedPrimaryLogin = !!securityGroup?.enableRestrictedPrimaryLogin;
+    const canUseForAlerts = !isAlert && (isWhatsApp || !isPhone || isSMSSupportedPhone);
 
     const menuItems: PopoverMenuItem[] = [];
-    if (!isDefault && !isRestrictedPrimaryLogin) {
+    if (!isWhatsApp && !isDefault && !isRestrictedPrimaryLogin) {
         menuItems.push({
             icon: icons.Star,
             text: translate('contacts.setAsDefault'),
@@ -218,20 +212,12 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             onSelected: setAsDefault,
         });
     }
-    if (!isAlert) {
+    if (canUseForAlerts) {
         menuItems.push({
             icon: icons.Bell,
             text: translate('contacts.useForAlerts'),
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_USE_FOR_ALERTS,
             onSelected: setAsAlertContactMethod,
-        });
-    }
-    if (isSMSSupportedPhone) {
-        menuItems.push({
-            icon: isWhatsApp ? icons.Phone : icons.ChatBubble,
-            text: translate(isWhatsApp ? 'contacts.switchToSMS' : 'contacts.switchToWhatsApp'),
-            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_TOGGLE_WHATSAPP,
-            onSelected: toggleWhatsAppPreference,
         });
     }
     if (!isDefault) {
@@ -244,14 +230,14 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     }
 
     // A queued alert or WhatsApp change greys the row out like the other pending changes, so no second change starts from stale data
-    const rowPendingAction = pendingAction ?? loginList?.[partnerUserID]?.pendingFields?.alertLogin ?? loginList?.[partnerUserID]?.pendingFields?.whatsAppPreference;
+    const rowPendingAction = pendingAction ?? loginList?.[partnerUserID]?.pendingFields?.alertLogin;
 
     return (
         <OfflineWithFeedback
             pendingAction={rowPendingAction}
             errors={rowActionErrors}
             errorRowStyles={[styles.ph5, styles.mtn2]}
-            onClose={() => dismissContactMethodError(partnerUserID, ROW_ACTION_ERROR_FIELDS)}
+            onClose={() => dismissContactMethodError(partnerUserID, errorFields)}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
             <MenuItem.Root shouldBeAccessible={false}>

@@ -572,6 +572,20 @@ describe('actions/User', () => {
             expect(failedLogins).toContain('"alertLogin":{"0":"contacts.genericFailureMessages.setAlertContactMethod"}');
             expect(failedLogins).not.toContain('isAlertLogin');
         });
+
+        it.each([true, false])('passes useWhatsApp=%s and updates nvp_whatsAppPhones on success when switching alert channel', (useWhatsApp) => {
+            // Given a WhatsApp-connected phone whose alert channel is being switched
+            const e164Phone = '+15555551234';
+
+            // When setAlertContactMethod is called with useWhatsApp
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, phone, useWhatsApp);
+
+            // Then the parameter is forwarded and successData updates nvp_whatsAppPhones for that number
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
+            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456', useWhatsApp});
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: useWhatsApp});
+        });
     });
 
     describe('setContactMethodWhatsAppPreference', () => {
@@ -601,6 +615,24 @@ describe('actions/User', () => {
             expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
             const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
             expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
+        });
+
+        it('clears isAlertLogin optimistically and rolls it back on failure when removing the active WhatsApp alerts row', () => {
+            // Given a verified phone whose WhatsApp row is currently the active alerts contact method
+            // When the WhatsApp row is removed with shouldClearAlertLogin=true
+            UserActions.setContactMethodWhatsAppPreference(phone, false, true);
+
+            // Then optimisticData clears isAlertLogin and failureData restores it
+            const [, , onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {
+                    additionalData: {isAlertLogin: null},
+                    pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                    errorFields: {whatsAppPreference: null},
+                },
+            });
+            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+            expect(failedLogins).toContain('"additionalData":{"isAlertLogin":true}');
         });
 
         it('does nothing for non-phone contact methods', () => {

@@ -303,6 +303,44 @@ describe('UserUtils', () => {
             expect(options.at(1)?.description).toBe(translateLocal('contacts.usedForAlerts'));
             expect(options.slice(2).map((option) => option.partnerUserID)).toEqual(expect.arrayContaining([otherEmail, unverifiedEmail]));
         });
+
+        it('emits a separate Alerts-only WhatsApp row and moves the Alerts badge to it when WhatsApp alerts are active', () => {
+            // Given a validated phone connected to WhatsApp with active WhatsApp alerts
+            const e164Phone = '+15555551234';
+
+            // When the contact methods list is built with whatsAppPhones[e164]=true
+            const whatsAppAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail, {[e164Phone]: true});
+
+            // Then Default is first, the separate WhatsApp row (without the phone number) is second with Alerts, and the plain phone row has no Alerts badge
+            expect(whatsAppAlertOptions.at(0)?.partnerUserID).toBe(defaultEmail);
+            expect(whatsAppAlertOptions.at(1)).toMatchObject({
+                partnerUserID: phone,
+                menuItemTitle: translateLocal('contacts.whatsApp'),
+                description: translateLocal('contacts.usedForAlerts'),
+                isDefault: false,
+                isAlert: true,
+                isWhatsApp: true,
+            });
+            const plainPhoneRow = whatsAppAlertOptions.find((option) => option.partnerUserID === phone && !option.isWhatsApp);
+            expect(plainPhoneRow?.isAlert).toBe(false);
+            expect(plainPhoneRow?.description).toBe('');
+
+            // When whatsAppPhones[e164]=false (connected to WhatsApp, but alerts are routed via SMS)
+            const smsAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail, {[e164Phone]: false});
+
+            // Then the plain phone row keeps Alerts right after Default and the WhatsApp row still appears without Alerts
+            expect(smsAlertOptions.at(1)).toMatchObject({partnerUserID: phone, isAlert: true});
+            expect(smsAlertOptions.at(1)?.isWhatsApp).toBeUndefined();
+            const inactiveWhatsAppRow = smsAlertOptions.find((option) => option.isWhatsApp);
+            expect(inactiveWhatsAppRow).toMatchObject({
+                partnerUserID: phone,
+                menuItemTitle: translateLocal('contacts.whatsApp'),
+                description: '',
+                isDefault: false,
+                isAlert: false,
+                isWhatsApp: true,
+            });
+        });
     });
 
     describe('getLoginListBrickRoadIndicator', () => {

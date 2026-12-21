@@ -3,7 +3,7 @@
  */
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 
 import {expensifyLoginsSelector, getContactMethodListOptions} from '@libs/UserUtils';
 
@@ -18,11 +18,17 @@ import ContactMethodSectionTitle from './ContactMethodSectionTitle';
 
 function ContactMethodList() {
     const {translate, formatPhoneNumber} = useLocalize();
-    const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
-    const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const backTo = useDynamicBackPath(DYNAMIC_ROUTES.CONTACT_METHODS.path);
 
-    const options = getContactMethodListOptions(translate, formatPhoneNumber, loginList, defaultEmail);
+    const options = useOnyxState((state) =>
+        getContactMethodListOptions(
+            translate,
+            formatPhoneNumber,
+            expensifyLoginsSelector(state[ONYXKEYS.LOGINS]),
+            emailSelector(state[ONYXKEYS.SESSION]),
+            state[ONYXKEYS.NVP_WHATSAPP_PHONES],
+        ),
+    );
     if (options.length === 0) {
         return null;
     }
@@ -32,7 +38,7 @@ function ContactMethodList() {
             <ContactMethodSectionTitle>{translate('contacts.yourContactMethods')}</ContactMethodSectionTitle>
             {options.map((option) => (
                 <ContactMethodRow
-                    key={option.partnerUserID}
+                    key={option.isWhatsApp ? `${option.partnerUserID}_whatsapp` : option.partnerUserID}
                     contactMethod={option}
                     backTo={backTo}
                 />

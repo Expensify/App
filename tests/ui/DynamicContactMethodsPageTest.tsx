@@ -6,6 +6,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as UserActions from '@libs/actions/User';
 import {translate} from '@libs/Localize';
+import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicContactMethodsPage from '@pages/settings/Profile/Contacts/DynamicContactMethodsPage';
 
@@ -36,6 +37,14 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
+jest.mock('@hooks/useConfirmRemoveContactMethod', () => () => jest.fn(() => Promise.resolve(true)));
+jest.mock('@userActions/Modal', () => {
+    const actual = jest.requireActual<Record<string, unknown>>('@userActions/Modal');
+    return {
+        ...actual,
+        close: (callback?: () => void) => callback?.(),
+    };
+});
 
 // Mock RenderHTML component
 jest.mock('@components/RenderHTML', () => {
@@ -274,29 +283,25 @@ describe('DynamicContactMethodsPage', () => {
         expect(screen.getByText(new RegExp(whatsAppHelpText))).toBeOnTheScreen();
     });
 
-    it('shows the WhatsApp badge on verified WhatsApp/non-US phones and only offers Switch to WhatsApp / Switch to SMS on US phones', async () => {
-        // Given a beta user with a default email, a verified US WhatsApp phone, a verified US SMS phone, a verified non-US phone, and an unvalidated phone
+    it('renders WhatsApp as a separate Alerts-only row without Set as default, keeps plain phone rows clean, and hides Use for alerts on non-US phones', async () => {
+        // Given a beta user with a default email, a verified US phone connected to WhatsApp (inactive alerts), and a verified non-US phone with active WhatsApp alerts
         const defaultEmail = 'default@example.com';
-        const usWhatsAppE164 = '+12125550142';
-        const usSmsE164 = '+14155550199';
+        const usE164 = '+14155550199';
         const nonUsE164 = '+16475551234';
-        const unvalidatedE164 = '+16505550100';
-        const usWhatsAppPhone = `${usWhatsAppE164}${CONST.SMS.DOMAIN}`;
-        const usSmsPhone = `${usSmsE164}${CONST.SMS.DOMAIN}`;
+        const usPhone = `${usE164}${CONST.SMS.DOMAIN}`;
         const nonUsPhone = `${nonUsE164}${CONST.SMS.DOMAIN}`;
-        const unvalidatedPhone = `${unvalidatedE164}${CONST.SMS.DOMAIN}`;
         const toggleSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+        const deleteSpy = jest.spyOn(UserActions, 'deleteContactMethod').mockImplementation(jest.fn());
+        jest.mocked(Navigation.navigate).mockClear();
 
         await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
         await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
         await Onyx.merge(ONYXKEYS.LOGINS, {
             [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
-            [`1_${usWhatsAppPhone}`]: {partnerID: 1, partnerUserID: usWhatsAppPhone, validatedDate: '2024-01-02'},
-            [`1_${usSmsPhone}`]: {partnerID: 1, partnerUserID: usSmsPhone, validatedDate: '2024-01-03'},
-            [`1_${nonUsPhone}`]: {partnerID: 1, partnerUserID: nonUsPhone, validatedDate: '2024-01-04'},
-            [`1_${unvalidatedPhone}`]: {partnerID: 1, partnerUserID: unvalidatedPhone, validatedDate: ''},
+            [`1_${usPhone}`]: {partnerID: 1, partnerUserID: usPhone, validatedDate: '2024-01-02'},
+            [`1_${nonUsPhone}`]: {partnerID: 1, partnerUserID: nonUsPhone, validatedDate: '2024-01-03', additionalData: {isAlertLogin: true}},
         });
-        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[usWhatsAppE164]: true, [unvalidatedE164]: true});
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[usE164]: false, [nonUsE164]: true});
         await waitForBatchedUpdates();
 
         try {
@@ -304,38 +309,45 @@ describe('DynamicContactMethodsPage', () => {
             renderPage();
             await waitForBatchedUpdatesWithAct();
 
-            // Then both the verified US WhatsApp phone and the verified non-US phone display the WhatsApp badge, while US SMS and unvalidated rows do not
+            // Then two separate "WhatsApp" rows appear (no phone number on them) and exactly one Alerts badge is shown (on the active WhatsApp row)
             expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp'))).toHaveLength(2);
+            expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.alerts'))).toHaveLength(1);
 
-            // When opening the verified non-US phone row's menu first
+            // Row order: [0] default email (no menu? has Use for alerts), [1] active non-US WhatsApp row, [2] plain US phone, [3] inactive US WhatsApp row, [4] plain non-US phone
             const moreButtons = screen.getAllByLabelText(translate(CONST.LOCALES.EN, 'common.more'));
-            expect(moreButtons).toHaveLength(3);
+            expect(moreButtons).toHaveLength(5);
 
-            fireEvent.press(moreButtons[2], {nativeEvent: {}});
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the menu opens without Switch to SMS or Switch to WhatsApp
-            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeOnTheScreen();
-            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.switchToSMS'))).toBeNull();
-            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.switchToWhatsApp'))).toBeNull();
-
-            // When opening each verified US phone row's menu and pressing its channel switch item
-            fireEvent.press(moreButtons[0], {nativeEvent: {}});
-            await waitForBatchedUpdatesWithAct();
-            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.switchToSMS')), {nativeEvent: {}});
-            await waitForBatchedUpdatesWithAct();
-
+            // When opening the active WhatsApp row's menu ([1])
             fireEvent.press(moreButtons[1], {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
-            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.switchToWhatsApp')), {nativeEvent: {}});
+
+            // Then it never shows Set as default or Use for alerts, and Remove disconnects WhatsApp without deleting the underlying phone login
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.setAsDefault'))).toBeNull();
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeNull();
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.remove')), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+            expect(toggleSpy).toHaveBeenCalledWith(nonUsPhone, false, true);
+            expect(deleteSpy).not.toHaveBeenCalled();
+
+            // When opening the plain non-US phone row's menu ([4])
+            fireEvent.press(moreButtons[4], {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
 
-            // Then the US menu actions invoke setContactMethodWhatsAppPreference with the expected target state
-            expect(toggleSpy).toHaveBeenCalledTimes(2);
-            expect(toggleSpy).toHaveBeenNthCalledWith(1, usWhatsAppPhone, false);
-            expect(toggleSpy).toHaveBeenNthCalledWith(2, usSmsPhone, true);
+            // Then it hides Use for alerts (non-US alerts go via WhatsApp) while keeping Set as default
+            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.setAsDefault'))).toBeOnTheScreen();
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeNull();
+
+            // When opening the inactive US WhatsApp row's menu ([3]) and pressing Use for alerts
+            fireEvent.press(moreButtons[3], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts')), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it navigates to USE_CONTACT_METHOD_FOR_ALERTS with useWhatsApp=true
+            expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining('useWhatsApp=true'));
         } finally {
             toggleSpy.mockRestore();
+            deleteSpy.mockRestore();
         }
     });
 });
