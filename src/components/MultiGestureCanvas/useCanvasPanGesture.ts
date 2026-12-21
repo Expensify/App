@@ -3,7 +3,7 @@ import {isMobile} from '@libs/Browser';
 import type {PanGesture, PanGestureConfig} from 'react-native-gesture-handler';
 
 import {Dimensions} from 'react-native';
-import {GestureStateManager, usePanGesture} from 'react-native-gesture-handler';
+import {usePanGesture} from 'react-native-gesture-handler';
 import {useDerivedValue, useSharedValue, withDecay, withSpring} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
@@ -19,6 +19,12 @@ const PAN_DECAY_DECLARATION = 0.9915;
 const SCREEN_HEIGHT = Dimensions.get('screen').height;
 const SNAP_POINT = SCREEN_HEIGHT / 4;
 const SNAP_POINT_HIDDEN = SCREEN_HEIGHT / 1.2;
+
+const SWIPE_DOWN_ACTIVATION_DISTANCE = 20;
+const SIDEWAYS_FAIL_DISTANCE = 10;
+
+// Larger than any screen, so the finger never reaches it
+const UNREACHABLE_DISTANCE = 100000;
 
 type UseCanvasPanGestureProps = Pick<
     MultiGestureCanvasVariables,
@@ -59,9 +65,6 @@ const useCanvasPanGesture = ({
     // The content size after fitting it to the canvas and zooming
     const zoomedContentWidth = useDerivedValue(() => contentSize.width * totalScale.get(), [contentSize.width]);
     const zoomedContentHeight = useDerivedValue(() => contentSize.height * totalScale.get(), [contentSize.height]);
-
-    // Used to track previous touch position for the "swipe down to close" gesture
-    const previousTouch = useSharedValue<{x: number; y: number} | null>(null);
 
     // Velocity of the pan gesture
     // We need to keep track of the velocity to properly phase out/decay the pan animation
@@ -190,51 +193,28 @@ const useCanvasPanGesture = ({
         panVelocityY.set(0);
     };
 
+    const isZoomedIn = useDerivedValue(() => zoomScale.get() > 1);
+
+    // iOS starts the system swipe back only once this gesture has failed. These limits run natively, because failing it from a worklet comes too late for a fast swipe.
+    const activationDistance = useDerivedValue<number>(() => (isZoomedIn.get() ? 0 : UNREACHABLE_DISTANCE));
+    const negativeActivationDistance = useDerivedValue(() => -activationDistance.get());
+    const downActivationDistance = useDerivedValue<number>(() => (isZoomedIn.get() || shouldDisableSwipeDownToClose ? activationDistance.get() : SWIPE_DOWN_ACTIVATION_DISTANCE));
+    const failDistance = useDerivedValue<number>(() => (isZoomedIn.get() ? UNREACHABLE_DISTANCE : SIDEWAYS_FAIL_DISTANCE));
+    const negativeFailDistance = useDerivedValue(() => -failDistance.get());
+
     const panGesture = usePanGesture({
-        manualActivation: true,
+        activeOffsetX: [negativeActivationDistance, activationDistance],
+        activeOffsetY: [negativeActivationDistance, downActivationDistance],
+        failOffsetX: [negativeFailDistance, failDistance],
         averageTouches: true,
         simultaneousWith,
-        onTouchesUp: () => {
-            previousTouch.set(null);
-        },
-        onTouchesMove: (evt) => {
-            // We only allow panning when the content is zoomed in
-            if (zoomScale.get() > 1 && !shouldDisableTransformationGestures.get()) {
-                GestureStateManager.activate(evt.handlerTag);
-            }
-
-            // Swipe down to close is a one-finger gesture. With two fingers down the user is pinching,
-            // and the first finger moving down during a slow vertical pinch must not start a swipe.
-            if (evt.numberOfTouches > 1) {
-                previousTouch.set(null);
-                return;
-            }
-
-            // TODO: this needs tuning to work properly
-            const previousTouchValue = previousTouch.get();
-            if (!shouldDisableSwipeDownToClose && !shouldDisableTransformationGestures.get() && zoomScale.get() === 1 && previousTouchValue !== null) {
-                const velocityX = Math.abs((evt.allTouches.at(0)?.x ?? 0) - previousTouchValue.x);
-                const velocityY = (evt.allTouches.at(0)?.y ?? 0) - previousTouchValue.y;
-
-                if (Math.abs(velocityY) > velocityX && velocityY > 20) {
-                    GestureStateManager.activate(evt.handlerTag);
-
-                    isSwipingDownToClose.set(true);
-                    previousTouch.set(null);
-
-                    return;
-                }
-            }
-
-            if (previousTouch.get() === null) {
-                previousTouch.set({
-                    x: evt.allTouches.at(0)?.x ?? 0,
-                    y: evt.allTouches.at(0)?.y ?? 0,
-                });
-            }
-        },
-        onActivate: () => {
+        onActivate: (evt) => {
             stopAnimation();
+
+            // With two fingers down the user is pinching, and that must not start a swipe down
+            if (!isZoomedIn.get() && evt.numberOfPointers === 1 && !shouldDisableTransformationGestures.get()) {
+                isSwipingDownToClose.set(true);
+            }
         },
         onUpdate: (evt) => {
             // Since we're running both pinch and pan gesture handlers simultaneously,
@@ -264,7 +244,6 @@ const useCanvasPanGesture = ({
             // Reset pan gesture variables
             panTranslateX.set(0);
             panTranslateY.set(0);
-            previousTouch.set(null);
 
             // If we are swiping (in the pager), we don't want to return to boundaries
             if (shouldDisableTransformationGestures.get()) {
