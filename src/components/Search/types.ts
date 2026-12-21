@@ -267,6 +267,8 @@ type SearchQueryContextValue = {
 type SearchQueryActionsValue = {
     setShouldResetSearchQuery: (shouldReset: boolean) => void;
     getSearchKeyForQuery: (queryJSON: SearchQueryJSON | undefined) => SearchKey | undefined;
+    /** Reads the current search key when called, so callers that only need it in a handler don't re-render when it changes */
+    getCurrentSearchKey: () => SearchKey | undefined;
 };
 
 type SearchResultsContextValue = {

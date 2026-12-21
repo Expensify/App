@@ -22,7 +22,7 @@ import {defaultExpensifyCardSelector} from '@src/selectors/Card';
 import type {NavigationState} from '@react-navigation/routers';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 
 import type {SearchQueryActionsValue, SearchQueryContextValue} from './types';
 
@@ -127,9 +127,17 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         shouldResetSearchQuery,
     };
 
+    // Kept in a ref so the actions context stays stable while the key changes on every Search tab switch
+    const currentSearchKeyRef = useRef(currentSearchKey);
+    useLayoutEffect(() => {
+        currentSearchKeyRef.current = currentSearchKey;
+    }, [currentSearchKey]);
+    const getCurrentSearchKey = () => currentSearchKeyRef.current;
+
     const queryActionsValue: SearchQueryActionsValue = {
         setShouldResetSearchQuery,
         getSearchKeyForQuery,
+        getCurrentSearchKey,
     };
 
     return (

@@ -35,7 +35,7 @@ import CHART_GROUP_BY_CONFIG from './chartGroupByConfig';
 import getInProgressBucketLabel from './getInProgressBucketLabel';
 import isPeriodAfterToday, {isEmptyPeriodAfterToday} from './isPeriodAfterToday';
 import applyRunningTotal from './runningTotal';
-import {useSearchQueryContext} from './SearchContext';
+import {useSearchQueryActions} from './SearchContext';
 
 /** What the chart hands to the details drawn below it, so they read the values the chart plotted */
 type SearchChartDetails = SearchChartModel & {
@@ -154,7 +154,7 @@ function SearchChartView({
     const {preferredLocale, translate, dateFnsLocale, numberFormat} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {getCurrencySymbol, getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
-    const {currentSearchKey} = useSearchQueryContext();
+    const {getCurrentSearchKey} = useSearchQueryActions();
 
     const {getLabel, getShortLabel, getLineChartLabel, getFilterQuery, getDateRange, axisLabelSteps} = CHART_GROUP_BY_CONFIG[groupBy];
 
@@ -241,7 +241,7 @@ function SearchChartView({
         if (!query) {
             return;
         }
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: currentSearchKey}));
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: getCurrentSearchKey()}));
     };
 
     const onItemPress = shouldDrillDownOnPress ? handleItemPress : undefined;
