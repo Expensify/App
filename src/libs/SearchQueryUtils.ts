@@ -899,9 +899,9 @@ function getQueryJSONWithoutTripGroupBy(queryJSON: SearchQueryJSON | undefined, 
  * The query the Spend footer's selections produce, built from the query the footer is showing. Only `footerTotal`
  * changes what the backend returns. The other two ride along so the selection is restored with the search.
  */
-/** The count a footer with no selection shows: reports on the Reports search, expenses everywhere else. */
+/** The count a footer with no selection shows: reports on expense-report and bill searches, expenses everywhere else. */
 function getDefaultFooterCount(type: SearchDataTypes | undefined): SearchFooterCount {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
+    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
 }
 
 function getQueryWithFooterSelection(

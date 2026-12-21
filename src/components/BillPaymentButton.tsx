@@ -12,6 +12,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
 import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
+import {getPayableBillBankAccounts} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {formatPaymentMethods} from '@libs/PaymentUtils';
@@ -21,7 +22,7 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccountList, Report} from '@src/types/onyx';
+import type {Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -57,25 +58,6 @@ type BillPaymentButtonProps = {
     getAdditionalOnyxData?: () => AdditionalPayOnyxData;
 };
 
-/** An ACH bill payment moves USD between US bank accounts from a verified business bank account. */
-function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
-    return Object.fromEntries(
-        Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
-            // Legacy US accounts can omit the country, and some accounts store it only on bankCountry.
-            const bankCountry = bank.accountData?.additionalData?.country || bank.bankCountry || CONST.COUNTRY.US;
-            return (
-                bank.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
-                bank.accountData.allowDebit &&
-                bank.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
-                bank.accountData.riskChecked &&
-                bank.bankCurrency === CONST.CURRENCY.USD &&
-                bankCountry === CONST.COUNTRY.US &&
-                !!bank.methodID
-            );
-        }),
-    );
-}
-
 function BillPaymentButton({report, isDisabled = false, size, style, wrapperStyle, stayNormalOnDisable, getAdditionalOnyxData}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
@@ -85,7 +67,7 @@ function BillPaymentButton({report, isDisabled = false, size, style, wrapperStyl
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const policy = usePolicy(report?.policyID);
-    const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: payableBankAccountsSelector});
+    const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: getPayableBillBankAccounts});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();

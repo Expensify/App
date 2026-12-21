@@ -3,6 +3,7 @@ import type {BankAccountMenuItem} from '@components/Search/types';
 
 import {isCurrencySupportedForGlobalReimbursement} from '@libs/actions/Policy/Policy';
 import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import {getPayableBillBankAccounts, isBillReport as isBillReportUtil} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getBankAccountData, getBusinessBankAccountOptions, matchesCurrency} from '@libs/PaymentUtils';
 import {sortPoliciesByName} from '@libs/PolicyUtils';
@@ -19,6 +20,7 @@ import useSettlementButtonPaymentMethods from '@libs/SettlementButtonUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -99,6 +101,7 @@ function useBulkPayOptions({
     const isIOUReport = isIOUReportUtil(iouReport);
     const isExpenseReport = isExpenseReportUtil(iouReport);
     const isInvoiceReport = isInvoiceReportUtil(iouReport);
+    const isBillReport = isBillReportUtil(iouReport);
     const shouldShowPayElsewhereOption = !isInvoiceReport;
     const canUseBusinessBankAccount = isExpenseReport || (isIOUReport && selectedReportID && !hasRequestFromCurrentAccount(iouReport, accountID ?? CONST.DEFAULT_NUMBER_ID));
     const canUsePersonalBankAccount = isIOUReport;
@@ -173,6 +176,42 @@ function useBulkPayOptions({
         ];
     } else if (!selectedReportID || !selectedPolicyID) {
         bulkPayButtonOptions = undefined;
+    } else if (isBillReport) {
+        bulkPayButtonOptions = [];
+
+        // ACH bill payments only move USD from a verified US business bank account, matching BillPaymentButton.
+        if (currency === CONST.CURRENCY.USD) {
+            const billBankAccounts = formatPaymentMethods(getPayableBillBankAccounts(bankAccountList), {}, styles, translate);
+            if (billBankAccounts.length > 0) {
+                for (const bank of billBankAccounts) {
+                    bulkPayButtonOptions.push({
+                        text: bank.title ?? '',
+                        description: bank.description,
+                        icon: typeof bank.icon === 'number' ? icons.Bank : bank.icon,
+                        iconStyles: typeof bank.icon === 'number' ? undefined : bank.iconStyles,
+                        iconWidth: typeof bank.icon === 'number' ? undefined : bank.iconSize,
+                        iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
+                        key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+                        shouldIgnoreKeyForRendering: true,
+                        shouldIgnoreCompactStyle: true,
+                        sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS_BANK_ACCOUNT,
+                        additionalData: {
+                            bankAccountID: bank.methodID,
+                            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+                        },
+                    });
+                }
+            } else {
+                bulkPayButtonOptions.push({
+                    text: translate('iou.settleBusiness'),
+                    icon: icons.Bank,
+                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.BUSINESS,
+                    onSelected: () => Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: selectedPolicyID})),
+                });
+            }
+        }
+
+        bulkPayButtonOptions.push({...paymentMethods[CONST.IOU.PAYMENT_TYPE.ELSEWHERE], sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_PAY_MENU.PAY_ELSEWHERE});
     } else {
         bulkPayButtonOptions = [];
 

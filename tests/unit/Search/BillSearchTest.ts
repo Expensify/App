@@ -117,7 +117,7 @@ describe('Bill Search', () => {
         expect(rows).toEqual([expect.objectContaining({reportID: bill.reportID, action: expectedAction})]);
     });
 
-    it('shows the vendor and the current approver emails and leaves out the linked invoice', () => {
+    it('formats the vendor and current approver from personal details and leaves out the linked invoice', () => {
         // Given an approved bill waiting on another approver, and the invoice that Auth links to it for the receiver
         const approverAccountID = 789;
         const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, managerID: approverAccountID};
@@ -129,7 +129,24 @@ describe('Bill Search', () => {
         // When a type:bill search builds its rows
         const rows = getBillRows(data);
 
-        // Then From shows the vendor's email and avatar, To shows the approver's email, and the hidden invoice gets no row
+        // Then From and To use the vendor and approver display names from personal details, and the hidden invoice gets no row
+        expect(rows).toHaveLength(1);
+        expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: 'Vendor', formattedTo: 'Approver', from: {accountID: vendorAccountID}});
+    });
+
+    it('falls back to the vendor email when personal details have no display name', () => {
+        // Given a bill whose vendor and approver only have email addresses in personal details
+        const approverAccountID = 789;
+        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, managerID: approverAccountID};
+        const data = buildBillSearchData([approvedBill], {
+            [vendorAccountID]: {accountID: vendorAccountID, login: vendorEmail},
+            [approverAccountID]: {accountID: approverAccountID, login: 'approver@receiver.com'},
+        });
+
+        // When a type:bill search builds its rows
+        const rows = getBillRows(data);
+
+        // Then From and To fall back to the login emails
         expect(rows).toHaveLength(1);
         expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: vendorEmail, formattedTo: 'approver@receiver.com', from: {accountID: vendorAccountID}});
     });
