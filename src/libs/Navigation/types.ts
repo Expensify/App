@@ -228,6 +228,7 @@ type RoomMembersNavigatorParamList = {
 };
 
 type MoneyRequestNavigatorParamList = {
+    [SCREENS.MONEY_REQUEST.CREATE_BILL]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM]: {
         action: IOUAction;
         iouType: IOUType;
@@ -970,6 +971,8 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SEARCH_REPORT]: {
         reportID: string;
         reportActionID?: string;
+        /** The expense thread that holds `reportActionID` when a one-expense report shows that thread's comment inline */
+        transactionThreadReportID?: string;
         anchorTransactionID?: string;
         shouldReplaceWithExpenseReportRHP?: string;
         // eslint-disable-next-line no-restricted-syntax -- `backTo` usages in this file are legacy. Do not add new `backTo` params to screens. See contributingGuides/NAVIGATION.md

@@ -1,6 +1,6 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
+import {hasApprovalWorkflowRules, hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -29,8 +29,10 @@ function useHasApprovalWorkflowWithNonMemberApprover(policyID: string | undefine
 
     const policyApprovalRules = usePolicyApprovalRules(policyID);
     const rules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(policyApprovalRules, policyID) : undefined;
+    const hasPolicyApprovalWorkflowRules = hasApprovalWorkflowRules(policyApprovalRules, policyID);
 
-    const policySelector = (policy: OnyxEntry<Policy>) => hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled, hasLoadedMembers});
+    const policySelector = (policy: OnyxEntry<Policy>) =>
+        hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, hasPolicyApprovalWorkflowRules, isMultipleApproversBetaEnabled, hasLoadedMembers});
     const [hasNonMemberApprover] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policySelector});
 
     return !!hasNonMemberApprover;

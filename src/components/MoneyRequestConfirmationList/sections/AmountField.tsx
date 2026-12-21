@@ -22,16 +22,15 @@ import {
 } from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-import {calculateAmount, isMovingTransactionFromTrackExpense, isP2PRecipient} from '@libs/IOUUtils';
+import {calculateAmount, canEnterNegativeAmount, isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
-import {shouldEnableNegative} from '@libs/ReportUtils';
 import {calculateTaxAmount, getTaxCode, getTaxValue, hasAnyManuallyEnteredScanField} from '@libs/TransactionUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
-import {resetSplitShares, setDraftSplitTransaction, setSplitShares} from '@userActions/IOU/Split';
+import {setDraftSplitTransaction, updateSplitSharesForNewTotal} from '@userActions/IOU/Split';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -176,10 +175,7 @@ function AmountField({
     const shouldShowAutomaticHint = canEnterScanFieldsManually && !isAmountInputFocused && !hasAnyManuallyEnteredScanField(transactionSlice);
     // The hint and the buttons share the right-hand side, so the field shows one or the other.
     const shouldShowAmountButtons = !shouldShowAutomaticHint;
-    // The route report doesn't reflect a recipient picked from the confirmation page's "To" field, so a 1:1 recipient is
-    // read from the transaction participants: P2P chats don't support negative amounts.
-    const allowNegative =
-        shouldEnableNegative(report, policy, iouType, transactionSlice?.participants) && !isP2PRecipient(transactionSlice?.participants?.at(0), currentUserPersonalDetails.accountID);
+    const allowNegative = canEnterNegativeAmount(report, policy, iouType, transactionSlice?.participants, currentUserPersonalDetails.accountID);
 
     // Focus the amount on mount and after picking a participant. Other pages leave focus on the row the user edited.
     const shouldFocusOnScreenFocusRef = useRef(true);
@@ -280,19 +276,7 @@ function AmountField({
             return;
         }
 
-        if (iouType === CONST.IOU.TYPE.SPLIT && transactionSlice) {
-            const shareAccountIDs = Object.keys(transactionSlice.splitShares ?? {}).map(Number);
-            const participantAccountIDs =
-                shareAccountIDs.length > 0 ? shareAccountIDs : (transactionSlice.participants ?? []).map((p) => p.accountID).filter((id): id is number => id !== undefined);
-            if (participantAccountIDs.length > 0) {
-                setSplitShares(transactionForHandlers, updatedAmount, updatedCurrency, participantAccountIDs, currentUserPersonalDetails.accountID, getCurrencyDecimals);
-            }
-            return;
-        }
-
-        if (transactionSlice?.splitShares) {
-            resetSplitShares(transactionForHandlers, updatedAmount, updatedCurrency, currentUserPersonalDetails.accountID, getCurrencyDecimals);
-        }
+        updateSplitSharesForNewTotal(transactionForHandlers, iouType, updatedAmount, updatedCurrency, currentUserPersonalDetails.accountID, getCurrencyDecimals);
     };
 
     /** Writes `amount` / `currency` to the main transaction draft unless we only touched the split-bill draft above. */
