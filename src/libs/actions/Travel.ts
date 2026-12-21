@@ -1,6 +1,6 @@
 import * as API from '@libs/API';
 import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, GetTravelTermsStatusParams, RejectTravelBookingParams} from '@libs/API/parameters';
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildOptimisticRejectReportActionComment} from '@libs/ReportUtils';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
@@ -138,7 +138,7 @@ function getTravelTermsStatus(policyID: string) {
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.TRAVEL_PROVISIONING,
-            value: {isLoadingTermsStatus: true, domainsWithAcceptedTerms: null, error: null, isLoading: null},
+            value: {isLoadingTermsStatus: true, domainsWithAcceptedTerms: null, error: null},
         },
     ];
     const finishedData: Array<OnyxUpdate<typeof ONYXKEYS.TRAVEL_PROVISIONING>> = [
@@ -149,9 +149,11 @@ function getTravelTermsStatus(policyID: string) {
         },
     ];
     const params: GetTravelTermsStatusParams = {policyID};
-    API.read(READ_COMMANDS.GET_TRAVEL_TERMS_STATUS, params, {
-        optimisticData: loadingData,
-        finallyData: finishedData,
+
+    // finallyData only applies when a response arrives, so the promise is needed to stop loading when the request itself fails
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_TRAVEL_TERMS_STATUS, params, {optimisticData: loadingData, finallyData: finishedData}).catch(() => {
+        Onyx.merge(ONYXKEYS.TRAVEL_PROVISIONING, {isLoadingTermsStatus: false});
     });
 }
 

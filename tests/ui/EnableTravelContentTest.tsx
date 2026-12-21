@@ -1,16 +1,20 @@
-import {render, screen, waitFor} from '@testing-library/react-native';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {acceptSpotnanaTerms} from '@libs/actions/Travel';
+import * as API from '@libs/API';
+import Navigation from '@libs/Navigation/Navigation';
+import {openTravelDotLink} from '@libs/openTravelDotLink';
 
 import EnableTravelContent from '@pages/Travel/EnableTravel/EnableTravelContent';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Account, Policy, PrivatePersonalDetails, TravelProvisioning} from '@src/types/onyx';
 
 import {PortalProvider} from '@gorhom/portal';
@@ -33,6 +37,7 @@ jest.mock('@react-navigation/native', () => {
         ...actualNav,
         useRoute: () => ({key: 'test-route', name: 'Travel_Enable', params: mockRouteParams}),
         useNavigation: () => ({setParams: jest.fn(), isFocused: () => true, addListener: () => () => {}}),
+        useIsFocused: () => true,
         usePreventRemove: jest.fn(),
     };
 });
@@ -53,13 +58,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/actions/Travel', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Travel'),
     // Finishes like a request that didn't return a token
-    acceptSpotnanaTerms: jest.fn(async () => {
-        const {default: OnyxModule} = jest.requireActual<{default: typeof Onyx}>('react-native-onyx');
-        const {default: onyxKeys} = jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS');
-        await OnyxModule.merge(onyxKeys.TRAVEL_PROVISIONING, {isLoading: false});
-        return undefined;
-    }),
+    acceptSpotnanaTerms: jest.fn(() => Promise.resolve(undefined)),
 }));
+
+jest.mock('@libs/openTravelDotLink', () => ({openTravelDotLink: jest.fn()}));
 
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 
@@ -241,10 +243,9 @@ describe('EnableTravelContent', () => {
         // The flow entry already froze the steps and loaded the domain status, as it does before the terms step mounts
         const enabledSteps = [CONST.TRAVEL.ENABLE_FLOW.PAGE_NAME.TERMS];
 
-        function renderTermsStep(travelProvisioning: Partial<TravelProvisioning>) {
-            return Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {...travelProvisioning, enabledSteps}).then(() =>
-                renderContent(unprovisionedPolicy, {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL}, COMPLETE_PERSONAL_DETAILS, {enabledSteps}),
-            );
+        async function renderTermsStep(travelProvisioning: Partial<TravelProvisioning>, policy = unprovisionedPolicy) {
+            await Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {...travelProvisioning, enabledSteps});
+            return renderContent(policy, {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL}, COMPLETE_PERSONAL_DETAILS, {enabledSteps});
         }
 
         it('enables Travel without showing the terms', async () => {
@@ -254,6 +255,30 @@ describe('EnableTravelContent', () => {
             expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
             expect(acceptSpotnanaTerms).toHaveBeenCalledTimes(1);
             expect(acceptSpotnanaTerms).toHaveBeenCalledWith(DOMAIN_A, POLICY_ID, undefined, true);
+        });
+
+        it('keeps the terms hidden while the flow closes after Travel is enabled', async () => {
+            jest.mocked(acceptSpotnanaTerms).mockResolvedValueOnce({jsonCode: 200, spotnanaToken: 'token'});
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]});
+            await waitForBatchedUpdatesWithAct();
+
+            // The session was cleaned up, so the step can't rely on it anymore to know the domain accepted the terms
+            expect(await getTravelProvisioning()).toBeUndefined();
+            expect(openTravelDotLink).toHaveBeenCalledWith(POLICY_ID, undefined, 'token', false);
+            expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
+            expect(screen.queryByText(TestHelper.translateLocal('common.tryAgain'))).toBeNull();
+        });
+
+        it('does not submit by itself when a required step was skipped', async () => {
+            const policyWithoutAddress = {...unprovisionedPolicy, address: undefined};
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]}, policyWithoutAddress);
+            await waitForBatchedUpdatesWithAct();
+            expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
+
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.confirm')));
+            await waitForBatchedUpdatesWithAct();
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.TRAVEL_ENABLE.getRoute(POLICY_ID, CONST.TRAVEL.ENABLE_FLOW.PAGE_NAME.WORKSPACE_ADDRESS));
+            expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
         });
 
         it('offers to try again when enabling Travel fails, instead of showing the terms', async () => {
@@ -271,6 +296,19 @@ describe('EnableTravelContent', () => {
 
             expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
             expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
+        });
+
+        it('shows the terms when the domain status request fails', async () => {
+            const requestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+            await Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {isLoadingTermsStatus: true});
+
+            // Without saved steps, this is the flow entry, which loads the status
+            renderContent(unprovisionedPolicy, {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL}, COMPLETE_PERSONAL_DETAILS);
+            await waitForBatchedUpdatesWithAct();
+
+            expect(requestSpy).toHaveBeenCalledTimes(1);
+            expect(screen.getByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeTruthy();
+            requestSpy.mockRestore();
         });
 
         it('shows the terms when the server says the domain did not accept them', async () => {

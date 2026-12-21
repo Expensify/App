@@ -33,6 +33,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
+import {useIsFocused} from '@react-navigation/native';
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -67,19 +68,25 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     const isLoading = travelProvisioning?.isLoading;
     const domain = resolvedDomain === CONST.TRAVEL.DEFAULT_DOMAIN ? undefined : resolvedDomain;
     const {isOffline} = useNetwork();
+    const isFocused = useIsFocused();
 
-    // A read made offline never finishes, so the terms are shown instead of waiting for it
+    // The status can't load offline, so the terms are shown instead of waiting for it
     const isLoadingTermsStatus = !!travelProvisioning?.isLoadingTermsStatus && !isOffline;
+
+    // The provisioning session is cleaned up when a submit ends, so this remembers that the submit relied on the domain's
+    // acceptance. Otherwise the terms would show up while the flow closes.
+    const [hasReliedOnDomainAcceptance, setHasReliedOnDomainAcceptance] = useState(false);
+    const [hasDomainSubmitFailed, setHasDomainSubmitFailed] = useState(false);
+    const hasSubmittedForDomainRef = useRef(false);
 
     // When an admin of the domain already accepted the terms, they aren't shown again. Offline, or when the server says
     // the domain didn't accept them, the admin accepts them here like anyone else.
     const isTermsAcceptedByDomain =
-        !!domain &&
         !isOffline &&
         !isBlockedFromSpotnanaTravel &&
-        !!travelProvisioning?.domainsWithAcceptedTerms?.includes(domain) &&
+        (hasReliedOnDomainAcceptance || (!!domain && !!travelProvisioning?.domainsWithAcceptedTerms?.includes(domain))) &&
         travelProvisioning?.error !== CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN;
-    const hasSubmittedForDomainRef = useRef(false);
+    const canSubmitForDomain = isTermsAcceptedByDomain && !isLoadingTermsStatus && !firstIncompletePrerequisitePageName;
 
     const createTravelEnablementIssue = () => {
         if (!conciergeReportID) {
@@ -118,6 +125,7 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
                 // Extract the error code from onyxData - the backend sets errors in TRAVEL_PROVISIONING via onyxData
                 const travelProvisioningData = response?.onyxData?.find((data) => data.key === ONYXKEYS.TRAVEL_PROVISIONING);
                 const errorCode = getProvisioningErrorCode(travelProvisioningData?.value);
+                setHasReliedOnDomainAcceptance(isTermsAcceptedByDomain && errorCode !== CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN);
 
                 // Handle permission denied error
                 if (errorCode === CONST.TRAVEL.PROVISIONING.ERROR_PERMISSION_DENIED && domain) {
@@ -174,23 +182,23 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
             })
             .catch(() => {
                 // Errors are surfaced via TRAVEL_PROVISIONING in Onyx
+                setHasDomainSubmitFailed(true);
             });
     };
 
     // There's nothing for the admin to do on this step when the domain already accepted the terms, so it enables Travel
-    // as soon as it opens
+    // as soon as it opens. Steps stay mounted under the ones opened from them, so only the visible one submits.
     useEffect(() => {
-        if (!isTermsAcceptedByDomain || isLoadingTermsStatus || hasSubmittedForDomainRef.current) {
+        if (!canSubmitForDomain || !isFocused || hasSubmittedForDomainRef.current) {
             return;
         }
         hasSubmittedForDomainRef.current = true;
         acceptTermsAndOpenTravelDot();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the submit runs once, when the step first knows the domain accepted the terms
-    }, [isTermsAcceptedByDomain, isLoadingTermsStatus]);
+    }, [canSubmitForDomain, isFocused]);
 
-    // isLoading is cleared when the flow starts and is false once a submit finished, so a finished submit that didn't
-    // open Travel leaves the admin a button to try again
-    if (isLoadingTermsStatus || (isTermsAcceptedByDomain && isLoading !== false)) {
+    // When the automatic submit fails, or a direct link skipped a required step, the admin gets a button instead
+    if (isLoadingTermsStatus || (canSubmitForDomain && !hasDomainSubmitFailed)) {
         return (
             <FullPageNotFoundView shouldShow={!CONFIG.IS_HYBRID_APP && isBlockedFromSpotnanaTravel}>
                 <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
@@ -221,7 +229,7 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
                 </View>
                 <FormAlertWithSubmitButton
                     sentryLabel={CONST.SENTRY_LABEL.TRAVEL.ENABLE_TERMS_CONFIRM}
-                    buttonText={isTermsAcceptedByDomain ? translate('common.tryAgain') : translate('common.confirm')}
+                    buttonText={isTermsAcceptedByDomain && hasDomainSubmitFailed ? translate('common.tryAgain') : translate('common.confirm')}
                     isDisabled={!isTermsAcceptedByDomain && !hasAcceptedTravelTerms}
                     onSubmit={acceptTermsAndOpenTravelDot}
                     message={errorMessage}
