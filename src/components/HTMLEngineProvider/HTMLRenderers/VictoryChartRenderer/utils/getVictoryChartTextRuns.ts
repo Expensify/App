@@ -1,4 +1,6 @@
 /** Keeps brand-font text intact while drawing unsupported glyphs with the bundled chart fallback fonts. */
+import typefaceCanRenderText from '@components/Charts/utils/typefaceCanRenderText';
+
 import type {SkFont, SkTypeface} from 'react-native-skia';
 
 import createVictoryChartFont from './createVictoryChartFont';
@@ -18,8 +20,8 @@ function getVictoryChartTextRuns(text: string, typeface: SkTypeface | null, font
     const runs: Array<{text: string; typeface: SkTypeface}> = [];
     for (const character of text) {
         let characterTypeface = typeface;
-        if (!typeface.getGlyphIDs(character).some((glyph) => glyph !== 0)) {
-            characterTypeface = fallbackTypefaces.find((fallback) => fallback?.getGlyphIDs(character).some((glyph) => glyph !== 0)) ?? typeface;
+        if (!typefaceCanRenderText(typeface, character)) {
+            characterTypeface = fallbackTypefaces.find((fallback) => fallback && typefaceCanRenderText(fallback, character)) ?? typeface;
         }
 
         const previous = runs.at(-1);

@@ -60,6 +60,24 @@ describe('getVictoryChartTextRuns', () => {
         expect(getGlyphIDs).not.toHaveBeenCalled();
     });
 
+    it('keeps ASCII controls in the primary run without consulting fallback fonts', () => {
+        // Given a primary face without control glyphs and a fallback that would claim them
+        const primary = createMock<SkTypeface>({getGlyphIDs: (text) => [...text].map((character) => (character.charCodeAt(0) < 0x20 ? 0 : 1))});
+        const getGlyphIDs = jest.fn(() => [2]);
+        const fallback = createMock<SkTypeface>({getGlyphIDs});
+        const text = 'A\tB';
+
+        // When a control character appears between supported characters
+        const runs = getVictoryChartTextRuns(text, primary, 12, [fallback]);
+
+        // Then the control does not split the label or select a supplemental face
+        expect(runs).toHaveLength(1);
+        expect(runs.at(0)?.text).toBe(text);
+        expect(mockCreateFont).toHaveBeenCalledTimes(1);
+        expect(mockCreateFont).toHaveBeenCalledWith(primary, 12);
+        expect(getGlyphIDs).not.toHaveBeenCalled();
+    });
+
     it('keeps rendering available when supplemental fonts have not loaded', () => {
         // Given unavailable supplemental faces
         // When the original face is the only available font
