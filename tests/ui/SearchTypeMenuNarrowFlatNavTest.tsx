@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -213,8 +213,10 @@ describe('Narrow Search section tabs with flat nav', () => {
             fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: label(SEARCH_KEYS.EXPENSES)}));
 
             // Then the scoped tab still opens its search, which shows its query map entry survived the scoping
-            expect(mockNavigationDispatch).toHaveBeenCalledWith(
-                expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.EXPENSES})}}),
+            await waitFor(() =>
+                expect(mockNavigationDispatch).toHaveBeenCalledWith(
+                    expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.EXPENSES})}}),
+                ),
             );
         });
 

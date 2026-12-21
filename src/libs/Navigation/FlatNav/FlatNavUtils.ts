@@ -520,4 +520,4 @@ export {
     isSavedSearchOpenable,
     shouldShowFlatNavSectionSubnav,
 };
-export type {BuildFlatNavSectionsParams, FlatNavNarrowTabs};
+export type {BuildFlatNavSectionsParams};
