@@ -7630,7 +7630,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             assignCardFailedError: 'L’assignation de la carte a échoué.',
             unassignCardFailedError: 'L’annulation de l’assignation de la carte a échoué.',
             cardAlreadyAssignedError: 'Cette carte est déjà assignée à un utilisateur dans un autre espace de travail.',
-            linkFeedFailedError: 'Nous n’avons pas pu lier ce flux de cartes à votre espace de travail. Veuillez réessayer.',
             importTransactions: {
                 title: 'Importer des transactions depuis un fichier',
                 description: 'Veuillez ajuster les paramètres de votre fichier qui seront appliqués lors de l’importation.',
@@ -8958,6 +8957,14 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                             return 'Synchronisation des taux de taxe';
                         case 'odooSyncVendors':
                             return 'Synchronisation des fournisseurs';
+                        case 'odooSyncJournals':
+                            return 'Synchronisation des journaux';
+                        case 'odooSyncPayments':
+                            return 'Synchronisation des paiements fournisseurs';
+                        case 'odooSyncCardSettlements':
+                            return 'Synchronisation des règlements de carte';
+                        case 'odooSyncTravelSettlements':
+                            return 'Synchronisation des règlements de voyage';
                         case 'odooSyncConnection':
                             return 'Initialisation de la connexion à Odoo';
                         case 'countSyncTitle':
@@ -10896,6 +10903,35 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             defaultCompanyCardVendor: {
                 label: 'Fournisseur par défaut des cartes d’entreprise',
             },
+            noJournalsFound: 'Aucun journal bancaire trouvé',
+            noJournalsFoundDescription: 'Veuillez ajouter un journal bancaire dans Odoo et synchroniser à nouveau la connexion',
+            autoSyncDescription: 'Synchronisez Odoo et Expensify automatiquement, chaque jour. Les notes de frais se synchronisent en temps réel.',
+            accountingMethods: {
+                label: 'Méthode d’exportation',
+                description: 'Choisissez quand exporter les dépenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Comptabilité d’exercice',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Espèces',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Les dépenses personnelles seront exportées une fois l’approbation finale accordée',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Les dépenses personnelles seront exportées une fois payées',
+                },
+            },
+            syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
+            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH, un règlement de facture sera enregistré dans ce journal.',
+            billPaymentJournal: {
+                label: 'Journal de paiement de factures',
+                description: 'Choisissez le journal de banque dans lequel Odoo enregistre les paiements de factures lorsque Expensify paie une note de frais.',
+            },
+            syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
+            settlementJournal: {label: 'Journal de règlement de la Carte Expensify', description: 'Choisissez votre journal de règlement et nous créerons le paiement dans Odoo.'},
+            syncTravelBillingSettlements: 'Synchroniser les règlements Consolidated Travel Billing',
+            travelBillingSettlementJournal: {
+                label: 'Journal de règlement de facturation de voyages consolidée',
+                description: 'Choisissez votre journal de règlement et nous créerons le paiement dans Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Compte fournisseur pour facturation de voyages consolidée'},
         },
         zohoBooks: {
             organization: 'Organisation Zoho Books',

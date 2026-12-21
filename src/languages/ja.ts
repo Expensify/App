@@ -7468,7 +7468,6 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             assignCardFailedError: 'カードの割り当てに失敗しました。',
             unassignCardFailedError: 'カードの割り当て解除に失敗しました。',
             cardAlreadyAssignedError: 'このカードは、別のワークスペースのユーザーにすでに割り当てられています。',
-            linkFeedFailedError: 'このカードフィードをワークスペースにリンクできませんでした。もう一度お試しください。',
             importTransactions: {
                 title: 'ファイルから取引をインポート',
                 description: 'インポート時に適用されるファイルの設定を調整してください。',
@@ -8766,6 +8765,14 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '税率を同期しています';
                         case 'odooSyncVendors':
                             return '取引先を同期しています';
+                        case 'odooSyncJournals':
+                            return '仕訳帳を同期しています';
+                        case 'odooSyncPayments':
+                            return '仕入先への支払いを同期しています';
+                        case 'odooSyncCardSettlements':
+                            return 'カード精算を同期しています';
+                        case 'odooSyncTravelSettlements':
+                            return '出張精算を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
                         case 'countSyncTitle':
@@ -10648,6 +10655,29 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: '法人カードのデフォルト仕入先',
             },
+            noJournalsFound: '銀行仕訳が見つかりませんでした',
+            noJournalsFoundDescription: 'Odoo に銀行仕訳を追加して、もう一度接続を同期してください',
+            autoSyncDescription: 'Odoo と Expensify を毎日自動で同期します。レポートはリアルタイムで同期されます。',
+            accountingMethods: {
+                label: 'エクスポート方法',
+                description: '経費をエクスポートするタイミングを選択します。',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '発生主義',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '現金',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: '自己負担経費は、最終承認後にエクスポートされます',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われた時点でエクスポートされます',
+                },
+            },
+            syncReimbursedReports: '精算済みレポートを同期',
+            syncReimbursedReportsDescription: 'レポートがACHで支払われると、この仕訳帳に支払伝票が登録されます。',
+            billPaymentJournal: {label: '支払仕訳帳', description: 'Expensify がレポートに支払いを行ったときに、Odoo が請求書の支払を登録する銀行仕訳帳を選択します。'},
+            syncExpensifyCardSettlements: 'Expensify カードの精算を同期する',
+            settlementJournal: {label: 'Expensify カード決済仕訳', description: '決済仕訳帳を選択すると、Odoo で支払を作成します。'},
+            syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
+            travelBillingSettlementJournal: {label: '統合旅行請求 精算仕訳', description: '決済仕訳帳を選択すると、Odoo で支払を作成します。'},
+            travelBillingPayableAccount: {label: '統合トラベル請求の買掛金勘定'},
         },
         zohoBooks: {
             organization: 'Zoho Books 組織',
