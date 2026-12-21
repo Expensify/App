@@ -23445,10 +23445,13 @@ describe('ReportUtils', () => {
         const submitterAccountID = 41;
         const firstApproverEmail = 'first-approver@test.com';
         const firstApproverAccountID = 42;
+        const thirdApproverEmail = 'third-approver@test.com';
+        const thirdApproverAccountID = 43;
         const personalDetailsByLogins: PersonalDetailsByLogin = {
             [submitterEmail]: {accountID: submitterAccountID, login: submitterEmail},
             [firstApproverEmail]: {accountID: firstApproverAccountID, login: firstApproverEmail},
             [currentUserEmail]: {accountID: currentUserAccountID, login: currentUserEmail},
+            [thirdApproverEmail]: {accountID: thirdApproverAccountID, login: thirdApproverEmail},
         };
 
         // The report goes from the submitter to the first approver and then to the current user, so the current user
@@ -23481,6 +23484,7 @@ describe('ReportUtils', () => {
                 [submitterAccountID]: {accountID: submitterAccountID, login: submitterEmail},
                 [firstApproverAccountID]: {accountID: firstApproverAccountID, login: firstApproverEmail},
                 [currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail},
+                [thirdApproverAccountID]: {accountID: thirdApproverAccountID, login: thirdApproverEmail},
             });
             await waitForBatchedUpdates();
         });
@@ -23519,6 +23523,30 @@ describe('ReportUtils', () => {
             // Then the first approver is still next, because an account that can't be matched to the chain must not
             // make the report look fully approved
             expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
+
+        it('should return the approver after the current user when the current user is in the middle of the chain', async () => {
+            // Given a chain that goes from the first approver to the current user and then to the third approver, where
+            // the backend says the first approver has approved the report.
+            const middlePolicyID = `${policyID}-middle`;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${middlePolicyID}`, {
+                ...advancedApprovalPolicy,
+                id: middlePolicyID,
+                employeeList: {
+                    [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                    [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: currentUserEmail},
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: thirdApproverEmail},
+                    [thirdApproverEmail]: {email: thirdApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: ''},
+                },
+            });
+            await waitForBatchedUpdates();
+            const report: Report = {...processingReport, policyID: middlePolicyID, approvedAccountIDs: [firstApproverAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the third approver, the only one left who isn't the current user
+            expect(nextApproverAccountID).toBe(thirdApproverAccountID);
         });
 
         it('should assume approvers ahead of the current user have approved when Auth sent no list', () => {
