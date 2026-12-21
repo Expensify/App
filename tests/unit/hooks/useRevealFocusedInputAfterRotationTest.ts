@@ -5,7 +5,7 @@ jest.mock('@libs/Browser', () => ({isMobileWebKit: () => true}));
 let mockIsLandscape = false;
 jest.mock('@libs/isInLandscapeMode', () => ({__esModule: true, default: () => mockIsLandscape}));
 // Jest resolves the native no-ops, while the hook runs in the browser
-jest.mock('@libs/VisualViewport', () => jest.requireActual<Record<string, unknown>>('@libs/VisualViewport/index.ts'));
+jest.mock('@libs/VisualViewport', () => jest.requireActual<Record<string, unknown>>('@libs/VisualViewport/index.web.ts'));
 jest.mock('@libs/getCaretRect', () => jest.requireActual<Record<string, unknown>>('@libs/getCaretRect/index.web.ts'));
 
 type HookModule = {default: () => void};

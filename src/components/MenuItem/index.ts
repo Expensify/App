@@ -29,6 +29,7 @@
  */
 import MenuItemContent from './layout/MenuItemContent';
 import MenuItemGroup from './layout/MenuItemGroup';
+import MenuItemHighlight from './layout/MenuItemHighlight';
 import MenuItemLeading from './layout/MenuItemLeading';
 import MenuItemRoot from './layout/MenuItemRoot';
 import MenuItemRow from './layout/MenuItemRow';
@@ -50,6 +51,7 @@ import MenuItemBrickRoadIndicator from './leaves/trailing/icons/MenuItemBrickRoa
 import MenuItemChevron from './leaves/trailing/icons/MenuItemChevron';
 import MenuItemDownCaret from './leaves/trailing/icons/MenuItemDownCaret';
 import MenuItemNewWindowIcon from './leaves/trailing/icons/MenuItemNewWindowIcon';
+import MenuItemTrailingIcon from './leaves/trailing/icons/MenuItemTrailingIcon';
 import MenuItemCopy from './leaves/trailing/MenuItemCopy';
 import MenuItemExternalLink from './leaves/trailing/MenuItemExternalLink';
 import MenuItemRightLabel from './leaves/trailing/MenuItemRightLabel';
@@ -59,6 +61,7 @@ import LegacyMenuItem from './MenuItem';
 const MenuItem = Object.assign(LegacyMenuItem, {
     Root: MenuItemRoot,
     Group: MenuItemGroup,
+    Highlight: MenuItemHighlight,
     Row: MenuItemRow,
     Leading: MenuItemLeading,
     Content: MenuItemContent,
@@ -78,6 +81,7 @@ const MenuItem = Object.assign(LegacyMenuItem, {
     Chevron: MenuItemChevron,
     DownCaret: MenuItemDownCaret,
     NewWindowIcon: MenuItemNewWindowIcon,
+    TrailingIcon: MenuItemTrailingIcon,
     RightLabel: MenuItemRightLabel,
     Copy: MenuItemCopy,
     ExternalLink: MenuItemExternalLink,

@@ -1,4 +1,4 @@
-import useReceiptHoverZoom from '@components/ReceiptHoverZoom/useReceiptHoverZoom';
+import useReceiptHoverZoom from '@components/ReceiptHoverZoom/useReceiptHoverZoom.web';
 
 import {hasHoverSupport} from '@libs/DeviceCapabilities';
 

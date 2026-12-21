@@ -35,8 +35,8 @@ jest.mock('@libs/Browser', () => ({...jest.requireActual<typeof Browser>('@libs/
 jest.mock('@hooks/useWindowDimensions', () => jest.fn(() => ({windowWidth: 390, windowHeight: mockWindowHeight})));
 
 // Jest resolves the native files, which have no visual viewport, so the web ones are loaded directly
-jest.mock('@hooks/useViewportOffsetTop', () => jest.requireActual<typeof ViewportOffsetTopModule>('@hooks/useViewportOffsetTop/index.ts'));
-jest.mock('@libs/VisualViewport', () => jest.requireActual<typeof VisualViewportModule>('@libs/VisualViewport/index.ts'));
+jest.mock('@hooks/useViewportOffsetTop', () => jest.requireActual<typeof ViewportOffsetTopModule>('@hooks/useViewportOffsetTop/index.web.ts'));
+jest.mock('@libs/VisualViewport', () => jest.requireActual<typeof VisualViewportModule>('@libs/VisualViewport/index.web.ts'));
 
 jest.mock('@react-navigation/core', () => ({...jest.requireActual<typeof NavigationCore>('@react-navigation/core'), useIsFocused: () => true}));
 jest.mock('@hooks/usePopoverPosition', () => () => ({calculatePopoverPosition: () => Promise.resolve({horizontal: 0, vertical: 0})}));
