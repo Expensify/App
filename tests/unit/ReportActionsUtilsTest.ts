@@ -11210,4 +11210,29 @@ describe('ReportActionsUtils', () => {
             expect(fragment.html).toBe('<muted-text>removed the description (previously #announce)</muted-text>');
         });
     });
+
+    describe('isReportActionVisible', () => {
+        it('ignores the REPORT_DRAFT collection when deciding whether the action belongs to a support ticket', async () => {
+            // Given a support ticket that exists only in REPORT_DRAFT. Only a workspace still being created and the
+            // share flow write there, and neither creates report actions, so an action's own report is never a draft.
+            const draftOnlyReportID = '60414';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${draftOnlyReportID}`, {
+                reportID: draftOnlyReportID,
+                type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+            });
+            await waitForBatchedUpdates();
+
+            // When asking whether that report's closed action is visible, which only a support ticket shows
+            const closedAction = createMock<ReportAction>({
+                reportActionID: '60415',
+                actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
+                created: '2026-12-21 00:00:00.000',
+            });
+            const isVisible = ReportActionsUtils.isReportActionVisible(closedAction, draftOnlyReportID);
+
+            // Then the action stays hidden: reading the draft would have made this look like a support ticket and
+            // surfaced a closed action that chat deliberately hides (https://github.com/Expensify/App/issues/66414)
+            expect(isVisible).toBe(false);
+        });
+    });
 });

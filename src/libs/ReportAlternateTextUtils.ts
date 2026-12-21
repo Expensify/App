@@ -481,13 +481,13 @@ function resolveLastActionContext(
     let lastActionReport: OnyxEntry<Report>;
     if (isInviteOrRemovedAction(lastAction)) {
         const lastActionOriginalMessage = getOriginalMessage(lastAction);
-        lastActionReport = lastActionOriginalMessage?.reportID ? getReportOrDraftReport({reportID: String(lastActionOriginalMessage.reportID)}) : undefined;
+        lastActionReport = lastActionOriginalMessage?.reportID ? getReportOrDraftReport({reportID: String(lastActionOriginalMessage.reportID), reportDraft: {}}) : undefined;
     }
     return {
         lastAction,
         lastActionReport,
-        movedFromReport: getReportOrDraftReport({reportID: getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.FROM)}),
-        movedToReport: getReportOrDraftReport({reportID: getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.TO)}),
+        movedFromReport: getReportOrDraftReport({reportID: getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.FROM), reportDraft: {}}),
+        movedToReport: getReportOrDraftReport({reportID: getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.TO), reportDraft: {}}),
     };
 }
 
@@ -715,7 +715,7 @@ function getLastMessageTextForReport({
         );
         lastMessageTextFromReport = formatReportLastMessageText(Parser.htmlToText(properSchemaForMoneyRequestMessage, {accountIDToName}));
     } else if (isReportPreviewAction(lastReportAction)) {
-        const iouReport = getReportOrDraftReport({reportID: getIOUReportIDFromReportActionPreview(lastReportAction)});
+        const iouReport = getReportOrDraftReport({reportID: getIOUReportIDFromReportActionPreview(lastReportAction), reportDraft: {}});
         const iouReportID = iouReport?.reportID;
         const reportCache = iouReportID ? visibleReportActionsDataParam?.[iouReportID] : undefined;
         const visibleReportActionsForIOUReport = reportCache && Object.keys(reportCache).length > 0 ? visibleReportActionsDataParam : undefined;
@@ -809,7 +809,13 @@ function getLastMessageTextForReport({
     } else if (isTaskAction(lastReportAction)) {
         lastMessageTextFromReport = formatReportLastMessageText(getTaskReportActionMessage(translate, lastReportAction).text);
     } else if (isCreatedTaskReportAction(lastReportAction)) {
-        lastMessageTextFromReport = getTaskCreatedMessage(translate, lastReportAction, getReportOrDraftReport({reportID: lastReportAction?.childReportID}), false, accountIDToName);
+        lastMessageTextFromReport = getTaskCreatedMessage(
+            translate,
+            lastReportAction,
+            getReportOrDraftReport({reportID: lastReportAction?.childReportID, reportDraft: {}}),
+            false,
+            accountIDToName,
+        );
     } else if (
         isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
         isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED) ||

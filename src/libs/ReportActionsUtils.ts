@@ -1722,7 +1722,7 @@ function getVisibleReportActionErrors(reportAction: OnyxEntry<ReportAction>): Re
  */
 function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportAction>): boolean {
     const linkedReportID = getIOUReportIDFromReportActionPreview(reportAction);
-    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
+    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID, reportDraft: {}})?.isHiddenForBillReceiver;
 }
 
 /**
@@ -1899,7 +1899,7 @@ function isReportActionVisible(
         return false;
     }
 
-    const isSupportTicketReport = getReportOrDraftReport({reportID})?.type === CONST.REPORT.TYPE.SUPPORT_TICKET;
+    const isSupportTicketReport = getReportOrDraftReport({reportID, reportDraft: {}})?.type === CONST.REPORT.TYPE.SUPPORT_TICKET;
 
     // Actions with pendingAction are optimistic or in-flight, so their visibility may differ
     // from what's cached in visibleReportActions (which reflects persisted Onyx data).
@@ -3421,7 +3421,7 @@ function hasRequestFromCurrentAccount(report: OnyxEntry<Report>, currentAccountI
     const reportActions = Object.values(getAllReportActions(reportID));
     if (reportActions.length === 0) {
         // In case the reportActions of the report have not been loaded, we will check based on the transactions.
-        const resolvedReport = getReportOrDraftReport({reportID, report});
+        const resolvedReport = getReportOrDraftReport({reportID, report, reportDraft: {}});
         return doesReportContainRequestsFromMultipleUsers(resolvedReport, true);
     }
 

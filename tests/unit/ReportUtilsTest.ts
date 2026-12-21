@@ -20710,11 +20710,19 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportThatCannotBeCommentedOn.reportID}`, null);
             });
 
-            it('can be flagged when the report only exists as a draft', async () => {
+            it('cannot be flagged when the report only exists as a draft', async () => {
+                // Given a comment pointed at a report that lives only in REPORT_DRAFT. Only the chats of a workspace
+                // that is still being created and the share flow's optimistic chats are ever written there, and neither
+                // writer creates report actions, so a comment that can be flagged never sits in a draft report.
                 const draftReport = createRandomReport(60204, undefined);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${draftReport.reportID}`, draftReport);
 
-                expect(canFlagReportAction(nonWhisperReportAction, draftReport.reportID, currentUserAccountID)).toBe(true);
+                // When the context menu asks whether that comment can be flagged
+                const canFlag = canFlagReportAction(nonWhisperReportAction, draftReport.reportID, currentUserAccountID);
+
+                // Then it says no, because resolving the report no longer falls back to the REPORT_DRAFT collection
+                // (https://github.com/Expensify/App/issues/66414)
+                expect(canFlag).toBe(false);
 
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${draftReport.reportID}`, null);
             });
