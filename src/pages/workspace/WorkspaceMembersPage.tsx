@@ -269,7 +269,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const isProvisionedForTravel = isWorkspaceProvisionedForTravel(policy?.travelSettings);
     const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 
-    let confirmModalPrompt;
+    // Says who takes over from a selected approver or exporter. It's shown under the Expensify Card warning when there is one.
+    let ownerReplacementNotice: string | undefined;
     const hiddenText = translate('common.hidden');
     // Every member can be selected at once, so both lookups are built once instead of scanning the employee list
     // and the outstanding reports for each selected member.
@@ -280,7 +281,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     );
     if (approverEmail) {
         const approverAccountID = policyMemberEmailsToAccountIDs[approverEmail];
-        confirmModalPrompt = translate(
+        ownerReplacementNotice = translate(
             'workspace.people.removeMembersWarningPrompt',
             getDisplayNameForParticipant({
                 accountID: approverAccountID,
@@ -298,7 +299,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         const userExporter = selectedEmployees.find((selectedEmployee) => exporters.includes(selectedEmployee));
         if (userExporter) {
             const exporterAccountID = policyMemberEmailsToAccountIDs[userExporter];
-            confirmModalPrompt = translate('workspace.people.removeMemberPromptExporter', {
+            ownerReplacementNotice = translate('workspace.people.removeMemberPromptExporter', {
                 memberName: getDisplayNameForParticipant({
                     accountID: exporterAccountID,
                     formatPhoneNumber,
@@ -310,13 +311,14 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                     hiddenTranslation: hiddenText,
                 }),
             });
-        } else {
-            confirmModalPrompt = translate('workspace.people.removeMembersPrompt', {
-                count: selectedEmployees.length,
-                memberName: formatPhoneNumber(employeePersonalDetails[selectedEmployees.at(0) ?? '']?.displayName ?? ''),
-            });
         }
     }
+    const confirmModalPrompt =
+        ownerReplacementNotice ??
+        translate('workspace.people.removeMembersPrompt', {
+            count: selectedEmployees.length,
+            memberName: formatPhoneNumber(employeePersonalDetails[selectedEmployees.at(0) ?? '']?.displayName ?? ''),
+        });
 
     /**
      * Open the modal to invite a user
@@ -380,11 +382,15 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         const employeesLosingExpensifyCard = removableEmployees.filter((email) => willRemovalDeactivateExpensifyCard(policy, email));
         let title = translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length});
         let prompt: ReactNode = confirmModalPrompt;
-        // Losing a card can't be undone, so its warning takes the place of the approver and exporter notices, which only say who takes over
+        // Losing a card can't be undone, so its warning comes first, followed by the approver or exporter notice
         if (employeesLosingExpensifyCard.length > 0 && selectedEmployees.length === 1) {
             const memberName = getMemberDisplayName(employeesLosingExpensifyCard.at(0) ?? '');
             title = translate('workspace.people.removeMemberWithNameTitle', {memberName});
-            prompt = translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName});
+            prompt = (
+                <BulkActionConfirmationPrompt message={translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName})}>
+                    {!!ownerReplacementNotice && <Text style={styles.mt3}>{ownerReplacementNotice}</Text>}
+                </BulkActionConfirmationPrompt>
+            );
         } else if (employeesLosingExpensifyCard.length > 0) {
             // The "others" sentence says they have no card or keep it through another workspace. That isn't true of blocked members, so only members being removed count toward hasOthers.
             const hasOthers = employeesLosingExpensifyCard.length < removableEmployees.length;
@@ -395,7 +401,9 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         hasOthers ? 'workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers' : 'workspace.people.removeMembersPromptExpensifyCardDeactivation',
                     )}
                     consequences={employeesLosingExpensifyCard.map(getMemberDisplayName)}
-                />
+                >
+                    {!!ownerReplacementNotice && <Text style={styles.mt3}>{ownerReplacementNotice}</Text>}
+                </BulkActionConfirmationPrompt>
             );
         }
 

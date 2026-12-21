@@ -33,11 +33,13 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {OfficeLocation} from '@src/types/onyx/Policy';
 
+import type {ReactNode} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -863,7 +865,7 @@ describe('WorkspaceMembers', () => {
     });
 
     describe('Removing members whose Expensify Cards are deactivated', () => {
-        type RemoveModalOptions = {title?: string; prompt?: unknown; shouldShowCancelButton?: boolean};
+        type RemoveModalOptions = {title?: string; prompt?: ReactNode; shouldShowCancelButton?: boolean};
 
         const flagMembers = async (flagsByEmail: Record<string, {hasBlockingExpensifyCardExpenses?: boolean; hasExpensifyCardToDeactivateOnRemoval?: boolean}>) => {
             await act(async () => {
@@ -875,6 +877,14 @@ describe('WorkspaceMembers', () => {
             const showConfirmModal = jest.fn<Promise<{action: typeof action}>, [RemoveModalOptions]>(() => Promise.resolve({action}));
             const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
             return {showConfirmModal, confirmModalSpy};
+        };
+
+        // The prompt is rendered on its own, so the test reads what the admin sees, in the order they see it
+        const getPromptTexts = (prompt: ReactNode) => {
+            const {unmount} = render(<View>{prompt}</View>);
+            const texts = screen.getAllByText(/./).map((text) => String(text.props.children));
+            unmount();
+            return texts;
         };
 
         const removeSelectedMembers = async (memberNames: string[]) => {
@@ -902,9 +912,11 @@ describe('WorkspaceMembers', () => {
             expect(showConfirmModal).toHaveBeenCalledWith(
                 expect.objectContaining({
                     title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Member User'}),
-                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Member User'}),
                 }),
             );
+            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.[0]?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Member User'}),
+            ]);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -933,9 +945,62 @@ describe('WorkspaceMembers', () => {
             expect(showConfirmModal).toHaveBeenCalledWith(
                 expect.objectContaining({
                     title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: userEmail}),
-                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: userEmail}),
                 }),
             );
+            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.[0]?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: userEmail}),
+            ]);
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('says who replaces an approver under the warning that their card will be deactivated', async () => {
+            // Given the admin approves for the workspace, and removing them deactivates their Expensify Card
+            await flagMembers({[adminEmail]: {hasExpensifyCardToDeactivateOnRemoval: true}});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes only that member
+            await removeSelectedMembers(['Admin']);
+
+            // Then the card warning comes first, followed by the notice that the owner replaces them as approver
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Admin User'}),
+                }),
+            );
+            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.[0]?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Admin User'}),
+                TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Admin User', 'Owner User'),
+            ]);
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('says who replaces an approver under the list of members who lose a card', async () => {
+            // Given the admin approves for the workspace, and removing either the admin or the member deactivates their Expensify Card
+            await flagMembers({
+                [adminEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+                [userEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+            });
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes both
+            await removeSelectedMembers(['Admin', 'Member']);
+
+            // Then the notice that the owner replaces the approver follows the list
+            const options = showConfirmModal.mock.calls.at(0)?.[0];
+            expect(getPromptTexts(options?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
+                'Admin User',
+                'Member User',
+                TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Admin User', 'Owner User'),
+            ]);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -958,14 +1023,7 @@ describe('WorkspaceMembers', () => {
             expect(showConfirmModal).toHaveBeenCalledTimes(1);
             const options = showConfirmModal.mock.calls.at(0)?.[0];
             expect(options?.title).toBe(TestHelper.translateLocal('workspace.people.removeMembersWithCountTitle', {count: 2}));
-            expect(options?.prompt).toEqual(
-                expect.objectContaining({
-                    props: {
-                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
-                        consequences: ['Auditor User', 'Member User'],
-                    },
-                }),
-            );
+            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'), 'Auditor User', 'Member User']);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -983,14 +1041,7 @@ describe('WorkspaceMembers', () => {
 
             // Then only the auditor is listed, and the prompt explains why the other member isn't
             const options = showConfirmModal.mock.calls.at(0)?.[0];
-            expect(options?.prompt).toEqual(
-                expect.objectContaining({
-                    props: {
-                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'),
-                        consequences: ['Auditor User'],
-                    },
-                }),
-            );
+            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'), 'Auditor User']);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -1012,14 +1063,7 @@ describe('WorkspaceMembers', () => {
 
             // Then the warning lists only the auditor, without saying the blocked member has no card or keeps it through another workspace
             const options = showConfirmModal.mock.calls.at(0)?.[0];
-            expect(options?.prompt).toEqual(
-                expect.objectContaining({
-                    props: {
-                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
-                        consequences: ['Auditor User'],
-                    },
-                }),
-            );
+            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'), 'Auditor User']);
 
             // And only the auditor is removed, with the blocked member passed along so their row can say why they stayed
             expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [auditorEmail], expect.anything(), {
