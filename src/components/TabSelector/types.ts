@@ -127,6 +127,7 @@ type TabSelectorItemProps = WithRequiredSentryLabel & {
     /** Icon to display on tab */
     icon?: IconAsset;
 
+    /** Defaults to the theme's standard icon color. */
     inactiveIconColor?: string;
 
     title?: string;

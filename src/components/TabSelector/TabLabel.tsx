@@ -1,6 +1,9 @@
 import Text from '@components/Text';
 
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import variables from '@styles/variables';
 
 import type {StyleProp, TextStyle} from 'react-native';
 
@@ -28,8 +31,9 @@ type TabLabelProps = {
 
 function TabLabel({title = '', activeOpacity = 0, inactiveOpacity = 1, hasIcon = false, shouldShrink = false, textStyle}: TabLabelProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     return (
-        <View style={[styles.tabSelectorLabel, shouldShrink && styles.flexShrink1]}>
+        <View style={[StyleUtils.getMaximumWidth(variables.tabSelectorMaxTabLabelWidth), shouldShrink && styles.flexShrink1]}>
             <Animated.View style={[{opacity: activeOpacity}]}>
                 <Text
                     numberOfLines={1}
