@@ -43,7 +43,7 @@ function MerchantOrDescriptionInput({isDescription, value, onChangeText, onBlur,
     const hasInitializedSelectionRef = useRef(false);
 
     const initializeSelection = () => {
-        // useHtmlPaste re-dispatches focus after a paste. Only the first focus may move the caret to the end, so a paste keeps it after the pasted text.
+        // useHtmlPaste re-dispatches focus after a paste. Only the first focus may jump to the end, so pasting into a long description doesn't scroll it to the bottom.
         if (hasInitializedSelectionRef.current) {
             return;
         }
