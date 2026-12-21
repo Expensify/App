@@ -27,6 +27,9 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,
         invoiceSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
         paymentFailed: 'No pudimos pagar esta factura. Inténtalo de nuevo.',
+        createBill: 'Crear factura por pagar',
+        vendorEmail: 'Correo del proveedor',
+        createFailed: 'No pudimos crear esta factura. Inténtalo de nuevo.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -517,7 +520,6 @@ const translations: TranslationDeepObject<typeof en> = {
         amountDebited: 'Importe debitado',
         amountReimbursed: 'Importe reembolsado',
         opensInNewTab: 'Se abre en una nueva pestaña',
-        dateSegments: {year: 'Año', month: 'Mes', day: 'Día'},
         locked: 'Bloqueado',
         month: 'Monat',
         week: 'Semana',
@@ -595,7 +597,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Gasto siguiente',
         previousReport: 'Informe anterior',
         nextReport: 'Informe siguiente',
-        showCalendar: (fieldName: string) => `Mostrar calendario para ${fieldName}`,
     },
     socials: {
         podcast: 'Síguenos en Podcast',
@@ -7524,6 +7525,7 @@ ${amount} para ${merchant} - ${date}`,
             assignCardFailedError: 'Error al asignar la tarjeta.',
             unassignCardFailedError: 'Error al desasignar la tarjeta.',
             cardAlreadyAssignedError: 'Esta tarjeta ya está asignada a un usuario en otro espacio de trabajo.',
+            linkFeedFailedError: 'No pudimos vincular este feed de tarjetas a tu espacio de trabajo. Por favor, inténtalo de nuevo.',
             importTransactions: {
                 title: 'Importar transacciones desde archivo',
                 description: 'Por favor, ajusta la configuración de archivo que se aplicará al importar.',
@@ -14395,6 +14397,7 @@ ${reportName}`,
         domainMembers: 'Miembros del dominio',
         members: {
             title: 'Miembros',
+            accountMergeRequestDenied: 'Fusión de cuenta denegada.',
             findMember: 'Buscar miembro',
             addMember: 'Añadir miembro',
             emptyMembers: {

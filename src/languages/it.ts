@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `ha creato questa fattura per conto di ${sender}`,
         invoiceSubmitted: ({receiver}) => `ha inviato questa fattura a ${receiver}`,
         paymentFailed: 'Non è stato possibile pagare questa fattura. Riprova.',
+        createBill: 'Crea fattura da pagare',
+        vendorEmail: 'Email del fornitore',
+        createFailed: 'Non è stato possibile creare questa fattura. Riprova.',
     },
     common: {
-        dateSegments: {year: 'Anno', month: 'Mese', day: 'Giorno'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 giorno`,
             other: `${count} giorni`,
@@ -611,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Spesa successiva',
         previousReport: 'Report precedente',
         nextReport: 'Report successivo',
-        showCalendar: (fieldName: string) => `Mostra il calendario per ${fieldName}`,
     },
     socials: {
         podcast: 'Seguici su Podcast',
@@ -7545,6 +7546,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             assignCardFailedError: 'Assegnazione della carta non riuscita.',
             unassignCardFailedError: 'Assegnazione della carta non riuscita.',
             cardAlreadyAssignedError: 'Questa carta è già assegnata a un utente in un altro spazio di lavoro.',
+            linkFeedFailedError: 'Non è stato possibile collegare questo feed carte al tuo spazio di lavoro. Riprova.',
             importTransactions: {
                 title: 'Importa transazioni da file',
                 description: 'Modifica le impostazioni per il tuo file che verranno applicate durante l’importazione.',
@@ -14077,6 +14079,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         domainMembers: 'Membri del dominio',
         members: {
             title: 'Membri',
+            accountMergeRequestDenied: 'Unione dell’account negata.',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',
             allMembers: 'Tutti i membri',

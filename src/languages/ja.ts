@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `${sender} に代わってこの請求書を作成しました`,
         invoiceSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
+        createBill: '支払請求書を作成',
+        vendorEmail: '取引先のメールアドレス',
+        createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
-        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -610,7 +612,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
-        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -7457,6 +7458,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             assignCardFailedError: 'カードの割り当てに失敗しました。',
             unassignCardFailedError: 'カードの割り当て解除に失敗しました。',
             cardAlreadyAssignedError: 'このカードは、別のワークスペースのユーザーにすでに割り当てられています。',
+            linkFeedFailedError: 'このカードフィードをワークスペースにリンクできませんでした。もう一度お試しください。',
             importTransactions: {
                 title: 'ファイルから取引をインポート',
                 description: 'インポート時に適用されるファイルの設定を調整してください。',
@@ -13867,6 +13869,7 @@ ${reportName}`,
         domainMembers: 'ドメインメンバー',
         members: {
             title: 'メンバー',
+            accountMergeRequestDenied: 'アカウントの統合は拒否されました。',
             findMember: 'メンバーを検索',
             addMember: 'メンバーを追加',
             allMembers: 'すべてのメンバー',
