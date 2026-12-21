@@ -171,6 +171,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Supprimer',
         archived: 'Archivé',
         contacts: 'Contacts',
+        external: 'Externes',
         recents: 'Récents',
         close: 'Fermer',
         comment: 'Commentaire',
@@ -1465,6 +1466,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Choisissez les déclarants à exclure. Les totaux sur les autres graphiques ne changent pas.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Choisissez les approbateurs à exclure. Les totaux sur les autres graphiques ne changent pas.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Choisissez les payeurs à exclure. Les totaux sur les autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Choisissez les types de violation à exclure. Les totaux sur les autres graphiques ne changent pas.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 dépensier exclu', other: `${count} dépensiers exclus`}),
@@ -1474,6 +1476,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 déclarant exclu', other: `${count} déclarants exclus`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 approbateur exclu', other: `${count} approbateurs exclus`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 payeur exclu', other: `${count} payeurs exclus`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 type de violation exclu', other: `${count} types de violation exclus`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Tous les dépensiers sont exclus',
@@ -1483,6 +1486,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Tous les déclarants sont exclus',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Tous les approbateurs sont exclus',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Tous les payeurs sont exclus',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Tous les types de violation sont exclus',
             },
             removeAnExclusion: 'Supprimez une exclusion pour les voir ici.',
             editExclusions: 'Modifier les exclusions',
@@ -1514,6 +1518,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Créer',
             lessThanHours: (formattedHours: string) => `<${formattedHours} heures`,
         },
+        copyChartImage: 'Copier comme image',
+        copyChartImageError: 'Impossible de copier l’image. Veuillez réessayer.',
+        chartImageCopied: 'Image copiée',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -8540,6 +8547,16 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 other: `${count} catégories`,
             }),
             categoryVisibilityRequiredModal: {title: 'Les membres doivent avoir au moins une catégorie', description: 'Sélectionnez au moins une catégorie que ce membre peut utiliser.'},
+            tagVisibility: (tagListName: string) => `Visibilité de ${tagListName}`,
+            allTags: 'Tous les tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: `${count} tag`,
+                other: `${count} tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Les membres doivent avoir au moins un tag',
+                description: (tagListName: string) => `Sélectionnez au moins un tag ${tagListName} que ce membre peut utiliser.`,
+            },
             changeOfficeLocation: 'Modifier le lieu de travail',
             changeWorkArrangement: 'Modifier l’organisation du travail',
             editCategoryVisibility: 'Modifier la visibilité des catégories',
@@ -8627,6 +8644,11 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 deactivateConfirmation: 'La désactivation de cette carte entraînera le refus de toutes les futures transactions et est irréversible.',
             },
             searchRules: 'Rechercher une règle de dépense',
+            deactivatedCard: {
+                title: 'Carte désactivée',
+                heading: 'Carte désactivée. En émettre une nouvelle ?',
+                description: 'La carte a été désactivée avec succès. Voulez-vous émettre une nouvelle carte pour ce membre ?',
+            },
         },
         accounting: {
             settings: 'paramètres',
@@ -12148,6 +12170,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         filters: {
             requiredWithViolationFilter: 'Requis avec le filtre de violations',
             notAvailableWithViolationFilter: 'Indisponible avec le filtre de violations',
+            excludedViolations: 'Exclure les infractions',
             date: {
                 before: (date?: string) => `Avant ${date ?? ''}`,
                 after: (date?: string) => `Après ${date ?? ''}`,

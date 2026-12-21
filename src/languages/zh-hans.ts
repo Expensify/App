@@ -171,6 +171,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '删除',
         archived: '已归档',
         contacts: '联系人',
+        external: '外部',
         recents: '最近',
         close: '关闭',
         comment: '评论',
@@ -1412,6 +1413,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '选择要排除的报销提交人。其他图表上的总计不会改变。',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '选择要排除的审批人。其他图表中的总计不会改变。',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '选择要排除的付款人。其他图表上的总计不会改变。',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: '选择要排除的违规类型。其他图表中的总计不会改变。',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '已排除 1 位消费人', other: `已排除 ${count} 位消费人`}),
@@ -1421,6 +1423,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '已排除 1 位提交人', other: `已排除 ${count} 位提交人`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '已排除 1 位审批人', other: `已排除 ${count} 位审批人`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '已排除 1 位付款人', other: `已排除 ${count} 位付款人`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '已排除 1 种违规类型', other: `已排除 ${count} 种违规类型`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: '已排除所有消费人',
@@ -1430,6 +1433,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '已排除所有提交人',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '已排除所有审批人',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '已排除所有付款人',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: '已排除所有违规类型',
             },
             removeAnExclusion: '移除排除项以在此处查看。',
             editExclusions: '编辑排除项',
@@ -1461,6 +1465,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
         },
+        copyChartImage: '复制为图片',
+        copyChartImageError: '无法复制图片。请重试。',
+        chartImageCopied: '图像已复制',
     },
     allSettingsScreen: {
         subscription: '订阅',
@@ -8136,6 +8143,16 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 other: `${count} 个类别`,
             }),
             categoryVisibilityRequiredModal: {title: '成员必须至少有一个类别', description: '请选择该成员可使用的至少一个类别。'},
+            tagVisibility: (tagListName: string) => `${tagListName}可见性`,
+            allTags: '所有标签',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 个标签',
+                other: `${count} 个标签`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: '成员必须至少有一个标签',
+                description: (tagListName: string) => `请选择该成员可使用的至少一个${tagListName}标签。`,
+            },
             changeOfficeLocation: '更改办公室位置',
             changeWorkArrangement: '更改工作安排',
             editCategoryVisibility: '编辑类别可见性',
@@ -8218,6 +8235,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 deactivateConfirmation: '停用此卡将拒绝所有未来交易，且此操作无法撤销。',
             },
             searchRules: '查找支出规则',
+            deactivatedCard: {title: '卡已停用', heading: '卡已停用。要重新发一张吗？', description: '此卡已成功停用。您想为该成员开通一张新卡吗？'},
         },
         accounting: {
             settings: '设置',
@@ -11555,6 +11573,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: '使用违规筛选条件时为必选项',
             notAvailableWithViolationFilter: '使用违规筛选条件时不可用',
+            excludedViolations: '排除违规',
             date: {
                 before: (date?: string) => `在 ${date ?? ''} 之前`,
                 after: (date?: string) => `在 ${date ?? ''} 之后`,

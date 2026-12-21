@@ -11,7 +11,6 @@ import {View} from 'react-native';
 
 import type {ImageObjectPosition, ImageOnLoadEvent, ImageProps} from './Image/types';
 
-import AttachmentOfflineIndicator from './AttachmentOfflineIndicator';
 import Image from './Image';
 import ImageLoadEventContext, {getImageLoadSource} from './ImageLoadEventContext';
 import ImageLoadTimeoutNotice from './ImageLoadTimeoutNotice';
@@ -24,7 +23,6 @@ type ImageWithSizeLoadingProps = {
     isAuthTokenRequired: boolean;
 
     objectPosition?: ImageObjectPosition;
-    shouldShowOfflineIndicator?: boolean;
 
     /** Invoked on mount and layout changes */
     onLayout?: (event: LayoutChangeEvent) => void;
@@ -39,7 +37,6 @@ type ImageWithSizeLoadingProps = {
 function ImageWithLoading({
     onError,
     containerStyles,
-    shouldShowOfflineIndicator = true,
     loadingIconSize,
     waitForSession,
     loadingIndicatorStyles,
@@ -185,7 +182,6 @@ function ImageWithLoading({
                 />
             )}
             {hasLoadTimedOut && !isOffline && shouldShowTimeoutNotice && <ImageLoadTimeoutNotice onRetry={retryLoad} />}
-            {isLoading && shouldShowOfflineIndicator && !isImageCached && <AttachmentOfflineIndicator isPreview />}
         </View>
     );
 }
