@@ -12,8 +12,7 @@ import type {PolicyTagList} from '@pages/workspace/tags/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyCategory, PolicyTagLists, PolicyTags, PolicyVendor, PolicyVendors, Report, Transaction} from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
+import type {Policy, PolicyCategories, PolicyCategory, PolicyTagLists, PolicyTags, PolicyVendor, PolicyVendors, Report, ReportTransactionsAndViolations, Transaction} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 

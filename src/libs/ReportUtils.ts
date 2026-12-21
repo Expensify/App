@@ -48,7 +48,6 @@ import type {
     TransactionViolations,
     ViolationName,
     VisibleReportActionsDerivedValue,
-    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
