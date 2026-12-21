@@ -8714,12 +8714,18 @@ const CONST = {
         FLY_OFF_DURATION: 200,
         MAX_ROTATION_DEG: 8,
 
-        /** How far below and how far in from each side every card behind the top one sits, relative to the card in front */
-        STACKED_CARD_OFFSET: 8,
-        STACKED_CARD_INSET: 10,
+        /** How far below the card in front every card behind the top one sits, and how much narrower it is, as a share of the stack's width */
+        STACKED_CARD_OFFSET: 10,
+        STACKED_CARD_SCALE_STEP: 0.05,
 
         /** How many cards at most show behind the top one */
-        MAX_STACKED_CARDS_BEHIND: 3,
+        MAX_STACKED_CARDS_BEHIND: 2,
+
+        /** How long a card that joins the back of the stack takes to fade in and settle into its place */
+        STACKED_CARD_ENTER_DURATION: 200,
+
+        /** How long the cards behind take to match a change in the top card's height */
+        STACKED_CARD_RESIZE_DURATION: 150,
 
         /** Share of the stack's width the top card moves while the next card's content fades in */
         NEXT_CARD_CONTENT_FADE_IN_END: 0.05,

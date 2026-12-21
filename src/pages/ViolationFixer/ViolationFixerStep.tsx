@@ -4,13 +4,22 @@
  */
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
+import Icon from '@components/Icon';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
+import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
 import {endSpan} from '@libs/telemetry/activeSpans';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -18,6 +27,7 @@ import type {ComponentRef} from 'react';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import {useAnimatedRef} from 'react-native-reanimated';
 
 import type {ViolationFixerDraft} from './useSaveViolationFixerDraft';
 import type {ViolationFixerCardStackHandle} from './ViolationFixerCardStack';
@@ -47,7 +57,9 @@ type ViolationFixerStepProps = ExpenseIDs & {
 
     /** Moves past the card once it is saved, dropping the given expenses from the cards still to come */
     onSaved: (settledTransactionIDs: string[]) => void;
-    onIgnored: () => void;
+
+    /** Moves past the card once it is ignored, or saved with violations left, dropping the given expenses from the cards still to come */
+    onSkipped: (settledTransactionIDs: string[]) => void;
 };
 
 function ViolationFixerPreviewCard({transactionID, reportID}: ExpenseIDs) {
@@ -60,14 +72,27 @@ function ViolationFixerPreviewCard({transactionID, reportID}: ExpenseIDs) {
     );
 }
 
-function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfterCount, isLastCard, isFirstCard, onSaved, onIgnored}: ViolationFixerStepProps) {
+function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfterCount, isLastCard, isFirstCard, onSaved, onSkipped}: ViolationFixerStepProps) {
     const styles = useThemeStyles();
+    const theme = useTheme();
     const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Info']);
     const data = useViolationFixerCardData(transactionID, reportID);
     const [draft, setDraft] = useState<ViolationFixerDraft>({});
     const cardStackRef = useRef<ViolationFixerCardStackHandle>(null);
-    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
+    const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const isComposerFocusedRef = useRef(false);
+
+    // Scrolls the focused field to the top of the card's scroll view as the keyboard opens, so the keyboard can't cover it.
+    // Without a touch screen no on-screen keyboard opens, so the card stays where the user clicked.
+    const scrollToInput = (inputContainer: ComponentRef<typeof View> | null) => {
+        const content = scrollViewRef.current?.getInnerViewRef();
+        if (!inputContainer || !content || !canUseTouchScreen()) {
+            return;
+        }
+        inputContainer.measureLayout(content, (x, y) => scrollWithKeyboard(y - EXTRA_SCROLL_PADDING));
+    };
 
     const scrollToComposer = () => {
         if (!isComposerFocusedRef.current) {
@@ -75,12 +100,13 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
         }
         scrollViewRef.current?.scrollToEnd();
     };
-    const {saveAndAdvance, isSaving, isResolved, canSave} = useSaveAndAdvanceViolationFixerCard({
+    const {saveAndAdvance, ignoreAndAdvance, isSaving, isLeaving, isResolved, canSave} = useSaveAndAdvanceViolationFixerCard({
         transactionID,
         data,
         draft,
         resetDraft: () => setDraft({}),
         onSaved,
+        onSkipped,
     });
     const shouldShowSkipHint = !isResolved && !hasEditableFix(data.fixes);
     const isReadOnly = data.fixes.some((fix) => fix.type === VIOLATION_FIX_TYPE.READ_ONLY);
@@ -98,7 +124,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
         <>
             <ScrollView
                 ref={scrollViewRef}
-                contentContainerStyle={[styles.ph5, styles.pv3]}
+                contentContainerStyle={[styles.ph3, styles.pt1]}
                 keyboardShouldPersistTaps="handled"
                 // The comment composer sits at the end of the card, so while it's focused the view follows the
                 // keyboard shrinking the screen and new comments growing the card, and keeps the composer in sight.
@@ -108,9 +134,9 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
                 <ViolationFixerCardStack
                     ref={cardStackRef}
                     cardsBehindCount={expensesAfterCount}
-                    canSwipeRight={canSave && !isSaving}
+                    canSwipeRight={canSave && !isLeaving}
                     onSwipeRight={saveAndAdvance}
-                    onSwipeLeft={onIgnored}
+                    onSwipeLeft={ignoreAndAdvance}
                     topCard={
                         <ViolationFixerCard
                             data={data}
@@ -121,6 +147,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
                                 isComposerFocusedRef.current = isFocused;
                                 scrollToComposer();
                             }}
+                            onInputFocus={scrollToInput}
                         />
                     }
                     nextCard={
@@ -133,18 +160,26 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
                     }
                 />
             </ScrollView>
-            <FixedFooter style={styles.pt3}>
+            <FixedFooter style={styles.pt4}>
                 {shouldShowSkipHint && (
-                    <Text style={[styles.textLabelSupporting, styles.textAlignCenter, styles.mb3]}>
-                        {translate(isReadOnly ? 'violationFixer.adminOnlyHint' : 'violationFixer.openExpenseHint')}
-                    </Text>
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.gap2, styles.mb4]}>
+                        <Icon
+                            src={icons.Info}
+                            fill={theme.icon}
+                            width={variables.iconSizeSmall}
+                            height={variables.iconSizeSmall}
+                        />
+                        <Text style={[styles.textLabelSupporting, styles.textAlignCenter, styles.flexShrink1]}>
+                            {translate(isReadOnly ? 'violationFixer.adminOnlyHint' : 'violationFixer.openExpenseHint')}
+                        </Text>
+                    </View>
                 )}
-                <View style={[styles.flexRow, styles.gap3]}>
+                <View style={[styles.flexRow, styles.gap2]}>
                     <Button
                         style={styles.flex1}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={() => cardStackRef.current?.swipe('left')}
-                        isDisabled={isSaving}
+                        isDisabled={isLeaving}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.IGNORE_BUTTON}
                     >
                         <Button.Text>{translate('violationFixer.ignoreForNow')}</Button.Text>
@@ -154,7 +189,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
                         size={CONST.BUTTON_SIZE.LARGE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         onPress={() => cardStackRef.current?.swipe('right')}
-                        isDisabled={!canSave}
+                        isDisabled={!canSave || isLeaving}
                         isLoading={isSaving}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.NEXT_BUTTON}
                     >

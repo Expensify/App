@@ -32,13 +32,15 @@ function ViolationFixerComment({comment}: ViolationFixerCommentProps) {
         <View style={[styles.flexRow, styles.mb4]}>
             <UserAvatar
                 source={actorDetails?.avatar}
+                size={CONST.AVATAR_SIZE.SMALL}
                 accountID={comment.actorAccountID ?? CONST.DEFAULT_NUMBER_ID}
-                containerStyles={styles.mr3}
+                // Centered on the name and the first line of the comment, which are 40 tall together.
+                containerStyles={[styles.mr3, styles.mt1Half]}
             />
             <View style={styles.flex1}>
                 <View style={[styles.flexRow, styles.alignItemsCenter]}>
                     <Text
-                        variant="textStrong"
+                        variant="labelStrong"
                         numberOfLines={1}
                         style={[styles.flexShrink1, styles.mr2]}
                     >

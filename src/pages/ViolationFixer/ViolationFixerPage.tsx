@@ -15,26 +15,30 @@ import {cancelSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import useViolationFixerQueue from './useViolationFixerQueue';
 import ViolationFixerDoneView from './ViolationFixerDoneView';
+import ViolationFixerLoadedThreadsContext from './ViolationFixerLoadedThreadsContext';
+import ViolationFixerStackLayoutContext, {createViolationFixerStackLayoutStore} from './ViolationFixerStackLayoutContext';
 import ViolationFixerStep from './ViolationFixerStep';
 
 function ViolationFixerPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {queue, currentIndex, ignoredCount, advance, advanceIgnored} = useViolationFixerQueue();
+    const {queue, currentIndex, skippedCount, advance, advanceSkipped} = useViolationFixerQueue();
     const currentExpense = queue?.at(currentIndex);
     const nextExpense = queue?.at(currentIndex + 1);
     const isDone = !!queue && !currentExpense;
+    const [loadedThreadReportIDs] = useState(() => new Set<string>());
+    const [stackLayoutStore] = useState(createViolationFixerStackLayoutStore);
 
     // The span ends when the first card lays out; leaving before that, or with nothing to review, drops it.
     useEffect(() => () => cancelSpan(CONST.TELEMETRY.SPAN_OPEN_VIOLATION_FIXER), []);
 
     const renderContent = () => {
         if (isDone) {
-            return <ViolationFixerDoneView ignoredCount={ignoredCount} />;
+            return <ViolationFixerDoneView skippedCount={skippedCount} />;
         }
         if (!queue || !currentExpense) {
             return (
@@ -54,7 +58,7 @@ function ViolationFixerPage() {
                 isLastCard={!nextExpense}
                 isFirstCard={currentIndex === 0}
                 onSaved={advance}
-                onIgnored={advanceIgnored}
+                onSkipped={advanceSkipped}
             />
         );
     };
@@ -70,7 +74,9 @@ function ViolationFixerPage() {
                 <Header.Title title={translate('violationFixer.title')} />
                 {!!queue && !isDone && <Text style={styles.textLabelSupporting}>{translate('violationFixer.expensesLeft', {count: queue.length - currentIndex})}</Text>}
             </Header>
-            {renderContent()}
+            <ViolationFixerLoadedThreadsContext value={loadedThreadReportIDs}>
+                <ViolationFixerStackLayoutContext value={stackLayoutStore}>{renderContent()}</ViolationFixerStackLayoutContext>
+            </ViolationFixerLoadedThreadsContext>
         </ScreenWrapper>
     );
 }

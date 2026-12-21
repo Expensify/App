@@ -12,6 +12,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
@@ -28,12 +29,14 @@ import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {loginSelector} from '@selectors/PersonalDetails';
+import {getUnixTime} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
 type ViolationFixerDraft = {
-    /** New amount in the backend's units, positive as the card shows it */
+    /** New amount in the backend's units, with the sign the card shows: negative for a refund */
     amount?: number;
     category?: string;
 
@@ -96,6 +99,16 @@ function getTransactionChanges(draft: ViolationFixerDraft, transaction: Transact
     return changes;
 }
 
+/** The expense's thread when it isn't loaded yet: the fields the tax update reads to write to it */
+function buildThreadReportStub(reportID: string, expenseReport: OnyxEntry<Report>): Report {
+    return {
+        reportID,
+        parentReportID: expenseReport?.reportID,
+        policyID: expenseReport?.policyID,
+        type: CONST.REPORT.TYPE.CHAT,
+    };
+}
+
 /** Whether the draft holds anything Next would save */
 function hasDraftChanges(draft: ViolationFixerDraft, transaction: OnyxEntry<Transaction>): boolean {
     if (!transaction) {
@@ -124,6 +137,7 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const {readSaveOnlyParams, ...taxUpdateParams} = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
+    const expenseReportOwnerLogin = usePersonalDetail(expenseReport?.ownerAccountID, loginSelector)[0];
     const commentReport = transactionThreadReport ?? expenseReport;
     const commentAncestors = useAncestors(commentReport);
 
@@ -171,16 +185,27 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
             }
         };
 
+        // The batched field edit writes the whole expense back, so it starts from the expense with the hold, tax and
+        // dismissed duplicate changes below already applied. Otherwise it would put the old values back.
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+        const pendingTransactions: OnyxCollection<Transaction> = {...transactions};
+        const pendingTransaction: Transaction = {...(transactions?.[transactionKey] ?? transaction), comment: {...(transactions?.[transactionKey] ?? transaction).comment}};
+        pendingTransactions[transactionKey] = pendingTransaction;
+
+        // Hold removal and tax deletion are written to the expense's thread, which may not be loaded yet.
+        const needsThread = !!draft.shouldRemoveHold || draft.taxCode === '';
+        const threadReportID = needsThread ? (transactionThreadReport?.reportID ?? ensureTransactionThreadReportID()) : undefined;
+
         const markAsCashThreadReportID = draft.shouldMarkAsCash ? ensureTransactionThreadReportID() : undefined;
         if (markAsCashThreadReportID) {
             markAsCash(transactionID, markAsCashThreadReportID, getPendingViolations(transactionID));
             removePendingViolation([transactionID], CONST.VIOLATIONS.RTER);
         }
 
-        if (draft.shouldRemoveHold && transactionThreadReport?.reportID) {
+        if (draft.shouldRemoveHold && threadReportID) {
             unholdRequest({
                 transactionID,
-                reportID: transactionThreadReport.reportID,
+                reportID: threadReportID,
                 transactionReport: expenseReport,
                 report: transactionThreadReport,
                 transaction,
@@ -194,6 +219,9 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
                 rules,
             });
             removePendingViolation([transactionID], CONST.VIOLATIONS.HOLD);
+            if (pendingTransaction.comment) {
+                delete pendingTransaction.comment.hold;
+            }
         }
 
         if (draft.shouldKeepAllDuplicates) {
@@ -214,13 +242,35 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
             removePendingViolation(transactionIDs, CONST.VIOLATIONS.DUPLICATED_TRANSACTION);
+            pendingTransaction.comment = {
+                ...pendingTransaction.comment,
+                dismissedViolations: {
+                    ...pendingTransaction.comment?.dismissedViolations,
+                    [CONST.VIOLATIONS.DUPLICATED_TRANSACTION]: {
+                        ...pendingTransaction.comment?.dismissedViolations?.[CONST.VIOLATIONS.DUPLICATED_TRANSACTION],
+                        [currentUserPersonalDetails.login ?? '']: getUnixTime(new Date()),
+                    },
+                },
+            };
         }
 
         // Deleting the tax, which the bulk update can't do, goes through the same update the full expense uses for it.
-        if (draft.taxCode === '') {
+        // The policy and the expense report come from the card, so the update has them even when the thread isn't loaded.
+        if (draft.taxCode === '' && threadReportID) {
+            const threadReport =
+                transactionThreadReport ??
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
+                (await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`)) ??
+                buildThreadReportStub(threadReportID, expenseReport);
             updateMoneyRequestTaxRate({
                 ...taxUpdateParams,
-                ...(await readSaveOnlyParams()),
+                ...(await readSaveOnlyParams(expenseReport?.policyID)),
+                reportPolicyTags: policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${expenseReport?.policyID}`],
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`],
+                transactionThreadReport: threadReport,
+                parentReport: expenseReport,
+                iouReportOwnerLogin: expenseReportOwnerLogin,
+                policy,
                 transactionID,
                 transaction,
                 taxCode: '',
@@ -229,6 +279,9 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
                 violations: getPendingViolations(transactionID),
             });
             removePendingViolation([transactionID], CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
+            pendingTransaction.taxCode = '';
+            pendingTransaction.taxAmount = 0;
+            pendingTransaction.taxValue = '';
         }
 
         const changes = getTransactionChanges(draft, transaction);
@@ -241,7 +294,7 @@ function useSaveViolationFixerDraft({transaction, expenseReport, transactionThre
                 bulkEditTagChanges: draft.tagChanges,
                 policy,
                 reports,
-                transactions,
+                transactions: pendingTransactions,
                 reportActions,
                 policyCategories,
                 policyTags,

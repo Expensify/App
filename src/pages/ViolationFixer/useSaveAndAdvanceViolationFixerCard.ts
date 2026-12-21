@@ -1,7 +1,8 @@
 /**
  * Saves a violation fixer card on Next or a swipe right, then checks whether the save left the expense with a violation
- * it didn't have before, which keeps the card open. Once the card leaves, the other expenses of its duplicate that the
- * save settled leave the stack with it.
+ * it didn't have before, which keeps the card open. A saved expense that still needs review, such as one over a limit
+ * that only got a reason, counts as skipped. Once the card leaves, saved or ignored, the other expenses of its duplicate
+ * that are settled leave the stack with it.
  */
 import Log from '@libs/Log';
 
@@ -30,12 +31,18 @@ type SaveAndAdvanceViolationFixerCardParams = {
     /** Empties the card's draft after a save that keeps the card open */
     resetDraft: () => void;
 
-    /** Moves past the card once it is saved, dropping the given expenses from the cards still to come */
+    /** Moves past a card whose expense no longer needs review, dropping the given expenses from the cards still to come */
     onSaved: (settledTransactionIDs: string[]) => void;
+
+    /** Moves past a card whose expense still needs review, so it counts as skipped, dropping the given expenses from the cards still to come */
+    onSkipped: (settledTransactionIDs: string[]) => void;
 };
 
-function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetDraft, onSaved}: SaveAndAdvanceViolationFixerCardParams) {
+function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetDraft, onSaved, onSkipped}: SaveAndAdvanceViolationFixerCardParams) {
     const [isSaving, setIsSaving] = useState(false);
+    // Set from the moment the card starts leaving, so a second Next or Ignore can't save it again or skip the card after it.
+    const [isLeaving, setIsLeaving] = useState(false);
+    const isLeavingRef = useRef(false);
     const recheckTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const duplicateTransactionIDs = data.fixes.find((fix) => fix.type === VIOLATION_FIX_TYPE.DUPLICATE)?.duplicateTransactionIDs ?? [];
     // Kept after the duplicate is resolved, which takes it off the card's fixes, so its other expenses can leave the stack too.
@@ -50,40 +57,59 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         duplicateTransactionIDs,
         ensureTransactionThreadReportID: data.ensureThread,
     });
-    // The expense's violations were fixed elsewhere (the receipt or duplicate flow, or the full expense), so Next only moves on.
-    const isResolved = !!data.transaction && data.fixes.length === 0;
+    // The expense's violations were fixed elsewhere (the receipt or duplicate flow, or the full expense), or the expense was
+    // deleted, so Next only moves on.
+    const isResolved = data.fixes.length === 0;
     const canSave = isResolved || hasDraftChanges(draft, data.transaction);
 
     // Closing the fixer mid-save drops the recheck, so it can't advance a queue that is gone.
     useEffect(() => () => clearTimeout(recheckTimerRef.current), []);
 
+    // Whether an expense still counts on Home's "Review X expenses". A deleted expense doesn't.
+    const needsReview = async (expenseTransactionID: string) => {
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${expenseTransactionID}` as const;
+        const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${expenseTransactionID}` as const;
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
+        const [expenseTransaction, expenseViolations, session] = await Onyx.multiGet([transactionKey, violationsKey, ONYXKEYS.SESSION]);
+        if (!expenseTransaction) {
+            return false;
+        }
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseTransaction.reportID}` as const;
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
+        const expenseReport = await Onyx.get(reportKey);
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${expenseReport?.policyID}` as const;
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
+        const expensePolicy = await Onyx.get(policyKey);
+        return hasReviewableViolations(expenseTransaction, expenseViolations, expenseReport, expensePolicy, session);
+    };
+
     // The other expenses of this card's duplicate leave the stack with it once nothing on them needs review: a merge
-    // deletes them, and "Keep all" clears their duplicate violation too.
+    // deletes them, and "Keep all" clears their duplicate violation too. A merge can leave this card with other
+    // violations, so a skipped card drops them as well.
     const getSettledDuplicateTransactionIDs = async () => {
-        const session = await Onyx.get(ONYXKEYS.SESSION);
-        const settledTransactionIDs = await Promise.all(
-            cardDuplicateTransactionIDs.map(async (duplicateTransactionID) => {
-                const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${duplicateTransactionID}` as const;
-                const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}` as const;
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
-                const [duplicateTransaction, duplicateViolations] = await Onyx.multiGet([transactionKey, violationsKey]);
-                if (!duplicateTransaction) {
-                    return duplicateTransactionID;
-                }
-                const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${duplicateTransaction.reportID}` as const;
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
-                const duplicateReport = await Onyx.get(reportKey);
-                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${duplicateReport?.policyID}` as const;
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the fixer is an RHP screen opened from Home, never inside a SearchScopeProvider, so its cards show live data
-                const duplicatePolicy = await Onyx.get(policyKey);
-                return hasReviewableViolations(duplicateTransaction, duplicateViolations, duplicateReport, duplicatePolicy, session) ? undefined : duplicateTransactionID;
-            }),
-        );
-        return settledTransactionIDs.filter((transactionIDToDrop) => transactionIDToDrop !== undefined);
+        const duplicatesNeedingReview = await Promise.all(cardDuplicateTransactionIDs.map(needsReview));
+        return cardDuplicateTransactionIDs.filter((duplicateTransactionID, index) => !duplicatesNeedingReview.at(index));
+    };
+
+    const startLeaving = () => {
+        if (isLeavingRef.current) {
+            return false;
+        }
+        isLeavingRef.current = true;
+        setIsLeaving(true);
+        return true;
+    };
+
+    const stayOnCard = () => {
+        isLeavingRef.current = false;
+        setIsLeaving(false);
     };
 
     // Resolves to whether the card left the stack.
     const saveAndAdvance = async () => {
+        if (!startLeaving()) {
+            return true;
+        }
         // A card whose violations were fixed elsewhere has nothing to save.
         if (!isResolved) {
             setIsSaving(true);
@@ -108,6 +134,8 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
                 if (hasNewViolation) {
                     // The save sent everything in the draft, so the card starts over rather than sending it again on the next Next.
                     resetDraft();
+                    setIsSaving(false);
+                    stayOnCard();
                     return false;
                 }
             } catch (error) {
@@ -115,16 +143,28 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
                 Log.warn('[ViolationFixer] Saving a card failed', {
                     error: String(error),
                 });
-                return false;
-            } finally {
                 setIsSaving(false);
+                stayOnCard();
+                return false;
             }
         }
-        onSaved(await getSettledDuplicateTransactionIDs());
+        const [settledTransactionIDs, isStillFlagged] = await Promise.all([getSettledDuplicateTransactionIDs(), needsReview(transactionID)]);
+        if (isStillFlagged) {
+            onSkipped(settledTransactionIDs);
+        } else {
+            onSaved(settledTransactionIDs);
+        }
         return true;
     };
 
-    return {saveAndAdvance, isSaving, isResolved, canSave};
+    const ignoreAndAdvance = async () => {
+        if (!startLeaving()) {
+            return;
+        }
+        onSkipped(await getSettledDuplicateTransactionIDs());
+    };
+
+    return {saveAndAdvance, ignoreAndAdvance, isSaving, isLeaving, isResolved, canSave};
 }
 
 export default useSaveAndAdvanceViolationFixerCard;

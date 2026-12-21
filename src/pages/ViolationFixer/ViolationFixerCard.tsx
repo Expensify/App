@@ -21,7 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
-import {getReportStatusColorStyle, getReportStatusTranslation} from '@libs/ReportUtils';
+import {getReportStatusColorStyle, getReportStatusTranslation, isExpenseReport} from '@libs/ReportUtils';
 import {getAmount, getCategory, getCurrency, getExpenseTypeTranslationKey, getFormattedCreated, getMerchant, getTransactionType, hasReceipt} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
@@ -29,6 +29,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
+import type {ComponentRef} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
 import noop from 'lodash/noop';
@@ -68,6 +69,9 @@ type ViolationFixerCardProps = {
 
     /** Called when the comment composer gains or loses focus, so the screen can keep it above the keyboard */
     onComposerFocusChange?: (isFocused: boolean) => void;
+
+    /** Called with the view around a fix's text field when the field gains focus, so the screen can scroll it above the keyboard */
+    onInputFocus?: (inputContainer: ComponentRef<typeof View> | null) => void;
 };
 
 function ViolationFixRow(props: ViolationFixProps) {
@@ -119,7 +123,7 @@ function getFixKey(fix: ViolationFix) {
     return `${fix.type}_${fix.tagListIndex ?? ''}`;
 }
 
-function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFocusChange}: ViolationFixerCardProps) {
+function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFocusChange, onInputFocus}: ViolationFixerCardProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, dateFnsLocale} = useLocalize();
@@ -144,21 +148,22 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
     };
 
     return (
+        // The side padding adds to the 16 every row of the card keeps on its sides, including the shared expense fields.
         <View
-            style={[styles.widgetContainer, styles.pv4]}
+            style={[styles.widgetContainer, styles.pv4, styles.ph1]}
             onLayout={onLayout}
         >
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.mh4, styles.mb4]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1]}>
                     <UserAvatar
-                        size={CONST.AVATAR_SIZE.X_SMALL}
+                        size={CONST.AVATAR_SIZE.XX_SMALL}
                         source={currentUserPersonalDetails.avatar}
                         accountID={currentUserPersonalDetails.accountID}
                         containerStyles={styles.mr2}
                     />
                     <Text
                         numberOfLines={1}
-                        variant="textStrong"
+                        variant="labelStrong"
                         style={styles.flexShrink1}
                     >
                         {currentUserPersonalDetails.displayName}
@@ -172,12 +177,17 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                         accessibilityLabel={translate('violationFixer.viewExpense')}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.OPEN_EXPENSE}
                     >
-                        <Text style={[styles.textLabelSupporting, styles.textStrong]}>{translate('violationFixer.viewExpense')}</Text>
+                        <Text
+                            variant="microStrong"
+                            style={styles.textSupporting}
+                        >
+                            {translate('violationFixer.viewExpense')}
+                        </Text>
                         <Icon
                             src={icons.ArrowUpRight}
-                            fill={theme.icon}
-                            width={variables.iconSizeSmall}
-                            height={variables.iconSizeSmall}
+                            fill={theme.textSupporting}
+                            width={variables.iconSizeExtraSmall}
+                            height={variables.iconSizeExtraSmall}
                         />
                     </PressableWithFeedback>
                 </View>
@@ -201,10 +211,11 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                         disabled={isPreview}
                         onPress={() => attachViolationFixerReceipt(data)}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.RECEIPT_PLACEHOLDER}
-                        // Without the plus badge, like a thumbnail, but sized like the receipt in the expense view.
+                        // Without the plus badge, like a thumbnail, but sized like the receipt in the expense view. Filled a shade
+                        // darker than the card, which it would otherwise blend into.
                         isThumbnail
                         isInMoneyRequestView
-                        style={styles.mh4}
+                        style={[styles.mh4, styles.hoveredComponentBG]}
                     />
                 )}
             </FSClassView>
@@ -221,11 +232,11 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                         variant="text"
                         style={styles.ml2}
                     >
-                        {convertToDisplayString(getAmount(transaction), getCurrency(transaction))}
+                        {convertToDisplayString(getAmount(transaction, isExpenseReport(expenseReport)), getCurrency(transaction))}
                     </Text>
                 </View>
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter]}>
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.flexShrink1]}>
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1Half, styles.flexShrink1]}>
                         <StatusBadge
                             text={getReportStatusTranslation({
                                 stateNum: expenseReport?.stateNum,
@@ -254,6 +265,7 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
                         data={data}
                         draft={draft}
                         onDraftChange={onDraftChange ?? noop}
+                        onInputFocus={onInputFocus ?? noop}
                     />
                 ))}
             </View>

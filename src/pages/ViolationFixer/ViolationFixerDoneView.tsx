@@ -16,12 +16,12 @@ import React from 'react';
 import Animated, {ZoomIn} from 'react-native-reanimated';
 
 type ViolationFixerDoneViewProps = {
-    /** How many cards the user ignored, which the description mentions */
-    ignoredCount: number;
+    /** How many expenses the user skipped that still need review, which the description mentions */
+    skippedCount: number;
 };
 
 /** The page the violation fixer shows once every card is saved or ignored. */
-function ViolationFixerDoneView({ignoredCount}: ViolationFixerDoneViewProps) {
+function ViolationFixerDoneView({skippedCount}: ViolationFixerDoneViewProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
@@ -39,7 +39,7 @@ function ViolationFixerDoneView({ignoredCount}: ViolationFixerDoneViewProps) {
                 </Animated.View>
                 <ConfirmationPage.Heading>{translate('violationFixer.allDoneTitle')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>
-                    {ignoredCount > 0 ? translate('violationFixer.allDoneSkippedDescription', {count: ignoredCount}) : translate('violationFixer.allDoneDescription')}
+                    {skippedCount > 0 ? translate('violationFixer.allDoneSkippedDescription', {count: skippedCount}) : translate('violationFixer.allDoneDescription')}
                 </ConfirmationPage.Description>
             </ConfirmationPage.Content>
             <FixedFooter>

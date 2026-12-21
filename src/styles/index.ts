@@ -4660,6 +4660,12 @@ const staticStyles = (theme: ThemeColors) =>
             overflow: 'hidden',
         },
 
+        /** Rounded like a widget, so the shadow follows the corners of the card it's under */
+        stackedCardShadow: {
+            borderRadius: variables.componentBorderRadiusLarge,
+            boxShadow: theme.stackedCardShadow,
+        },
+
         widgetItemButton: {
             minWidth: variables.widgetItemButtonMinWidth,
         },

@@ -63,6 +63,8 @@ const darkTheme = {
     // selectedOptionBG (green700) at 40%
     androidTabBarActiveIndicatorBG: 'rgba(8,82,57,0.40)',
     androidTabBarShadow: '0px -4px 12px 0px rgba(2,18,4,0.24)',
+    // text at 10%
+    stackedCardShadow: '0px 5px 8px -5px rgba(231,236,233,0.10)',
     heading: colors.productDark900,
     textLight: colors.productDark900,
     textDark: colors.productDark100,

@@ -19,6 +19,7 @@ import {getReportActionMessageText, getSortedReportActions, isAddCommentAction, 
 
 import {useComposerState} from '@pages/inbox/report/ReportActionCompose/ComposerContext';
 import ComposerInputArea from '@pages/inbox/report/ReportActionCompose/ComposerInputArea';
+import ComposerPlaceholderBox from '@pages/inbox/report/ReportActionCompose/ComposerPlaceholderBox';
 import ComposerProvider from '@pages/inbox/report/ReportActionCompose/ComposerProvider';
 
 import variables from '@styles/variables';
@@ -30,13 +31,14 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {use, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {ViolationFixerCardData} from './useViolationFixerCardData';
 import type {ThreadComment} from './ViolationFixerComment';
 
 import ViolationFixerComment from './ViolationFixerComment';
+import ViolationFixerLoadedThreadsContext from './ViolationFixerLoadedThreadsContext';
 
 /** How many of the thread's latest comments show before the user asks for the older ones. Comments posted after the card opened show on top of these. */
 const LATEST_COMMENT_COUNT = 2;
@@ -90,29 +92,27 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
     const [isShowingAllComments, setIsShowingAllComments] = useState(false);
     // Comments posted after the card opened add to the visible ones instead of pushing an earlier one behind the toggle.
     const [openedAt] = useState(() => DateUtils.getDBTime());
-    const loadedThreadReportIDRef = useRef<string | undefined>(undefined);
+    const loadedThreadReportIDs = use(ViolationFixerLoadedThreadsContext);
     const hasCreatedThreadRef = useRef(false);
 
-    // The composer posts to the expense's thread, so the top card creates the thread when the expense has none yet, and
-    // otherwise loads it once, since its comments are only stored after the thread was opened.
+    // The composer posts to the expense's thread, so the top card creates the thread when the expense has none yet. A
+    // thread that exists is loaded once, already while its card waits behind the top one, since its comments are only
+    // stored after the thread was opened.
     useEffect(() => {
-        if (isPreview) {
-            return;
-        }
         if (!transactionThreadReportID) {
-            if (hasCreatedThreadRef.current) {
+            if (isPreview || hasCreatedThreadRef.current) {
                 return;
             }
             hasCreatedThreadRef.current = true;
             ensureThread();
             return;
         }
-        if (loadedThreadReportIDRef.current === transactionThreadReportID) {
+        if (loadedThreadReportIDs.has(transactionThreadReportID)) {
             return;
         }
-        loadedThreadReportIDRef.current = transactionThreadReportID;
+        loadedThreadReportIDs.add(transactionThreadReportID);
         openReport({reportID: transactionThreadReportID, hasReportActions: true, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
-    }, [isPreview, transactionThreadReportID, openReport, ensureThread]);
+    }, [isPreview, transactionThreadReportID, loadedThreadReportIDs, openReport, ensureThread]);
 
     const earlierComments = comments.filter((comment) => comment.created < openedAt);
     const olderCommentCount = Math.max(earlierComments.length - LATEST_COMMENT_COUNT, 0);
@@ -121,43 +121,52 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
 
     return (
         <View
-            style={[styles.borderTop, styles.mh4, styles.mt4, styles.pt4]}
+            style={styles.mt2}
             pointerEvents={isPreview ? 'none' : 'auto'}
         >
-            {olderCommentCount > 0 && (
-                <PressableWithFeedback
-                    onPress={() => setIsShowingAllComments((isShowingAll) => !isShowingAll)}
-                    style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.mb4]}
-                    role={CONST.ROLE.BUTTON}
-                    accessibilityLabel={toggleLabel}
-                    accessibilityState={{expanded: isShowingAllComments}}
-                    sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.TOGGLE_PREVIOUS_COMMENTS}
-                >
-                    <Text style={[styles.textLabelSupporting, styles.mr1]}>{toggleLabel}</Text>
-                    <Icon
-                        src={isShowingAllComments ? icons.UpArrow : icons.DownArrow}
-                        fill={theme.icon}
-                        width={variables.iconSizeSmall}
-                        height={variables.iconSizeSmall}
-                    />
-                </PressableWithFeedback>
+            {/* The divider shows only above comments; without any, the composer follows the fixes. The composer sits closer
+                to the card's sides than the comments. */}
+            {visibleComments.length > 0 && (
+                <View style={[styles.borderTop, styles.mh4, styles.pt4]}>
+                    {olderCommentCount > 0 && (
+                        <PressableWithFeedback
+                            onPress={() => setIsShowingAllComments((isShowingAll) => !isShowingAll)}
+                            style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.mb3]}
+                            role={CONST.ROLE.BUTTON}
+                            accessibilityLabel={toggleLabel}
+                            accessibilityState={{expanded: isShowingAllComments}}
+                            sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.TOGGLE_PREVIOUS_COMMENTS}
+                        >
+                            <Text style={[styles.textLabelSupporting, styles.mr1]}>{toggleLabel}</Text>
+                            <Icon
+                                src={isShowingAllComments ? icons.UpArrow : icons.DownArrow}
+                                fill={theme.icon}
+                                width={variables.iconSizeSmall}
+                                height={variables.iconSizeSmall}
+                            />
+                        </PressableWithFeedback>
+                    )}
+                    {visibleComments.map((comment) => (
+                        <ViolationFixerComment
+                            key={comment.reportActionID}
+                            comment={comment}
+                        />
+                    ))}
+                </View>
             )}
-            {visibleComments.map((comment) => (
-                <ViolationFixerComment
-                    key={comment.reportActionID}
-                    comment={comment}
-                />
-            ))}
-            {/* The card behind the top one, and a top card whose thread is still being created, show an empty box the
-                composer's size in its place, so the card keeps its height when the composer mounts. */}
-            {!isPreview && !!transactionThreadReportID ? (
-                <ComposerProvider reportID={transactionThreadReportID}>
-                    {!!onComposerFocusChange && <ComposerFocusObserver onFocusChange={onComposerFocusChange} />}
-                    <ComposerInputArea />
-                </ComposerProvider>
-            ) : (
-                <View style={[styles.chatItemComposeBoxColor, styles.chatItemComposeBox]} />
-            )}
+            <View style={styles.mh3}>
+                {/* The card behind the top one, and a top card whose thread is still being created, show a static copy of the
+                    composer without a hint, so nothing changes size and only the hint appears when the real composer mounts.
+                    Only one real composer can be mounted, since each one registers for the app's composer focus and key presses. */}
+                {!isPreview && !!transactionThreadReportID ? (
+                    <ComposerProvider reportID={transactionThreadReportID}>
+                        {!!onComposerFocusChange && <ComposerFocusObserver onFocusChange={onComposerFocusChange} />}
+                        <ComposerInputArea />
+                    </ComposerProvider>
+                ) : (
+                    <ComposerPlaceholderBox />
+                )}
+            </View>
         </View>
     );
 }
