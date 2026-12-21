@@ -152,6 +152,7 @@ export type {default as UpdateZohoBooksExportToMultipleAccountsParams} from './U
 export type {default as UpdateZohoBooksCardProgramAccountParams} from './UpdateZohoBooksCardProgramAccountParams';
 export type {default as UpdateZohoBooksAutoSyncParams} from './UpdateZohoBooksAutoSyncParams';
 export type {default as UpdateZohoBooksAccountingMethodParams} from './UpdateZohoBooksAccountingMethodParams';
+export type {default as UpdateZohoBooksAutoCreateVendorParams} from './UpdateZohoBooksAutoCreateVendorParams';
 export type {default as UpdateZohoBooksSyncReimbursedReportsParams} from './UpdateZohoBooksSyncReimbursedReportsParams';
 export type {default as UpdateZohoBooksBillPaymentAccountParams} from './UpdateZohoBooksBillPaymentAccountParams';
 export type {default as UpdateZohoBooksSyncExpensifyCardSettlementsParams} from './UpdateZohoBooksSyncExpensifyCardSettlementsParams';

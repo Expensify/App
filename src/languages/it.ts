@@ -10856,6 +10856,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
                 },
             },
+            autoCreateVendor: 'Crea automaticamente i fornitori',
+            autoCreateVendorDescription: 'Crea automaticamente le anagrafiche fornitori dei dipendenti in Zoho Books se non esistono già.',
             syncReimbursedReports: 'Sincronizza i report rimborsati',
             syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH, in questo conto verrà generato un pagamento di fattura.',
             billPaymentAccount: {

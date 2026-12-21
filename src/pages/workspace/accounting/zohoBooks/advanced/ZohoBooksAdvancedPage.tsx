@@ -17,6 +17,7 @@ import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
 import {
     clearZohoBooksErrorField,
+    updateZohoBooksAutoCreateVendor,
     updateZohoBooksAutoSync,
     updateZohoBooksSyncExpensifyCardSettlements,
     updateZohoBooksSyncReimbursedReports,
@@ -51,6 +52,7 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const zohoBooksConfig = policy?.connections?.zohoBooks?.config;
     const zohoBooksData = policy?.connections?.zohoBooks?.data;
     const autoSync = zohoBooksConfig?.autoSync?.enabled ?? false;
+    const autoCreateVendor = zohoBooksConfig?.export?.autoCreateVendor ?? false;
     const accountingMethod = zohoBooksConfig?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL;
     const syncReimbursedReports = zohoBooksConfig?.sync?.syncReimbursedReports ?? true;
     const billPaymentAccount = zohoBooksData?.bankAccounts?.find((account) => account.id === zohoBooksConfig?.sync?.billPaymentAccountID);
@@ -122,6 +124,20 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </MenuItem.Root>
                 </OfflineWithFeedback>
             </Accordion>
+            <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
+            <ToggleSettingOptionRow
+                title={translate('workspace.zohoBooks.autoCreateVendor')}
+                subtitle={translate('workspace.zohoBooks.autoCreateVendorDescription')}
+                switchAccessibilityLabel={translate('workspace.zohoBooks.autoCreateVendor')}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.ZOHO_BOOKS.AUTO_CREATE_VENDOR_SWITCH}
+                shouldPlaceSubtitleBelowSwitch
+                wrapperStyle={[styles.mv3, styles.mh5]}
+                isActive={autoCreateVendor}
+                onToggle={() => policyID && updateZohoBooksAutoCreateVendor(policyID, !autoCreateVendor, autoCreateVendor)}
+                pendingAction={settingsPendingAction([CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR], zohoBooksConfig?.pendingFields)}
+                errors={getLatestErrorField(zohoBooksConfig ?? {}, CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR)}
+                onCloseError={() => policyID && clearZohoBooksErrorField(policyID, CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR)}
+            />
             <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
             <ToggleSettingOptionRow
                 title={translate('workspace.zohoBooks.syncReimbursedReports')}

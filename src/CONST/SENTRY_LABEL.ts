@@ -2891,6 +2891,7 @@ const SENTRY_LABEL = {
                 REPORTING_TAG_SWITCH: 'WorkspaceAccountingZohoBooks-ReportingTagSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingZohoBooks-TaxRatesSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingZohoBooks-AutoSyncSwitch',
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingZohoBooks-AutoCreateVendorSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncReimbursedReportsSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncExpensifyCardSettlementsSwitch',
                 SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncTravelBillingSettlementsSwitch',
