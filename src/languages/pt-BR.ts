@@ -42,9 +42,11 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `criou esta fatura em nome de ${sender}`,
         invoiceSubmitted: ({receiver}) => `enviou esta fatura para ${receiver}`,
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
+        createBill: 'Criar conta a pagar',
+        vendorEmail: 'E-mail do fornecedor',
+        createFailed: 'Não foi possível criar esta conta. Tente novamente.',
     },
     common: {
-        dateSegments: {year: 'Ano', month: 'Mês', day: 'Dia'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -611,7 +613,6 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Próxima despesa',
         previousReport: 'Relatório anterior',
         nextReport: 'Próximo relatório',
-        showCalendar: (fieldName: string) => `Mostrar calendário para ${fieldName}`,
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
@@ -7554,6 +7555,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             assignCardFailedError: 'Atribuição do cartão falhou.',
             unassignCardFailedError: 'Falha ao desatribuir o cartão.',
             cardAlreadyAssignedError: 'Este cartão já está atribuído a um usuário em outro workspace.',
+            linkFeedFailedError: 'Não foi possível vincular este feed de cartões ao seu workspace. Tente novamente.',
             importTransactions: {
                 title: 'Importar transações de arquivo',
                 description: 'Ajuste as configurações do seu arquivo que serão aplicadas na importação.',
@@ -14048,6 +14050,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         domainMembers: 'Membros do domínio',
         members: {
             title: 'Membros',
+            accountMergeRequestDenied: 'Mesclagem de conta negada.',
             findMember: 'Encontrar membro',
             addMember: 'Adicionar membro',
             allMembers: 'Todos os membros',
