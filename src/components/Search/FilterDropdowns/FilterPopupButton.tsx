@@ -53,6 +53,9 @@ type FilterPopupButtonProps = {
 
     /** Called once the popover has finished opening */
     onModalShow?: () => void;
+
+    /** Restores focus to the button after the popover closes. */
+    shouldReturnFocus?: boolean;
 };
 
 const ANCHOR_ORIGIN = {
@@ -68,6 +71,7 @@ function FilterPopupButton({
     renderButton,
     onLandscapePress,
     onModalShow,
+    shouldReturnFocus,
 }: FilterPopupButtonProps) {
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to distinguish RHP and narrow layout
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -170,6 +174,7 @@ function FilterPopupButton({
                     anchorAlignment={popoverAnchorAlignment}
                     restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
                     shouldEnableNewFocusManagement
+                    shouldReturnFocus={shouldReturnFocus}
                     shouldMeasureAnchorPositionFromTop={false}
                     outerStyle={{...StyleUtils.getOuterModalStyle(windowHeight, viewportOffsetTop), ...containerStyles}}
                     // This must be false because we dont want the modal to close if we open the RHP for selections

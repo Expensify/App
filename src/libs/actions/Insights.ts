@@ -9,13 +9,14 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey, InsightsViolationStageSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {OnyxUpdate} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -24,9 +25,6 @@ import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
 const latestTagLevelsRequestIDs = new Map<string, string>();
-
-// Remounts share generation, but completed answers stay only in the evictable Onyx cache.
-const pendingExplanations = new Map<string, Promise<void>>();
 
 /**
  * Sends an Insights read command and stores the response's JSON code, which distinguishes backend errors from requests that got no response
@@ -242,26 +240,14 @@ function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryStri
     Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[searchKey]: {query}});
 }
 
-function preloadInsightsExplanation(jsonQuery: string, hash: number): Promise<void> {
-    const pending = pendingExplanations.get(jsonQuery);
-    if (pending) {
-        return pending;
-    }
-    const request = waitForWrites(READ_COMMANDS.GET_INSIGHTS_EXPLANATION)
-        .then(async () => {
-            await makeRequestWithSideEffects(READ_COMMANDS.GET_INSIGHTS_EXPLANATION, {jsonQuery, hash});
-        })
-        .catch((error: unknown) => {
-            Log.hmmm('[Insights] explanation preload failed', {error: String(error)});
-        })
-        .finally(() => pendingExplanations.delete(jsonQuery));
-    pendingExplanations.set(jsonQuery, request);
-    return request;
-}
-
 /** Saves the items the user excluded from one chart, replacing its previous list. An empty list clears them, since the server needs a query to save. */
 function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excludedItemKeys: string[]) {
     saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
 }
 
-export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};
+/** Saves the violation stage the user picked for one chart, so the dashboard and its panels show the same stage after a reload */
+function saveInsightsViolationStage(searchKey: InsightsViolationStageSearchKey, stage: ValueOf<typeof CONST.INSIGHTS.VIOLATION_STAGE>) {
+    saveSearchFilters(searchKey, stage);
+}
+
+export {getInsights, getInsightsBiggestChanges, getInsightsDetails, saveInsightsExclusions, saveInsightsViolationStage, setInsightsBiggestChangesGroupBy, setInsightsFilters};

@@ -1,5 +1,6 @@
 import type {PaymentMethod} from '@components/KYCWall/types';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+import type {SearchQueryString} from '@components/Search/types';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -14,8 +15,10 @@ import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
+import {rand64} from '@libs/NumberUtils';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
 import {isPaidGroupPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getAllReportActions, getElsewherePaymentReportActionMessageBG, getReportActionHtml, getReportActionText, isCreatedAction} from '@libs/ReportActionsUtils';
@@ -38,6 +41,7 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {shouldSplitScanFailedTransactions} from '@libs/TransactionUtils';
 
 import {showEnableGlobalReimbursementsModal} from '@userActions/App';
+import {markExportInitiatedLocally} from '@userActions/Export';
 import {followPaymentWithoutWiseQuote} from '@userActions/PaymentsWithoutWiseQuote';
 import {buildPolicyData, generatePolicyID} from '@userActions/Policy/Policy';
 import type {BuildPolicyDataKeys} from '@userActions/Policy/Policy';
@@ -1245,7 +1249,13 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
 
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
-    const response = await fetch(getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA}), {method: CONST.NETWORK.METHOD.POST, body: formData, credentials: 'same-origin'});
+    const url = getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA});
+    const response = await fetch(url, {
+        method: CONST.NETWORK.METHOD.POST,
+        body: formData,
+        credentials: 'same-origin',
+        headers: getJWTAuthorizationHeader(url, finalParameters.authToken),
+    });
     const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 
     // The backend only sends the file once it has paid the reports in it, so we mark them as paid now to stop the Pay
@@ -1262,6 +1272,33 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     );
     onPaid?.();
     return {abaFile: {fileName, content}, skippedReportIDs};
+}
+
+/**
+ * Pays reports matching the search via ABA. The backend marks them as paid and builds the ABA file in the background.
+ */
+function payViaABAOnSearch(jsonQuery: SearchQueryString) {
+    const exportID = rand64();
+    const onyxKey = `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}` as const;
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: onyxKey,
+                value: {state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: onyxKey,
+                value: {state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA},
+            },
+        ],
+    };
+
+    markExportInitiatedLocally(exportID);
+    API.write(WRITE_COMMANDS.PAY_VIA_ABA_ON_SEARCH, {jsonQuery, exportID}, onyxData);
 }
 
 function markReportPaymentReceived({
@@ -1582,5 +1619,15 @@ function savePreferredPaymentMethod(
     });
 }
 
-export {cancelPayment, completePaymentOnboarding, getBankAccountToSetUpBeforePaying, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA, savePreferredPaymentMethod};
+export {
+    cancelPayment,
+    completePaymentOnboarding,
+    getBankAccountToSetUpBeforePaying,
+    markReportPaymentReceived,
+    payInvoice,
+    payMoneyRequest,
+    payViaABA,
+    payViaABAOnSearch,
+    savePreferredPaymentMethod,
+};
 export type {ABAFile, PayMoneyRequestFunctionParams, PayViaABAResult};
