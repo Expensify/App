@@ -1212,7 +1212,8 @@ describe('useSearchBulkActions - a group checked through its header while its ro
     const groupKey = `${CONST.SEARCH.GROUP_PREFIX}acme`;
 
     function buildUnreportedExpense(transactionID: string): Transaction {
-        return {...createRandomTransaction(0), transactionID, reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+        // The expense is not from a managed card, so who owns it does not decide whether Edit multiple is offered
+        return {...createRandomTransaction(0), transactionID, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: false};
     }
 
     function checkOnItsOwn(transactionID: string) {
