@@ -8,14 +8,21 @@ import type {PersonalDetailsList} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
+import {shareResult} from 'react-native-onyx';
 
 import {useAllPersonalDetailsWithoutSnapshots} from './usePersonalDetails';
 
-/**
- * Every useGuideAccountIDs consumer runs this selector, so results are cached per personal details list
- * and mounted consumers share one scan per write.
- */
-const guideAccountIDsCache = new WeakMap<PersonalDetailsList, number[]>();
+function getGuideAccountIDs(personalDetailsList: PersonalDetailsList): number[] {
+    const guideAccountIDs: number[] = [];
+    for (const personalDetails of Object.values(personalDetailsList)) {
+        if (!personalDetails?.login || Str.extractEmailDomain(personalDetails.login) !== CONST.EMAIL.GUIDES_DOMAIN) {
+            continue;
+        }
+        guideAccountIDs.push(personalDetails.accountID);
+    }
+    guideAccountIDs.sort((a, b) => a - b);
+    return guideAccountIDs;
+}
 
 /**
  * Returns the accountIDs of every Expensify Guide (identified by login domain). Sorted so an unrelated
@@ -25,20 +32,7 @@ const guideAccountIDsSelector = (personalDetailsList: OnyxEntry<PersonalDetailsL
     if (!personalDetailsList) {
         return [];
     }
-    const cached = guideAccountIDsCache.get(personalDetailsList);
-    if (cached) {
-        return cached;
-    }
-    const guideAccountIDs: number[] = [];
-    for (const personalDetails of Object.values(personalDetailsList)) {
-        if (!personalDetails?.login || Str.extractEmailDomain(personalDetails.login) !== CONST.EMAIL.GUIDES_DOMAIN) {
-            continue;
-        }
-        guideAccountIDs.push(personalDetails.accountID);
-    }
-    guideAccountIDs.sort((a, b) => a - b);
-    guideAccountIDsCache.set(personalDetailsList, guideAccountIDs);
-    return guideAccountIDs;
+    return shareResult(getGuideAccountIDs, personalDetailsList);
 };
 
 function useGuideAccountIDs() {

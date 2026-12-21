@@ -149,7 +149,7 @@ None of the accepted fixes below is already in place.
 
 React Compiler memoization alone is **not** a fix when an input is the whole collection: any write to any member invalidates it, and the full N × M work runs again.
 
-Don't suggest a new hand-rolled module-level cache, such as a `WeakMap` or `Map` keyed by Onyx objects, as the fix. Existing ones are not a violation.
+Don't suggest a new hand-rolled module-level cache, such as a `WeakMap` or `Map` keyed by Onyx objects, as the fix. Existing ones are not a violation. When many components need the same per-member result, suggest `mapCollection` or `filterCollection` from `react-native-onyx` with a module-level function: every component shares one output, and the function runs only for the members that changed. For shared work that is not per member, suggest `shareResult`. The caller rules are in [PERF-11](perf-11-optimize-data-selection.md#shared-collection-helpers). A helper is a fix only when the per-member function does not loop over another collection. That loop still needs fix 3.
 
 **DO NOT flag if:**
 

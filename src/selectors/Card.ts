@@ -18,7 +18,7 @@ import type {CardList, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {deepEqual} from 'fast-equals';
+import {shareResult} from 'react-native-onyx';
 
 /**
  * Builds a lightweight map of "${domainID}_${feedName}" keys that have card entries.
@@ -99,40 +99,13 @@ const defaultExpensifyCardSelector = (allCards: OnyxEntry<CardList>) => {
     return expensifyCardFeedsForDisplaySelector(allCards).at(0);
 };
 
-// WeakMap keys for an absent input, so the cache can be keyed by every pair of inputs it is called with
-const NO_CARD_LIST: CardList = {};
-const NO_WORKSPACE_CARD_FEEDS: NonNullable<OnyxCollection<WorkspaceCardsList>> = {};
+function mergeNonPersonalAndWorkspaceCards(cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList {
+    return mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, cardList, true);
+}
 
-// Keyed by the inputs, not a "last input" slot, so callers that pass different inputs at the same time don't
-// evict each other's result
-const nonPersonalAndWorkspaceCardListByInputs = new WeakMap<NonNullable<OnyxCollection<WorkspaceCardsList>>, WeakMap<CardList, CardList>>();
-let lastNonPersonalAndWorkspaceCardList: CardList | undefined;
-
-/**
- * The user's non-personal cards plus every workspace feed card. Every mounted consumer shares one merge per write.
- * A merge equal to the last one returns the last object, so a write that leaves the merged list unchanged doesn't
- * make consumers re-run their own selectors.
- */
-const nonPersonalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList => {
-    const workspaceCardFeedsKey = workspaceCardFeeds ?? NO_WORKSPACE_CARD_FEEDS;
-    const cardListKey = cardList ?? NO_CARD_LIST;
-
-    let resultsByCardList = nonPersonalAndWorkspaceCardListByInputs.get(workspaceCardFeedsKey);
-    if (!resultsByCardList) {
-        resultsByCardList = new WeakMap();
-        nonPersonalAndWorkspaceCardListByInputs.set(workspaceCardFeedsKey, resultsByCardList);
-    }
-    const cachedResult = resultsByCardList.get(cardListKey);
-    if (cachedResult) {
-        return cachedResult;
-    }
-
-    const mergedCardList = mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, cardList, true);
-    const result = lastNonPersonalAndWorkspaceCardList && deepEqual(mergedCardList, lastNonPersonalAndWorkspaceCardList) ? lastNonPersonalAndWorkspaceCardList : mergedCardList;
-    lastNonPersonalAndWorkspaceCardList = result;
-    resultsByCardList.set(cardListKey, result);
-    return result;
-};
+/** The user's non-personal cards plus every workspace feed card. Every mounted consumer shares one merge per write. */
+const nonPersonalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList =>
+    shareResult(mergeNonPersonalAndWorkspaceCards, cardList, workspaceCardFeeds);
 
 /**
  * Returns a selector that picks a single card from the card list by card ID.

@@ -18,21 +18,13 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {filterCollection} from 'react-native-onyx';
+
 import {hasAccountingConnections} from './connections';
-import createPolicyCollectionMemo from './createPolicyCollectionMemo';
 import {getPerDiemCustomUnit, isPerDiemEligiblePolicy} from './customUnits';
 import {isTimeTrackingEnabled} from './features';
 import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, canMemberRead, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
 import {isArchivedOrPendingDeletePolicy, isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, shouldCheckPolicyForErrors} from './policyType';
-
-const activePoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const activePoliciesWithExpenseChatMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const ownedPaidPoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const activeAdminWorkspacesMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const activeEmployeeWorkspacesMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const groupPaidPoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const policiesWhereReportCanBeCreatedMemo = createPolicyCollectionMemo<readonly Policy[]>();
-const policiesToCheckForErrorsMemo = createPolicyCollectionMemo<readonly Policy[]>();
 
 type WorkspaceDetails = {
     policyID: string | undefined;
@@ -54,23 +46,26 @@ function canUnarchivePolicy(isArchived: boolean, ownerAccountID: number | undefi
     return isArchivePoliciesBetaEnabled && isArchived && ownerAccountID === currentUserAccountID;
 }
 
+function isActivePolicy(policy: Policy, currentUserLogin: string | undefined): boolean {
+    return policy.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !!policy.name && !!policy.id && !!getPolicyRole(policy, currentUserLogin) && !isArchivedPolicy(policy);
+}
+
+function isActivePolicyMember(policy: Policy, policyKey: string, currentUserLogin: string | undefined): boolean {
+    return isActivePolicy(policy, currentUserLogin);
+}
+
 /**
  * Filter out the active policies, which will exclude policies with pending deletion
  * and policies the current user doesn't belong to.
  * These are policies that we can use to create reports with in NewDot.
  */
 function getActivePolicies(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): readonly Policy[] {
-    return activePoliciesMemo(policies, currentUserLogin ?? '', () =>
-        Object.values(policies ?? {}).filter<Policy>(
-            (policy): policy is Policy =>
-                !!policy &&
-                policy.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-                !!policy.name &&
-                !!policy.id &&
-                !!getPolicyRole(policy, currentUserLogin) &&
-                !isArchivedPolicy(policy),
-        ),
-    );
+    return filterCollection(policies ?? undefined, isActivePolicyMember, currentUserLogin);
+}
+
+// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars -- teachersUnitePolicyID is passed only so filterCollection keeps a separate result per Teachers Unite policy ID, which canCreateReportOnPolicy reads from the environment
+function isPolicyWithExpenseChat(policy: Policy, policyKey: string, currentUserLogin: string | undefined, teachersUnitePolicyID: string): boolean {
+    return canCreateReportOnPolicy(policy, currentUserLogin) && !!policy.name;
 }
 
 /**
@@ -78,9 +73,7 @@ function getActivePolicies(policies: OnyxCollection<Policy> | null, currentUserL
  * so they can be listed in a picker.
  */
 function getActivePoliciesWithExpenseChat(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): readonly Policy[] {
-    return activePoliciesWithExpenseChatMemo(policies, `${currentUserLogin ?? ''}:${getTeachersUnitePolicyID()}`, () =>
-        Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => canCreateReportOnPolicy(policy, currentUserLogin) && !!policy.name),
-    );
+    return filterCollection(policies ?? undefined, isPolicyWithExpenseChat, currentUserLogin, getTeachersUnitePolicyID());
 }
 
 function getActivePoliciesWithExpenseChatAndPerDiemEnabled(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): Policy[] {
@@ -149,10 +142,12 @@ function getPoliciesForRoomCreation(policies: OnyxCollection<Policy> | null, cur
     return getActivePolicies(policies, currentUserLogin).filter((policy) => policy.type !== CONST.POLICY.TYPE.PERSONAL && canCreateRoomsOnPolicy(policy, currentUserLogin ?? ''));
 }
 
+function isOwnedPaidPolicy(policy: Policy, policyKey: string, currentUserAccountID: number | undefined): boolean {
+    return isPolicyOwner(policy, currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID) && isPaidGroupPolicy(policy);
+}
+
 function getOwnedPaidPolicies(policies: OnyxCollection<Policy> | null, currentUserAccountID: number | undefined): readonly Policy[] {
-    return ownedPaidPoliciesMemo(policies, String(currentUserAccountID), () =>
-        Object.values(policies ?? {}).filter((policy): policy is Policy => isPolicyOwner(policy, currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID) && isPaidGroupPolicy(policy)),
-    );
+    return filterCollection(policies ?? undefined, isOwnedPaidPolicy, currentUserAccountID);
 }
 
 /** Whether the user can add a category to the workspace straight from an expense's category picker */
@@ -175,20 +170,22 @@ function canShowReimbursableToggleForPolicy(policy: OnyxEntry<Policy>, isReimbur
     return (isReimbursable ?? true) !== (policy.defaultReimbursable ?? true);
 }
 
+function isActiveAdminWorkspace(policy: Policy, policyKey: string, currentUserLogin: string | undefined, isOffline: boolean): boolean {
+    return isActivePolicy(policy, currentUserLogin) && shouldShowPolicy(policy, isOffline, currentUserLogin) && isPolicyAdmin(policy, currentUserLogin);
+}
+
 /** Return active policies where current user is an admin */
 function getActiveAdminWorkspaces(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): readonly Policy[] {
-    const isOffline = getIsOffline();
-    return activeAdminWorkspacesMemo(policies, `${currentUserLogin ?? ''}:${isOffline}`, () =>
-        getActivePolicies(policies, currentUserLogin).filter((policy) => shouldShowPolicy(policy, isOffline, currentUserLogin) && isPolicyAdmin(policy, currentUserLogin)),
-    );
+    return filterCollection(policies ?? undefined, isActiveAdminWorkspace, currentUserLogin, getIsOffline());
+}
+
+function isActiveEmployeeWorkspace(policy: Policy, policyKey: string, currentUserLogin: string | undefined, isOffline: boolean): boolean {
+    return isActivePolicy(policy, currentUserLogin) && shouldShowPolicy(policy, isOffline, currentUserLogin) && isPolicyUser(policy, currentUserLogin);
 }
 
 /** Return active policies where current user is an employee (of the role "user") */
 function getActiveEmployeeWorkspaces(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): readonly Policy[] {
-    const isOffline = getIsOffline();
-    return activeEmployeeWorkspacesMemo(policies, `${currentUserLogin ?? ''}:${isOffline}`, () =>
-        getActivePolicies(policies, currentUserLogin).filter((policy) => shouldShowPolicy(policy, isOffline, currentUserLogin) && isPolicyUser(policy, currentUserLogin)),
-    );
+    return filterCollection(policies ?? undefined, isActiveEmployeeWorkspace, currentUserLogin, getIsOffline());
 }
 
 /**
@@ -278,18 +275,24 @@ function canOpenWorkspaceConnections(policy: OnyxEntry<Policy>, currentUserLogin
     return !!currentUserLogin && isGroupPolicy(policy) && isPolicyAccessible(policy, currentUserLogin) && canMemberRead(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
 }
 
+function isPolicyToCheckForErrors(policy: Policy): boolean {
+    return shouldCheckPolicyForErrors(policy);
+}
+
 /** The workspaces whose errors show as red dots: every one with an ID that isn't archived */
 function getPoliciesToCheckForErrors(policies: OnyxCollection<Policy> | null | undefined): readonly Policy[] {
-    return policiesToCheckForErrorsMemo(policies, '', () => Object.values(policies ?? {}).filter(shouldCheckPolicyForErrors));
+    return filterCollection(policies ?? undefined, isPolicyToCheckForErrors);
+}
+
+function isGroupPaidPolicy(policy: Policy): boolean {
+    return isPaidGroupPolicy(policy) && !policy.isJoinRequestPending && shouldShowPolicy(policy, false, undefined);
 }
 
 function getGroupPaidPolicies(policies: OnyxCollection<Policy> | null) {
     if (isEmptyObject(policies)) {
         return CONST.EMPTY_ARRAY;
     }
-    return groupPaidPoliciesMemo(policies, '', () =>
-        Object.values(policies).filter((policy): policy is Policy => isPaidGroupPolicy(policy) && !policy?.isJoinRequestPending && shouldShowPolicy(policy, false, undefined)),
-    );
+    return filterCollection(policies ?? undefined, isGroupPaidPolicy);
 }
 
 function hasAnyPaidPolicy(policies: OnyxCollection<Policy> | null) {
@@ -318,14 +321,17 @@ function canCreateReportOnPolicy(policy: OnyxEntry<Policy>, currentUserLogin?: s
     );
 }
 
+// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars -- teachersUnitePolicyID is passed only so filterCollection keeps a separate result per Teachers Unite policy ID, which canCreateReportOnPolicy reads from the environment
+function isPolicyWhereReportCanBeCreated(policy: Policy, policyKey: string, currentUserLogin: string | undefined, teachersUnitePolicyID: string): boolean {
+    return canCreateReportOnPolicy(policy, currentUserLogin);
+}
+
 /** Returns the group workspaces where the user can create a report; the collection form of `canCreateReportOnPolicy`. */
 function getGroupPoliciesWhereReportCanBeCreated(policies: OnyxCollection<Policy> | null, currentUserLogin?: string) {
     if (isEmptyObject(policies)) {
         return CONST.EMPTY_ARRAY;
     }
-    return policiesWhereReportCanBeCreatedMemo(policies, `${currentUserLogin ?? ''}:${getTeachersUnitePolicyID()}`, () =>
-        Object.values(policies).filter((policy): policy is Policy => canCreateReportOnPolicy(policy, currentUserLogin)),
-    );
+    return filterCollection(policies ?? undefined, isPolicyWhereReportCanBeCreated, currentUserLogin, getTeachersUnitePolicyID());
 }
 
 /**
