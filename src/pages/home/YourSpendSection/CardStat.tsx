@@ -96,17 +96,15 @@ function CardStat({cardRow}: CardStatProps) {
                             isSmall
                         />
                     </SpendStat.Label>
-                    {amount !== undefined && (
-                        <SpendStat.Amount text={amount}>
-                            {cardRow.spentFraction !== undefined && !!remainingLimitText && (
-                                <RemainingLimitBar
-                                    ref={limitBarRef}
-                                    spentFraction={cardRow.spentFraction}
-                                    tooltipText={remainingLimitText}
-                                />
-                            )}
-                        </SpendStat.Amount>
-                    )}
+                    <SpendStat.Amount text={amount}>
+                        {cardRow.spentFraction !== undefined && !!remainingLimitText && (
+                            <RemainingLimitBar
+                                ref={limitBarRef}
+                                spentFraction={cardRow.spentFraction}
+                                tooltipText={remainingLimitText}
+                            />
+                        )}
+                    </SpendStat.Amount>
                 </SpendStat.Root>
             )}
         </GenericTooltip>

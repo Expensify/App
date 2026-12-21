@@ -218,7 +218,7 @@ describe('buildRecentCardTransactionsQuery', () => {
 describe('buildCardGroupQuery', () => {
     it('groups by card, so one response carries a per-card total', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID);
 
         // When the query is parsed
         const queryJSON = buildSearchQueryJSON(queryString);
@@ -230,7 +230,7 @@ describe('buildCardGroupQuery', () => {
 
     it('carries no cardID filter, so the hash survives a card being added or deleted', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID);
 
         // When the cardID filter is read back
         const values = getRawFiltersForKey(queryString, CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID);
@@ -241,7 +241,7 @@ describe('buildCardGroupQuery', () => {
 
     it('resolves from to the numeric accountID (not literal [me])', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID);
 
         // When the from filter is read back
         const values = getRawFiltersForKey(queryString, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM).flatMap((f) => (Array.isArray(f.value) ? f.value : [f.value]));
@@ -253,7 +253,7 @@ describe('buildCardGroupQuery', () => {
 
     it('windows the query to the same 30 days as the per-card tap-through query', () => {
         // Given the grouped query
-        const queryString = buildCardGroupQuery(ACCOUNT_ID, false);
+        const queryString = buildCardGroupQuery(ACCOUNT_ID);
 
         // When its date bound is compared against 30 days before today
         const dateStr = queryString.match(/date>([0-9]{4}-[0-9]{2}-[0-9]{2})/)?.[1];
@@ -268,25 +268,22 @@ describe('buildCardGroupQuery', () => {
 });
 
 describe('reimbursable-only card queries', () => {
-    it('filters the grouped and per-card queries to reimbursable spend', () => {
-        // Given the queries behind personal card stats
-        const groupJSON = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID, true));
+    it('filters a personal card`s tap-through to reimbursable spend', () => {
+        // Given the query behind a personal card stat
         const cardJSON = buildSearchQueryJSON(buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID, true));
 
-        // When their reimbursable filter is read back
-        // Then both keep only reimbursable spend, so a stat and its tap-through agree
-        expect(getFilterFromQuery(groupJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
+        // When its reimbursable filter is read back
+        // Then it keeps only reimbursable spend, matching the card group's reimbursable total the stat shows
         expect(getFilterFromQuery(cardJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
     });
 
-    it('gives the reimbursable grouped query its own snapshot', () => {
-        // Given the grouped query with and without the reimbursable filter
-        // When their hashes are compared
-        const companyHash = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID, false))?.hash;
-        const reimbursableHash = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID, true))?.hash;
+    it('leaves the grouped query unfiltered, so one search serves company and personal cards', () => {
+        // Given the grouped query
+        const groupJSON = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID));
 
-        // Then they differ, so company card totals never overwrite personal card totals
-        expect(reimbursableHash).not.toBe(companyHash);
+        // When its reimbursable filter is read back
+        // Then there is none, since personal cards read each group's reimbursable total instead
+        expect(getFilterFromQuery(groupJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toBeUndefined();
     });
 });
 

@@ -22,22 +22,30 @@ import type {ReactNode} from 'react';
 import React from 'react';
 import {View} from 'react-native';
 
-type SpendSectionContainerProps = {
-    title: string;
-
-    testID: string;
-
-    /** Search query the "View all" menu item opens. The menu shows only when this is set. */
-    viewAllQuery?: string;
+type ViewAllMenu = {
+    /** Search query the "View all" menu item opens */
+    query: string;
 
     menuSentryLabel: SentryLabel;
 
     viewAllSentryLabel: SentryLabel;
+};
+
+type SpendSectionContainerProps = {
+    title?: string;
+
+    /** A custom header rendered in place of the title text */
+    titleContent?: ReactNode;
+
+    testID: string;
+
+    /** The "View all" menu, shown only when some cards don't fit */
+    viewAll?: ViewAllMenu;
 
     children: ReactNode;
 };
 
-function SpendSectionContainer({title, testID, viewAllQuery, menuSentryLabel, viewAllSentryLabel, children}: SpendSectionContainerProps) {
+function SpendSectionContainer({title, titleContent, testID, viewAll, children}: SpendSectionContainerProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -48,17 +56,18 @@ function SpendSectionContainer({title, testID, viewAllQuery, menuSentryLabel, vi
         <View testID={testID}>
             <WidgetContainer
                 title={title}
+                titleContent={titleContent}
                 titleRightContent={
-                    !!viewAllQuery && (
+                    !!viewAll && (
                         <WidgetHeaderMenu
                             testID={`${testID}-overflow-menu`}
-                            sentryLabel={menuSentryLabel}
+                            sentryLabel={viewAll.menuSentryLabel}
                             menuItems={[
                                 {
                                     text: translate('homePage.yourSpend.viewAll'),
-                                    sentryLabel: viewAllSentryLabel,
+                                    sentryLabel: viewAll.viewAllSentryLabel,
                                     icon: icons.Receipt,
-                                    onSelected: () => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: viewAllQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES})),
+                                    onSelected: () => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: viewAll.query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES})),
                                     shouldCallAfterModalHide: true,
                                 },
                             ]}

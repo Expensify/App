@@ -26,14 +26,17 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout: isNarrowScreen} = useResponsiveLayout();
     // A wide screen can still leave Home's column too narrow for three stats, e.g. with the navigation expanded.
-    const [isTooNarrowForWideRows, setIsTooNarrowForWideRows] = useState(false);
+    // It stays undefined until the first measurement, which on web lands only after the first paint.
+    const [isTooNarrowForWideRows, setIsTooNarrowForWideRows] = useState<boolean>();
 
     const updateRowWidth = (event: LayoutChangeEvent) => {
         setIsTooNarrowForWideRows(event.nativeEvent.layout.width / WIDE_MAX_STATS_PER_ROW < MIN_STAT_COLUMN_WIDTH);
     };
 
-    const hasNarrowColumns = isNarrowScreen || isTooNarrowForWideRows;
-    const rows = getStatRows({totals, cards, shouldUseNarrowLayout: isNarrowScreen, isTooNarrowForWideRows});
+    const hasNarrowColumns = isNarrowScreen || !!isTooNarrowForWideRows;
+    const rows = getStatRows({totals, cards, shouldUseNarrowLayout: isNarrowScreen, isTooNarrowForWideRows: !!isTooNarrowForWideRows});
+    // Until the width is known, a wide layout could paint three per row and then jump to two, so it stays hidden.
+    const isWaitingForWidth = !isNarrowScreen && isTooNarrowForWideRows === undefined;
     const columnCount = hasNarrowColumns ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
 
     // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header.
@@ -41,7 +44,7 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
     return (
         <SpendStatGridContext.Provider value={{hasNarrowColumns}}>
             <View
-                style={styles.mhn3}
+                style={[styles.mhn3, isWaitingForWidth && styles.opacity0]}
                 onLayout={updateRowWidth}
             >
                 {rows.map((row) => (

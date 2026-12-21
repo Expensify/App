@@ -1,6 +1,6 @@
 /**
  * Home's spend slot: a "Reimbursements" section for money the member is out of pocket for, followed by a
- * "Company spend" section for company card spend. Both read one shared data hook, so they render together.
+ * "Company cards" section for company card spend. Both read one shared data hook, so they render together.
  */
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
@@ -12,6 +12,7 @@ import React from 'react';
 import type {YourSpendRowState} from './useYourSpendData';
 
 import CardStat from './CardStat';
+import CombinedSpendSection from './CombinedSpendSection';
 import {SPEND_SECTION_CARD_LIMIT} from './const';
 import {buildCardsViewAllQuery} from './queries';
 import SpendSectionContainer from './SpendSectionContainer';
@@ -73,27 +74,46 @@ function YourSpendSection() {
             />
         ));
 
+    const personalCardStats = renderCardStats(personalCardRows);
+    const companyCardStats = renderCardStats(companyCardRows);
+    const reimbursementStats = [...totalStats, ...personalCardStats];
+    const [reimbursementsStat] = reimbursementStats;
+    const [companyCardStat] = companyCardStats;
+
+    // One stat on each side would leave two mostly empty cards, so they share one.
+    if (reimbursementStats.length === 1 && companyCardStats.length === 1 && reimbursementsStat && companyCardStat) {
+        return (
+            <CombinedSpendSection
+                reimbursementsTitle={translate('homePage.yourSpend.reimbursementsTitle')}
+                companyTitle={translate('homePage.yourSpend.companySpendTitle')}
+                stats={[reimbursementsStat, companyCardStat]}
+            />
+        );
+    }
+
     return (
         <>
             {isReimbursementsVisible && (
                 <SpendSectionContainer
                     testID="reimbursements-section"
                     title={translate('homePage.yourSpend.reimbursementsTitle')}
-                    viewAllQuery={
+                    viewAll={
                         personalCardRows.length > SPEND_SECTION_CARD_LIMIT
-                            ? buildCardsViewAllQuery(
-                                  accountID,
-                                  personalCardRows.map((cardRow) => cardRow.cardID),
-                                  true,
-                              )
+                            ? {
+                                  query: buildCardsViewAllQuery(
+                                      accountID,
+                                      personalCardRows.map((cardRow) => cardRow.cardID),
+                                      true,
+                                  ),
+                                  menuSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU,
+                                  viewAllSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU_VIEW_ALL,
+                              }
                             : undefined
                     }
-                    menuSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU}
-                    viewAllSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU_VIEW_ALL}
                 >
                     <SpendStatGrid
                         totals={totalStats}
-                        cards={renderCardStats(personalCardRows)}
+                        cards={personalCardStats}
                     />
                 </SpendSectionContainer>
             )}
@@ -101,19 +121,21 @@ function YourSpendSection() {
                 <SpendSectionContainer
                     testID="company-spend-section"
                     title={translate('homePage.yourSpend.companySpendTitle')}
-                    viewAllQuery={
+                    viewAll={
                         companyCardRows.length > SPEND_SECTION_CARD_LIMIT
-                            ? buildCardsViewAllQuery(
-                                  accountID,
-                                  companyCardRows.map((cardRow) => cardRow.cardID),
-                                  false,
-                              )
+                            ? {
+                                  query: buildCardsViewAllQuery(
+                                      accountID,
+                                      companyCardRows.map((cardRow) => cardRow.cardID),
+                                      false,
+                                  ),
+                                  menuSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.COMPANY_SPEND_OVERFLOW_MENU,
+                                  viewAllSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.COMPANY_SPEND_OVERFLOW_MENU_VIEW_ALL,
+                              }
                             : undefined
                     }
-                    menuSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.COMPANY_SPEND_OVERFLOW_MENU}
-                    viewAllSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.COMPANY_SPEND_OVERFLOW_MENU_VIEW_ALL}
                 >
-                    <SpendStatGrid cards={renderCardStats(companyCardRows)} />
+                    <SpendStatGrid cards={companyCardStats} />
                 </SpendSectionContainer>
             )}
         </>

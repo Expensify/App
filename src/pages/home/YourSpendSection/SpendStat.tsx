@@ -25,9 +25,6 @@ import {View} from 'react-native';
 
 const SKELETON_LABEL_WIDTH = 100;
 const SKELETON_AMOUNT_WIDTH = 80;
-// Matches the `gap1` between the label and the amount.
-const LABEL_AMOUNT_GAP = 4;
-const SKELETON_HEIGHT = variables.lineHeightNormal + LABEL_AMOUNT_GAP + variables.lineHeightSizeH2;
 
 type SpendStatRootProps = WithRequiredSentryLabel & {
     accessibilityLabel: string;
@@ -91,7 +88,8 @@ function SpendStatLabel({text, children}: SpendStatLabelProps) {
 }
 
 type SpendStatAmountProps = {
-    text: string;
+    /** Nothing renders without it, e.g. when the snapshot carries no amount */
+    text: string | undefined;
 
     /** Greys the amount when a queued offline change may have made it stale */
     isStale?: boolean;
@@ -102,6 +100,10 @@ type SpendStatAmountProps = {
 
 function SpendStatAmount({text, isStale = false, children}: SpendStatAmountProps) {
     const styles = useThemeStyles();
+
+    if (text === undefined) {
+        return null;
+    }
 
     // The amount never shrinks, so the bar after it gives up its width first in a narrow cell.
     return (
@@ -125,6 +127,8 @@ type SpendStatSkeletonProps = {
 /** Shown in place of a stat while its amount loads, sized like a label above an amount */
 function SpendStatSkeleton({testID}: SpendStatSkeletonProps) {
     const styles = useThemeStyles();
+    // The same gap Root puts between the label and the amount
+    const labelAmountGap = styles.gap1.gap;
 
     return (
         <View
@@ -133,7 +137,7 @@ function SpendStatSkeleton({testID}: SpendStatSkeletonProps) {
         >
             <ItemListSkeletonView
                 fixedNumItems={1}
-                itemViewHeight={SKELETON_HEIGHT}
+                itemViewHeight={variables.lineHeightNormal + labelAmountGap + variables.lineHeightSizeH2}
                 shouldAnimate
                 renderSkeletonItem={() => (
                     <>
@@ -143,7 +147,7 @@ function SpendStatSkeleton({testID}: SpendStatSkeletonProps) {
                             height={BAR_HEIGHT}
                         />
                         <Skeleton.Rect
-                            y={variables.lineHeightNormal + LABEL_AMOUNT_GAP + (variables.lineHeightSizeH2 - BAR_HEIGHT) / 2}
+                            y={variables.lineHeightNormal + labelAmountGap + (variables.lineHeightSizeH2 - BAR_HEIGHT) / 2}
                             width={SKELETON_AMOUNT_WIDTH}
                             height={BAR_HEIGHT}
                         />

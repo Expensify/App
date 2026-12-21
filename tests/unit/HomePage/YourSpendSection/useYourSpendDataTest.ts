@@ -68,8 +68,7 @@ const CARD_QUERY_2 = `type:expense from:${ACCOUNT_ID} cardID:${CARD_ID_2}`;
 const THIRD_PARTY_QUERY_1 = `type:expense from:${ACCOUNT_ID} cardID:${THIRD_PARTY_CARD_ID_1}`;
 const THIRD_PARTY_QUERY_2 = `type:expense from:${ACCOUNT_ID} cardID:${THIRD_PARTY_CARD_ID_2}`;
 
-const CARD_GROUP_QUERY = buildCardGroupQuery(ACCOUNT_ID, false);
-const REIMBURSABLE_CARD_GROUP_QUERY = buildCardGroupQuery(ACCOUNT_ID, true);
+const CARD_GROUP_QUERY = buildCardGroupQuery(ACCOUNT_ID);
 
 // Module mocks
 
@@ -211,12 +210,12 @@ function setupPaymentSnapshot(results: SearchResults | undefined) {
     onyxData[`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`] = results;
 }
 
-type CardGroupFixture = {cardID: number; count: number; total?: number; currency?: string};
+type CardGroupFixture = {cardID: number; count: number; total?: number; reimbursableTotal?: number; currency?: string};
 
-function setupCardGroups(groups: CardGroupFixture[], searchOverrides: Partial<SearchResults['search']> = {}, query = CARD_GROUP_QUERY) {
-    const hash = buildSearchQueryJSON(query)?.hash;
+function setupCardGroups(groups: CardGroupFixture[], searchOverrides: Partial<SearchResults['search']> = {}) {
+    const hash = buildSearchQueryJSON(CARD_GROUP_QUERY)?.hash;
     const data: SearchResults['data'] = {};
-    for (const {cardID, count, total, currency} of groups) {
+    for (const {cardID, count, total, reimbursableTotal, currency} of groups) {
         if (!count) {
             continue;
         }
@@ -225,6 +224,7 @@ function setupCardGroups(groups: CardGroupFixture[], searchOverrides: Partial<Se
             cardID,
             count,
             total: total ?? 0,
+            reimbursableTotal,
             currency: currency ?? CONST.CURRENCY.USD,
             bank: 'Visa',
             cardName: 'card',
@@ -557,7 +557,7 @@ describe('useYourSpendData — query builder integration', () => {
     it('builds a personal card`s tap-through query over reimbursable spend only', () => {
         // Given a personal third-party card, which renders under Reimbursements
         mockedGetDisplayableThirdPartyCards.mockReturnValue(makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1, fundID: '0'}]));
-        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 1, total: 300}], {}, REIMBURSABLE_CARD_GROUP_QUERY);
+        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 1, total: 300, reimbursableTotal: 300}]);
 
         // When the hook renders
         renderHook(() => useYourSpendData());
@@ -697,8 +697,7 @@ describe('useYourSpendData — third-party cardRows', () => {
     it('counts only reimbursable spend on a personal card', () => {
         // Given a personal card whose reimbursable spend is lower than its full spend
         mockedGetDisplayableThirdPartyCards.mockReturnValue(makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1, fundID: '0'}]));
-        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900}]);
-        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 1, total: 300}], {}, REIMBURSABLE_CARD_GROUP_QUERY);
+        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900, reimbursableTotal: 300}]);
 
         // When the hook renders
         const {result} = renderHook(() => useYourSpendData());
@@ -711,8 +710,7 @@ describe('useYourSpendData — third-party cardRows', () => {
     it('hides a personal card with no reimbursable spend', () => {
         // Given a personal card whose spend is all non-reimbursable
         mockedGetDisplayableThirdPartyCards.mockReturnValue(makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1, fundID: '0'}]));
-        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900}]);
-        setupCardGroups([], {}, REIMBURSABLE_CARD_GROUP_QUERY);
+        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900, reimbursableTotal: 0}]);
 
         // When the hook renders
         const {result} = renderHook(() => useYourSpendData());
@@ -721,11 +719,47 @@ describe('useYourSpendData — third-party cardRows', () => {
         expect(result.current.cardRows).toHaveLength(0);
     });
 
+    it('hides a personal card when the answer has no reimbursable breakdown', () => {
+        // Given a personal card whose group comes from an answer that predates the per-group breakdowns
+        mockedGetDisplayableThirdPartyCards.mockReturnValue(makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1, fundID: '0'}]));
+        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900}]);
+
+        // When the hook renders
+        const {result} = renderHook(() => useYourSpendData());
+
+        // Then no row renders, since its full spend would overstate what the member gets paid back
+        expect(result.current.cardRows).toHaveLength(0);
+    });
+
+    it('feeds personal and company cards from one search', () => {
+        // Given a personal card and a company card, and no paid group workspace, so no approval or payment search fires
+        mockedIsPaidGroupPolicy.mockReturnValue(false);
+        mockedGetDisplayableThirdPartyCards.mockReturnValue(
+            makeThirdPartyCards([
+                {cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1, fundID: '0'},
+                {cardID: THIRD_PARTY_CARD_ID_2, lastFourPAN: THIRD_PARTY_LAST_FOUR_2},
+            ]),
+        );
+        setupCardGroups([
+            {cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900, reimbursableTotal: 300},
+            {cardID: THIRD_PARTY_CARD_ID_2, count: 2, total: 500, reimbursableTotal: 100},
+        ]);
+
+        // When the hook renders
+        const {result} = renderHook(() => useYourSpendData());
+
+        // Then a single grouped request gives the personal card its reimbursable spend and the company card its full spend
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(result.current.cardRows).toEqual([
+            expect.objectContaining({cardID: THIRD_PARTY_CARD_ID_2, total: 500, isReimbursement: false}),
+            expect.objectContaining({cardID: THIRD_PARTY_CARD_ID_1, total: 300, isReimbursement: true}),
+        ]);
+    });
+
     it('keeps counting all spend on a company card', () => {
         // Given a company feed card with both reimbursable and non-reimbursable spend
         mockedGetDisplayableThirdPartyCards.mockReturnValue(makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1}]));
-        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900}]);
-        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 1, total: 300}], {}, REIMBURSABLE_CARD_GROUP_QUERY);
+        setupCardGroups([{cardID: THIRD_PARTY_CARD_ID_1, count: 3, total: 900, reimbursableTotal: 300}]);
 
         // When the hook renders
         const {result} = renderHook(() => useYourSpendData());
@@ -1052,17 +1086,15 @@ describe('useYourSpendData — refires search when a relevant report state chang
         expect(cardGroupSearchCallCount()).toBe(before);
     });
 
-    it('searches only reimbursable card spend when every card is personal', () => {
+    it('fetches card totals once when every card is personal', () => {
         // Given the user's only card is a personal one
         mockedGetDisplayableThirdPartyCards.mockReturnValue(makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1, fundID: '0'}]));
 
         // When Home renders
         renderHook(() => useYourSpendData());
 
-        // Then it fetches the reimbursable card totals and skips the company card totals nobody would see
-        const reimbursableHash = buildSearchQueryJSON(REIMBURSABLE_CARD_GROUP_QUERY)?.hash;
-        expect(mockedSearch.mock.calls.filter((call) => call.at(0)?.queryJSON?.hash === reimbursableHash)).toHaveLength(1);
-        expect(cardGroupSearchCallCount()).toBe(0);
+        // Then the one grouped search runs, since its reimbursable breakdown is what the personal card shows
+        expect(cardGroupSearchCallCount()).toBe(1);
     });
 
     it('refires the approval search when an expense on an outstanding report changes', () => {

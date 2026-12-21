@@ -282,8 +282,8 @@ describe('YourSpendSection - Reimbursements', () => {
     });
 
     it('puts personal cards in Reimbursements and never in Company spend', () => {
-        // Given a personal card and a company card with spend
-        mockHook({cardRows: [companyCardRow(), personalCardRow()]});
+        // Given a personal card and two company cards with spend, so the sections get their own cards
+        mockHook({cardRows: [companyCardRow(), companyCardRow({cardID: 902}), personalCardRow()]});
 
         // When the sections render
         render(<YourSpendSection />);
@@ -479,5 +479,76 @@ describe('YourSpendSection - Company spend', () => {
 
         // Then it renders nothing
         expect(toJSON()).toBeNull();
+    });
+});
+
+describe('YourSpendSection - Combined card', () => {
+    afterEach(() => {
+        // A test that switches to the narrow layout must not leave it on for the next one, even if it fails.
+        const responsiveLayout = jest.mocked(useResponsiveLayout);
+        responsiveLayout.mockReturnValue({...responsiveLayout(), shouldUseNarrowLayout: false, isSmallScreenWidth: false});
+    });
+
+    it('puts a single reimbursement total and a single company card in one card', () => {
+        // Given one reimbursement total and one company card, which would leave two mostly empty cards
+        mockHook({approvalRowState: YOUR_SPEND_ROW_STATE.READY, approvalTotals: {total: 18640, currency: 'USD'}, cardRows: [expensifyCardRow()]});
+
+        // When the slot renders
+        render(<YourSpendSection />);
+
+        // Then both stats share one card that keeps both titles
+        const section = screen.getByTestId('combined-spend-section');
+        expect(within(section).getByText('homePage.yourSpend.reimbursementsTitle')).toBeOnTheScreen();
+        expect(within(section).getByText('homePage.yourSpend.companySpendTitle')).toBeOnTheScreen();
+        expect(within(section).getByTestId('your-spend-approval-row')).toBeOnTheScreen();
+        expect(within(section).getByTestId('your-spend-card-row-1')).toBeOnTheScreen();
+        expect(screen.queryByTestId('reimbursements-section')).toBeNull();
+        expect(screen.queryByTestId('company-spend-section')).toBeNull();
+    });
+
+    it('combines a single personal card with a single company card', () => {
+        // Given a personal card as the only reimbursement stat and one company card
+        mockHook({cardRows: [companyCardRow(), personalCardRow()]});
+
+        // When the slot renders
+        render(<YourSpendSection />);
+
+        // Then the personal card still shows, next to the company card in the shared card
+        const section = screen.getByTestId('combined-spend-section');
+        expect(within(section).getByTestId('your-spend-card-row-501')).toBeOnTheScreen();
+        expect(within(section).getByTestId('your-spend-card-row-901')).toBeOnTheScreen();
+    });
+
+    it('uses the short card label in the combined card on narrow layouts', () => {
+        // Given a narrow layout, where each column gets half of a phone's width
+        const responsiveLayout = jest.mocked(useResponsiveLayout);
+        responsiveLayout.mockReturnValue({...responsiveLayout(), shouldUseNarrowLayout: true, isSmallScreenWidth: true});
+        mockHook({approvalRowState: YOUR_SPEND_ROW_STATE.READY, approvalTotals: {total: 18640, currency: 'USD'}, cardRows: [expensifyCardRow()]});
+
+        // When the slot renders
+        render(<YourSpendSection />);
+
+        // Then the stats still share one card, and the Expensify Card drops "Expensify" so its last four digits fit the column
+        const section = screen.getByTestId('combined-spend-section');
+        expect(within(within(section).getByTestId('your-spend-card-row-1')).getByText('homePage.yourSpend.card')).toBeOnTheScreen();
+    });
+
+    it('keeps separate cards when either side has more than one stat', () => {
+        // Given two reimbursement totals and one company card
+        mockHook({
+            approvalRowState: YOUR_SPEND_ROW_STATE.READY,
+            approvalTotals: {total: 18640, currency: 'USD'},
+            paymentRowState: YOUR_SPEND_ROW_STATE.READY,
+            paymentTotals: {total: 100, currency: 'USD'},
+            cardRows: [companyCardRow()],
+        });
+
+        // When the slot renders
+        render(<YourSpendSection />);
+
+        // Then each section keeps its own card, as the side-by-side columns only fit one stat each
+        expect(screen.queryByTestId('combined-spend-section')).toBeNull();
+        expect(screen.getByTestId('reimbursements-section')).toBeOnTheScreen();
+        expect(screen.getByTestId('company-spend-section')).toBeOnTheScreen();
     });
 });

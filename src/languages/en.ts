@@ -1297,7 +1297,7 @@ const translations = {
         },
         yourSpend: {
             reimbursementsTitle: 'Reimbursements',
-            companySpendTitle: 'Company spend',
+            companySpendTitle: 'Company cards',
             awaitingApproval: 'Awaiting approval',
             repaidLast30Days: 'Repaid last 30 days',
             expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Card • ${lastFour}`,

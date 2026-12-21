@@ -51,12 +51,10 @@ function TotalStat({id, state, totals, label, isStale, query, sentryLabel}: Tota
             onPress={() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}))}
         >
             <SpendStat.Label text={label} />
-            {amount !== undefined && (
-                <SpendStat.Amount
-                    text={amount}
-                    isStale={isStale}
-                />
-            )}
+            <SpendStat.Amount
+                text={amount}
+                isStale={isStale}
+            />
         </SpendStat.Root>
     );
 }

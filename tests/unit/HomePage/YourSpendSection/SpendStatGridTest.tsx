@@ -66,4 +66,19 @@ describe('SpendStatGrid', () => {
         // Then the third card moves to its own row so no amount runs into the next one
         expect(getRowTexts()).toEqual([['c1', 'c2'], ['c3']]);
     });
+
+    it('stays hidden on a wide screen until it knows its width', () => {
+        // Given three cards on a wide screen, where the row size depends on the measured width
+        const grid = renderThreeCards();
+
+        // When nothing has been measured yet, as on web before the first layout event
+        // Then the grid is invisible, so it never paints three per row and then jumps to two
+        expect(grid).toHaveStyle({opacity: 0});
+
+        // When the width arrives
+        fireEvent(grid, 'layout', {nativeEvent: {layout: {width: 272, height: 100, x: 0, y: 0}}});
+
+        // Then the grid shows, already in its final layout
+        expect(grid).not.toHaveStyle({opacity: 0});
+    });
 });

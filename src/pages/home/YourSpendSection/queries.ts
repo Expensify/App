@@ -53,11 +53,12 @@ function buildRecentCardTransactionsQuery(accountID: number, cardID: number, isR
     return buildCardsViewAllQuery(accountID, [cardID], isReimbursableOnly);
 }
 
-function buildCardGroupQuery(accountID: number, isReimbursableOnly: boolean): string {
+// Not filtered to reimbursable spend: each card group also carries its `reimbursableTotal`, so this one search feeds
+// both the company cards and the personal cards.
+function buildCardGroupQuery(accountID: number): string {
     return buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
         from: [String(accountID)],
-        ...getReimbursableFilter(isReimbursableOnly),
         [FILTER_KEYS.DATE_AFTER]: get30DaysAgoDateString(),
         groupBy: CONST.SEARCH.GROUP_BY.CARD,
     });
