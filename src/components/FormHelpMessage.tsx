@@ -9,9 +9,12 @@ import type {FSClass} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import Parser from '@libs/Parser';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 
 import type {StyleProp, TextStyle, ViewProps, ViewStyle} from 'react-native';
+import type {ValueOf} from 'type-fest';
 
 import isEmpty from 'lodash/isEmpty';
 import React, {useContext} from 'react';
@@ -22,6 +25,8 @@ import FSClassView from './FSClassView';
 import Icon from './Icon';
 import RenderHTML from './RenderHTML';
 import Text from './Text';
+
+type FormHelpMessageSize = ValueOf<typeof CONST.FORM_HELP_MESSAGE_SIZE>;
 
 type FormHelpMessageProps = {
     /** Error or hint text. Ignored when children is not empty */
@@ -61,6 +66,9 @@ type FormHelpMessageProps = {
 
     /** FullStory class of the message, for one that repeats personal data. Readable by default, since most messages are text we write. */
     forwardedFSClass?: FSClass;
+
+    /** Size of the error dot and its gap to the text. `compact` is the small dot of expense rows, for a screen that lists several errors close together */
+    size?: FormHelpMessageSize;
 };
 
 function FormHelpMessage({
@@ -76,6 +84,7 @@ function FormHelpMessage({
     nativeID,
     shouldReannounceOnSubmit = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.UNMASK,
+    size = CONST.FORM_HELP_MESSAGE_SIZE.DEFAULT,
 }: FormHelpMessageProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -83,6 +92,8 @@ function FormHelpMessage({
     const {getErrorAnnouncementKey} = useContext(FormContext);
     const errorAnnouncementKey = getErrorAnnouncementKey();
     const isMasked = useIsFSMasked(forwardedFSClass);
+    const isCompact = size === CONST.FORM_HELP_MESSAGE_SIZE.COMPACT;
+    const dotSize = isCompact ? variables.iconSizeExtraSmall : variables.iconSizeNormal;
 
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const shouldAnnounceError = isError && typeof message === 'string' && !!message && !shouldRenderMessageAsHTML && children == null;
@@ -152,6 +163,8 @@ function FormHelpMessage({
                     <Icon
                         src={icons.DotIndicator}
                         fill={theme.danger}
+                        width={dotSize}
+                        height={dotSize}
                     />
                 </View>
             )}
@@ -163,7 +176,7 @@ function FormHelpMessage({
                     additionalStyles={[styles.mr1]}
                 />
             )}
-            <View style={[styles.flex1, isError && shouldShowRedDotIndicator ? styles.ml2 : {}]}>
+            <View style={[styles.flex1, isError && shouldShowRedDotIndicator && (isCompact ? styles.ml1 : styles.ml2)]}>
                 {children ??
                     (shouldRenderMessageAsHTML ? (
                         <RenderHTML html={HTMLMessage} />
@@ -205,3 +218,4 @@ function FormHelpMessage({
 }
 
 export default FormHelpMessage;
+export type {FormHelpMessageSize};

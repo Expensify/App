@@ -69,6 +69,7 @@ function AmountFix({fix, data, draft, onDraftChange, onInputFocus}: ViolationFix
                     decimals={decimals}
                     allowNegative={isFromExpenseReport}
                     errorText={draft.amount === undefined && !draft.reason?.trim() ? messages.join('\n') : undefined}
+                    errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     onInputChange={saveAmount}
                 >
                     <AmountFormField.Input

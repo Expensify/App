@@ -61,6 +61,7 @@ function CategoryFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                     value={category}
                     numberOfLinesValue={2}
                     errorText={errorText}
+                    errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     onPress={confirmCategoryDelete}
                     sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.CATEGORY_FIELD}
                 />
@@ -75,6 +76,7 @@ function CategoryFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                 value={category}
                 numberOfLinesValue={2}
                 errorText={errorText}
+                errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                 shouldOpenInDropdown
                 listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                 renderDropdown={({onClose, ...popoverProps}) => (

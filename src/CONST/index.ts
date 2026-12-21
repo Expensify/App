@@ -6655,6 +6655,11 @@ const CONST = {
         SMALL: 'small',
     },
 
+    FORM_HELP_MESSAGE_SIZE: {
+        DEFAULT: 'default',
+        COMPACT: 'compact',
+    },
+
     QR_CODE_SIZE: {
         APP_DOWNLOAD_LINKS: 172,
     },

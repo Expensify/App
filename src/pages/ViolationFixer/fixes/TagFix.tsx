@@ -74,6 +74,7 @@ function TagFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                     value={value}
                     numberOfLinesValue={2}
                     errorText={errorText}
+                    errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     onPress={confirmTagDelete}
                     sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.TAG_FIELD}
                 />
@@ -88,6 +89,7 @@ function TagFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                 value={value}
                 numberOfLinesValue={2}
                 errorText={errorText}
+                errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                 shouldOpenInDropdown
                 listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                 renderDropdown={({onClose, ...popoverProps}) => (

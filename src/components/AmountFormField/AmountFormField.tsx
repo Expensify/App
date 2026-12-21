@@ -7,7 +7,7 @@ import type {AmountFormFieldProps} from './types';
 
 import {AmountFormFieldActionsContext, AmountFormFieldStateContext} from './context';
 
-function AmountFormField({value = '', onInputChange, allowNegative = false, decimals = 0, maxLength, errorText, ref, children}: AmountFormFieldProps) {
+function AmountFormField({value = '', onInputChange, allowNegative = false, decimals = 0, maxLength, errorText, errorSize, ref, children}: AmountFormFieldProps) {
     const controller = useAmountEditingController({value, onInputChange, allowNegative, decimals, maxLength});
 
     useImperativeHandle(ref, () => ({
@@ -22,6 +22,7 @@ function AmountFormField({value = '', onInputChange, allowNegative = false, deci
         selection: controller.selection,
         allowNegative,
         errorText,
+        errorSize,
     };
 
     const toggleSign = () => {

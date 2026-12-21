@@ -34,6 +34,7 @@ function DatePicker({
     defaultValue,
     disabled,
     errorText,
+    errorSize,
     inputID,
     label,
     minDate,
@@ -253,6 +254,7 @@ function DatePicker({
                     placeholder={placeholder ?? translate('common.dateFormat')}
                     hint={hint}
                     errorText={errorText}
+                    errorSize={errorSize}
                     inputStyle={styles.pointerEventsNone}
                     disabled={disabled}
                     hideFocusedState={shouldDismissKeyboardBeforeShow}

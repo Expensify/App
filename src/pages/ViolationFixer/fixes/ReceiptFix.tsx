@@ -30,7 +30,7 @@ function ReceiptFix({fix, data}: ViolationFixProps) {
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.mh4, styles.mv2, styles.gap3]}>
             <ViolationMessageList
                 messages={messages}
-                style={styles.flex1}
+                style={[styles.flex1, styles.mt0, styles.mb0]}
             />
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}

@@ -71,6 +71,7 @@ function TaxFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                     name={translate('iou.taxRate')}
                     value={taxRateName}
                     errorText={errorText}
+                    errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     onPress={confirmTaxDelete}
                     sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.TAX_FIELD}
                 />
@@ -84,6 +85,7 @@ function TaxFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                 name={translate('iou.taxRate')}
                 value={taxRateName}
                 errorText={errorText}
+                errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                 shouldOpenInDropdown
                 listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                 renderDropdown={({onClose, ...popoverProps}) => (

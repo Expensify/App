@@ -34,6 +34,7 @@ function DescriptionFix({fix, data, draft, onDraftChange, onInputFocus}: Violati
                     label={translate('common.description')}
                     accessibilityLabel={translate('common.description')}
                     errorText={description.trim() ? undefined : messages.join('\n')}
+                    errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     autoGrowHeight
                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                     type="markdown"

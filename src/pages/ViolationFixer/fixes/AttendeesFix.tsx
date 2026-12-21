@@ -55,6 +55,7 @@ function AttendeesFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                     value={attendeeNames}
                     numberOfLinesValue={2}
                     errorText={isFixed ? undefined : messages.join('\n')}
+                    errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                     shouldOpenInDropdown
                     listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                     renderDropdown={({onClose, ...popoverProps}) => (

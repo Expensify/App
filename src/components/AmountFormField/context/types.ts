@@ -1,4 +1,5 @@
 import type {AmountEditingKeyPressEvent, AmountEditingSelection} from '@components/AmountEditingController/types';
+import type {FormHelpMessageSize} from '@components/FormHelpMessage';
 
 type AmountFormFieldStateContextValue = {
     /** Canonical signed value owned by the root. */
@@ -14,6 +15,9 @@ type AmountFormFieldStateContextValue = {
 
     /** Error supplied by FormProvider and rendered by the text input. */
     errorText?: string;
+
+    /** Size of the dot before `errorText` */
+    errorSize?: FormHelpMessageSize;
 };
 
 type AmountFormFieldActionsContextValue = {

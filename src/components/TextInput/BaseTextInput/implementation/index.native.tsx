@@ -52,6 +52,7 @@ function BaseTextInput({
     defaultValue = undefined,
     placeholder = '',
     errorText = '',
+    errorSize,
     iconLeft = null,
     icon = null,
     textInputContainerStyles,
@@ -542,6 +543,7 @@ function BaseTextInput({
                 {!!inputHelpText && (
                     <FormHelpMessage
                         isError={!!errorText}
+                        size={errorSize}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
                     />

@@ -1,3 +1,4 @@
+import type {FormHelpMessageSize} from '@components/FormHelpMessage';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
@@ -27,6 +28,9 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
 
         placeholder?: string;
         errorText?: string;
+
+        /** Size of the dot before `errorText`. `compact` is the small dot of expense rows, for a screen that lists several errors close together */
+        errorSize?: FormHelpMessageSize;
 
         /** Icon to display in right side of text input */
         icon?: IconAsset | null;

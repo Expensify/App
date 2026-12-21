@@ -39,6 +39,7 @@ function DateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
                 maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
                 onInputChange={(created) => onDraftChange({created})}
                 errorText={draft.created === undefined ? messages.join('\n') : undefined}
+                errorSize={CONST.FORM_HELP_MESSAGE_SIZE.COMPACT}
                 shouldDeferShowUntilPositioned
                 sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.DATE_FIELD}
             />
