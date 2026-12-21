@@ -70,8 +70,11 @@ function OdooBankJournalSelector({policy, settingName, displayName, title, descr
     const selectedJournalID = odooConfig?.sync?.[settingName];
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID) : undefined;
 
-    const data: JournalListItem[] = (policy?.connections?.odoo?.data?.journals ?? [])
-        .filter((journal) => journal.type === CONST.ODOO_JOURNAL_TYPE.BANK && (!currency || journal.currency === currency))
+    const odooData = policy?.connections?.odoo?.data;
+    const companyCurrency = odooData?.subsidiaries?.find((subsidiary) => subsidiary.id === odooConfig?.subsidiaryID)?.currency;
+
+    const data: JournalListItem[] = (odooData?.journals ?? [])
+        .filter((journal) => journal.type === CONST.ODOO_JOURNAL_TYPE.BANK && (!currency || (journal.currency ?? companyCurrency) === currency))
         .map((journal) => ({
             value: journal.id,
             text: journal.name,

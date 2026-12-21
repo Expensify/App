@@ -34,12 +34,17 @@ function createJournal(id: string, name: string, type: string, currency: string 
     return {id, name, code: id, type, currency};
 }
 
-function renderSelector(journals: OdooJournal[], onSelectJournal = jest.fn(), billPaymentJournalID?: string, currency?: string) {
+function renderSelector(journals: OdooJournal[], onSelectJournal = jest.fn(), billPaymentJournalID?: string, currency?: string, companyCurrency: string = CONST.CURRENCY.USD) {
     const policy: Policy = {
         ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
         id: POLICY_ID,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The picker only reads the journals and the selected journal, so the rest of the connection config is left out.
-        connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {sync: {billPaymentJournalID}}, data: {journals}}} as Policy['connections'],
+        connections: {
+            [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                config: {subsidiaryID: '1', sync: {billPaymentJournalID}},
+                data: {journals, subsidiaries: [{id: '1', name: 'Company', currency: companyCurrency}]},
+            },
+        } as Policy['connections'],
     };
     render(
         <OdooBankJournalSelector
@@ -89,6 +94,20 @@ describe('OdooBankJournalSelector', () => {
 
         // Then only the USD journal is offered, because settlements are paid in USD
         expect(mockListedJournals).toEqual([{value: '1', text: 'USD Bank', isSelected: false}]);
+    });
+
+    it('treats a journal without a currency as being in the selected company currency', () => {
+        // Given a bank journal sent without a currency, which Odoo does for journals in the company currency
+        const journals: OdooJournal[] = [{id: '1', name: 'Company Bank', code: '1', type: CONST.ODOO_JOURNAL_TYPE.BANK}];
+
+        // When a USD settlement picker is opened for a USD company, and then for a EUR company
+        renderSelector(journals, jest.fn(), undefined, CONST.CURRENCY.USD);
+        const listedForUSDCompany = mockListedJournals;
+        renderSelector(journals, jest.fn(), undefined, CONST.CURRENCY.USD, CONST.CURRENCY.EUR);
+
+        // Then the journal is offered only for the USD company, because its currency comes from the company
+        expect(listedForUSDCompany).toEqual([{value: '1', text: 'Company Bank', isSelected: false}]);
+        expect(mockListedJournals).toEqual([]);
     });
 
     it('lists bank journals in every currency when no currency is given', () => {

@@ -3776,8 +3776,9 @@ type OdooJournal = {
 
     /** Odoo's journal type, such as bank or purchase. The values the Advanced page uses are in `CONST.ODOO_JOURNAL_TYPE`. */
     type: string;
-    /** Currency code of the journal. Odoo leaves it empty for journals in the company currency, so the backend fills in the company currency. */
-    currency: string;
+
+    /** ISO 4217 code of the journal's currency. It's missing for journals in the company currency, so use the selected company's currency then. */
+    currency?: string;
 };
 
 /**
