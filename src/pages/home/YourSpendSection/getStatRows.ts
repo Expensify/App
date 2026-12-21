@@ -1,12 +1,11 @@
 /**
  * Splits the stats of a Home spend section into grid rows, following the design's per-count layouts.
  */
-import {NARROW_STATS_PER_ROW} from './const';
-
-// Wide layout row sizes, indexed by stat count, from the design's per-count table.
-const WIDE_ROW_SIZES: number[][] = [[], [1], [2], [3], [2, 2], [3, 2], [3, 3]];
+import {NARROW_STATS_PER_ROW, WIDE_MAX_STATS_PER_ROW} from './const';
 
 const CARDS_ON_OWN_ROW_COUNT = 3;
+
+const EVEN_SPLIT_STAT_COUNT = 4;
 
 type GetStatRowsParams<T> = {
     /** Reimbursable totals, always laid out before the cards */
@@ -29,16 +28,6 @@ function chunk<T>(items: T[], size: number): T[][] {
     return rows;
 }
 
-function splitBySizes<T>(items: T[], sizes: number[]): T[][] {
-    const rows: T[][] = [];
-    let start = 0;
-    for (const size of sizes) {
-        rows.push(items.slice(start, start + size));
-        start += size;
-    }
-    return rows;
-}
-
 function getStatRows<T>({totals, cards, shouldUseNarrowLayout, isTooNarrowForWideRows = false}: GetStatRowsParams<T>): T[][] {
     // Narrow layouts keep the cards on their own rows so a card never sits next to a total.
     if (shouldUseNarrowLayout) {
@@ -56,11 +45,8 @@ function getStatRows<T>({totals, cards, shouldUseNarrowLayout, isTooNarrowForWid
     }
 
     const stats = [...totals, ...cards];
-    const sizes = WIDE_ROW_SIZES.at(stats.length);
-    if (!sizes) {
-        return chunk(stats, CARDS_ON_OWN_ROW_COUNT);
-    }
-    return splitBySizes(stats, sizes);
+    // Four stats split 2+2 instead of 3+1, as the design asks.
+    return chunk(stats, stats.length === EVEN_SPLIT_STAT_COUNT ? NARROW_STATS_PER_ROW : WIDE_MAX_STATS_PER_ROW);
 }
 
 export default getStatRows;
