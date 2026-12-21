@@ -1,7 +1,7 @@
 import type {GetImageResolution} from '@libs/fileDownload/types';
 
 // Jest resolves the native variant by default, so the web implementation is loaded by its file name
-const getImageResolution = jest.requireActual<{default: GetImageResolution}>('../../src/libs/fileDownload/getImageResolution.ts').default;
+const getImageResolution = jest.requireActual<{default: GetImageResolution}>('../../src/libs/fileDownload/getImageResolution.web.ts').default;
 
 const BLOB_URL = 'blob:http://localhost/image';
 
