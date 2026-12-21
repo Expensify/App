@@ -202,6 +202,8 @@ type GetTrackExpenseInformationParams = {
     shouldDeferAutoSubmit?: boolean;
     existingTransaction?: OnyxEntry<OnyxTypes.Transaction>;
     existingTransactionID?: string;
+    /** The draft at existingTransactionID, or at CONST.IOU.OPTIMISTIC_TRANSACTION_ID without one, used to build the expense when no existing transaction is given. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
     optimisticTransactionID?: string;
     currentReportActionID?: string;
     existingTransactionThreadReportID?: string;
@@ -252,6 +254,9 @@ type DeleteTrackExpenseParams = {
     currentUserEmail: string;
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+
+    /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
+    writeBarrier?: WriteReadyBarrier;
 };
 
 type BuildOnyxDataForTrackExpenseParams = {
@@ -916,6 +921,8 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         shouldDeferAutoSubmit,
         existingTransaction,
         existingTransactionID,
+        // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
+        existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${existingTransactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
         optimisticTransactionID: providedOptimisticTransactionID,
         currentReportActionID,
         existingTransactionThreadReportID,
@@ -1178,8 +1185,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
     // But we'll use the `shouldUseMoneyReport && iouReport` check further instead of `shouldUseMoneyReport` to avoid TS errors.
 
     // STEP 3: Build optimistic receipt and transaction
-    const existingTransactionData =
-        existingTransaction ?? getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${existingTransactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`];
+    const existingTransactionData = existingTransaction ?? existingTransactionDraft;
     const isDistanceRequest = existingTransactionData && isDistanceRequestTransactionUtils(existingTransactionData);
     const isManualDistanceRequest = existingTransactionData && isManualDistanceRequestTransactionUtils(existingTransactionData);
     const isOdometerDistanceRequest = existingTransactionData && isOdometerDistanceRequestTransactionUtils(existingTransactionData);
@@ -1846,7 +1852,6 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         reimbursable,
         created,
         attendees,
-        vendor,
         actionableWhisperReportActionID,
         linkedTrackedExpenseReportAction,
         linkedTrackedExpenseReportID,
@@ -2093,7 +2098,6 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
                       }
                     : {}),
                 shouldDeferAutoSubmit,
-                ...(vendor?.externalID ? {vendorID: vendor.externalID, vendorName: vendor.name ?? ''} : {}),
             };
 
             write = {command: WRITE_COMMANDS.REQUEST_MONEY, parameters, onyxData};
@@ -2595,6 +2599,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         participantParams,
         policyParams: policyData = {},
         existingTransaction,
+        existingTransactionDraft,
         transactionParams: transactionData,
         accountantParams,
         shouldPlaySound = true,
@@ -2750,6 +2755,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         action,
         shouldDeferAutoSubmit,
         existingTransaction,
+        existingTransactionDraft,
         optimisticTransactionID,
         currentReportActionID,
         existingTransactionThreadReportID,
@@ -3229,6 +3235,7 @@ function deleteTrackExpense({
     currentUserEmail,
     policy,
     getCurrencyDecimals,
+    writeBarrier,
 }: DeleteTrackExpenseParams) {
     if (!chatReportID || !transactionID) {
         return;
@@ -3269,6 +3276,7 @@ function deleteTrackExpense({
             currentUserEmail,
             policy,
             getCurrencyDecimals,
+            writeBarrier,
         });
         return urlToNavigateBack;
     }
@@ -3289,7 +3297,7 @@ function deleteTrackExpense({
     });
 
     // STEP 6: Make the API request
-    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData});
+    API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
 
     // STEP 7: Navigate the user depending on which page they are on and which resources were deleted

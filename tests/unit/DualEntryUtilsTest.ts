@@ -146,10 +146,12 @@ describe('DualEntryUtils', () => {
         it('offers only the stream of the currency the UK/EU card program settles in', () => {
             // Given a UK/EU card program that settles in GBP
             const cardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
+            const lowercaseCardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: 'gbp'}});
 
             // When each stream is checked
             // Then only GBP is available, because the program never produces EUR settlements
             expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isDualEntrySettlementStreamAvailable(true, lowercaseCardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
             expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(false);
         });
 

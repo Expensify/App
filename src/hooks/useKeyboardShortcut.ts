@@ -21,7 +21,7 @@ type KeyboardShortcutConfig = {
     /* Should call event.preventDefault after callback? */
     shouldPreventDefault?: boolean;
     /* Do not capture key events targeting excluded nodes (i.e. do not prevent default and let the event bubble) */
-    excludedNodes?: string[];
+    excludedNodes?: readonly string[];
     /* Is keyboard shortcut is already active */
     isActive?: boolean;
     /* Should stop propagation? */
@@ -65,7 +65,7 @@ export default function useKeyboardShortcut(shortcut: Shortcut, callback: (e?: G
             shouldBubble,
             priority,
             shouldPreventDefault,
-            excludedNodes as string[],
+            excludedNodes,
             shouldStopPropagation,
         );
 
