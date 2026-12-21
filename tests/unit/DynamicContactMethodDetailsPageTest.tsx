@@ -131,7 +131,7 @@ describe('DynamicContactMethodDetailsPage', () => {
         });
     }
 
-    function getThrottledForm(sendValidateCode: () => void, resendAvailableAt: number, resendError?: Errors) {
+    function getThrottledForm(sendValidateCode: () => void, resendAvailableAt?: number, resendError?: Errors) {
         return (
             <NavigationContainer>
                 <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
@@ -360,6 +360,27 @@ describe('DynamicContactMethodDetailsPage', () => {
         fireEvent.press(resendLink);
         expect(sendValidateCode).toHaveBeenCalledTimes(1);
         expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).not.toBeNull();
+    });
+
+    it('keeps resend disabled while the server rejects codes requested by another flow', async () => {
+        // Given the server rejected a code requested through ResendValidateCode, like the identity check before adding a contact method
+        await Onyx.merge(ONYXKEYS.VALIDATE_ACTION_CODE, {validateCodeRetryAt: Date.now() + RETRY_DELAY_MS});
+        jest.useFakeTimers();
+
+        // When a form that wasn't given its own retry time opens
+        render(getThrottledForm(jest.fn()));
+        await advanceTime();
+
+        // Then resending stays disabled and explained, because the server limits codes for the whole account
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        expect(screen.getByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeOnTheScreen();
+
+        // When the retry time passes
+        await advanceTime(RETRY_DELAY_MS);
+
+        // Then the user can request a new code again
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(false);
+        expect(screen.queryByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeNull();
     });
 
     it('explains why resend is disabled once the rate limit error is dismissed', async () => {

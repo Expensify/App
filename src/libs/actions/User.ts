@@ -596,6 +596,7 @@ function requestValidateCodeAction(params?: ResendValidateCodeParams) {
             key: ONYXKEYS.VALIDATE_ACTION_CODE,
             value: {
                 isLoading: false,
+                validateCodeRetryAt: null,
                 errorFields: {
                     actionVerified: null,
                 },

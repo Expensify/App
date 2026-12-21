@@ -642,6 +642,18 @@ describe('actions/User', () => {
             });
         });
 
+        it('should clear the server retry time once a code is sent', () => {
+            // When requestValidateCodeAction is called
+            UserActions.requestValidateCodeAction();
+
+            return waitForBatchedUpdates().then(() => {
+                // Then a successful request clears validateCodeRetryAt, so forms stop treating resend as rate limited
+                const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+                const successUpdate = onyxData?.successData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
+                expect(successUpdate?.value).toEqual(expect.objectContaining({validateCodeRetryAt: null}));
+            });
+        });
+
         it('should store the reason atomically with the timestamp when a reasonCode is provided', () => {
             UserActions.requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD});
 
