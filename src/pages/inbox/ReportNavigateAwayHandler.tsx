@@ -117,7 +117,7 @@ function ReportNavigateAwayHandler() {
     });
 
     // Navigation action that reads non-reactive context (concierge params, modal state, etc.)
-    const navigateAwayFromReport = useEffectEvent(async (prevOnyxReportID: string | undefined, prevParentReportID: string | undefined) => {
+    const navigateAwayFromReport = useEffectEvent((prevOnyxReportID: string | undefined, prevParentReportID: string | undefined) => {
         if (isInSidePanel) {
             openSidePanelAwayFromReport(prevParentReportID);
             return;
@@ -159,8 +159,9 @@ function ReportNavigateAwayHandler() {
             if (isMoneyRequestReportPendingDeletion(parentReport)) {
                 return;
             }
-            await Navigation.isNavigationReady();
-            Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(prevParentReportID));
+            Navigation.isNavigationReady().then(() => {
+                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(prevParentReportID));
+            });
             return;
         }
 
