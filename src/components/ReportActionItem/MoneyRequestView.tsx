@@ -13,7 +13,6 @@ import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sect
 import ReportFieldDropdown from '@components/MoneyRequestConfirmationList/sections/ReportFieldDropdown';
 import TaxFieldDropdown from '@components/MoneyRequestConfirmationList/sections/TaxFieldDropdown';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
@@ -45,7 +44,7 @@ import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspac
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import {useReportNames} from '@hooks/useReportAttributes';
@@ -64,7 +63,7 @@ import useViolations from '@hooks/useViolations';
 import {updateMoneyRequestBillable, updateMoneyRequestCategory, updateMoneyRequestReimbursable, updateMoneyRequestTag, updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {openExternalLink} from '@libs/actions/Link';
 import initSplitExpense from '@libs/actions/SplitExpenses';
-import {enrichAndSortAttendees, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
+import {enrichAndSortAttendees, getAttendeeLogins, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import {getBrokenConnectionUrlToFixPersonalCard, getCommercialFeedCardDescription, getCompanyCardDescription} from '@libs/CardUtils';
 import {getCategoryDescriptionHint, getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
@@ -243,7 +242,6 @@ function MoneyRequestView({
     const {convertToDisplayString, getCurrencySymbol, getCurrencyDecimals} = useCurrencyListActions();
     const {getReportRHPActiveRoute} = useActiveRoute();
     const {showConfirmModal} = useConfirmModal();
-    const [loginToAccountIDMap] = useOnyx(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
 
     const {currentSearchResults} = useSearchResultsContext();
 
@@ -314,7 +312,6 @@ function MoneyRequestView({
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const personalDetailsList = usePersonalDetails();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
     const currentUserEmailParam = currentUserPersonalDetails.login ?? '';
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
@@ -375,7 +372,9 @@ function MoneyRequestView({
     const hasRoute = hasRouteTransactionUtils(transactionBackup ?? transaction, isDistanceRequest);
 
     const rawActualAttendees = isFromMergeTransaction && updatedTransaction ? updatedTransaction.comment?.attendees : transactionAttendees;
-    const actualAttendees = enrichAndSortAttendees(rawActualAttendees, loginToAccountIDMap, personalDetailsList, localeCompare);
+    const attendeeLogins = getAttendeeLogins(rawActualAttendees);
+    const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);
+    const actualAttendees = enrichAndSortAttendees(rawActualAttendees, attendeePersonalDetails, localeCompare);
 
     // Use the updated transaction amount in merge flow to have correct positive/negative sign
     const actualAmount = isFromMergeTransaction && updatedTransaction ? updatedTransaction.amount : transactionAmount;
@@ -564,12 +563,6 @@ function MoneyRequestView({
     const category = transactionCategory ?? '';
     const categoryForDisplay = isCategoryMissing(category) ? '' : category;
 
-    // Flags for showing categories and tags
-    // transactionCategory can be an empty string
-
-    const shouldShowCategory =
-        (isPolicyExpenseChat && (categoryForDisplay || hasEnabledOptions(policyCategories ?? {}))) ||
-        (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
     // transactionTag can be an empty string
     const shouldShowTag = (isPolicyExpenseChat || isExpenseUnreported) && (transactionTag || (canEdit && policyHasEnabledTags));
     // Surface a delete confirmation (like tax) when the value is stale and there's nothing valid to select, instead of
@@ -948,6 +941,13 @@ function MoneyRequestView({
     };
 
     const dateError = getErrorForField('date');
+    const categoryError = getErrorForField('category');
+    // Once a report is approved or paid, the submitter can no longer change the category, so an empty Category row is only
+    // offered to a viewer who can still edit it. A saved category or a category error is always shown, so the submitter
+    // still sees a missing-category violation.
+    const shouldShowCategory =
+        (isPolicyExpenseChat && (categoryForDisplay || categoryError || (canEdit && hasEnabledOptions(policyCategories ?? {})))) ||
+        (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
 
     const showTaxRemovalAlert = () => {
         if (!transaction?.transactionID) {
@@ -1667,7 +1667,7 @@ function MoneyRequestView({
                             name={translate('common.category')}
                             value={shouldShowCategoryAnalyzing ? translate('common.analyzing') : decodedCategoryName}
                             numberOfLinesValue={2}
-                            errorText={getErrorForField('category')}
+                            errorText={categoryError}
                             hintText={reservationNightsHintText}
                             onPress={openCategoryPage}
                             copyValue={categoryCopyValue}

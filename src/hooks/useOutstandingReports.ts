@@ -40,7 +40,7 @@ export default function useOutstandingReports(
     selectedPolicyID: string | undefined,
     ownerAccountID: number | undefined,
     isEditing: boolean,
-    reportOwnerLogin?: string,
+    reportOwnerLogin: string | undefined,
 ) {
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
@@ -61,7 +61,16 @@ export default function useOutstandingReports(
 
     if (shouldUseAllPolicies) {
         return eligibleWorkspacePolicyIDs.flatMap((policyID) =>
-            getOutstandingReportsForUser(policyID, ownerAccountID, rules, managersPersonalDetails, reportNameValuePairs, outstandingReportsByPolicyID[policyID] ?? {}, isEditing),
+            getOutstandingReportsForUser(
+                policyID,
+                ownerAccountID,
+                reportOwnerLogin,
+                rules,
+                managersPersonalDetails,
+                reportNameValuePairs,
+                outstandingReportsByPolicyID[policyID] ?? {},
+                isEditing,
+            ),
         );
     }
 
@@ -77,6 +86,7 @@ export default function useOutstandingReports(
     return getOutstandingReportsForUser(
         selectedPolicyID,
         ownerAccountID,
+        reportOwnerLogin,
         rules,
         managersPersonalDetails,
         reportNameValuePairs,
