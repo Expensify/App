@@ -215,7 +215,7 @@ describe('useInviteeGettingStartedItems', () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, firstName: 'Jane'}});
             await Onyx.merge(ONYXKEYS.NVP_LAST_ANDROID_LOGIN, '2026-11-01 10:00:00');
             await waitForBatchedUpdates();
-            useOnyxMock.mockImplementation((key: unknown, ...rest: unknown[]) => (key === ONYXKEYS.COLLECTION.TRANSACTION ? [undefined, {status: 'loading'}] : actualUseOnyx(key, ...rest)));
+            useOnyxMock.mockImplementation((key: unknown, ...rest: unknown[]) => (key === ONYXKEYS.COLLECTION.TRANSACTION ? [undefined] : actualUseOnyx(key, ...rest)));
 
             // When the hook builds the checklist
             const {result} = renderHook(() => useInviteeGettingStartedItems());

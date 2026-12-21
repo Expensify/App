@@ -37,6 +37,7 @@ import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromT
 import getMoreMenuAreaSideInsets from '@libs/Navigation/MoreMenu/getMoreMenuAreaSideInsets';
 import getMoreMenuItems from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import type {MoreMenuItem} from '@libs/Navigation/MoreMenu/getMoreMenuItems';
+import isVerticalBarOnLeft from '@libs/Navigation/MoreMenu/isVerticalBarOnLeft';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import type {ThemeColors} from '@styles/theme/types';
@@ -67,6 +68,12 @@ type MoreMenuPopoverProps = {
     isVisible: boolean;
     onClose: () => void;
 
+    /**
+     * Called when the user picks an entry, in place of onClose, with the function that opens the entry: the menu starts
+     * closing and then calls it. An entry that navigates after a lookup returns a promise that settles once it has navigated
+     */
+    onItemPicked: (openItem: () => Promise<void> | void) => void;
+
     /** How far the card has come in and gone out. The menu runs its entry as it mounts, and the opener runs its exit with the native driver as soon as the menu closes */
     visibility: MoreMenuCardVisibility;
 
@@ -93,7 +100,7 @@ function getMoreMenuRowBackgroundColor(isActive: boolean, isPressed: boolean, th
     return isPressed ? theme.highlightBG : theme.componentBG;
 }
 
-function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, tabBarItemIconWidths}: MoreMenuPopoverProps) {
+function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedTabRouteName, tabBarItemIconWidths}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -127,14 +134,13 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
     });
     const icons = useMemoizedLazyExpensifyIcons(items.map((item) => item.iconName));
 
-    const openItem = (item: MoreMenuItem) => {
+    const openItem = (item: MoreMenuItem): Promise<void> | void => {
         switch (item.id) {
             case MORE_MENU.ITEM.INSIGHTS:
                 navigateToInsights();
                 return;
             case MORE_MENU.ITEM.WORKSPACES:
-                navigateToWorkspaces();
-                return;
+                return navigateToWorkspaces();
             default:
                 openSearchFromTabBar(() => navigateToSection(item.section), isSearchFocused, session);
         }
@@ -170,10 +176,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
     // A pressed entry looks like a hovered row of the wide layout until the press ends.
     const [pressedItemID, setPressedItemID] = useState<MoreMenuItem['id']>();
 
-    const selectItem = (item: MoreMenuItem) => {
-        onClose();
-        openItem(item);
-    };
+    const selectItem = (item: MoreMenuItem) => onItemPicked(() => openItem(item));
 
     useKeyboardShortcut(
         CONST.KEYBOARD_SHORTCUTS.ENTER,
@@ -247,7 +250,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
                 <NativeDrivenAnimated.View
                     style={[
                         styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
-                        styles.moreMenuCardTransformOrigin,
+                        styles.moreMenuCardTransformOrigin(isVerticalBarOnLeft(verticalBarEdge)),
                         styles.flexShrink1,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
                         styles.ph2,
