@@ -1,5 +1,6 @@
 ---
 name: ship-pr
+disable-model-invocation: true
 description: Take finished work in Expensify/App to a PR a human can review without fighting CI or bots. Runs the checks, verifies the change in the running app, gets a fresh-context self-review for the human to triage, opens a PR from your fork (draft by default) with the App template, then babysits it. Use whenever you are asked to open, create, ship, or submit a PR, or when implementation is done and the next step is review.
 ---
 
@@ -91,7 +92,11 @@ gh pr create --repo Expensify/App --base main --head <fork-owner>:<branch> --dra
 
 Media upload with `gh pr create --attach` needs `gh` 2.99+. With an older `gh`, the human drags the step 2 files into the PR in the browser: list their paths in the handoff.
 
-## 5. Babysit
+## 5. Add the e2e-pr-explore paths
+
+Run [e2e-pr-explore](../e2e-pr-explore/SKILL.md) on the PR and add the paths it hands back, without running them, to the end of `### Tests` and `### QA Steps`, each time folded in `<details><summary>Paths from e2e-pr-explore</summary>` between `<!-- e2e-pr-explore -->` and `<!-- /e2e-pr-explore -->`. Only `### Tests` gets the "Why these paths" section. Show the human the new body before you update the PR.
+
+## 6. Babysit
 
 Hand the PR to the [babysit](../babysit/SKILL.md) skill and run it to `READY`. If you opened a draft, babysit again once the human marks it ready, for the claude-review and Codex round that follows.
 

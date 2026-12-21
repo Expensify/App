@@ -120,6 +120,44 @@ describe('ReplaceOptimisticMemberAccountID middleware', () => {
         expect(persistedRequest?.successData).toEqual(successData);
     });
 
+    it("replaces the invitee generated accountID in a queued tag visibility change and in its tags' failureData", async () => {
+        // Given a change to the invitee's Department tags queued from their member page, whose failureData takes Marketing
+        // back from them under the accountID generated when it was made
+        const tagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}policyID` as const;
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_TAGS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: tagsKey,
+                value: {Department: {tags: {Marketing: {visibleTo: {[ADMIN_ACCOUNT_ID]: true, [INVITEE_OPTIMISTIC_ACCOUNT_ID]: null}, pendingFields: {visibleTo: null}}}}},
+            },
+        ];
+        requestIndex += 1;
+        save<typeof ONYXKEYS.COLLECTION.POLICY_TAGS>({
+            command: 'SetPolicyMemberTagVisibility',
+            data: {
+                policyID: 'policyID',
+                accountIDList: JSON.stringify([INVITEE_OPTIMISTIC_ACCOUNT_ID]),
+                tagListName: 'Department',
+                tags: JSON.stringify(['Marketing']),
+                apiRequestType: 'write',
+            },
+            failureData,
+            requestIndex,
+        });
+        await waitForBatchedUpdates();
+
+        // When the invite succeeds and its response sends the invitee's real accountID
+        await replaceOptimisticMemberAccountID(Promise.resolve(buildInviteResponse({[INVITEE_REAL_ACCOUNT_ID]: {login: INVITEE_LOGIN}})), buildInviteRequest(), true);
+
+        // Then the queued request sends the real accountID, and a failure takes the tag back from the real accountID,
+        // since tags sit under their tag list rather than at the top of the update
+        const persistedRequest = getAll().at(0);
+        expect(persistedRequest?.data?.accountIDList).toBe(JSON.stringify([INVITEE_REAL_ACCOUNT_ID]));
+        expect(persistedRequest?.failureData?.at(0)?.value).toEqual({
+            Department: {tags: {Marketing: {visibleTo: {[ADMIN_ACCOUNT_ID]: true, [INVITEE_REAL_ACCOUNT_ID]: null}, pendingFields: {visibleTo: null}}}},
+        });
+    });
+
     it('replaces the generated accountID of a phone number invited without the SMS domain in a member category visibility change', async () => {
         // Given a phone number invitee whose accountID was generated from the number without the SMS domain, and a
         // change to their categories queued from their member page

@@ -39,7 +39,7 @@ jest.mock(
 );
 
 jest.mock('@hooks/useOnyx', () => jest.fn(() => [FEED, {status: 'loaded'}]));
-jest.mock('@hooks/useCardFeeds', () => jest.fn(() => [{}, {status: 'loaded'}]));
+jest.mock('@hooks/useCardFeeds', () => jest.fn(() => [{}]));
 jest.mock('@hooks/useWorkspaceAccountID', () => jest.fn(() => DOMAIN_ACCOUNT_ID));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@libs/actions/CompanyCards', () => ({setFeedReimbursable: jest.fn(), clearErrorField: jest.fn()}));

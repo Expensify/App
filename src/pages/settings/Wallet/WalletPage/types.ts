@@ -1,11 +1,10 @@
 import type {FormattedSelectedPaymentMethodIcon} from '@hooks/usePaymentMethodState/types';
 
 import type {AccountData, Card} from '@src/types/onyx';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 type PaymentMethodPressHandlerParams = {
-    event?: GestureResponderEvent | KeyboardEvent;
+    event?: PressEvent;
     accountType?: string;
     accountData?: AccountData;
     icon?: FormattedSelectedPaymentMethodIcon;
@@ -15,7 +14,7 @@ type PaymentMethodPressHandlerParams = {
 };
 
 type CardPressHandlerParams = {
-    event?: GestureResponderEvent | KeyboardEvent;
+    event?: PressEvent;
     cardData?: Card;
     icon?: FormattedSelectedPaymentMethodIcon;
     cardID?: number;

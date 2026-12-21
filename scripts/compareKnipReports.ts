@@ -6,7 +6,7 @@ import fs from 'fs';
 /**
  * Knip (https://knip.dev) is a static analyzer that flags unused files, exports,
  * types, dependencies, and unlisted imports across the codebase. Project-specific
- * scope and ignores live in `knip.json`.
+ * scope and ignores live in `knip.config.ts`.
  *
  * This script compares two knip JSON reports (main vs PR) and exits 1 if the PR
  * introduces any new finding that isn't present on main — even when the PR also
@@ -62,7 +62,7 @@ function parseReport(filepath: string): Report {
     // `issues` array. Anything else is a hard failure — the CI should not
     // silently treat a malformed report as "no findings".
     let searchFrom = 0;
-    let lastParseError: Error | undefined;
+    let lastParseError: unknown;
     while (true) {
         const braceIdx = raw.indexOf('{', searchFrom);
         if (braceIdx < 0) {
@@ -74,11 +74,11 @@ function parseReport(filepath: string): Report {
                 return parsed as Report;
             }
         } catch (e) {
-            lastParseError = e as Error;
+            lastParseError = e;
         }
         searchFrom = braceIdx + 1;
     }
-    const detail = lastParseError ? `: ${lastParseError.message}` : '';
+    const detail = lastParseError instanceof Error ? `: ${lastParseError.message}` : '';
     throw new Error(`Failed to parse knip JSON report at ${filepath}${detail}`);
 }
 
@@ -174,7 +174,7 @@ try {
     mainFlat = flatten(parseReport(mainPath));
     prFlat = flatten(parseReport(prPath));
 } catch (e) {
-    console.log(`::error::Knip comparator could not read a report: ${(e as Error).message}`);
+    console.log(`::error::Knip comparator could not read a report: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(2);
 }
 

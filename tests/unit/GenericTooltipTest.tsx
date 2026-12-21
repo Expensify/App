@@ -11,17 +11,6 @@ import {View} from 'react-native';
 
 let mockAnimation: Reanimated.SharedValue<number> | undefined;
 
-// The reanimated mock creates a new shared value on every render, so a value set in an event handler would be lost by the
-// next render. Keep one shared value per component instance, like the real hook does.
-jest.mock('react-native-reanimated', () => {
-    const actualReanimated = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
-    const {useState} = jest.requireActual<typeof React>('react');
-    return {
-        ...actualReanimated,
-        useSharedValue: <T,>(initialValue: T) => useState(() => actualReanimated.useSharedValue(initialValue))[0],
-    };
-});
-
 jest.mock('@components/Tooltip/BaseGenericTooltip', () => {
     const mockReact = jest.requireActual<typeof React>('react');
     const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');

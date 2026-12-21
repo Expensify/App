@@ -49,7 +49,7 @@ function createMockScreenNavigation(): MockScreenNavigation {
     return {
         navigation,
         emitScreenFocus: () => {
-            for (const callback of [...focusListeners]) {
+            for (const callback of Array.from(focusListeners)) {
                 callback();
             }
         },
