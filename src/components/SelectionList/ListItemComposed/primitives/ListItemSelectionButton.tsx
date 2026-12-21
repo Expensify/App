@@ -22,19 +22,10 @@ type ListItemSelectionButtonProps<TItem extends ListItem> = {
 
     /** Which side of the row content the button sits on */
     position?: ValueOf<typeof CONST.SELECTION_BUTTON_POSITION>;
-
-    /** Overrides the default test ID derived from the item label. */
-    testID?: string;
 };
 
 /** A checkbox (multi-select) or radio (single-select) selection button */
-function ListItemSelectionButton<TItem extends ListItem>({
-    item,
-    onPress,
-    canSelectMultiple = false,
-    position = CONST.SELECTION_BUTTON_POSITION.RIGHT,
-    testID,
-}: ListItemSelectionButtonProps<TItem>) {
+function ListItemSelectionButton<TItem extends ListItem>({item, onPress, canSelectMultiple = false, position = CONST.SELECTION_BUTTON_POSITION.RIGHT}: ListItemSelectionButtonProps<TItem>) {
     const {isDisabled} = useListItemContext();
     const styles = useThemeStyles();
 
@@ -42,7 +33,6 @@ function ListItemSelectionButton<TItem extends ListItem>({
         <ListSelectionButton
             role={canSelectMultiple ? CONST.ROLE.CHECKBOX : CONST.ROLE.RADIO}
             item={item}
-            testID={testID}
             onSelectRow={onPress}
             disabled={isDisabled || !!item.isDisabledCheckbox}
             // Radio buttons are removed from the tab order - the row itself is the single-select tab stop.

@@ -1,8 +1,11 @@
-import type {RefObject} from 'react';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
+import type {ComponentRef, RefObject} from 'react';
+import type {View} from 'react-native';
 
 type VerticalBarActionItemsProps = {
     /** Gets the create button, which the create menu gives focus back to when it closes */
-    createButtonRef: RefObject<HTMLDivElement | null>;
+    createButtonRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Opens the create menu, or closes it while it is open */
     onCreateButtonPress: () => void;
