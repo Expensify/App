@@ -261,8 +261,11 @@ function ImportSpreadsheet({
             <View
                 ref={uploadIllustrationRef}
                 onLayout={() => {
-                    // The drop overlay places its image at this view's window position, so it doesn't jump when a drag starts
-                    uploadIllustrationRef.current?.measureInWindow((_x, y) => setFileTopPosition(PixelRatio.roundToNearestPixel(y)));
+                    // The drop overlay places its image at this view's viewport position, so it doesn't jump when a drag starts
+                    const top = uploadIllustrationRef.current?.getBoundingClientRect().top;
+                    if (top !== undefined) {
+                        setFileTopPosition(PixelRatio.roundToNearestPixel(top));
+                    }
                 }}
             >
                 <ImageSVG
