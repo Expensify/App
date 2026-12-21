@@ -11,6 +11,8 @@ declare global {
         report?: Promise<Report | undefined>;
         transaction?: Promise<Transaction | undefined>;
         receipt?: Promise<Receipt | undefined>;
+        /** Set by an inline script in web/index.html when the tab was in the background at any point before our bundle ran. */
+        pageHiddenBeforeAppStart?: boolean;
     }
 }
 

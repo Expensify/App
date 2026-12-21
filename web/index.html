@@ -3,6 +3,18 @@
 <head>
     <meta charset="utf-8" />
     <title>New Expensify</title>
+    <script nonce='nonce-random-value'>
+        // Startup telemetry measures from page start, which is only the user's wait if the tab stayed in the foreground
+        (function () {
+            function markHidden() {
+                if (document.visibilityState === 'hidden' && !document.prerendering) {
+                    window.pageHiddenBeforeAppStart = true;
+                }
+            }
+            markHidden();
+            document.addEventListener('visibilitychange', markHidden);
+        })();
+    </script>
     <meta name="description" content="Corporate cards, reimbursements, receipt scanning, invoicing, and bill pay.">
     <meta name="theme-color" content="#03D47C">
     <meta property="twitter:card" content="summary">

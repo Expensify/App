@@ -218,6 +218,8 @@ function Expensify() {
     const onSplashHide = useCallback(() => {
         setSplashScreenState(CONST.BOOT_SPLASH_STATE.HIDDEN);
         endSpan(CONST.TELEMETRY.SPAN_OD_ND_TRANSITION);
+        // Child before parent: Sentry drops child spans that are still open when their transaction ends
+        endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP_FROM_JS_START);
         endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP);
         reportFullyDrawn();
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
