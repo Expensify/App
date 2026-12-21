@@ -748,11 +748,16 @@ function mergeTransactionRequest({
     // Optimistic delete duplicated transaction violations
     const optimisticTransactionViolations: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>> = [targetTransaction.transactionID, sourceTransaction.transactionID].map(
         (id) => {
-            const violations = allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? [];
+            const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}` as const;
+
+            // The target's violations were already recalculated for the merged values. Rebuilding them from the
+            // pre-merge violations would bring back ones that no longer apply, e.g. "Multiple attendees required".
+            const recalculatedViolations = onyxTargetTransactionData.optimisticData?.findLast((update) => update.key === violationsKey)?.value as TransactionViolations | null | undefined;
+            const violations = recalculatedViolations ?? allTransactionViolations?.[violationsKey] ?? [];
 
             return {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`,
+                key: violationsKey,
                 value: violations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION),
             };
         },
