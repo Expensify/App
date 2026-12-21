@@ -140,7 +140,33 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
         }
     };
 
-    const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({initialFocusedIndex: -1, maxIndex: items.length - 1, isActive: isVisible});
+    // The scroll view and the rows are laid out in no set order, so the active row is scrolled into view once both are.
+    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const scrollViewHeightRef = useRef<number>(undefined);
+    const rowBottomsRef = useRef<Partial<Record<MoreMenuItem['id'], number>>>({});
+    const scrollRowIntoView = (item: MoreMenuItem | undefined) => {
+        const rowBottom = item ? rowBottomsRef.current[item.id] : undefined;
+        if (scrollViewHeightRef.current === undefined || rowBottom === undefined) {
+            return;
+        }
+        // The rows view pads its bottom by the card padding (pv2), so the row shows with that padding under it.
+        const offset = rowBottom + variables.moreMenuCardPadding - scrollViewHeightRef.current;
+        scrollViewRef.current?.scrollTo({y: Math.max(offset, 0), animated: false});
+    };
+    const scrollActiveRowIntoView = () => scrollRowIntoView(items.find((item) => item.isActive));
+
+    const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({
+        initialFocusedIndex: -1,
+        maxIndex: items.length - 1,
+        isActive: isVisible,
+        // Native rows take no focus, so nothing else scrolls the row the arrow keys reach into view.
+        onFocusedIndexChange: (index, shouldScrollHint) => {
+            if (!shouldScrollHint || index < 0) {
+                return;
+            }
+            scrollRowIntoView(items.at(index));
+        },
+    });
     // A pressed entry looks like a hovered row of the wide layout until the press ends.
     const [pressedItemID, setPressedItemID] = useState<MoreMenuItem['id']>();
 
@@ -190,18 +216,6 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
     }, [visibility]);
     const {cardStyle, rowsStyle} = getMoreMenuCardMotionStyles(visibility, isFloatingButtonGlassAvailable);
 
-    // The scroll view and the active row are laid out in no set order, so the active row is scrolled into view once both are.
-    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const scrollViewHeightRef = useRef<number>(undefined);
-    const activeRowBottomRef = useRef<number>(undefined);
-    const scrollActiveRowIntoView = () => {
-        if (scrollViewHeightRef.current === undefined || activeRowBottomRef.current === undefined) {
-            return;
-        }
-        // The rows view pads its bottom by the card padding (pv2), so the active row shows with that padding under it.
-        const offset = activeRowBottomRef.current + variables.moreMenuCardPadding - scrollViewHeightRef.current;
-        scrollViewRef.current?.scrollTo({y: Math.max(offset, 0), animated: false});
-    };
     const rowStyle = styles.moreMenuRow(isFloatingButtonGlassAvailable);
 
     return (
@@ -269,15 +283,14 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
                                     <View
                                         key={item.id}
                                         testID={`MoreMenuRow-${item.id}`}
-                                        onLayout={
-                                            item.isActive
-                                                ? (event: LayoutChangeEvent) => {
-                                                      const {y, height} = event.nativeEvent.layout;
-                                                      activeRowBottomRef.current = y + height;
-                                                      scrollActiveRowIntoView();
-                                                  }
-                                                : undefined
-                                        }
+                                        onLayout={(event: LayoutChangeEvent) => {
+                                            const {y, height} = event.nativeEvent.layout;
+                                            rowBottomsRef.current[item.id] = y + height;
+                                            if (!item.isActive) {
+                                                return;
+                                            }
+                                            scrollActiveRowIntoView();
+                                        }}
                                     >
                                         <FocusableMenuItem
                                             title={text}

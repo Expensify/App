@@ -67,7 +67,11 @@ jest.mock('@hooks/useKeyboardShortcut', () => ({
 
 // The arrow keys move the focus through key events too, so the row they would have reached is set directly.
 let mockFocusedIndex = -1;
-jest.mock('@hooks/useArrowKeyFocusManager', () => () => [mockFocusedIndex, jest.fn()]);
+let mockOnFocusedIndexChange: ((index: number, shouldScrollHint: boolean) => void) | undefined;
+jest.mock('@hooks/useArrowKeyFocusManager', () => (config: {onFocusedIndexChange?: (index: number, shouldScrollHint: boolean) => void}) => {
+    mockOnFocusedIndexChange = config.onFocusedIndexChange;
+    return [mockFocusedIndex, jest.fn()];
+});
 
 /** The More menu lists a section only when it has a search to open, and any item that can be opened will do here. */
 const SAVED_SEARCH_ITEM: FlatNavSavedSearchItem = {
@@ -148,6 +152,7 @@ describe('MoreMenuPopover', () => {
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
         mockShortcutHandlers.clear();
         mockFocusedIndex = -1;
+        mockOnFocusedIndexChange = undefined;
         hardwareBackHandlers.length = 0;
         jest.spyOn(BackHandler, 'addEventListener').mockImplementation((event, handler) => {
             hardwareBackHandlers.push(handler);
@@ -408,5 +413,27 @@ describe('MoreMenuPopover', () => {
 
         // Then the rows stay where they start, so a card that needs no scrolling looks the same as before
         expect(scrollTo).toHaveBeenLastCalledWith({y: 0, animated: false});
+    });
+
+    it('scrolls the row the arrow keys reach into view when the card is too short for the rows', () => {
+        // Given the menu open over Home, so no row is active, in a landscape window that lays out Workspaces past the bottom of the card
+        renderMenu(true, SCREENS.HOME);
+        const scrollTo = jest.spyOn(RNScrollView.prototype, 'scrollTo');
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 200}}});
+        fireEvent(screen.getByTestId(`MoreMenuRow-${MORE_MENU.ITEM.WORKSPACES}`), 'layout', {nativeEvent: {layout: {x: 0, y: 232, width: 300, height: 56}}});
+        expect(scrollTo).not.toHaveBeenCalled();
+        const workspacesIndex = getMenuItems().findIndex((item) => item.key === MORE_MENU.ITEM.WORKSPACES);
+
+        // When a press moves the focus to Workspaces
+        act(() => mockOnFocusedIndexChange?.(workspacesIndex, false));
+
+        // Then the rows stay put, since only the arrow keys can reach a row the user cannot see
+        expect(scrollTo).not.toHaveBeenCalled();
+
+        // When the arrow keys reach Workspaces
+        act(() => mockOnFocusedIndexChange?.(workspacesIndex, true));
+
+        // Then the rows scroll so the whole row and the card padding under it show, as Enter would otherwise open a row out of view
+        expect(scrollTo).toHaveBeenLastCalledWith({y: 232 + 56 + variables.moreMenuCardPadding - 200, animated: false});
     });
 });
