@@ -5,12 +5,11 @@ import usePermissions from '@hooks/usePermissions';
 
 import {createTypeMenuSections} from '@libs/SearchUIUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 
+import {resetReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -103,13 +102,13 @@ function getTypeMenuSections(hasBills: boolean, policies: Record<string, Policy>
 describe('useBillPayCounts', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     afterEach(async () => {
         await act(async () => {
             await Onyx.clear();
         });
+        resetReportTransactionsAndViolationsIndex();
     });
 
     it('counts the bills the user can approve and pay', async () => {

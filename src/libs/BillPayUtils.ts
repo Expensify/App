@@ -1,8 +1,11 @@
 /** Counts the bills that Spend > Bills and Home show to the current user. */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {ReportTransactionsAndViolationsByReportID} from '@src/types/onyx';
 
 import type {OnyxStateView} from 'react-native-onyx';
+
+import {getReportTransactionsAndViolations, getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 
 import {isBillReport} from './BillUtils';
 import {canApproveBill, canPayBill} from './ReportUtils';
@@ -31,6 +34,9 @@ function getBillPayCounts(state: OnyxStateView): BillPayCounts {
     let hasBills = false;
     let billsToApprove = 0;
     let billsToPay = 0;
+
+    // Built on the first bill, so users without bills never read the transactions.
+    let transactionsIndex: ReportTransactionsAndViolationsByReportID | undefined;
     for (const report of Object.values(state[ONYXKEYS.COLLECTION.REPORT] ?? {})) {
         if (!report || !isBillReport(report)) {
             continue;
@@ -38,7 +44,8 @@ function getBillPayCounts(state: OnyxStateView): BillPayCounts {
         hasBills = true;
         const policy = state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
         const reportMetadata = state[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`];
-        const reportTransactions = Object.values(state[ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]?.[report.reportID]?.transactions ?? {});
+        transactionsIndex ??= getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+        const reportTransactions = Object.values(getReportTransactionsAndViolations(transactionsIndex, report.reportID)?.transactions ?? {});
         if (canApproveBill(report, policy, reportMetadata, accountID, reportTransactions)) {
             billsToApprove++;
         }
