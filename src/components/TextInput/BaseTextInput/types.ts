@@ -130,7 +130,6 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
 
         onPress?: (event: PressEvent) => void;
         isLoading?: boolean;
-        autoCompleteType?: string;
 
         /** Web only. Defaults to ignoring password managers for email inputs unless email or username autofill is requested. Explicit true/false overrides this default. */
         shouldIgnorePasswordManager?: boolean;
