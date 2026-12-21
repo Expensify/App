@@ -35,8 +35,11 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
+import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
+import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -367,6 +370,25 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
         .sort(([aKey], [bKey]) => localeCompare(aKey, bKey));
 
     return Object.fromEntries(nonFormulaReportFields);
+};
+
+/**
+ * Names the column of every non-formula report field in the user's workspaces. Fields with the same name in different
+ * workspaces share a column, the way they share a filter. Formula fields are left out, since search can't filter by them either.
+ * The columns only show on expense reports, so invoice fields are left out too.
+ */
+const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames => {
+    const reportFieldColumnNames: ReportFieldColumnNames = {};
+    for (const policy of Object.values(policies ?? {})) {
+        for (const field of Object.values(policy?.fieldList ?? {})) {
+            if (field.type === CONST.POLICY.DEFAULT_FIELD_LIST_TYPE || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
+                continue;
+            }
+            const column = getReportFieldKeyFromName(field.name);
+            reportFieldColumnNames[column] ??= field.name;
+        }
+    }
+    return reportFieldColumnNames;
 };
 
 /**
@@ -864,6 +886,7 @@ export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPol
 export {
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
+    reportFieldColumnNamesSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createOwnedPaidAdminPolicyIDsSelector,

@@ -19,7 +19,7 @@ import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import Navigation from '@libs/Navigation/Navigation';
 import {getChangedDisplayOptions, getGroupCurrencyValue} from '@libs/SearchDisplayUtils';
 import {buildQueryStringWithResetDisplay, getDisplayDefaultQueryJSON, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {canEditSearchColumns, getGroupBySections, getHasOptionAvailability, getSearchColumnTranslationKey, getViewOptions} from '@libs/SearchUIUtils';
+import {canEditSearchColumns, getGroupBySections, getHasOptionAvailability, getSearchColumnLabel, getViewOptions} from '@libs/SearchUIUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
 
@@ -32,6 +32,7 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {reportFieldColumnNamesSelector} from '@selectors/Policy';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -73,6 +74,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
     >(null);
 
     const [hasViolationSearchPolicy = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasViolationSearchPolicySelector});
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     // Keep Violation in the list while it's selected, so the current grouping still shows its label
     const groupBySections = getGroupBySections(translate, hasViolationSearchPolicy || queryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION);
@@ -113,7 +115,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                     name={translate('search.display.sortBy')}
                     onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY)}
                     sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
-                    value={`${translate(getSearchColumnTranslationKey(sortByValue, queryJSON.type, shouldReturnTripRooms))} ${CONST.DOT_SEPARATOR} ${translate(`search.filters.sortOrder.${sortOrderValue}`)}`}
+                    value={`${getSearchColumnLabel(sortByValue, translate, reportFieldColumnNames, queryJSON.type, shouldReturnTripRooms)} ${CONST.DOT_SEPARATOR} ${translate(`search.filters.sortOrder.${sortOrderValue}`)}`}
                 />
                 {(isExpenseType || isTripType) && (
                     <MenuItemField
