@@ -71,6 +71,12 @@ type MenuItemRootProps = PropsWithChildren &
         /** Accessibility state for the row, e.g. `{expanded}`. Lands on the pressable, which is what a screen reader focuses. */
         accessibilityState?: AccessibilityState;
 
+        /** Called when the row gets keyboard focus, e.g. to keep a list's focused index in step with Tab */
+        onFocus?: () => void;
+
+        /** Called when the row loses keyboard focus */
+        onBlur?: () => void;
+
         /** The row's role, e.g. a tab. Only the default button role turns into a link when the row has a `linkRoute`. */
         role?: Role;
 
@@ -103,6 +109,8 @@ function MenuItemRoot({
     style,
     shouldAllowTextSelection = false,
     accessibilityState,
+    onFocus,
+    onBlur,
     role = CONST.ROLE.BUTTON,
     shouldUseNativeHoverEvents = false,
     shouldBeAccessible = true,
@@ -230,6 +238,8 @@ function MenuItemRoot({
                             disabled={isDisabled}
                             ref={mergeRefs<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
                             role={isInteractive ? rowRole : undefined}
+                            onFocus={onFocus}
+                            onBlur={onBlur}
                             linkRoute={rowLinkRoute}
                             accessibilityLabel={rowAccessibility.accessibilityLabel}
                             accessibilityHint={rowAccessibility.accessibilityHint}

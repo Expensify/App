@@ -581,6 +581,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Ihr Browser unterstützt WebGL nicht. Bitte aktivieren Sie es oder wechseln Sie den Browser.',
         webAssemblyNotSupported: 'WebAssembly ist in Ihrem Browser nicht verfügbar. Versuchen Sie einen anderen Browser, um Diagramme anzuzeigen.',
         chartFailedToLoad: 'Das Diagramm konnte nicht geladen werden. Bitte aktualisieren Sie die Seite und versuchen Sie es erneut.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Stand: ${dateTime}`,
         apiKey: 'API-Schlüssel',
         exportsTo: 'Exportiert nach',
         shareReport: 'Bericht teilen',
@@ -3615,6 +3616,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Mit Concierge chatten',
             },
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
+            unsupportedIndustry: {
+                heading: 'Diese Branche wird nicht unterstützt',
+                description: 'Unser Zahlungspartner unterstützt diese Branche normalerweise nicht. Chatten Sie mit Concierge, und wir fragen nach, ob eine Ausnahme möglich ist.',
+            },
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
             kycReviewError: {title: 'Verifizierungsproblem', description: 'Bei unserem Zahlungspartner ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'},
             directDebitRequired: {
@@ -12714,6 +12719,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         reason: 'Grund',
         workingPercentage: 'Arbeitsprozentsatz',
         dateRequired: 'Startdatum ist erforderlich.',
+        workingPercentageRequired: 'Arbeitsprozentsatz ist erforderlich.',
         endDateBeforeStart: 'Das Enddatum darf nicht vor dem Startdatum liegen.',
         invalidTimeFormat: 'Bitte geben Sie eine gültige Uhrzeit im 24‑Stunden-Format ein (z. B. 14:30).',
         enterANumber: 'Bitte geben Sie eine Zahl ein.',

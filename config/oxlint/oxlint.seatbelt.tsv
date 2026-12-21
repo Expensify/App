@@ -553,7 +553,6 @@
 "../../src/libs/ExpenseRuleUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/fileDownload/DownloadUtils.web.ts"	"no-restricted-syntax"	1
 "../../src/libs/fileDownload/getImageManipulator/index.native.ts"	"@typescript-eslint/no-deprecated/manipulateAsync"	1
-"../../src/libs/fileDownload/getImageManipulator/index.ts"	"@typescript-eslint/no-deprecated/manipulateAsync"	1
 "../../src/libs/fileDownload/heicConverter/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/filterArrayByMatch.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/focusComposerWithDelay/index.ts"	"no-restricted-syntax"	1
