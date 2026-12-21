@@ -7,6 +7,7 @@ import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 import reauthenticate from '@libs/Reauthentication';
 
 import CONST from '@src/CONST';
+import HttpsError from '@src/libs/Errors/HttpsError';
 import HttpUtils from '@src/libs/HttpUtils';
 import * as NetworkStore from '@src/libs/Network/NetworkStore';
 import {setHasRadio} from '@src/libs/NetworkState';
@@ -51,17 +52,19 @@ function buildBeginSignInRequest(): OnyxRequest<typeof ONYXKEYS.ACCOUNT> {
     };
 }
 
-/** Sends a request whose answer arrives only when the returned function is called, so the server can change while it is in flight */
+/** Sends a request whose answer or failure arrives only when the returned functions are called, so the server can change while it is in flight */
 function sendWithDelayedAnswer(request: OnyxRequest<typeof ONYXKEYS.ACCOUNT>) {
     let answer: (response: Response<typeof ONYXKEYS.ACCOUNT>) => void = () => {};
+    let fail: (error: Error) => void = () => {};
     jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(
         () =>
-            new Promise((resolve) => {
+            new Promise((resolve, reject) => {
                 answer = resolve;
+                fail = reject;
             }),
     );
     const result = Request.processWithMiddleware(request);
-    return {result, answer: (response: Response<typeof ONYXKEYS.ACCOUNT>) => answer(response)};
+    return {result, answer: (response: Response<typeof ONYXKEYS.ACCOUNT>) => answer(response), fail: (error: Error) => fail(error)};
 }
 
 describe('DiscardAnswersFromLeftServer', () => {
@@ -129,6 +132,38 @@ describe('DiscardAnswersFromLeftServer', () => {
         expect(request).toEqual(buildBeginSignInRequest());
     });
 
+    it('drops a network failure from production that arrives after the switch to QA', async () => {
+        // Given a BeginSignIn sent to production that hasn't been answered yet
+        const request = buildBeginSignInRequest();
+        const {result, fail} = sendWithDelayedAnswer(request);
+        await waitForBatchedUpdates();
+
+        // When the app switches to QA and only then the request fails without an answer
+        mockActiveServer = CONST.SERVER.QA;
+        fail(new HttpsError({message: CONST.ERROR.FAILED_TO_FETCH}));
+
+        // Then it fails as cancelled instead, so the queue would drop it rather than retry it on QA
+        await expect(result).rejects.toMatchObject({name: CONST.ERROR.REQUEST_CANCELLED});
+
+        // And its own Onyx data is cleared, so its failureData can't show an error for a server the app has left
+        expect(request).toMatchObject({successData: undefined, failureData: undefined, finallyData: undefined});
+    });
+
+    it('keeps a failure from the server that is still active', async () => {
+        // Given a BeginSignIn sent to production that hasn't been answered yet
+        const request = buildBeginSignInRequest();
+        const {result, fail} = sendWithDelayedAnswer(request);
+        await waitForBatchedUpdates();
+
+        // When it fails with production still active
+        const error = new HttpsError({message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED, status: CONST.HTTP_STATUS.BAD_GATEWAY.toString()});
+        fail(error);
+
+        // Then the original error passes on with the request's Onyx data, so the usual retry and failure handling still run
+        await expect(result).rejects.toBe(error);
+        expect(request).toEqual(buildBeginSignInRequest());
+    });
+
     // These cases depend on what Reauthentication and SaveResponseInOnyx do with the dropped answer, so they run in the real order
     describe('in the middleware chain', () => {
         beforeEach(() => {
@@ -161,6 +196,35 @@ describe('DiscardAnswersFromLeftServer', () => {
             // When the app switches to QA and only then production answers that the session expired
             mockActiveServer = CONST.SERVER.QA;
             answer({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            await result;
+            await waitForBatchedUpdates();
+
+            // Then the expired production session isn't renewed against QA
+            expect(reauthenticate).not.toHaveBeenCalled();
+        });
+        it('keeps the failureData of a 5xx from production out of Onyx after the switch to QA', async () => {
+            // Given a BeginSignIn sent to production that hasn't been answered yet
+            const {result, fail} = sendWithDelayedAnswer(buildBeginSignInRequest());
+            await waitForBatchedUpdates();
+
+            // When the app switches to QA and only then production fails with a 502
+            mockActiveServer = CONST.SERVER.QA;
+            fail(new HttpsError({message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED, status: CONST.HTTP_STATUS.BAD_GATEWAY.toString()}));
+            await result;
+            await waitForBatchedUpdates();
+
+            // Then the sign-in form on QA doesn't show "Couldn't retrieve account details" for production's outage
+            expect(await Onyx.get(ONYXKEYS.ACCOUNT)).toBeUndefined();
+        });
+
+        it("doesn't re-authenticate for an HTTP 407 from production that arrives after the switch to QA", async () => {
+            // Given a BeginSignIn sent to production that hasn't been answered yet
+            const {result, fail} = sendWithDelayedAnswer(buildBeginSignInRequest());
+            await waitForBatchedUpdates();
+
+            // When the app switches to QA and only then production rejects the session with an HTTP 407
+            mockActiveServer = CONST.SERVER.QA;
+            fail(new HttpsError({message: 'Not authenticated', status: CONST.JSON_CODE.NOT_AUTHENTICATED.toString()}));
             await result;
             await waitForBatchedUpdates();
 
