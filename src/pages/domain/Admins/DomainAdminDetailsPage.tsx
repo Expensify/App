@@ -1,3 +1,4 @@
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -35,6 +36,8 @@ function DomainAdminDetailsPage({route}: DomainAdminDetailsPageProps) {
     const {domainAccountID, accountID} = route.params;
 
     const {translate, formatPhoneNumber} = useLocalize();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const icons = useMemoizedLazyExpensifyIcons(['Info', 'ClosedSign']);
 
     const [primaryContact] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`, {
@@ -65,6 +68,10 @@ function DomainAdminDetailsPage({route}: DomainAdminDetailsPageProps) {
     }, [isTargetAdmin, closeModalByID, revokeAdminModalID]);
 
     const handleRevokeAdminAccess = async () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
         const confirmResult = await showConfirmModal({
             id: revokeAdminModalID,
             title: translate('domain.admins.revokeAdminAccess'),

@@ -1,6 +1,8 @@
 // Covers target-admin invalidation independently of the shared member-details presentation.
 import {act, fireEvent, render} from '@testing-library/react-native';
 
+import {useLockedAccountState} from '@components/LockedAccountModalProvider';
+
 import Navigation from '@navigation/Navigation';
 import type {PlatformStackScreenProps} from '@navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -24,7 +26,13 @@ import type * as ConfirmModalMock from '../utils/mockUseConfirmModal';
 import {getShowConfirmModalOption, mockCloseModalByID, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+const mockShowLockedAccountModal = jest.fn();
+
 jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').default);
+jest.mock('@components/LockedAccountModalProvider', () => ({
+    useLockedAccountState: jest.fn(() => ({isAccountLocked: false})),
+    useLockedAccountActions: () => ({showLockedAccountModal: mockShowLockedAccountModal}),
+}));
 jest.mock('@components/Modal/Global/ModalContext', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').createMockModalContextModule());
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key, formatPhoneNumber: (phone: string) => phone})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
@@ -102,6 +110,7 @@ describe('DomainAdminDetailsPage target membership', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: false});
         resetMockConfirmModal();
         await Onyx.clear();
         await Onyx.set(DOMAIN_KEY, {
@@ -166,6 +175,22 @@ describe('DomainAdminDetailsPage target membership', () => {
             resolveShowConfirmModal();
             await waitForBatchedUpdates();
         });
+        expect(revokeDomainAdminAccess).not.toHaveBeenCalled();
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+    });
+
+    it('shows the locked account modal instead of confirming or submitting a revoke', async () => {
+        // Given the current admin's account is locked, not the target's
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: true});
+        const screen = render(<DomainAdminDetailsPage {...pageProps} />);
+        await screen.findByText('domain.admins.revokeAdminAccess');
+
+        // When the locked admin tries to revoke another admin
+        fireEvent.press(screen.getByText('domain.admins.revokeAdminAccess'));
+
+        // Then the existing lock explanation is shown without starting removal
+        expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(revokeDomainAdminAccess).not.toHaveBeenCalled();
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
