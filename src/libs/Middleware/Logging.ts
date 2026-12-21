@@ -30,9 +30,9 @@ function getCircularReplacer() {
     };
 }
 
-function serializeLoggingData<T extends Record<string, unknown> | undefined>(logData: T): T | null {
+function serializeLoggingData(logData: Record<string, unknown> | undefined): unknown {
     try {
-        return JSON.parse(JSON.stringify(logData, getCircularReplacer())) as T;
+        return JSON.parse(JSON.stringify(logData, getCircularReplacer()));
     } catch (error) {
         Log.hmmm('Failed to serialize log data', {error});
         return null;
