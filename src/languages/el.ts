@@ -2805,8 +2805,6 @@ const translations: TranslationDeepObject<typeof en> = {
         sendCodeViaWhatsApp: 'Αποστολή κωδικού μέσω WhatsApp',
         whatsAppDisclosure: 'Θα στέλνουμε τον κωδικό επαλήθευσης και τις προειδοποιήσεις σας σε αυτόν τον αριθμό μέσω WhatsApp αντί για SMS. Μπορείτε να αλλάξετε ξανά οποιαδήποτε στιγμή.',
         whatsAppOnlyDisclosure: 'Οι κωδικοί επαλήθευσης και οι προειδοποιήσεις για αυτήν τη χώρα αποστέλλονται μέσω WhatsApp.',
-        switchToWhatsApp: 'Εναλλαγή σε WhatsApp',
-        switchToSMS: 'Εναλλαγή σε SMS',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
         integrationServerLogin: {
             title: 'Ενσωματώσεις',

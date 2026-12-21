@@ -2747,8 +2747,6 @@ const translations: TranslationDeepObject<typeof en> = {
         sendCodeViaWhatsApp: 'Code via WhatsApp versturen',
         whatsAppDisclosure: 'We sturen je verificatiecode en waarschuwingen naar dit nummer via WhatsApp in plaats van sms. Je kunt op elk moment weer terugschakelen.',
         whatsAppOnlyDisclosure: 'Verificatiecodes en waarschuwingen voor dit land worden via WhatsApp verstuurd.',
-        switchToWhatsApp: 'Overschakelen naar WhatsApp',
-        switchToSMS: 'Overschakelen naar sms',
         goBackContactMethods: 'Ga terug naar contactmethoden',
         integrationServerLogin: {
             title: 'Integraties',

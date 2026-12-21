@@ -2726,8 +2726,6 @@ const translations: TranslationDeepObject<typeof en> = {
         sendCodeViaWhatsApp: 'WhatsAppでコードを送信',
         whatsAppDisclosure: '認証コードとアラートはSMSではなくWhatsAppでこの番号に送信されます。いつでも元に戻せます。',
         whatsAppOnlyDisclosure: 'この国の認証コードとアラートはWhatsAppで送信されます。',
-        switchToWhatsApp: 'WhatsAppに切り替え',
-        switchToSMS: 'SMSに切り替え',
         goBackContactMethods: '連絡方法に戻る',
         integrationServerLogin: {
             title: '連携',

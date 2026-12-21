@@ -2765,8 +2765,6 @@ const translations: TranslationDeepObject<typeof en> = {
         sendCodeViaWhatsApp: 'Envoyer le code via WhatsApp',
         whatsAppDisclosure: 'Nous enverrons votre code de vérification et vos alertes à ce numéro sur WhatsApp plutôt que par SMS. Vous pouvez revenir en arrière à tout moment.',
         whatsAppOnlyDisclosure: 'Les codes de vérification et les alertes pour ce pays sont envoyés via WhatsApp.',
-        switchToWhatsApp: 'Passer à WhatsApp',
-        switchToSMS: 'Passer aux SMS',
         goBackContactMethods: 'Revenir aux méthodes de contact',
         integrationServerLogin: {
             title: 'Intégrations',
