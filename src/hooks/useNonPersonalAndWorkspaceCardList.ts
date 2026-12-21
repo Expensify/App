@@ -6,13 +6,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList} from '@src/types/onyx';
 
 import {nonPersonalAndWorkspaceCardListSelector} from '@selectors/Card';
-import {shared} from 'react-native-onyx';
+import {shareResult} from 'react-native-onyx';
 
 import useOnyxState from './useOnyxState';
 
 type CardListSelector<TReturn> = (cardList: CardList) => TReturn;
 
-// shared() returns the previous list when a merge holds the same cards, so a new reference is a real change
+// shareResult() returns the previous list when a merge holds the same cards, so a new reference is a real change
 const isSameCardList = (a: unknown, b: unknown) => a === b;
 
 function useNonPersonalAndWorkspaceCardList(): CardList;
@@ -21,7 +21,7 @@ function useNonPersonalAndWorkspaceCardList<TReturn>(selector?: CardListSelector
     return useOnyxState(
         (state) => {
             const cardList = nonPersonalAndWorkspaceCardListSelector(state[ONYXKEYS.CARD_LIST], state[ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST]);
-            return selector ? shared(selector, cardList) : cardList;
+            return selector ? shareResult(selector, cardList) : cardList;
         },
         // Cards are not Search snapshot keys today. Reading live data keeps Search showing current cards if they ever become one.
         // A selector can return a new object with equal content, so only the whole list skips the default deep comparison.

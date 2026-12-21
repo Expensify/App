@@ -18,7 +18,7 @@ import type {CardList, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {shared} from 'react-native-onyx';
+import {shareResult} from 'react-native-onyx';
 
 /**
  * Builds a lightweight map of "${domainID}_${feedName}" keys that have card entries.
@@ -105,7 +105,7 @@ function mergeNonPersonalAndWorkspaceCards(cardList: OnyxEntry<CardList>, worksp
 
 /** The user's non-personal cards plus every workspace feed card. Every mounted consumer shares one merge per write. */
 const nonPersonalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList =>
-    shared(mergeNonPersonalAndWorkspaceCards, cardList, workspaceCardFeeds);
+    shareResult(mergeNonPersonalAndWorkspaceCards, cardList, workspaceCardFeeds);
 
 /**
  * Returns a selector that picks a single card from the card list by card ID.

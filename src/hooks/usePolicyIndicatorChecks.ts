@@ -29,7 +29,7 @@ import type {TupleToUnion} from 'type-fest';
 
 import {loadedMembersPolicyIDsSelector} from '@selectors/Policy';
 import {accountIDSelector, emailSelector} from '@selectors/Session';
-import {mapCollection, shared} from 'react-native-onyx';
+import {mapCollection, shareResult} from 'react-native-onyx';
 
 import useCardFeedErrors from './useCardFeedErrors';
 import useOnyx from './useOnyx';
@@ -105,7 +105,7 @@ function buildIndicatorScan(checkResultsByPolicyKey: MappedCollection<PolicyChec
 
 // A write re-runs the checks only for the policies it replaced, and every hook instance shares one scan per set of results
 function scanPoliciesForIndicator(allPolicies: OnyxCollection<Policy>): PolicyIndicatorScan {
-    return shared(buildIndicatorScan, mapCollection(allPolicies, getPolicyCheckResults));
+    return shareResult(buildIndicatorScan, mapCollection(allPolicies, getPolicyCheckResults));
 }
 
 type PolicyIndicator = Pick<PolicyIndicatorChecksResult, 'policyErrorStatus' | 'policyInfoStatus' | 'indicatorPolicyID'>;

@@ -8,7 +8,7 @@ import type {PersonalDetailsList} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import {shared} from 'react-native-onyx';
+import {shareResult} from 'react-native-onyx';
 
 import {useAllPersonalDetailsWithoutSnapshots} from './usePersonalDetails';
 
@@ -32,7 +32,7 @@ const guideAccountIDsSelector = (personalDetailsList: OnyxEntry<PersonalDetailsL
     if (!personalDetailsList) {
         return [];
     }
-    return shared(getGuideAccountIDs, personalDetailsList);
+    return shareResult(getGuideAccountIDs, personalDetailsList);
 };
 
 function useGuideAccountIDs() {
