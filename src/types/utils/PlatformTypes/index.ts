@@ -1,4 +1,3 @@
-// eslint-disable-next-line no-restricted-imports
 import type {GestureResponderEvent} from 'react-native';
 
 /** A DOM type that only exists on web, such as the element behind a ref. `never` on native. */
