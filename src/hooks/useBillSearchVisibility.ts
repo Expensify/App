@@ -86,5 +86,3 @@ function useBillSearchVisibility(shouldWatch = true, shouldStayIdleWhileNotWatch
 }
 
 export default useBillSearchVisibility;
-export {getBillSearchVisibility};
-export type {BillSearchVisibility};
