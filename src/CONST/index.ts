@@ -1129,6 +1129,15 @@ const CONST = {
          */
         PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
 
+        /**
+         * The query param the server adds to the KYC form's redirect URL when the bank account still needs a direct-debit authorization, so the status page opens Wise's
+         * direct-debit page next. Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        KYC_REVIEW_REDIRECT_DIRECT_DEBIT_PARAM: 'continueToDirectDebit',
+
+        /** How long, in ms, the screen that takes the admin from the KYC form to the direct-debit page stays up at least, so it doesn't flash before Wise's page */
+        DIRECT_DEBIT_REDIRECT_MIN_DURATION: 2000,
+
         /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
         PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
 

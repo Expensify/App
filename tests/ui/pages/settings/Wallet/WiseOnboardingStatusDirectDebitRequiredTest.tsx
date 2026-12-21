@@ -9,6 +9,7 @@ import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {setHasRadio} from '@libs/NetworkState';
 import openWiseEmbeddedFlow from '@libs/openWiseEmbeddedFlow';
 
 import DirectDebitRequiredContent from '@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatus/DirectDebitRequiredContent';
@@ -20,6 +21,7 @@ import SCREENS from '@src/SCREENS';
 
 import type {ValueOf} from 'type-fest';
 
+import {PortalProvider} from '@gorhom/portal';
 import {CommonActions, NavigationContainer} from '@react-navigation/native';
 import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
@@ -37,7 +39,13 @@ const PAYMENT_INSTRUMENT_ID = '895b1fe1-cf15-4666-ab41-6fa09c0221ca';
 type OnboardingStatus = ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>;
 
 jest.mock('@libs/openWiseEmbeddedFlow', () => ({...jest.requireActual<Record<string, unknown>>('@libs/openWiseEmbeddedFlow'), __esModule: true, default: jest.fn()}));
-jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/global-reimbursements/9053192'));
+// A held navigator stands in for a cold start, when the root navigation state is unknown and dynamic back paths fall back to Home
+let mockIsNavigatorHeld = false;
+jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => (mockIsNavigatorHeld ? 'home' : 'settings/wallet/global-reimbursements/9053192')));
+jest.mock('@hooks/useRootNavigationState', () => {
+    const actual = jest.requireActual<{default: (selector: (state: unknown) => unknown) => unknown}>('@hooks/useRootNavigationState');
+    return {__esModule: true, default: (selector: (state: unknown) => unknown) => actual.default((state) => selector(mockIsNavigatorHeld ? undefined : state))};
+});
 // Wrapped in a mock to tell whether the prompt rendered at all, even for one render that a later one replaced
 jest.mock('@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatus/DirectDebitRequiredContent', () => {
     const actual = jest.requireActual<{default: React.FunctionComponent<unknown>}>('@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatus/DirectDebitRequiredContent');
@@ -45,9 +53,42 @@ jest.mock('@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboarding
 });
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 
+/** The boot splash's state, which a test changes to show the page before or after the splash hides */
+const mockSplashScreenStore = (() => {
+    let splashScreenState: string = CONST.BOOT_SPLASH_STATE.HIDDEN;
+    const listeners = new Set<() => void>();
+    return {
+        get: () => splashScreenState,
+        set: (state: string) => {
+            splashScreenState = state;
+            for (const listener of listeners) {
+                listener();
+            }
+        },
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+    };
+})();
+jest.mock('@src/SplashScreenStateContext', () => {
+    const {useSyncExternalStore} = jest.requireActual<typeof React>('react');
+    return {
+        ...jest.requireActual<Record<string, unknown>>('@src/SplashScreenStateContext'),
+        useSplashScreenState: () => ({splashScreenState: useSyncExternalStore(mockSplashScreenStore.subscribe, mockSplashScreenStore.get)}),
+    };
+});
+
+const REDIRECT_HEADING = 'walletPage.wiseOnboarding.directDebitRequired.redirectingHeading';
+
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
 type WiseOnboardingStatusPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS>;
+
+/** Stands in for the screen that shows Wise's page over the status page on native */
+function WiseKYCReviewScreen() {
+    return null;
+}
 
 /** The setParams calls of the route below, held until a test applies them */
 const heldSetParams: Array<() => void> = [];
@@ -81,15 +122,21 @@ async function renderPage(
     });
     render(
         <OnyxListItemProvider>
-            <NavigationContainer ref={navigationRef}>
-                <Stack.Navigator initialRouteName={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}>
-                    <Stack.Screen
-                        name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}
-                        component={screenComponent}
-                        initialParams={{bankAccountID: String(bankAccountID), ...redirectParams}}
-                    />
-                </Stack.Navigator>
-            </NavigationContainer>
+            <PortalProvider>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator initialRouteName={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}>
+                        <Stack.Screen
+                            name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}
+                            component={screenComponent}
+                            initialParams={{bankAccountID: String(bankAccountID), ...redirectParams}}
+                        />
+                        <Stack.Screen
+                            name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_KYC_REVIEW}
+                            component={WiseKYCReviewScreen}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </PortalProvider>
         </OnyxListItemProvider>,
     );
     await waitForBatchedUpdatesWithAct();
@@ -101,6 +148,23 @@ let originalFetch: typeof global.fetch;
 async function resumeFetch() {
     await act(async () => {
         await mockFetch.resume();
+    });
+    await waitForBatchedUpdatesWithAct();
+}
+
+/** Answers the request for the link to Wise's direct-debit page with this bank account's link */
+function mockPaymentInstrumentLinkResponse() {
+    mockFetch.mockAPICommand(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, () => ({
+        onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, value: {url: PAYMENT_INSTRUMENT_URL, bankAccountID: BANK_ACCOUNT_ID}}],
+    }));
+}
+
+/** Waits out the redirect screen's minimum time. Fake timers can't skip it, since waitForBatchedUpdates runs every pending timer under them, the fallback to the prompt too */
+async function passRedirectMinimum() {
+    await act(async () => {
+        await new Promise<void>((resolve) => {
+            setTimeout(resolve, CONST.WISE.DIRECT_DEBIT_REDIRECT_MIN_DURATION);
+        });
     });
     await waitForBatchedUpdatesWithAct();
 }
@@ -122,6 +186,8 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        mockIsNavigatorHeld = false;
+        mockSplashScreenStore.set(CONST.BOOT_SPLASH_STATE.HIDDEN);
         await Onyx.clear();
         originalFetch = global.fetch;
         mockFetch = TestHelper.getGlobalFetchMock();
@@ -129,9 +195,11 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
     });
 
     afterEach(async () => {
-        // A test that fails while fetch is paused would otherwise leave its request hanging into the next test
+        // A test that fails while fetch is paused, or while the device is offline, would otherwise carry that into the next test
+        setHasRadio(true);
         await resumeFetch();
         global.fetch = originalFetch;
+        jest.useRealTimers();
     });
 
     it("fetches the authorization link for the bank account on Continue and opens Wise's page once it arrives", async () => {
@@ -151,7 +219,7 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
             bankAccountID: BANK_ACCOUNT_ID,
             redirectURL: 'https://new.expensify.com/settings/wallet/global-reimbursements/9053192/status',
         });
-        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status');
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
     });
 
     it('opens only the link fetched for the bank account on the page when a link fetched for another bank account arrives late', async () => {
@@ -195,7 +263,217 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
 
         // Then Wise's page opens for it
         expect(openWiseEmbeddedFlow).toHaveBeenCalledTimes(1);
-        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status');
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+    });
+
+    it("opens Wise's direct-debit page with a fresh link when Wise's KYC form returns to continue to it, showing the redirect screen for at least its minimum time", async () => {
+        // Given an account that still waits on the KYC form's answers, as the app holds it when Wise's form ends, and a server that is slow to answer with the link
+        mockPaymentInstrumentLinkResponse();
+        mockFetch.pause();
+
+        // When Wise sends the admin back here from the KYC form with the flag the server added to its redirect URL
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+
+        // Then the page goes straight to the redirect screen, without the form's prompt, the review or the authorization's own prompt, and the params leave the URL
+        expect(jest.mocked(DirectDebitRequiredContent).mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({shouldOpenWisePageOnMount: true}));
+        expect(screen.queryByText('walletPage.wiseOnboarding.moreInfoNeeded.title')).not.toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.inReview.heading')).not.toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.title')).not.toBeOnTheScreen();
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+
+        expect(screen.getByText(REDIRECT_HEADING)).toBeOnTheScreen();
+
+        // And the link is fetched only now, with the status page as the place Wise returns to, since a link made before the form would have expired
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 0, {
+            bankAccountID: BANK_ACCOUNT_ID,
+            redirectURL: 'https://new.expensify.com/settings/wallet/global-reimbursements/9053192/status',
+        });
+
+        // When the link arrives sooner than the redirect screen's minimum time
+        await resumeFetch();
+
+        // Then Wise's page waits, so the redirect screen doesn't flash before it
+        expect(openWiseEmbeddedFlow).not.toHaveBeenCalled();
+
+        // When the minimum time passes
+        await passRedirectMinimum();
+
+        // Then Wise's direct-debit page opens, and the redirect screen stays, so the prompt doesn't flash while the tab leaves for Wise's page
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+        expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.title')).not.toBeOnTheScreen();
+        expect(screen.getByText(REDIRECT_HEADING)).toBeOnTheScreen();
+    });
+
+    it("counts the redirect screen's minimum time from when the boot splash hides, since the screen first renders under it", async () => {
+        // Given a cold start that still shows the boot splash, and a server that answers with the link
+        mockPaymentInstrumentLinkResponse();
+        mockSplashScreenStore.set(CONST.BOOT_SPLASH_STATE.VISIBLE);
+
+        // When Wise sends the admin back here from the KYC form, and the minimum time passes under the splash after the link arrives
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+        await passRedirectMinimum();
+
+        // Then Wise's page waits, since the admin hasn't seen the redirect screen yet
+        expect(openWiseEmbeddedFlow).not.toHaveBeenCalled();
+
+        // When the splash hides and the minimum time passes again
+        act(() => {
+            mockSplashScreenStore.set(CONST.BOOT_SPLASH_STATE.HIDDEN);
+        });
+        await passRedirectMinimum();
+
+        // Then Wise's page opens
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+    });
+
+    it("gives way to the prompt when the link to Wise's direct-debit page is slow to come after the KYC form, and opens Wise's page once it arrives", async () => {
+        // Given a server that is slow to answer with the link
+        mockPaymentInstrumentLinkResponse();
+        mockFetch.pause();
+
+        // When Wise sends the admin back here from the KYC form, and the link takes longer than a loader waits before offering a way out. Under fake timers each wait runs
+        // the pending timers, the one that ends the redirect screen too
+        jest.useFakeTimers();
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the prompt replaces the redirect screen, so its header lets the admin leave
+        expect(screen.queryByText(REDIRECT_HEADING)).not.toBeOnTheScreen();
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+
+        // When the link finally arrives
+        await resumeFetch();
+
+        // Then Wise's page still opens, since the admin asked for it
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+    });
+
+    it("waits for the navigator before fetching the link to Wise's direct-debit page after the KYC form, so Wise returns the admin to the status page", async () => {
+        // Given a cold start, when the navigator isn't ready and the status page reads its path as Home
+        mockPaymentInstrumentLinkResponse();
+        mockIsNavigatorHeld = true;
+
+        // When Wise sends the admin back here from the KYC form to continue to the direct-debit page
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+
+        // Then the redirect screen covers the app, but the link isn't fetched yet, since Wise would return the admin to Home
+        expect(screen.getByText(REDIRECT_HEADING)).toBeOnTheScreen();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 0);
+
+        // When the navigator is ready and its state changes
+        mockIsNavigatorHeld = false;
+        act(() => {
+            navigationRef.dispatch(CommonActions.setParams({bankAccountID: String(BANK_ACCOUNT_ID)}));
+        });
+        await waitForBatchedUpdatesWithAct();
+        await passRedirectMinimum();
+
+        // Then the link is fetched with the status page as the place Wise returns to, and Wise's page opens
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 0, {
+            bankAccountID: BANK_ACCOUNT_ID,
+            redirectURL: 'https://new.expensify.com/settings/wallet/global-reimbursements/9053192/status',
+        });
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+    });
+
+    it("asks for the authorization with the error when the link to Wise's direct-debit page can't be fetched after the KYC form", async () => {
+        // Given a server that rejects the request for the link
+        mockFetch.mockAPICommand(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, () => ({jsonCode: CONST.JSON_CODE.EXP_ERROR}));
+
+        // When Wise sends the admin back here from the KYC form to continue to the direct-debit page
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the redirect screen gives way to the prompt with the error, so the admin can try again with Continue
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+        expect(screen.getByText('common.genericErrorMessage')).toBeOnTheScreen();
+        expect(openWiseEmbeddedFlow).not.toHaveBeenCalled();
+        expect(screen.queryByText(REDIRECT_HEADING)).not.toBeOnTheScreen();
+    });
+
+    it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])(
+        "opens Wise's direct-debit page when Wise's KYC form returns to the status page while it is still open on %s, as on native",
+        async (onboardingStatus) => {
+            // Given the status page open underneath Wise's KYC form, as on native where the form opens over it, and a server that answers with the link
+            mockPaymentInstrumentLinkResponse();
+            await renderPage(onboardingStatus);
+
+            // When the form ends and returns to that page with the flag that continues to the direct-debit page
+            act(() => {
+                navigationRef.dispatch(CommonActions.setParams({status: 'success', continueToDirectDebit: 'true'}));
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the open page switches to the redirect screen and fetches a fresh link, as a page that Wise's redirect opened does
+            expect(screen.getByText(REDIRECT_HEADING)).toBeOnTheScreen();
+            TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 1);
+
+            // When the redirect screen's minimum time passes
+            await passRedirectMinimum();
+
+            // Then Wise's direct-debit page opens
+            expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+        },
+    );
+
+    it("asks for the authorization when Wise's KYC form returns offline, and opens Wise's direct-debit page once the connection is back", async () => {
+        // Given the device is offline, so the link can't be fetched, and a server that answers with the link once it can be reached
+        mockPaymentInstrumentLinkResponse();
+        setHasRadio(false);
+
+        // When Wise sends the admin back here from the KYC form to continue to the direct-debit page
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+
+        // Then the prompt shows instead of a redirect screen that would wait on a link it can't fetch, and nothing is requested
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+        expect(screen.queryByText(REDIRECT_HEADING)).not.toBeOnTheScreen();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 0);
+
+        // When the connection comes back
+        act(() => {
+            setHasRadio(true);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the link is fetched and Wise's page opens, since the admin was on the way to it
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 1);
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
+    });
+
+    it("shows the account's own status when the admin comes back from Wise's direct-debit page that opened over the status page", async () => {
+        // Given Wise's KYC form returned here to continue to the direct-debit page, whose link arrived
+        mockPaymentInstrumentLinkResponse();
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+        await passRedirectMinimum();
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledTimes(1);
+
+        // When Wise's page opens over the status page, as on native, and the admin closes it without finishing
+        act(() => {
+            navigationRef.dispatch(CommonActions.navigate(SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_KYC_REVIEW, {bankAccountID: String(BANK_ACCOUNT_ID), isDirectDebit: 'true'}));
+        });
+        await waitForBatchedUpdatesWithAct();
+        act(() => {
+            navigationRef.goBack();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page shows the review the KYC form led to, instead of a redirect screen that waits for a page that already closed, and doesn't open Wise's page again
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(REDIRECT_HEADING)).not.toBeOnTheScreen();
+    });
+
+    it('shows the status of an onboarding that closed when a late redirect from the KYC form asks to continue to the direct-debit page', async () => {
+        // Given an onboarding the server already approved
+
+        // When an old redirect from Wise's KYC form asks to continue to the direct-debit page
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.APPROVED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
+
+        // Then the page shows the approval and asks Wise for nothing, since the account needs no authorization anymore
+        expect(screen.getByText('walletPage.wiseOnboarding.approved.heading')).toBeOnTheScreen();
+        expect(DirectDebitRequiredContent).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(screen.queryByText(REDIRECT_HEADING)).not.toBeOnTheScreen();
     });
 
     it('records the authorized instrument and drops the params when Wise returns after a finished authorization', async () => {

@@ -18,6 +18,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type {WebViewProps} from 'react-native-webview';
+import type {ValueOf} from 'type-fest';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -51,12 +52,18 @@ jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/glob
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-/** Opens the screen over a status page waiting on Wise's KYC form, or on its direct-debit page, whose link the status page fetched, for this bank account unless another is named */
-async function renderPage(isDirectDebitRequired = false, linkBankAccountID = BANK_ACCOUNT_ID) {
-    const onboardingStatus = isDirectDebitRequired ? CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED : CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED;
+/**
+ * Opens the screen for Wise's KYC form, or for its direct-debit page, whose link the status page fetched, for this bank account unless another is named. The status underneath
+ * waits on the page opened, unless another is named, as when the KYC form returned to the status page to continue to the direct-debit page
+ */
+async function renderPage(
+    isDirectDebit = false,
+    linkBankAccountID = BANK_ACCOUNT_ID,
+    onboardingStatus: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> = isDirectDebit ? CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED : CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED,
+) {
     await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID, additionalData: {wise: {status: onboardingStatus}}}}});
     await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, {url: KYC_REVIEW_URL, bankAccountID: linkBankAccountID, isLoading: false});
-    if (isDirectDebitRequired) {
+    if (isDirectDebit) {
         await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: PAYMENT_INSTRUMENT_URL, bankAccountID: linkBankAccountID, isLoading: false});
     }
     render(
@@ -66,7 +73,7 @@ async function renderPage(isDirectDebitRequired = false, linkBankAccountID = BAN
                     <Stack.Screen
                         name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_KYC_REVIEW}
                         component={WiseKYCReviewPage}
-                        initialParams={{bankAccountID: '9053192'}}
+                        initialParams={{bankAccountID: '9053192', isDirectDebit: isDirectDebit ? 'true' : undefined}}
                     />
                 </Stack.Navigator>
             </NavigationContainer>
@@ -108,7 +115,7 @@ describe('WiseKYCReviewPage', () => {
         const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
         await renderPage(true);
 
-        // Then the screen shows the direct-debit page, since the status underneath decides which page the admin opened
+        // Then the screen shows the direct-debit page, since the route names the page the admin opened
         expect(screen.getByTestId(WEB_VIEW_TEST_ID).props.source).toEqual({uri: PAYMENT_INSTRUMENT_URL});
 
         // When the admin authorizes direct debit and Wise redirects to the status page on our site with the instrument's ID
@@ -117,6 +124,27 @@ describe('WiseKYCReviewPage', () => {
         // Then the status page underneath gets the instrument too, since Wise names it only in this redirect and the server needs it to approve the account
         expect(shouldLoad).toBe(false);
         expect(goBackSpy).toHaveBeenCalledWith(`${BACK_PATH}?status=success&paymentInstrumentId=${PAYMENT_INSTRUMENT_ID}`, {compareParams: false});
+    });
+
+    it("shows the direct-debit page when the status underneath still waits on the KYC form's answers", async () => {
+        // Given the KYC form returned to the status page, which opened the direct-debit page before Wise moved the review on, and a KYC link that arrived late
+        await renderPage(true, BANK_ACCOUNT_ID, CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+
+        // Then the screen shows the direct-debit page the status page opened, not the form the status still asks for
+        expect(screen.getByTestId(WEB_VIEW_TEST_ID).props.source).toEqual({uri: PAYMENT_INSTRUMENT_URL});
+    });
+
+    it('goes back to the status page with the flag that continues to the direct-debit page when the KYC form ends', async () => {
+        // Given Wise's form is open over the status page, for a bank account that still needs a direct-debit authorization
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        await renderPage();
+
+        // When the form ends, and Wise redirects to the status page on our site with the flag the server added to the redirect URL
+        const shouldLoad = startLoading(`${CONST.NEW_EXPENSIFY_URL}/${BACK_PATH}?continueToDirectDebit=true&status=success`);
+
+        // Then the status page underneath gets the flag too, since it opens the direct-debit page next with a fresh link
+        expect(shouldLoad).toBe(false);
+        expect(goBackSpy).toHaveBeenCalledWith(`${BACK_PATH}?status=success&continueToDirectDebit=true`, {compareParams: false});
     });
 
     it('waits for the link fetched for its bank account when a link fetched for another bank account arrived late', async () => {
