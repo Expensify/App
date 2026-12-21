@@ -8401,6 +8401,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 genericAdd: 'Er is een probleem opgetreden bij het toevoegen van dit werkruimtelid',
                 cannotRemove: 'Je kunt jezelf of de eigenaar van de werkruimte niet verwijderen',
                 genericRemove: 'Er is een probleem opgetreden bij het verwijderen van dat werkpleklid',
+                removeBlockedByExpensifyCardExpenses:
+                    'Dit lid is niet verwijderd omdat diegene niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte heeft. Voeg die uitgaven toe aan een rapport, dien het in en probeer het opnieuw.',
             },
             makeApproveOnly: () => ({
                 one: 'Alleen goedkeuren maken',
@@ -8416,8 +8418,20 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 `${memberName} heeft openstaande onkostendeclaraties om goed te keuren. Vraag hen deze goed te keuren, of neem de controle over hun declaraties voordat je hen uit de workspace verwijdert.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `Je kunt ${memberName} niet uit deze werkruimte verwijderen. Stel eerst een nieuwe terugbetaler in via Workflows > Betalingen doen of volgen en probeer het dan opnieuw.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `Je kunt ${memberName} niet uit deze werkruimte verwijderen zolang diegene een Expensify Kaart heeft. Deactiveer eerst hun kaart in Werkruimte > Expensify Kaart en probeer het daarna opnieuw.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `${memberName} verwijderen?`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: '1 lid verwijderen?',
+                other: `${count} leden verwijderen?`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) =>
+                `Als je ${memberName} uit deze werkruimte verwijdert, wordt hun Expensify Kaart gedeactiveerd.`,
+            removeMembersPromptExpensifyCardDeactivation: 'De Expensify Kaarten van de onderstaande leden worden gedeactiveerd.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                'De Expensify Kaarten van de onderstaande leden worden gedeactiveerd. De anderen hebben geen Expensify Kaart of behouden die via een andere werkruimte.',
+            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
+                one: `Je kunt ${memberName} niet verwijderen zolang diegene niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte heeft. Voeg die uitgaven toe aan een rapport, dien het in en probeer het opnieuw.`,
+                other: 'Je kunt deze leden niet verwijderen zolang ze niet-gerapporteerde of concept-uitgaven met de Expensify Kaart in deze werkruimte hebben. Voeg die uitgaven toe aan rapporten, dien ze in en probeer het opnieuw.',
+            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Als je ${memberName} uit deze werkruimte verwijdert, vervangen we hen als de voorkeursexporteur door ${workspaceOwner}, de eigenaar van de werkruimte.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

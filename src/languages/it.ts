@@ -8410,6 +8410,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 genericAdd: "Si è verificato un problema nell'aggiungere questo membro dello spazio di lavoro",
                 cannotRemove: 'Non puoi rimuovere te stessə o il proprietario dello spazio di lavoro',
                 genericRemove: 'Si è verificato un problema durante la rimozione di quel membro dello spazio di lavoro',
+                removeBlockedByExpensifyCardExpenses:
+                    'Questo membro non è stato rimosso perché ha spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese a un report, invialo e riprova.',
             },
             makeApproveOnly: () => ({
                 one: 'Imposta come solo approvazione',
@@ -8425,8 +8427,20 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 `${memberName} ha note spese in sospeso da approvare. Chiedi loro di approvarle o di prendere il controllo delle loro note spese prima di rimuoverli dallo spazio di lavoro.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `Non puoi rimuovere ${memberName} da questo workspace. Imposta un nuovo rimborsatore in Flussi di lavoro > Effettua o tieni traccia dei pagamenti, quindi riprova.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `Non puoi rimuovere ${memberName} da questo spazio di lavoro finché ha una Carta Expensify. Disattiva prima la sua carta in Spazio di lavoro > Carta Expensify, quindi riprova.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `Rimuovere ${memberName}?`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: 'Rimuovere 1 membro?',
+                other: `Rimuovere ${count} membri?`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) =>
+                `Rimuovendo ${memberName} da questo spazio di lavoro, la sua Carta Expensify verrà disattivata.`,
+            removeMembersPromptExpensifyCardDeactivation: 'Le Carte Expensify dei membri qui sotto verranno disattivate.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                'Le Carte Expensify dei membri qui sotto verranno disattivate. Gli altri non hanno Carte Expensify oppure le mantengono tramite un altro spazio di lavoro.',
+            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
+                one: `Non puoi rimuovere ${memberName} finché ha spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese a un report, invialo e riprova.`,
+                other: 'Non puoi rimuovere questi membri finché hanno spese della Carta Expensify non incluse in un report o in bozza in questo spazio di lavoro. Aggiungi queste spese ai report, inviali e riprova.',
+            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Se rimuovi ${memberName} da questo spazio di lavoro, lo sostituiremo come esportatore preferito con ${workspaceOwner}, il proprietario dello spazio di lavoro.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

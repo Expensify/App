@@ -8490,6 +8490,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 genericAdd: 'Wystąpił problem z dodaniem tego członka przestrzeni roboczej',
                 cannotRemove: 'Nie możesz usunąć siebie ani właściciela przestrzeni roboczej',
                 genericRemove: 'Wystąpił problem z usunięciem tego członka przestrzeni roboczej',
+                removeBlockedByExpensifyCardExpenses:
+                    'Ten członek nie został usunięty, ponieważ ma niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportu, prześlij go i spróbuj ponownie.',
             },
             makeApproveOnly: () => ({
                 one: 'Ustaw jako tylko zatwierdzanie',
@@ -8505,8 +8507,23 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 `${memberName} ma zaległe raporty wydatków do zatwierdzenia. Poproś tę osobę o ich zatwierdzenie lub przejmij kontrolę nad jej raportami, zanim usuniesz ją z przestrzeni roboczej.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `Nie możesz usunąć ${memberName} z tego przestrzeni roboczej. Ustaw nową osobę zwracającą wydatki w Workflows > Make or track payments, a następnie spróbuj ponownie.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `Nie możesz usunąć użytkownika ${memberName} z tego workspace, dopóki ma Kartę Expensify. Dezaktywuj jego kartę w Workspace > Karta Expensify, a następnie spróbuj ponownie.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `Usunąć użytkownika ${memberName}?`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: 'Usunąć 1 członka?',
+                few: `Usunąć ${count} członków?`,
+                many: `Usunąć ${count} członków?`,
+                other: `Usunąć ${count} członków?`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) => `Usunięcie użytkownika ${memberName} z tego workspace dezaktywuje jego Kartę Expensify.`,
+            removeMembersPromptExpensifyCardDeactivation: 'Karty Expensify poniższych członków zostaną dezaktywowane.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                'Karty Expensify poniższych członków zostaną dezaktywowane. Pozostali nie mają Kart Expensify lub zachowują je dzięki innemu workspace.',
+            removeMembersPromptExpensifyCardExpenses: ({memberName}: {memberName: string}) => ({
+                one: `Nie możesz usunąć użytkownika ${memberName}, dopóki ma niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportu, prześlij go i spróbuj ponownie.`,
+                few: 'Nie możesz usunąć tych członków, dopóki mają niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportów, prześlij je i spróbuj ponownie.',
+                many: 'Nie możesz usunąć tych członków, dopóki mają niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportów, prześlij je i spróbuj ponownie.',
+                other: 'Nie możesz usunąć tych członków, dopóki mają niezgłoszone lub robocze wydatki z Karty Expensify w tym workspace. Dodaj te wydatki do raportów, prześlij je i spróbuj ponownie.',
+            }),
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Jeśli usuniesz ${memberName} z tej przestrzeni roboczej, zastąpimy go jako preferowanego eksportującego użytkownikiem ${workspaceOwner}, właścicielem przestrzeni roboczej.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
