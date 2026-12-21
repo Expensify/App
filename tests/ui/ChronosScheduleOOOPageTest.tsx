@@ -1,6 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import DatePicker from '@components/DatePicker';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -79,8 +80,11 @@ describe('ChronosScheduleOOOPage', () => {
         // asking for it in a follow-up message, which the form can't answer.
         renderPage();
         await waitForBatchedUpdatesWithAct();
+        const [startDatePicker] = screen.UNSAFE_getAllByType(DatePicker);
+        fireEvent(startDatePicker, 'inputChange', '2026-12-24');
+        await waitForBatchedUpdatesWithAct();
 
-        // When the user submits it
+        // When the user submits it with a start date, so the percentage is the only thing missing
         fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('chronos.scheduleOOO')}));
         await waitForBatchedUpdatesWithAct();
 
