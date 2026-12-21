@@ -177,6 +177,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Usuń',
         archived: 'zarchiwizowano',
         contacts: 'Kontakty',
+        external: 'Zewnętrzni',
         recents: 'Ostatnie',
         close: 'Zamknij',
         comment: 'Komentarz',
@@ -1500,6 +1501,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wybierz zgłaszających do wykluczenia. Suma na innych wykresach się nie zmieni.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wybierz zatwierdzających do wykluczenia. Sumy na innych wykresach się nie zmienią.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wybierz płatników do wykluczenia. Suma na innych wykresach się nie zmieni.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Wybierz typy naruszeń do wykluczenia. Suma na innych wykresach się nie zmieni.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({
@@ -1544,6 +1546,12 @@ const translations: TranslationDeepObject<typeof en> = {
                     many: `Wykluczono ${count} płatników`,
                     other: `Wykluczono ${count} płatników`,
                 }),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({
+                    one: 'Wykluczono 1 typ naruszenia',
+                    few: `Wykluczono ${count} typy naruszeń`,
+                    many: `Wykluczono ${count} typów naruszeń`,
+                    other: `Wykluczono ${count} typów naruszeń`,
+                }),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Wszyscy wydający są wykluczeni',
@@ -1553,6 +1561,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wszyscy zgłaszający są wykluczeni',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wszyscy zatwierdzający są wykluczeni',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wszyscy płatnicy są wykluczeni',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Wszystkie typy naruszeń są wykluczone',
             },
             removeAnExclusion: 'Usuń wykluczenie, żeby zobaczyć je tutaj.',
             editExclusions: 'Edytuj wykluczenia',
@@ -1584,6 +1593,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
         },
+        copyChartImage: 'Kopiuj jako obraz',
+        copyChartImageError: 'Nie udało się skopiować obrazu. Spróbuj ponownie.',
+        chartImageCopied: 'Skopiowano obraz',
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',
@@ -7622,6 +7634,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             assignCardFailedError: 'Przypisanie karty nie powiodło się.',
             unassignCardFailedError: 'Odłączenie karty nie powiodło się.',
             cardAlreadyAssignedError: 'Ta karta jest już przypisana do użytkownika w innej przestrzeni roboczej.',
+            linkFeedFailedError: 'Nie udało się połączyć tego źródła kart z Twoją przestrzenią roboczą. Spróbuj ponownie.',
             importTransactions: {
                 title: 'Importuj transakcje z pliku',
                 description: 'Dostosuj ustawienia dla swojego pliku, które zostaną zastosowane podczas importu.',
@@ -8538,6 +8551,18 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 title: 'Członkowie muszą mieć co najmniej jedną kategorię',
                 description: 'Wybierz co najmniej jedną kategorię, z której ten członek może korzystać.',
             },
+            tagVisibility: (tagListName: string) => `Widoczność: ${tagListName}`,
+            allTags: 'Wszystkie tagi',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                few: `${count} tagi`,
+                many: `${count} tagów`,
+                other: `${count} tagu`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Członkowie muszą mieć co najmniej jeden tag',
+                description: (tagListName: string) => `Wybierz co najmniej jeden tag ${tagListName}, z którego ten członek może korzystać.`,
+            },
             changeOfficeLocation: 'Zmień lokalizację biura',
             changeWorkArrangement: 'Zmień tryb pracy',
             editCategoryVisibility: 'Edytuj widoczność kategorii',
@@ -8623,6 +8648,11 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 deactivateConfirmation: 'Dezaktywacja tej karty spowoduje odrzucenie wszystkich przyszłych transakcji i nie będzie można jej cofnąć.',
             },
             searchRules: 'Znajdź regułę wydatków',
+            deactivatedCard: {
+                title: 'Karta dezaktywowana',
+                heading: 'Karta dezaktywowana. Wydać nową?',
+                description: 'Karta została pomyślnie dezaktywowana. Czy chcesz wydać temu członkowi nową kartę?',
+            },
         },
         accounting: {
             settings: 'ustawienia',
@@ -12099,6 +12129,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         filters: {
             requiredWithViolationFilter: 'Wymagane przy filtrze naruszeń',
             notAvailableWithViolationFilter: 'Niedostępne przy filtrze naruszeń',
+            excludedViolations: 'Wyklucz naruszenia',
             date: {
                 before: (date?: string) => `Przed ${date ?? ''}`,
                 after: (date?: string) => `Po ${date ?? ''}`,

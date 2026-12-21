@@ -12,7 +12,7 @@ jest.mock('@components/Tooltip', () => ({
 }));
 
 // Jest resolves the native component by default; only the web component measures overflow.
-const WebTextWithTooltip = jest.requireActual<{default: typeof TextWithTooltip}>('../../../src/components/TextWithTooltip/index.tsx').default;
+const WebTextWithTooltip = jest.requireActual<{default: typeof TextWithTooltip}>('../../../src/components/TextWithTooltip/index.web.tsx').default;
 
 describe('TextWithTooltip (web)', () => {
     it('updates tooltip eligibility when text changes without a layout event', () => {
