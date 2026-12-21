@@ -20,6 +20,7 @@ import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import BankConnection from './steps/BankConnection';
+import MultipleCardsWarningStep from './steps/MultipleCardsWarningStep';
 import PlaidConnectionStep from './steps/PlaidConnectionStep';
 import SelectBankStep from './steps/SelectBankStep';
 import SelectCountryStep from './steps/SelectCountryStep';
@@ -57,6 +58,9 @@ function AddPersonalNewCardPage() {
             break;
         case CONST.PERSONAL_CARDS.STEP.BANK_CONNECTION:
             CurrentStep = <BankConnection />;
+            break;
+        case CONST.PERSONAL_CARDS.STEP.MULTIPLE_CARDS_WARNING:
+            CurrentStep = <MultipleCardsWarningStep />;
             break;
         case CONST.PERSONAL_CARDS.STEP.PLAID_CONNECTION:
             CurrentStep = (
