@@ -9,6 +9,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
 import {getSearchColumnResizingID} from '@libs/SearchKeyUtils';
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 import {isSearchTableRowSlot, SEARCH_TABLE_ROW_SLOT_WIDTHS} from '@libs/SearchUIUtils';
 
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
@@ -24,16 +25,17 @@ import React from 'react';
 import {View} from 'react-native';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
+import type {PinnedColumnsViewExtras} from './searchViewProps';
 import type {SearchQueryJSON, SearchTableColumn} from './types';
 
 import useSearchTableSizing from './hooks/useSearchTableSizing';
-import {usePinnedGroupTrailingInset} from './PinnedColumnsContext';
+import {PinnedColumnsContext, usePinnedGroupTrailingInset} from './PinnedColumnsContext';
 import HorizontalTableScroll from './primitives/HorizontalTableScroll';
 import {canListScrollBothAxes} from './primitives/ListScrollAxesContext';
 import SearchColumnResizeScope from './SearchColumnResizeScope';
 import {useSearchQueryContext} from './SearchContext';
 
-type SearchListViewLayoutProps = {
+type SearchListViewLayoutProps = PinnedColumnsViewExtras & {
     /**
      * Every child of the table's rows, in order: the data columns, plus the checkbox and the arrow when the rows render
      * them. The table is sized and scrolled to exactly this.
@@ -85,7 +87,7 @@ type SearchListViewLayoutProps = {
     shouldListScrollBothAxes?: boolean;
 };
 
-type SearchListViewLayoutContentProps = SearchListViewLayoutProps & {
+type SearchListViewLayoutContentProps = Omit<SearchListViewLayoutProps, 'leftPinnedColumns'> & {
     /** `undefined` when the table can't resize its columns. */
     columnResizingID: string | undefined;
 
@@ -222,7 +224,7 @@ function SearchListViewLayoutWithStoredColumnWidths(props: Omit<SearchListViewLa
  * aware container. Purely presentational, each view composes its own header, list, and long-press menu as
  * children so view-specific blocks and list props (grouping, footers) stay with the view.
  */
-function SearchListViewLayout(props: SearchListViewLayoutProps) {
+function SearchListViewLayout({leftPinnedColumns = NO_PINNED_COLUMNS.left, ...props}: SearchListViewLayoutProps) {
     const {isBetaEnabled} = usePermissions();
     const {currentSearchKey} = useSearchQueryContext();
 
@@ -233,24 +235,25 @@ function SearchListViewLayout(props: SearchListViewLayoutProps) {
     // Only pinned columns need the shared scroller, so it stays behind their beta.
     const shouldListScrollBothAxes = !!props.shouldListScrollBothAxes && isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
 
-    // Only tables that can resize subscribe to stored widths.
-    if (!canResizeColumns) {
-        return (
-            <SearchListViewLayoutContent
-                {...props}
-                shouldListScrollBothAxes={shouldListScrollBothAxes}
-                columnResizingID={undefined}
-                storedTableColumnWidths={undefined}
-            />
-        );
-    }
-
     return (
-        <SearchListViewLayoutWithStoredColumnWidths
-            {...props}
-            shouldListScrollBothAxes={shouldListScrollBothAxes}
-            columnResizingID={getSearchColumnResizingID(props.type, currentSearchKey)}
-        />
+        // Above the content, which sizes the columns for the pinned group.
+        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
+            {canResizeColumns ? (
+                <SearchListViewLayoutWithStoredColumnWidths
+                    {...props}
+                    shouldListScrollBothAxes={shouldListScrollBothAxes}
+                    columnResizingID={getSearchColumnResizingID(props.type, currentSearchKey)}
+                />
+            ) : (
+                // Only tables that can resize subscribe to stored widths.
+                <SearchListViewLayoutContent
+                    {...props}
+                    shouldListScrollBothAxes={shouldListScrollBothAxes}
+                    columnResizingID={undefined}
+                    storedTableColumnWidths={undefined}
+                />
+            )}
+        </PinnedColumnsContext.Provider>
     );
 }
 
