@@ -26,6 +26,7 @@ import {navigateToAndOpenReport, searchInServer, setGroupDraft} from '@libs/acti
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getHeaderMessage} from '@libs/OptionsListUtils';
 import {doesPersonalDetailMatchSearchTerm} from '@libs/OptionsListUtils/searchMatchUtils';
 import type {OptionWithKey} from '@libs/OptionsListUtils/types';
@@ -95,7 +96,6 @@ function NewChatPage({ref}: NewChatPageProps) {
     const isSupportalSession = useIsSupportalSession();
     const icons = useMemoizedLazyExpensifyIcons(['UserPlus']);
 
-    const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
 
     useImperativeHandle(ref, () => ({
@@ -154,11 +154,24 @@ function NewChatPage({ref}: NewChatPageProps) {
     }, [selectedOptions]);
 
     useFocusEffect(() => {
-        focusTimeoutRef.current = setTimeout(() => {
+        // Keep the original deadline even if navigation starts but never reports its end.
+        let fallback: ReturnType<typeof setTimeout>;
+        const handle = TransitionTracker.runAfterTransitions({
+            waitForUpcomingTransition: 'navigation',
+            callback: () => {
+                clearTimeout(fallback);
+                setDidScreenTransitionEnd(true);
+            },
+        });
+        fallback = setTimeout(() => {
+            handle.cancel();
             setDidScreenTransitionEnd(true);
         }, CONST.ANIMATED_TRANSITION);
 
-        return () => focusTimeoutRef.current && clearTimeout(focusTimeoutRef.current);
+        return () => {
+            clearTimeout(fallback);
+            handle.cancel();
+        };
     });
 
     useEffect(() => {
