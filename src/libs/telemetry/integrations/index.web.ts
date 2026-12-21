@@ -6,6 +6,7 @@ import canvasKitNoiseFilterIntegration from './canvasKitNoiseFilter';
 import classCallCheckNoiseFilterIntegration from './classCallCheckNoiseFilter';
 import {breadcrumbsIntegration, browserProfilingIntegration, consoleIntegration, navigationIntegration, shouldCreateSpanForRequest} from './common';
 import googleTranslateRecursionNoiseFilterIntegration from './googleTranslateRecursionNoiseFilter';
+import urlCredentialFilterIntegration from './urlCredentialFilter';
 
 /**
  * `typeof` guard rather than a bare read: the define is absent from bundles that do not go through
@@ -63,4 +64,5 @@ export {
     classCallCheckNoiseFilterIntegration,
     googleTranslateRecursionNoiseFilterIntegration,
     canvasKitNoiseFilterIntegration,
+    urlCredentialFilterIntegration,
 };
