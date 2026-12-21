@@ -6,17 +6,56 @@ import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import createNormalizedConfigs from './Navigation/helpers/createNormalizedConfigs';
-import {config} from './Navigation/linkingConfig/config';
+import {config, dynamicTabScreensByHost} from './Navigation/linkingConfig/config';
 import oldRoutes from './Navigation/linkingConfig/OldRoutes';
 
 // The segments go into regular expressions, so anything else, such as a parameter or a wildcard, is left out
 const LITERAL_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
-// Tab screens whose paths only exist inside their parent route
-const TAB_ONLY_PATTERNS = new Set<string>([CONST.TAB.RECEIPT_PARTNERS.ALL, CONST.TAB.RECEIPT_PARTNERS.LINKED, CONST.TAB.RECEIPT_PARTNERS.OUTSTANDING]);
+/** Only the fields read here, which every entry of `DYNAMIC_ROUTES` has */
+type DynamicRouteEntry = {
+    path: string;
+    entryScreens: readonly string[];
+};
+
+const dynamicRoutes = Object.values<DynamicRouteEntry>(DYNAMIC_ROUTES).map(({path, entryScreens}) => ({path, opensFromRoot: entryScreens.includes('*')}));
 
 function getFirstSegment(pattern: string): string {
     return pattern.split('/').find(Boolean) ?? '';
+}
+
+/**
+ * Returns the paths of the dynamic routes that can open from any screen, including the root.
+ */
+function getRootDynamicRoutePaths(): string[] {
+    return dynamicRoutes.filter(({opensFromRoot}) => opensFromRoot).map(({path}) => path);
+}
+
+/**
+ * Returns the linking config's route patterns that can start a URL.
+ */
+function getRoutePatterns(): string[] {
+    const screens = config?.screens;
+    if (!screens) {
+        return [];
+    }
+
+    const nestedDynamicPaths = new Set(dynamicRoutes.filter(({opensFromRoot}) => !opensFromRoot).map(({path}) => path));
+
+    return Object.keys(screens)
+        .flatMap((screen) => createNormalizedConfigs(screen, screens, [], [], []))
+        .filter(({pattern, routeNames}) => {
+            // Tabs of a dynamic route can keep only their own path in the config, but they only open inside that route
+            const parentScreen = routeNames.at(-2);
+            if (parentScreen && dynamicTabScreensByHost.has(parentScreen)) {
+                return false;
+            }
+
+            // Dynamic routes that need a parent screen only exist appended to it, so they don't start a URL
+            const parts = pattern.split('/');
+            return !parts.some((part, index) => nestedDynamicPaths.has(parts.slice(0, index + 1).join('/')));
+        })
+        .map(({pattern}) => pattern);
 }
 
 /**
@@ -24,21 +63,7 @@ function getFirstSegment(pattern: string): string {
  * redirects and every money request action, sorted and without duplicates.
  */
 function getRouteFirstSegments(): string[] {
-    const dynamicRoutes = Object.values(DYNAMIC_ROUTES).map(({path, entryScreens}) => ({path, opensFromRoot: (entryScreens as readonly string[]).includes('*')}));
-    const rootDynamicPaths = dynamicRoutes.filter(({opensFromRoot}) => opensFromRoot).map(({path}) => path);
-    const nestedDynamicPaths = new Set<string>(dynamicRoutes.filter(({opensFromRoot}) => !opensFromRoot).map(({path}) => path));
-    const screens = (config?.screens ?? {}) as Parameters<typeof createNormalizedConfigs>[1];
-
-    const routePatterns = Object.keys(screens)
-        .flatMap((screen) => createNormalizedConfigs(screen, screens, [], [], []))
-        .map(({pattern}) => pattern)
-        // Dynamic routes that need a parent screen only exist appended to it, so they don't start a URL
-        .filter((pattern) => {
-            const parts = pattern.split('/');
-            return !TAB_ONLY_PATTERNS.has(pattern) && !parts.some((part, index) => nestedDynamicPaths.has(parts.slice(0, index + 1).join('/')));
-        });
-
-    const segments = [...routePatterns, ...rootDynamicPaths, ...Object.keys(oldRoutes)].flatMap((pattern) => {
+    const segments = [...getRoutePatterns(), ...getRootDynamicRoutePaths(), ...Object.keys(oldRoutes)].flatMap((pattern) => {
         const segment = getFirstSegment(pattern);
         // Money request routes start with the action (`/:action/:iouType/...`), so every action is a first segment
         return segment === ':action' ? Object.values(CONST.IOU.ACTION) : [segment];
@@ -47,3 +72,4 @@ function getRouteFirstSegments(): string[] {
 }
 
 export default getRouteFirstSegments;
+export {getRoutePatterns, getRootDynamicRoutePaths};

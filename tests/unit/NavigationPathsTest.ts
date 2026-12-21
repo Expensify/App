@@ -1,15 +1,12 @@
 /** Keeps the service worker's path classes in sync with New Expensify's routes and away from Expensify Classic's pages. */
-import getRouteFirstSegments from '@libs/getRouteFirstSegments';
+import getRouteFirstSegments, {getRootDynamicRoutePaths, getRoutePatterns} from '@libs/getRouteFirstSegments';
 import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
-import createNormalizedConfigs from '@libs/Navigation/helpers/createNormalizedConfigs';
 import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
-import {config} from '@libs/Navigation/linkingConfig/config';
 import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
 import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {readFileSync} from 'fs';
@@ -28,14 +25,6 @@ const PATH_CLASS_BY_OWNER: Record<string, PathClass> = {
 
 const EXAMPLE_PARAM = '123';
 const SHARED_EXAMPLES = ['/', '/inbox', '/home', '/settings', '/travel', '/statements/202501', '/v/1/abc', '/u/1/abc'];
-
-// Routes New Expensify parses that the service worker deliberately leaves to the network
-const UNCLASSIFIED_ROUTES = new Set<string>([
-    // Tab screens whose exact paths only exist inside their parent route
-    CONST.TAB.RECEIPT_PARTNERS.ALL,
-    CONST.TAB.RECEIPT_PARTNERS.LINKED,
-    CONST.TAB.RECEIPT_PARTNERS.OUTSTANDING,
-]);
 
 // Pages Expensify Classic serves at the root of its host that a New Expensify route is most likely to share a name or a first segment with.
 // The experience router checks every Classic page against the same patterns.
@@ -139,19 +128,10 @@ function getExampleURLs(pattern: string): string[] {
         .map((segments) => `/${segments.join('/')}`);
 }
 
-const dynamicRoutes = Object.values(DYNAMIC_ROUTES);
-const rootDynamicSuffixes: string[] = dynamicRoutes.filter(({entryScreens}) => (entryScreens as readonly string[]).includes('*')).map(({path}) => path);
-const nestedDynamicSuffixes: string[] = dynamicRoutes.filter(({entryScreens}) => !(entryScreens as readonly string[]).includes('*')).map(({path}) => path);
+const rootDynamicSuffixes = getRootDynamicRoutePaths();
 
-// Paths of dynamic routes that need a parent screen only exist appended to that screen, so they are not entry URLs
-function isNestedDynamicSuffix(pattern: string): boolean {
-    return nestedDynamicSuffixes.some((suffix) => pattern === suffix || pattern.startsWith(`${suffix}/`));
-}
-
-const routePatterns = Object.keys(config?.screens ?? {})
-    .flatMap((screen) => createNormalizedConfigs(screen, (config?.screens ?? {}) as Parameters<typeof createNormalizedConfigs>[1], [], [], []))
-    .map(({pattern}) => pattern)
-    .filter((pattern) => pattern !== '*' && !UNCLASSIFIED_ROUTES.has(pattern) && !isNestedDynamicSuffix(pattern) && !rootDynamicSuffixes.includes(pattern));
+// The dynamic routes that open from the root are checked under every shared path in their own test
+const routePatterns = getRoutePatterns().filter((pattern) => pattern !== '*' && !rootDynamicSuffixes.includes(pattern));
 
 describe('NavigationPaths', () => {
     it('has no imports', () => {
@@ -328,10 +308,7 @@ describe('NavigationPaths', () => {
         // When each one is classified
         const unclassified = urls
             .filter((url) => classify(url) === 'none')
-            .map(
-                (url) =>
-                    `${url} has no path class. Its first segment is an Expensify Classic page or not a plain name, so add an app-only pattern for it to src/libs/NavigationPaths.ts, or add its route to UNCLASSIFIED_ROUTES in this test if the worker must leave it to the network.`,
-            );
+            .map((url) => `${url} has no path class. Its first segment is an Expensify Classic page or not a plain name, so add an app-only pattern for it to src/libs/NavigationPaths.ts`);
 
         // Then each one opens New Expensify offline. A route whose first segment is also a Classic page needs its own app-only pattern, or it only works online.
         expect(unclassified).toEqual([]);
