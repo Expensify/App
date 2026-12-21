@@ -96,7 +96,7 @@ import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
+import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter, isCustomColumn, isReportFieldColumn} from './SearchColumnsUtils';
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
@@ -1516,11 +1516,12 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
         const existingFieldValue = queryJSON?.[key];
         const queryFieldValue = existingFieldValue ?? defaultQueryJSON?.[key];
 
+        // Report field columns are named after their fields, so a column or sort value can hold a comma or a space
         if (queryFieldValue) {
             if (Array.isArray(queryFieldValue)) {
-                queryParts.push(`${key}:${queryFieldValue.join(',')}`);
+                queryParts.push(`${key}:${queryFieldValue.map((value) => sanitizeSearchValue(String(value))).join(',')}`);
             } else {
-                queryParts.push(`${key}:${queryFieldValue}`);
+                queryParts.push(`${key}:${sanitizeSearchValue(String(queryFieldValue))}`);
             }
         }
     }
@@ -1753,7 +1754,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     const filtersString: string[] = [];
 
     if (options?.sortBy) {
-        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${options.sortBy}`);
+        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${sanitizeSearchValue(options.sortBy)}`);
     }
     if (options?.sortOrder) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER}:${options.sortOrder}`);
@@ -3560,9 +3561,10 @@ function buildFilterQueryWithSortDefaults(
         // The parser already remaps date and group default columns. Only custom columns need a compatibility check.
         const queryWithSortBy = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues, {sortBy}));
         const isSortByRemapped = queryWithSortBy && queryWithSortBy.sortBy !== sortBy;
-        const isCustomSortBySupported = getCustomColumns(filterValues.groupBy ?? filterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE).some(
-            (column) => getSortByForColumn(column) === sortBy,
-        );
+        const sortByTable = filterValues.groupBy ?? filterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
+        // Report field columns are named after each workspace's fields, so the fixed column lists in CONST can't hold them.
+        const isCustomSortBySupported =
+            (!!sortBy && isReportFieldColumn(sortBy) && isCustomColumn(sortBy, sortByTable)) || getCustomColumns(sortByTable).some((column) => getSortByForColumn(column) === sortBy);
 
         // A surviving custom column keeps its chosen direction even when it matches the old grouping's default.
         // Otherwise, parse without sorting to distinguish the old defaults from a user's chosen direction, including chart defaults.
