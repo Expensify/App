@@ -22,7 +22,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
-import useReportAttributes from '@hooks/useReportAttributes';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
@@ -139,7 +139,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
 
     // Seed the input on open. When the SearchRouter is opened from the search button on the search page
     // and `shouldShowSearchQuery` is true or a saved search is active, we build a user-readable query
@@ -167,7 +167,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
             translate,
             formatPhoneNumber,
             feedKeysWithCards,
-            reportAttributes,
+            reportNames,
             bankAccountList,
         });
         const substitutions = buildSubstitutionsMap(
@@ -181,7 +181,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
             currentUserAccountID,
             translate,
             formatPhoneNumber,
-            reportAttributes,
+            reportNames,
             bankAccountList,
         );
         return [query, substitutions];
@@ -306,7 +306,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 currentUserAccountID,
                 currentUserLogin: currentUserPersonalDetails.login,
                 conciergeReportID,
-                reportAttributesDerived: reportAttributes,
+                reportNames,
                 config: {
                     showPersonalDetails: isOneOnOneChat(contextualReport),
                 },

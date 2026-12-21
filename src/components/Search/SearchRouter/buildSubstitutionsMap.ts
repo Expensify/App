@@ -5,7 +5,7 @@ import {parse} from '@libs/SearchParser/autocompleteParser';
 import {getFilterDisplayValue} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
-import type {BankAccountList, CardFeeds, CardList, PersonalDetailsList, Policy, Report, ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {BankAccountList, CardFeeds, CardList, PersonalDetailsList, Policy, Report, ReportNamesDerivedValue} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -42,7 +42,7 @@ function buildSubstitutionsMap(
     currentUserAccountID: number,
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    reportAttributes: ReportAttributesDerivedValue['reports'] | undefined,
+    reportNames: ReportNamesDerivedValue | undefined,
     bankAccountList?: BankAccountList,
 ): SubstitutionMap {
     const parsedQuery = parse(query) as {ranges: SearchAutocompleteQueryRange[]};
@@ -104,7 +104,7 @@ function buildSubstitutionsMap(
                 currentUserAccountID,
                 translate,
                 formatPhoneNumber,
-                reportAttributes,
+                reportNames,
                 bankAccountList,
             });
 

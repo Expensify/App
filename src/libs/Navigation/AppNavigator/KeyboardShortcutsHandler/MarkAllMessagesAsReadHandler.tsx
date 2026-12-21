@@ -1,8 +1,8 @@
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
 
 import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
+import {getLastComputedReportEmptiness} from '@libs/ReportAttributes/ReportEmptinessCache';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,21 +13,15 @@ import {useEffect, useRef} from 'react';
 
 function MarkAllMessagesAsReadHandler() {
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: reportNameValuePairsArchivedSelector});
-    const reportAttributesDerived = useReportAttributes();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     // The keyboard-shortcut callback below is registered once on mount, so keep the latest archived state in a ref
     // for it to read at fire time instead of closing over a stale value.
     const reportNameValuePairsRef = useRef(reportNameValuePairs);
-    const reportAttributesDerivedRef = useRef(reportAttributesDerived);
     const sessionRef = useRef(session);
 
     useEffect(() => {
         reportNameValuePairsRef.current = reportNameValuePairs;
     }, [reportNameValuePairs]);
-
-    useEffect(() => {
-        reportAttributesDerivedRef.current = reportAttributesDerived;
-    }, [reportAttributesDerived]);
 
     useEffect(() => {
         sessionRef.current = session;
@@ -37,7 +31,7 @@ function MarkAllMessagesAsReadHandler() {
         const shortcutConfig = CONST.KEYBOARD_SHORTCUTS.MARK_ALL_MESSAGES_AS_READ;
         const unsubscribe = KeyboardShortcut.subscribe(
             shortcutConfig.shortcutKey,
-            () => markAllMessagesAsRead(reportNameValuePairsRef.current, undefined, reportAttributesDerivedRef.current, sessionRef.current),
+            () => markAllMessagesAsRead(reportNameValuePairsRef.current, undefined, getLastComputedReportEmptiness(), sessionRef.current),
             shortcutConfig.descriptionKey,
             shortcutConfig.modifiers,
             true,

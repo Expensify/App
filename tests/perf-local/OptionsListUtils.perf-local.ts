@@ -105,6 +105,8 @@ const options = createFilteredOptionList(
     personalDetails,
     reports,
     undefined,
+    undefined,
+    undefined,
     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
     undefined,
     {
@@ -391,6 +393,8 @@ describe('OptionsListUtils', () => {
                 personalDetails,
                 mockedReportsMap,
                 undefined,
+                undefined,
+                undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
@@ -414,6 +418,8 @@ describe('OptionsListUtils', () => {
             createFilteredOptionList(
                 personalDetails,
                 mockedReportsMap,
+                undefined,
+                undefined,
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
@@ -441,6 +447,8 @@ describe('OptionsListUtils', () => {
         const largeOptionList = createFilteredOptionList(
             largePersonalDetails,
             largeReports,
+            undefined,
+            undefined,
             undefined,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
@@ -495,6 +503,8 @@ describe('OptionsListUtils', () => {
         const optionLists = createFilteredOptionList(
             personalDetails,
             mockedReportsMap,
+            undefined,
+            undefined,
             undefined,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,

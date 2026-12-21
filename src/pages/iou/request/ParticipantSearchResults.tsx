@@ -15,7 +15,9 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import {useAllReportNames} from '@hooks/useReportNames';
+import {useReportStatuses} from '@hooks/useReportStatus';
 import useScreenWrapperTransitionStatus from '@hooks/useScreenWrapperTransitionStatus';
 import useSearchSelector from '@hooks/useSearchSelector';
 import useSelectedExpenseReports from '@hooks/useSelectedExpenseReports';
@@ -174,7 +176,9 @@ function ParticipantSearchResults({
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const currentUserAccountID = currentUserPersonalDetails.accountID;
     const currentUserLogin = currentUserPersonalDetails.login;
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportAttention = useReportAttention();
+    const reportStatuses = useReportStatuses();
     const privateIsArchivedMap = usePrivateIsArchivedMap();
 
     // When the surrounding ScreenWrapper runs in edge-to-edge mode,
@@ -324,7 +328,9 @@ function ParticipantSearchResults({
             getReportByID,
             rules,
             personalDetails,
-            reportAttributesDerived,
+            reportNames,
+            reportAttention,
+            reportStatuses,
         });
         sections.push({...formatResults.section, sectionIndex: 0});
 
@@ -398,7 +404,9 @@ function ParticipantSearchResults({
                               {translate, dateFnsLocale, convertToDisplayString, formatPhoneNumber},
                               currentUserAccountID,
                               rules,
-                              reportAttributesDerived,
+                              reportNames,
+                              reportAttention,
+                              reportStatuses,
                           )
                         : getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber);
                 }),

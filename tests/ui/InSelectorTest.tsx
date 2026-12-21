@@ -25,7 +25,10 @@ jest.mock('@hooks/useDebouncedState', () => jest.fn(() => [mockSearchTerm, mockS
 jest.mock('@hooks/useFilteredOptions', () => jest.fn(() => ({options: {recentReports: [], personalDetails: []}, isLoading: false})));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({email: 'me@expensify.com', accountID: 999})));
 jest.mock('@hooks/useSortedReportActionsData', () => jest.fn(() => ({})));
-jest.mock('@hooks/useReportAttributes', () => jest.fn(() => ({})));
+jest.mock('@hooks/useReportNames', () => ({useAllReportNames: jest.fn(() => ({}))}));
+jest.mock('@hooks/useReportEmptiness', () => jest.fn(() => ({})));
+jest.mock('@hooks/useReportAttention', () => jest.fn(() => ({})));
+jest.mock('@hooks/useReportStatus', () => ({useReportStatuses: jest.fn(() => ({}))}));
 jest.mock('@hooks/usePrivateIsArchivedMap', () => jest.fn(() => ({})));
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({

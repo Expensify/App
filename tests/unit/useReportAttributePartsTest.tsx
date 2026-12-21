@@ -4,12 +4,20 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
-import useReportAttributes, {useDerivedIsEmptyReport, useReportName, useReportNames, useReportStatus} from '@hooks/useReportAttributes';
+import {useReportAttentionByID} from '@hooks/useReportAttention';
+import {useIsReportEmpty} from '@hooks/useReportEmptiness';
+import {useAllReportNames, useReportName, useReportNames} from '@hooks/useReportNames';
+import useReportStatus from '@hooks/useReportStatus';
+
+import {resetReportAttentionCache} from '@libs/ReportAttributes/ReportAttentionCache';
+import {resetReportEmptinessCache} from '@libs/ReportAttributes/ReportEmptinessCache';
+import {resetReportNamesCache} from '@libs/ReportAttributes/ReportNamesCache';
+import {resetReportStatusCache} from '@libs/ReportAttributes/ReportStatusCache';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import type {PropsWithChildren} from 'react';
 
@@ -24,6 +32,7 @@ const WORKSPACE_CHAT_ID = '10';
 const EXPENSE_REPORT_ID = '11';
 const DM_ID = '12';
 const TRANSACTION_ID = '50';
+const PREVIEW_ACTION_ID = '60';
 const SEARCH_HASH = 12345;
 const OTHER_ACCOUNT_ID = 2;
 
@@ -88,7 +97,7 @@ async function seedAccount() {
     await waitForBatchedUpdatesWithAct();
 }
 
-describe('useReportAttributes', () => {
+describe('report attribute part hooks', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
         await IntlStore.load(CONST.LOCALES.EN);
@@ -96,35 +105,57 @@ describe('useReportAttributes', () => {
     });
 
     beforeEach(async () => {
+        // Each test starts from no attributes, so none of them diffs against what an earlier test left behind
+        resetReportNamesCache();
+        resetReportEmptinessCache();
+        resetReportAttentionCache();
+        resetReportStatusCache();
         await seedAccount();
     });
 
     afterEach(async () => {
         await Onyx.clear();
         await IntlStore.load(CONST.LOCALES.EN);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should keep the same reference when a dependency changes without touching any report', async () => {
-        // Given the attributes of the seeded account
-        const {result} = renderHook(() => useReportAttributes());
+    it('should keep the names map reference when a dependency changes without touching any name', async () => {
+        // Given the names of the seeded account, with the DM's name read
+        const {result} = renderHook(() => useAllReportNames());
         await waitForBatchedUpdatesWithAct();
-        const initialAttributes = result.current;
-        expect(initialAttributes?.[DM_ID]?.reportName).toBe('User Two');
+        const initialNames = result.current;
+        expect(initialNames?.[DM_ID]?.reportName).toBe('User Two');
 
         // When a personal detail changes in a field no report name reads
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {avatar: 'https://example.com/avatar.png'}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then consumers get the same map back, so they don't re-render
-        expect(result.current).toBe(initialAttributes);
+        // Then readers get the same map back, so they don't re-render
+        expect(result.current).toBe(initialNames);
+    });
+
+    it('should keep the names map reference when a name nobody read changes', async () => {
+        // Given the names map with only the DM's name read
+        const {result} = renderHook(() => useAllReportNames());
+        await waitForBatchedUpdatesWithAct();
+        const initialNames = result.current;
+        expect(initialNames?.[DM_ID]?.reportName).toBe('User Two');
+
+        // When the current user's display name changes, which renames the workspace chat that nobody read
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {displayName: 'Renamed One'}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then readers keep the same map, and the workspace chat gets its new name when it is first read
+        expect(result.current).toBe(initialNames);
+        expect(result.current?.[WORKSPACE_CHAT_ID]?.reportName).toContain('Renamed One');
     });
 
     it('should mark the workspace chat with an error when an expense on it gets a violation', async () => {
         // Given a workspace chat with an open expense report and no violations
-        const {result} = renderHook(() => useReportAttributes());
+        const {result} = renderHook(() => useReportStatus(WORKSPACE_CHAT_ID));
         await waitForBatchedUpdatesWithAct();
-        expect(result.current?.[WORKSPACE_CHAT_ID]?.brickRoadStatus).toBeUndefined();
+        expect(result.current?.brickRoadStatus).toBeUndefined();
 
         // When the expense on that report gets a violation the submitter has to fix
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, [
@@ -133,28 +164,62 @@ describe('useReportAttributes', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the workspace chat shows the RBR with a Fix badge
-        expect(result.current?.[WORKSPACE_CHAT_ID]?.brickRoadStatus).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
-        expect(result.current?.[WORKSPACE_CHAT_ID]?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.FIX);
+        expect(result.current?.brickRoadStatus).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        expect(result.current?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.FIX);
     });
 
-    it('should rename every report when the locale changes', async () => {
-        // Given an expense report whose name is built from translated copy
-        const {result} = renderHook(() => useReportAttributes());
+    it('should update the status of a workspace chat when a child expense report gets an error', async () => {
+        // Given an expense report waiting on another approver, so it shows no Submit badge, whose preview sits in the
+        // workspace chat, and a reader of the chat's status, which shows no dot
+        const previewAction = {
+            reportActionID: PREVIEW_ACTION_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+            created: '2024-01-01 12:00:00',
+            childReportID: EXPENSE_REPORT_ID,
+            originalMessage: {linkedReportID: EXPENSE_REPORT_ID},
+            message: [{type: 'COMMENT', html: 'preview', text: 'preview'}],
+        } as ReportAction;
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_ID}`, {[PREVIEW_ACTION_ID]: previewAction});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {
+            parentReportActionID: PREVIEW_ACTION_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            managerID: OTHER_ACCOUNT_ID,
+        });
         await waitForBatchedUpdatesWithAct();
-        const englishName = result.current?.[EXPENSE_REPORT_ID]?.reportName;
+        const {result} = renderHook(() => ({chatStatus: useReportStatus(WORKSPACE_CHAT_ID), expenseAttention: useReportAttentionByID(EXPENSE_REPORT_ID)}));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.chatStatus?.brickRoadStatus).toBeUndefined();
+
+        // When the expense report in the chat gets an error
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {errorFields: {generic: {genericError: 'Generic error'}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the chat shows the child's red dot with a Fix badge pointing at its preview, and the child's errors are marked as shown on the chat the user owns
+        expect(result.current.chatStatus?.brickRoadStatus).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        expect(result.current.chatStatus?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.FIX);
+        expect(result.current.chatStatus?.actionTargetReportActionID).toBe(PREVIEW_ACTION_ID);
+        expect(result.current.expenseAttention?.areErrorsShownOnParentChat).toBe(true);
+    });
+
+    it('should rename a report when the locale changes', async () => {
+        // Given an expense report whose name is built from translated copy
+        const {result} = renderHook(() => useReportName(EXPENSE_REPORT_ID));
+        await waitForBatchedUpdatesWithAct();
+        const englishName = result.current;
 
         // When the user switches to Spanish and its translations finish loading
         await IntlStore.load(CONST.LOCALES.ES);
         await waitForBatchedUpdatesWithAct();
 
         // Then the name is rebuilt in Spanish
-        expect(result.current?.[EXPENSE_REPORT_ID]?.reportName).not.toBe(englishName);
-        expect(result.current?.[EXPENSE_REPORT_ID]?.reportName).toContain('US$');
+        expect(result.current).not.toBe(englishName);
+        expect(result.current).toContain('US$');
     });
 
-    it('should drop the reports of the previous session when Onyx is cleared while nothing reads the attributes', async () => {
-        // Given the attributes were computed once and their only reader unmounted
-        const firstRender = renderHook(() => useReportAttributes());
+    it('should drop the reports of the previous session when Onyx is cleared while nothing reads the names', async () => {
+        // Given the names were read once and their only reader unmounted
+        const firstRender = renderHook(() => useAllReportNames());
         await waitForBatchedUpdatesWithAct();
         expect(firstRender.result.current?.[DM_ID]).toBeDefined();
         firstRender.unmount();
@@ -166,11 +231,12 @@ describe('useReportAttributes', () => {
             [`${ONYXKEYS.COLLECTION.REPORT}99` as const]: {...dm, reportID: '99'},
         });
         await waitForBatchedUpdatesWithAct();
-        const {result} = renderHook(() => useReportAttributes());
+        const {result} = renderHook(() => useAllReportNames());
         await waitForBatchedUpdatesWithAct();
 
-        // Then only the new account's reports have attributes
-        expect(Object.keys(result.current ?? {})).toEqual(['99']);
+        // Then only the new account's reports have names
+        expect(result.current?.['99']).toBeDefined();
+        expect(result.current?.[DM_ID]).toBeUndefined();
     });
 
     it('should read the live report name inside the Search scope', async () => {
@@ -188,11 +254,11 @@ describe('useReportAttributes', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {displayName: 'Renamed Person'}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the name follows the live data, as the derived value always did
+        // Then the name follows the live data
         expect(result.current).toBe('Renamed Person');
     });
 
-    it('should not re-render a single-name reader when another report changes', async () => {
+    it('should re-render a single-name reader only when that name changes', async () => {
         // Given a component reading one report's name
         let renderCount = 0;
         const {result} = renderHook(() => {
@@ -209,6 +275,14 @@ describe('useReportAttributes', () => {
         // Then the reader keeps its name and does not render again
         expect(result.current).toBe('User Two');
         expect(renderCount).toBe(rendersAfterMount);
+
+        // When the name it reads changes
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {displayName: 'Renamed Person'}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it renders once more with the new name
+        expect(result.current).toBe('Renamed Person');
+        expect(renderCount).toBe(rendersAfterMount + 1);
     });
 
     it('should return the names of the requested reports only', async () => {
@@ -222,7 +296,7 @@ describe('useReportAttributes', () => {
 
     it('should flip isEmpty when the first message lands in a report', async () => {
         // Given a DM without any message
-        const {result} = renderHook(() => useDerivedIsEmptyReport(DM_ID));
+        const {result} = renderHook(() => useIsReportEmpty(DM_ID));
         await waitForBatchedUpdatesWithAct();
         expect(result.current).toBe(true);
 
@@ -246,6 +320,11 @@ describe('useReportAttributes', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the screen gets the Fix badge and the RBR, and nothing else
-        expect(result.current).toEqual({actionBadge: CONST.REPORT.ACTION_BADGE.FIX, actionTargetReportActionID: undefined, brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR});
+        expect(result.current).toEqual({
+            actionBadge: CONST.REPORT.ACTION_BADGE.FIX,
+            actionTargetReportActionID: undefined,
+            brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            needsParentChatErrorPropagation: true,
+        });
     });
 });

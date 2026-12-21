@@ -128,7 +128,7 @@ function SearchStaticList({
             approvalRulesByPolicyID,
             conciergeReportID,
             convertToDisplayString,
-            reportAttributes: undefined,
+            reportNames: undefined,
             accountIDToName,
         });
 

@@ -212,7 +212,7 @@ describe('AmountSubmission', () => {
                 userBillingGracePeriodEnds: {},
                 duplicateTransactions: {},
                 duplicateTransactionViolations: {},
-                reportAttributes: undefined,
+                reportNames: undefined,
                 isASAPSubmitBetaEnabled: false,
                 quickAction: undefined,
                 onboarding: undefined,

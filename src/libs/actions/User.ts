@@ -52,7 +52,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ExpenseRuleForm, FlagForReviewRuleForm, MerchantRuleForm, MerchantTypeRuleForm, RequireFieldsRuleForm, SpendRuleForm} from '@src/types/form';
-import type {AppReview, Beta, BlockedFromConcierge, Credentials, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
+import type {AppReview, Beta, BlockedFromConcierge, Credentials, CustomStatusDraft, ExpenseRule, NewLogin, ReportNamesDerivedValue, Session} from '@src/types/onyx';
 import type {AccountingIntegrationWaitlistConnectionName} from '@src/types/onyx/AccountingIntegrationWaitlist';
 import type Login from '@src/types/onyx/Login';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -749,7 +749,7 @@ function triggerNotifications<TKey extends OnyxKey>(
     currentUserEmail: string,
     topmostOneTransactionThreadReportID: string | undefined,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    reportAttributes?: ReportAttributesDerivedValue['reports'],
+    reportNames?: ReportNamesDerivedValue,
 ) {
     for (const update of onyxUpdates) {
         if (!update.shouldNotify && !update.shouldShowPushNotification) {
@@ -762,7 +762,7 @@ function triggerNotifications<TKey extends OnyxKey>(
         for (const action of reportActions) {
             if (action) {
                 // They aren't connected to a UI anywhere, it's OK to use currentUserEmail
-                const derivedMovedFromReportName = reportAttributes?.[getMovedReportID(action, CONST.REPORT.MOVE_TYPE.FROM) ?? '']?.reportName;
+                const derivedMovedFromReportName = reportNames?.[getMovedReportID(action, CONST.REPORT.MOVE_TYPE.FROM) ?? '']?.reportName;
                 showReportActionNotification(
                     reportID,
                     action,
@@ -770,7 +770,7 @@ function triggerNotifications<TKey extends OnyxKey>(
                     currentUserAccountID,
                     currentUserEmail,
                     formatPhoneNumber,
-                    reportAttributes?.[reportID]?.reportName,
+                    reportNames?.[reportID]?.reportName,
                     derivedMovedFromReportName,
                 );
             }
@@ -885,7 +885,7 @@ function subscribeToUserEvents(
     currentUserEmail: string,
     getTopmostOneTransactionThreadReportID: () => string | undefined,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    getReportAttributes?: () => ReportAttributesDerivedValue['reports'] | undefined,
+    getReportNames?: () => ReportNamesDerivedValue | undefined,
 ) {
     // If we don't have the user's accountID yet (because the app isn't fully setup yet) we can't subscribe so return early
     if (!currentUserAccountID) {
@@ -974,7 +974,7 @@ function subscribeToUserEvents(
             }
 
             const onyxUpdatePromise = Onyx.update(pushJSON).then(() => {
-                triggerNotifications(pushJSON, currentUserAccountID, currentUserEmail, getTopmostOneTransactionThreadReportID(), formatPhoneNumber, getReportAttributes?.());
+                triggerNotifications(pushJSON, currentUserAccountID, currentUserEmail, getTopmostOneTransactionThreadReportID(), formatPhoneNumber, getReportNames?.());
             });
 
             // Return a promise when Onyx is done updating so that the OnyxUpdatesManager can properly apply all

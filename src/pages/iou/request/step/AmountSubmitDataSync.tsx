@@ -5,7 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
-import useReportAttributes from '@hooks/useReportAttributes';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -42,7 +42,7 @@ type AmountSubmitData = Pick<
     | 'userBillingGracePeriodEnds'
     | 'duplicateTransactions'
     | 'duplicateTransactionViolations'
-    | 'reportAttributes'
+    | 'reportNames'
     | 'isASAPSubmitBetaEnabled'
     | 'quickAction'
     | 'onboarding'
@@ -94,7 +94,7 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
     const [storedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(existingTransactionID)}`);
     const reportIDToCheck = isMoneyRequestReport(report) ? report?.chatReportID : report?.reportID;
     const [isDraftChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`, {selector: isDraftReportSelector});
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
     const {isBetaEnabled} = usePermissions();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
@@ -131,7 +131,7 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
             userBillingGracePeriodEnds,
             duplicateTransactions,
             duplicateTransactionViolations,
-            reportAttributes,
+            reportNames,
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
             quickAction,
             onboarding,
@@ -162,7 +162,7 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
         userBillingGracePeriodEnds,
         duplicateTransactions,
         duplicateTransactionViolations,
-        reportAttributes,
+        reportNames,
         isBetaEnabled,
         quickAction,
         onboarding,

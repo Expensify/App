@@ -121,7 +121,7 @@ function TodoList() {
         approvalRulesByPolicyID: undefined,
         currentSearch: CONST.SEARCH.SEARCH_KEYS.APPROVE,
         conciergeReportID: undefined,
-        reportAttributes: undefined,
+        reportNames: undefined,
     });
     return (
         <>

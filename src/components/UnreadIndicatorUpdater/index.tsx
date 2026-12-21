@@ -1,6 +1,7 @@
 import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import useReportEmptiness from '@hooks/useReportEmptiness';
 
 import AppStateMonitor from '@libs/AppStateMonitor';
 import {Scheduler} from '@libs/Scheduler';
@@ -18,7 +19,8 @@ function UnreadIndicatorUpdater() {
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const reportAttributes = useReportAttributes();
+    const reportEmptiness = useReportEmptiness();
+    const reportAttention = useReportAttention();
     const [currentUser] = useOnyx(ONYXKEYS.SESSION, {
         selector: emailAndAccountIDSelector,
     });
@@ -33,7 +35,8 @@ function UnreadIndicatorUpdater() {
                 UnreadIndicatorUtils.getUnreadReportIDsForUnreadIndicator(reports, currentReportID, hasDraftComment, {
                     reportNameValuePairs,
                     reportActions,
-                    reportAttributes,
+                    reportEmptiness,
+                    reportAttention,
                     currentUserLogin: currentUser?.email,
                     currentUserAccountID: currentUser?.accountID,
                     conciergeReportID,
@@ -41,7 +44,7 @@ function UnreadIndicatorUpdater() {
             );
         });
         return () => task.cancel();
-    }, [reports, currentReportID, hasDraftComment, reportNameValuePairs, reportActions, reportAttributes, currentUser?.email, currentUser?.accountID, conciergeReportID]);
+    }, [reports, currentReportID, hasDraftComment, reportNameValuePairs, reportActions, reportEmptiness, reportAttention, currentUser?.email, currentUser?.accountID, conciergeReportID]);
 
     useEffect(() => {
         if (!unreadReportIDs) {

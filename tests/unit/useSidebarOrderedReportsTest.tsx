@@ -10,8 +10,8 @@ import SidebarUtils from '@libs/SidebarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAttributesDerivedValue} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {Report, ReportAttentionDerivedValue, ReportEmptinessDerivedValue} from '@src/types/onyx';
+import type {ReportAttention} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -38,31 +38,56 @@ jest.mock('@libs/ReportUtils', () => ({
     getReportIDFromLink: jest.fn(() => ''),
 }));
 
-// The attributes are an input of the hook under test, so the tests hand them in directly instead of computing them.
-let mockReportAttributes: ReportAttributesDerivedValue['reports'] = {};
-const mockReportAttributesListeners = new Set<() => void>();
-jest.mock('@hooks/useReportAttributes', () => {
+// The report attention and emptiness are inputs of the hook under test, so the tests hand them in directly instead of computing them.
+let mockReportAttention: ReportAttentionDerivedValue = {};
+let mockReportEmptiness: ReportEmptinessDerivedValue = {};
+const mockReportPartsListeners = new Set<() => void>();
+const mockSubscribeToReportParts = (listener: () => void) => {
+    mockReportPartsListeners.add(listener);
+    return () => mockReportPartsListeners.delete(listener);
+};
+jest.mock('@hooks/useReportAttention', () => {
     const {useSyncExternalStore} = jest.requireActual<typeof React>('react');
     return {
-        ...jest.requireActual<Record<string, unknown>>('@hooks/useReportAttributes'),
+        ...jest.requireActual<Record<string, unknown>>('@hooks/useReportAttention'),
         __esModule: true,
-        default: function useMockReportAttributes() {
-            return useSyncExternalStore(
-                (listener: () => void) => {
-                    mockReportAttributesListeners.add(listener);
-                    return () => mockReportAttributesListeners.delete(listener);
-                },
-                () => mockReportAttributes,
-            );
+        default: function useMockReportAttention() {
+            return useSyncExternalStore(mockSubscribeToReportParts, () => mockReportAttention);
         },
     };
 });
+jest.mock('@hooks/useReportEmptiness', () => {
+    const {useSyncExternalStore} = jest.requireActual<typeof React>('react');
+    return {
+        ...jest.requireActual<Record<string, unknown>>('@hooks/useReportEmptiness'),
+        __esModule: true,
+        default: function useMockReportEmptiness() {
+            return useSyncExternalStore(mockSubscribeToReportParts, () => mockReportEmptiness);
+        },
+    };
+});
+const mockReportNames = {};
+const mockReportStatuses = {};
+jest.mock('@hooks/useReportNames', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@hooks/useReportNames'),
+    useAllReportNames: () => mockReportNames,
+}));
+jest.mock('@hooks/useReportStatus', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@hooks/useReportStatus'),
+    useReportStatuses: () => mockReportStatuses,
+}));
 
-function setReportAttributes(reports: ReportAttributesDerivedValue['reports']) {
-    mockReportAttributes = reports;
-    for (const listener of mockReportAttributesListeners) {
+/** Hands the hook new attention and emptiness maps. Pass the same entry objects to keep a report unchanged, as the real parts do. */
+function setReportParts(reportAttention: ReportAttentionDerivedValue, reportEmptiness: ReportEmptinessDerivedValue) {
+    mockReportAttention = reportAttention;
+    mockReportEmptiness = reportEmptiness;
+    for (const listener of mockReportPartsListeners) {
         listener();
     }
+}
+
+function buildReportAttention(overrides: Partial<ReportAttention> = {}): ReportAttention {
+    return {requiresAttention: false, reportErrors: {}, areErrorsShownOnParentChat: false, hasViolationsToDisplayInLHN: false, ...overrides};
 }
 
 const mockSidebarUtils = jest.mocked(SidebarUtils);
@@ -85,7 +110,7 @@ describe('useSidebarOrderedReports', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        setReportAttributes({});
+        setReportParts({}, {});
         await act(async () => {
             await Onyx.clear();
 
@@ -262,7 +287,7 @@ describe('useSidebarOrderedReports', () => {
             expect.any(Function), // localeCompare
             expect.any(Object), // reportsDrafts
             expect.any(Object), // reportNameValuePairs
-            expect.anything(), // reportAttributes
+            expect.anything(), // reportNames
         );
     });
 
@@ -475,13 +500,7 @@ describe('useSidebarOrderedReports', () => {
             parentReportID: '1',
             parentReportActionID: '100',
         } as Report;
-        const createThreadAttributes = (isEmpty: boolean): ReportAttributesDerivedValue['reports'][string] => ({
-            reportName: 'Thread',
-            isEmpty,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-        });
+        const threadAttention = buildReportAttention();
 
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
@@ -489,7 +508,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, threadReport);
-            setReportAttributes({[threadReport.reportID]: createThreadAttributes(true)});
+            setReportParts({[threadReport.reportID]: threadAttention}, {[threadReport.reportID]: true});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -502,7 +521,7 @@ describe('useSidebarOrderedReports', () => {
 
         // When the attributes change without the reports collection changing in the same render (e.g. a first reply in the thread)
         await act(async () => {
-            setReportAttributes({[threadReport.reportID]: createThreadAttributes(false)});
+            setReportParts({[threadReport.reportID]: threadAttention}, {[threadReport.reportID]: false});
         });
 
         await waitForBatchedUpdatesWithAct();
@@ -527,14 +546,7 @@ describe('useSidebarOrderedReports', () => {
             type: CONST.REPORT.TYPE.CHAT,
             parentReportID: '1',
         } as Report;
-        const iouReportAttributes: ReportAttributesDerivedValue['reports'][string] = {
-            reportName: 'IOU',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-            oneTransactionThreadReportID: transactionThread.reportID,
-        };
+        const iouReportAttention = buildReportAttention({oneTransactionThreadReportID: transactionThread.reportID});
 
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
@@ -542,7 +554,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, transactionThread);
-            setReportAttributes({[displayedReports['1'].reportID]: iouReportAttributes});
+            setReportParts({[displayedReports['1'].reportID]: iouReportAttention}, {[displayedReports['1'].reportID]: false});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -580,14 +592,7 @@ describe('useSidebarOrderedReports', () => {
             type: CONST.REPORT.TYPE.CHAT,
             parentReportID: '1',
         } as Report;
-        const parentAttributes: ReportAttributesDerivedValue['reports'][string] = {
-            reportName: 'Expense report',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-            oneTransactionThreadReportID: '3',
-        };
+        const parentAttention = buildReportAttention({oneTransactionThreadReportID: '3'});
 
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
@@ -595,7 +600,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, childThread);
-            setReportAttributes({[displayedReports['1'].reportID]: parentAttributes});
+            setReportParts({[displayedReports['1'].reportID]: parentAttention}, {[displayedReports['1'].reportID]: false});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -658,20 +663,8 @@ describe('useSidebarOrderedReports', () => {
         const report2 = createMockReports({
             report2: {reportName: 'Chat B'},
         })['2'];
-        const unchangedAttributes: ReportAttributesDerivedValue['reports'][string] = {
-            reportName: 'Chat A',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-        };
-        const createReport2Attributes = (isEmpty: boolean): ReportAttributesDerivedValue['reports'][string] => ({
-            reportName: 'Chat B',
-            isEmpty,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-        });
+        const unchangedAttention = buildReportAttention();
+        const report2Attention = buildReportAttention();
 
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
@@ -679,10 +672,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, report2);
-            setReportAttributes({
-                [displayedReports['1'].reportID]: unchangedAttributes,
-                [report2.reportID]: createReport2Attributes(true),
-            });
+            setReportParts({[displayedReports['1'].reportID]: unchangedAttention, [report2.reportID]: report2Attention}, {[displayedReports['1'].reportID]: false, [report2.reportID]: true});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -691,12 +681,12 @@ describe('useSidebarOrderedReports', () => {
         await waitForBatchedUpdatesWithAct();
         mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
 
-        // When only report 2's derived attributes change, while report 1 keeps the same input object reference
+        // When only report 2's emptiness changes, while report 1 keeps the same attention object and emptiness
         await act(async () => {
-            setReportAttributes({
-                [displayedReports['1'].reportID]: unchangedAttributes,
-                [report2.reportID]: createReport2Attributes(false),
-            });
+            setReportParts(
+                {[displayedReports['1'].reportID]: unchangedAttention, [report2.reportID]: report2Attention},
+                {[displayedReports['1'].reportID]: false, [report2.reportID]: false},
+            );
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -708,15 +698,6 @@ describe('useSidebarOrderedReports', () => {
     describe('one-transaction thread changes', () => {
         const expenseReportID = '1';
         const threadReportID = '2';
-
-        const createExpenseReportAttributes = (oneTransactionThreadReportID: string | undefined): ReportAttributes => ({
-            reportName: 'Expense Report',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-            oneTransactionThreadReportID,
-        });
 
         // Renders the LHN with a read expense report and its transaction thread, neither of which is displayed.
         const renderWithHiddenExpenseReport = async (oneTransactionThreadReportID: string | undefined) => {
@@ -742,7 +723,7 @@ describe('useSidebarOrderedReports', () => {
                     lastVisibleActionCreated: '2024-01-01 10:00:00',
                     lastReadTime: '2024-01-01 10:00:00',
                 });
-                setReportAttributes({[expenseReportID]: createExpenseReportAttributes(oneTransactionThreadReportID)});
+                setReportParts({[expenseReportID]: buildReportAttention({oneTransactionThreadReportID})}, {[expenseReportID]: false});
             });
 
             renderHook(() => useSidebarOrderedReports(), {
@@ -783,15 +764,8 @@ describe('useSidebarOrderedReports', () => {
         });
     });
 
-    describe('reportAttributes changes', () => {
-        const createReportAttributes = (attributes: Partial<ReportAttributes> = {}): ReportAttributes => ({
-            reportName: 'Chat',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-            ...attributes,
-        });
+    describe('report attention changes', () => {
+        const displayedReportAttention = buildReportAttention();
 
         const displayedReportID = '1';
         const newDMReportID = '2';
@@ -807,7 +781,7 @@ describe('useSidebarOrderedReports', () => {
 
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`, displayedReports[displayedReportID]);
-                setReportAttributes({[displayedReportID]: createReportAttributes()});
+                setReportParts({[displayedReportID]: displayedReportAttention}, {[displayedReportID]: false});
             });
 
             renderHook(() => useSidebarOrderedReports(), {
@@ -830,23 +804,26 @@ describe('useSidebarOrderedReports', () => {
 
             // When the derived attributes later mark the DM as requiring attention, with no change to the report itself
             await act(async () => {
-                setReportAttributes({[displayedReportID]: createReportAttributes(), [newDMReportID]: createReportAttributes({requiresAttention: true})});
+                setReportParts(
+                    {[displayedReportID]: displayedReportAttention, [newDMReportID]: buildReportAttention({requiresAttention: true})},
+                    {[displayedReportID]: false, [newDMReportID]: false},
+                );
             });
             await waitForBatchedUpdatesWithAct();
 
             // Then only the DM is rechecked, so it can be added to the LHN without a full rebuild. The displayed report's
-            // attributes did not change, so it is not rechecked
+            // attention kept its object, so it is not rechecked
             expect(getUpdatedReportsKeys()).toEqual([`${ONYXKEYS.COLLECTION.REPORT}${newDMReportID}`]);
         });
 
-        it('should not recompute, re-sort or republish the LHN when the report attributes come back with equal content', async () => {
-            // Given a settled LHN whose derived attributes are known
+        it('should not recompute, re-sort or republish the LHN when the report parts come back as new maps with the same entries', async () => {
+            // Given a settled LHN whose report attention and emptiness are known
             const displayedReports = createMockReports({report1: {reportName: 'Chat A'}});
             mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`]: displayedReports[displayedReportID]});
             mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`, displayedReports[displayedReportID]);
-                setReportAttributes({[displayedReportID]: createReportAttributes()});
+                setReportParts({[displayedReportID]: displayedReportAttention}, {[displayedReportID]: false});
             });
             let providerPublishes = 0;
             let lastOrderedReportIDs: string[] | undefined;
@@ -865,9 +842,10 @@ describe('useSidebarOrderedReports', () => {
             mockSidebarUtils.sortReportsToDisplayInLHN.mockClear();
             providerPublishes = 0;
 
-            // When the attributes are handed in again as a new object with exactly the same content
+            // When the parts are handed in again as new maps that keep the same entries, as they do when another report changes.
+            // The parts keep an entry's object while its value is unchanged, so the hook compares entries by reference
             await act(async () => {
-                setReportAttributes({[displayedReportID]: createReportAttributes()});
+                setReportParts({[displayedReportID]: displayedReportAttention}, {[displayedReportID]: false});
             });
             await waitForBatchedUpdatesWithAct();
 

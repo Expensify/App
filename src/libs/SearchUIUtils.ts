@@ -789,7 +789,7 @@ type GetSectionsParams = {
      * Only `getReportActionsSections` (CHAT) and `getTaskSections` (TASK) read it — if you consume it in another
      * branch, remove that gating in the caller first, otherwise it will silently be `undefined`.
      */
-    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: OnyxTypes.ReportNamesDerivedValue | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
     accountIDToName?: Record<string, string>;
@@ -2722,7 +2722,7 @@ function getTaskSections(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
-    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'],
+    reportNames?: OnyxTypes.ReportNamesDerivedValue,
     queryJSON?: SearchQueryJSON,
     accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
@@ -2774,7 +2774,7 @@ function getTaskSections(
             if (parentReport && personalDetails) {
                 const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${parentReport.policyID}`];
                 const isParentReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]);
-                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributes?.[parentReport.reportID]?.reportName : undefined);
+                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportNames?.[parentReport.reportID]?.reportName : undefined);
                 // The search snapshot does not always carry the report metadata. Pass undefined rather than an empty array in that case,
                 // otherwise getGroupChatName treats it as "nothing is pending delete" and skips its own Onyx fallback.
                 const parentReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReport.reportID}`];
@@ -2959,7 +2959,7 @@ function createAndOpenSearchTransactionThread({
  */
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
-    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    reportNames: OnyxTypes.ReportNamesDerivedValue | undefined,
     visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
@@ -3005,7 +3005,7 @@ function getReportActionsSections(
                     ...reportAction,
                     reportID,
                     from,
-                    reportName: getReportName(report, report?.reportID ? reportAttributes?.[report.reportID]?.reportName : undefined),
+                    reportName: getReportName(report, report?.reportID ? reportNames?.[report.reportID]?.reportName : undefined),
                     formattedFrom: from?.displayName ?? from?.login ?? '',
                     date: reportAction.created,
                     keyForList: reportAction.reportActionID,
@@ -4475,17 +4475,17 @@ function getSections({
     isAttendeesEnabledForMovingPolicy,
     convertToDisplayString,
     optimisticTransactionID,
-    reportAttributes,
+    reportNames,
     shouldReturnTripRooms = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
-        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, visibleReportActionsData);
+        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportNames, visibleReportActionsData);
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportNames, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];

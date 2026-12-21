@@ -65,7 +65,7 @@ import type {
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Accountant, Attendee, Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
@@ -326,7 +326,7 @@ type GetMoneyRequestParticipantOptionsParams = {
     conciergeReportID: string | undefined;
     privateIsArchived: boolean | undefined;
     rules: OnyxCollection<Rule>;
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
     reportDraft: OnyxEntry<Report> | undefined;
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -342,7 +342,7 @@ function getMoneyRequestParticipantOptions({
     conciergeReportID,
     privateIsArchived,
     rules,
-    reportAttributesDerived,
+    reportNames,
     reportDraft,
     translate,
     convertToDisplayString,
@@ -360,7 +360,7 @@ function getMoneyRequestParticipantOptions({
                   policy,
                   personalDetails,
                   conciergeReportID,
-                  reportAttributesDerived,
+                  reportNames,
                   reportDraft,
                   currentUserAccountID,
                   localize: {

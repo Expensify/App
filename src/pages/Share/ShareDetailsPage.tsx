@@ -15,9 +15,11 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
+import {useReportStatuses} from '@hooks/useReportStatus';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addAttachmentWithComment, addComment, openReport} from '@libs/actions/Report';
@@ -75,7 +77,9 @@ function ShareDetailsPage({route}: ShareDetailsPageProps) {
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const delegateAccountID = useDelegateAccountID();
 
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
+    const reportAttention = useReportAttention();
+    const reportStatuses = useReportStatuses();
     const personalDetails = usePersonalDetails();
     const personalDetail = useCurrentUserPersonalDetails();
     const isTextShared = currentAttachment?.mimeType === CONST.SHARE_FILE_MIMETYPE.TXT;
@@ -104,7 +108,9 @@ function ShareDetailsPage({route}: ShareDetailsPageProps) {
         conciergeReportID,
         translate,
         currentUserAccountID,
-        reportAttributesDerived,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         rules,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,

@@ -13,7 +13,7 @@ import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useFilterPendingDeleteReports from './useFilterPendingDeleteReports';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
-import useReportAttributes from './useReportAttributes';
+import {useAllReportNames} from './useReportNames';
 
 type UseSearchSectionsResult = {
     allReports: Array<string | undefined>;
@@ -37,7 +37,7 @@ function useSearchSections(): UseSearchSectionsResult {
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
     const accountIDToName = useAccountIDToNameMap();
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
@@ -69,7 +69,7 @@ function useSearchSections(): UseSearchSectionsResult {
             nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
             conciergeReportID,
             convertToDisplayString,
-            reportAttributes,
+            reportNames,
             accountIDToName,
         });
         results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);

@@ -20,9 +20,10 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportAction from '@hooks/useReportAction';
-import useReportAttributes, {useDerivedIsEmptyReport, useReportName} from '@hooks/useReportAttributes';
+import {useIsReportEmpty} from '@hooks/useReportEmptiness';
 import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useAllReportNames, useReportName} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelActions from '@hooks/useSidePanelActions';
@@ -271,7 +272,7 @@ function BaseReportActionContextMenu({
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const personalDetails = usePersonalDetails();
-    const reportAttributes = useReportAttributes();
+    const reportNames = useAllReportNames();
     const delegateAccountID = useDelegateAccountID();
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
@@ -292,7 +293,7 @@ function BaseReportActionContextMenu({
     const isArchivedRoom = isArchivedNonExpenseReport(originalReport, isOriginalReportArchived);
     const isChronosReport = chatIncludesChronosWithID(originalReportID);
     const isPinnedChat = !!report?.isPinned;
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useIsReportEmpty(reportID);
     const isUnreadChat = isUnread(report, lhnOneTransactionThreadReport, isOriginalReportArchived, derivedIsEmptyReport);
     const shouldEnableArrowNavigation = !isMini && (isVisible || shouldKeepOpen);
     const isHarvestReport = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
@@ -489,7 +490,7 @@ function BaseReportActionContextMenu({
                                 conciergeReportID,
                                 conciergeChat,
                                 delegateAccountID,
-                                reportAttributes,
+                                reportNames,
                                 originalReportOfUnapprovedTransaction,
                                 memberChangeLogRoomReportName,
                                 rules,

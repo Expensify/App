@@ -8,15 +8,15 @@ import {isOneOnOneChat, isSelfDM} from '@libs/ReportUtils';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, Report, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {PersonalDetailsList, Report, ReportAttentionDerivedValue, ReportNameValuePairs, ReportStatusDerivedValue} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
-import {useReportAttributesSelector} from './useReportAttributes';
+import useReportAttention from './useReportAttention';
+import {useReportStatuses} from './useReportStatus';
 
 type UseFilteredOptionsConfig = {
     /** Whether the hook should be enabled (default: true) */
@@ -94,20 +94,9 @@ const privateIsArchivedSelector = (rNVPCollection: OnyxCollection<ReportNameValu
     return map;
 };
 
-type FilteredReportAttributes = Record<string, Pick<ReportAttributes, 'reportErrors' | 'brickRoadStatus'>>;
-
-const createReportAttributesSelector =
-    (shouldStoreReportErrors: boolean, shouldShowBrickRoadIndicator: boolean) =>
-    (reportAttributes: ReportAttributesDerivedValue): FilteredReportAttributes | undefined => {
-        if (!shouldStoreReportErrors && !shouldShowBrickRoadIndicator) {
-            return undefined;
-        }
-        const map: FilteredReportAttributes = {};
-        for (const [reportID, value] of Object.entries(reportAttributes.reports)) {
-            map[reportID] = {reportErrors: value.reportErrors, brickRoadStatus: value.brickRoadStatus};
-        }
-        return map;
-    };
+const REPORT_ATTENTION_ARG_INDEX = 4;
+const REPORT_STATUSES_ARG_INDEX = 5;
+const omitReportMapArgs = (args: Parameters<typeof createOptionList>) => args.filter((_, index) => index !== REPORT_ATTENTION_ARG_INDEX && index !== REPORT_STATUSES_ARG_INDEX);
 
 /**
  * Building an option per personal details entry is the expensive step of this hook and depends only on Onyx values.
@@ -116,7 +105,12 @@ const createReportAttributesSelector =
  */
 const memoizedCreateOptionList = memoize(createOptionList, {
     maxSize: 1,
-    equality: equivalentArgsComparator,
+    // The statuses map computes every report's status when its keys are listed, so both report maps are compared by
+    // reference. They keep their reference until an entry changes.
+    equality: (previousArgs, nextArgs) =>
+        previousArgs[REPORT_ATTENTION_ARG_INDEX] === nextArgs[REPORT_ATTENTION_ARG_INDEX] &&
+        previousArgs[REPORT_STATUSES_ARG_INDEX] === nextArgs[REPORT_STATUSES_ARG_INDEX] &&
+        equivalentArgsComparator(omitReportMapArgs(previousArgs), omitReportMapArgs(nextArgs)),
     monitoringName: 'usePersonalDetailOptions.createOptionList',
 });
 
@@ -134,7 +128,8 @@ type BuildOptionsDataParams = {
     includeLoginsOnly: Set<string> | undefined;
     agentsWhitelist: Set<number> | undefined;
     reports: OnyxCollection<Report>;
-    reportAttributes: FilteredReportAttributes | undefined;
+    reportAttention: ReportAttentionDerivedValue | undefined;
+    reportStatuses: ReportStatusDerivedValue | undefined;
     reportNameValuePairs: PrivateIsArchivedMap | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     translate: LocaleContextProps['translate'];
@@ -149,7 +144,8 @@ function buildOptionsData({
     includeLoginsOnly,
     agentsWhitelist,
     reports,
-    reportAttributes,
+    reportAttention,
+    reportStatuses,
     reportNameValuePairs,
     formatPhoneNumber,
     translate,
@@ -164,7 +160,7 @@ function buildOptionsData({
         personalDetails = filterAgentsPersonalDetailsByAccountIDs(personalDetails, agentsWhitelist);
     }
     const accountIDToReportIDMap = generateAccountIDToReportIDMap(reports, accountID);
-    return memoizedCreateOptionList(accountID, personalDetails, accountIDToReportIDMap, reports, reportAttributes, reportNameValuePairs ?? {}, formatPhoneNumber, translate, {
+    return memoizedCreateOptionList(accountID, personalDetails, accountIDToReportIDMap, reports, reportAttention, reportStatuses, reportNameValuePairs ?? {}, formatPhoneNumber, translate, {
         shouldStoreReportErrors,
         shouldShowBrickRoadIndicator,
     });
@@ -192,12 +188,11 @@ function buildOptionsData({
 function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFilteredOptionsResult {
     const {enabled = true, includeLoginsOnly, agentsWhitelist, shouldStoreReportErrors = false, shouldShowBrickRoadIndicator = false} = config;
 
-    const reportAttributesSelector = createReportAttributesSelector(shouldStoreReportErrors, shouldShowBrickRoadIndicator);
-
     const {accountID} = useCurrentUserPersonalDetails();
     const {formatPhoneNumber, translate} = useLocalize();
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelector});
-    const reportAttributes = useReportAttributesSelector(reportAttributesSelector);
+    const reportAttention = useReportAttention(shouldStoreReportErrors);
+    const reportStatuses = useReportStatuses(shouldShowBrickRoadIndicator);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: privateIsArchivedSelector});
     const allPersonalDetails = usePersonalDetails();
 
@@ -210,7 +205,8 @@ function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFil
               includeLoginsOnly,
               agentsWhitelist,
               reports,
-              reportAttributes,
+              reportAttention,
+              reportStatuses,
               reportNameValuePairs,
               formatPhoneNumber,
               translate,

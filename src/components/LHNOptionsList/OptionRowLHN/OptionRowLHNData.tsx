@@ -10,8 +10,11 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
-import {useReportAttributesByID, useReportNameEntries} from '@hooks/useReportAttributes';
+import {useReportAttentionByID} from '@hooks/useReportAttention';
+import {useIsReportEmpty} from '@hooks/useReportEmptiness';
+import {useReportNameEntries} from '@hooks/useReportNames';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
+import useReportStatus from '@hooks/useReportStatus';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
@@ -169,7 +172,9 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const {login, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [fullReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const reportAttributes = useReportAttributesByID(reportID);
+    const reportAttention = useReportAttentionByID(reportID);
+    const reportStatus = useReportStatus(reportID);
+    const isReportEmpty = useIsReportEmpty(reportID);
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const [lastOriginalAction] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, {selector: (data: SortedReportActionsDerivedValue | undefined) => data?.lastActions?.[reportID]});
@@ -191,17 +196,17 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         if (reportEntry) {
             result[reportID] = reportEntry;
         }
-        if (reportAttributes?.oneTransactionThreadReportID) {
-            const txThreadEntry = data[reportAttributes.oneTransactionThreadReportID];
+        if (reportAttention?.oneTransactionThreadReportID) {
+            const txThreadEntry = data[reportAttention.oneTransactionThreadReportID];
             if (txThreadEntry) {
-                result[reportAttributes.oneTransactionThreadReportID] = txThreadEntry;
+                result[reportAttention.oneTransactionThreadReportID] = txThreadEntry;
             }
         }
         return result;
     };
 
-    const [oneTransactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportAttributes?.oneTransactionThreadReportID)}`);
-    const [transactionThreadReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportAttributes?.oneTransactionThreadReportID)}`);
+    const [oneTransactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportAttention?.oneTransactionThreadReportID)}`);
+    const [transactionThreadReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportAttention?.oneTransactionThreadReportID)}`);
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {selector: visibleActionsSelector});
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(fullReport?.policyID)}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fullReport?.policyID}`);
@@ -223,19 +228,19 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const actionsCollection: OnyxCollection<ReportActionsType> = {
         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: reportActions ?? undefined,
     };
-    if (reportAttributes?.oneTransactionThreadReportID) {
-        actionsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAttributes.oneTransactionThreadReportID}`] = transactionThreadReportActions ?? undefined;
+    if (reportAttention?.oneTransactionThreadReportID) {
+        actionsCollection[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAttention.oneTransactionThreadReportID}`] = transactionThreadReportActions ?? undefined;
     }
     const lastAction = getLastVisibleActionIncludingTransactionThread(
         reportID,
         canUserPerformWrite,
         actionsCollection,
         visibleReportActionsData,
-        reportAttributes?.oneTransactionThreadReportID,
+        reportAttention?.oneTransactionThreadReportID,
     );
     // getLastMessageTextForReport swaps an IOU CREATE/TRACK last action of a one-transaction report for the report's own last action
     const ownLastAction =
-        reportAttributes?.oneTransactionThreadReportID && isMoneyRequestAction(lastAction)
+        reportAttention?.oneTransactionThreadReportID && isMoneyRequestAction(lastAction)
             ? getLastVisibleAction(reportID, canUserPerformWrite, {}, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: reportActions ?? undefined}, visibleReportActionsData)
             : undefined;
     const whisperTransactionID = isActionableTrackExpense(lastAction) ? getOriginalMessage(lastAction)?.transactionID : undefined;
@@ -317,7 +322,9 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
             optionDataParams={{
                 dateFnsLocale,
                 report: fullReport,
-                reportAttributes,
+                reportAttention,
+                reportStatus,
+                isReportEmpty,
                 oneTransactionThreadReport,
                 reportNameValuePairs,
                 personalDetails: personalDetails ?? EMPTY_PERSONAL_DETAILS,

@@ -10,8 +10,17 @@ import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {LoginList, OnyxInputOrEntry, PersonalDetails, PersonalDetailsList, Report} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {
+    LoginList,
+    OnyxInputOrEntry,
+    PersonalDetails,
+    PersonalDetailsList,
+    Report,
+    ReportAttention,
+    ReportAttentionDerivedValue,
+    ReportStatus,
+    ReportStatusDerivedValue,
+} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -30,7 +39,8 @@ function createOption(
     report: OnyxInputOrEntry<Report>,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     config?: PreviewConfig,
-    reportAttributesDerived?: Pick<ReportAttributes, 'reportErrors' | 'brickRoadStatus'>,
+    reportAttention?: ReportAttention,
+    reportStatus?: ReportStatus,
     isReportArchived?: boolean,
     translate?: LocaleContextProps['translate'],
 ): OptionData {
@@ -58,8 +68,8 @@ function createOption(
     result.isOptimisticPersonalDetail = personalDetail.isOptimisticPersonalDetail ?? false;
     if (report) {
         result.private_isArchived = isReportArchived;
-        result.allReportErrors = shouldStoreReportErrors ? (reportAttributesDerived?.reportErrors ?? {}) : undefined;
-        result.brickRoadIndicator = shouldShowBrickRoadIndicator ? (reportAttributesDerived?.brickRoadStatus ?? '') : null;
+        result.allReportErrors = shouldStoreReportErrors ? (reportAttention?.reportErrors ?? {}) : undefined;
+        result.brickRoadIndicator = shouldShowBrickRoadIndicator ? (reportStatus?.brickRoadStatus ?? '') : null;
         result.reportID = report.reportID;
 
         result.tooltipText = String(personalDetail.accountID);
@@ -447,7 +457,8 @@ function createOptionList(
     personalDetails: OnyxEntry<PersonalDetailsList>,
     accountIDToReportIDMap: Record<number, string>,
     reports: OnyxCollection<Report>,
-    reportAttributesDerived: Record<string, Pick<ReportAttributes, 'reportErrors' | 'brickRoadStatus'>> | undefined,
+    reportAttention: ReportAttentionDerivedValue | undefined,
+    reportStatuses: ReportStatusDerivedValue | undefined,
     privateIsArchivedMap: PrivateIsArchivedMap,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     translate: LocaleContextProps['translate'],
@@ -470,9 +481,17 @@ function createOptionList(
         }
         const reportID = accountIDToReportIDMap[personalDetail.accountID];
         const report = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        const reportAttributes = report?.reportID ? reportAttributesDerived?.[report.reportID] : undefined;
         const isReportArchived = privateIsArchivedMap[reportID];
-        const option = createOption(personalDetail, report, formatPhoneNumber, config, reportAttributes, isReportArchived, translate);
+        const option = createOption(
+            personalDetail,
+            report,
+            formatPhoneNumber,
+            config,
+            report?.reportID ? reportAttention?.[report.reportID] : undefined,
+            report?.reportID ? reportStatuses?.[report.reportID] : undefined,
+            isReportArchived,
+            translate,
+        );
         allPersonalDetailsOptions.push(option);
         if (option.accountID === currentUserAccountID) {
             currentUserRef.current = option;

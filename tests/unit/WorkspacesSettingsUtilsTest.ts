@@ -1,3 +1,8 @@
+import {renderHook} from '@testing-library/react-native';
+
+import useOnyxState from '@hooks/useOnyxState';
+
+import {getReportStatuses} from '@libs/ReportAttributes/ReportStatusCache';
 import {getWorkspaceAddressStreetLines} from '@libs/WorkspaceDisplayUtils';
 import {getBrickRoadForPolicy, getChatTabBrickRoad, getChatTabBrickRoadReportID, getLeaveWorkspaceConfirmationPrompt} from '@libs/WorkspacesSettingsUtils';
 
@@ -15,9 +20,10 @@ import type {OnyxCollection} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
-import readReportAttributes from '../utils/readReportAttributes';
+import materializeReportMap from '../utils/materializeReportMap';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import mockData from './WorkspacesSettingsUtilsTest.json';
 
 const reportActionID = '8722650843049927838';
@@ -63,6 +69,15 @@ const transactionViolations = {
     ],
 } satisfies Record<`${typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${string}`, TransactionViolations>;
 
+/** Reads every report's status the way components get it, computing each one while the reader is mounted. */
+async function readReportStatuses() {
+    const {result, unmount} = renderHook(() => useOnyxState((state) => materializeReportMap(getReportStatuses(state), state), {shouldUseLiveData: true}));
+    await waitForBatchedUpdatesWithAct();
+    const reportStatuses = result.current;
+    unmount();
+    return reportStatuses;
+}
+
 describe('WorkspacesSettingsUtils', () => {
     beforeAll(() => {
         Onyx.init({
@@ -92,10 +107,10 @@ describe('WorkspacesSettingsUtils', () => {
             });
 
             await waitForBatchedUpdates();
-            const reportAttributes = await readReportAttributes();
+            const reportStatuses = await readReportStatuses();
 
             // eslint-disable-next-line rulesdir/no-default-id-values
-            const result = getBrickRoadForPolicy(report?.reportID ?? '', reportAttributes?.reports);
+            const result = getBrickRoadForPolicy(report?.reportID ?? '', reportStatuses);
 
             // The result should be 'error' because there is at least one IOU action associated with a transaction that has a violation.
             expect(result).toBe('error');
@@ -112,10 +127,10 @@ describe('WorkspacesSettingsUtils', () => {
             });
 
             await waitForBatchedUpdates();
-            const reportAttributes = await readReportAttributes();
+            const reportStatuses = await readReportStatuses();
 
             // eslint-disable-next-line rulesdir/no-default-id-values
-            const result = getBrickRoadForPolicy(report?.reportID ?? '', reportAttributes?.reports);
+            const result = getBrickRoadForPolicy(report?.reportID ?? '', reportStatuses);
 
             // Then the result should be 'undefined' since no IOU action is linked to a transaction with a violation.
             expect(result).toBe(undefined);
@@ -138,9 +153,9 @@ describe('WorkspacesSettingsUtils', () => {
             const reportIDs = Object.values(reports).map((report) => report.reportID);
 
             await waitForBatchedUpdates();
-            const reportAttributes = await readReportAttributes();
+            const reportStatuses = await readReportStatuses();
 
-            const result = getChatTabBrickRoadReportID(reportIDs, reportAttributes?.reports);
+            const result = getChatTabBrickRoadReportID(reportIDs, reportStatuses);
 
             // The result should be '4286515777714555' as it is the reportID associated with the violation.
             expect(result).toBe('4286515777714555');
@@ -158,9 +173,9 @@ describe('WorkspacesSettingsUtils', () => {
             const reportIDs = Object.values(reports).map((report) => report.reportID);
 
             await waitForBatchedUpdates();
-            const reportAttributes = await readReportAttributes();
+            const reportStatuses = await readReportStatuses();
 
-            const result = getChatTabBrickRoadReportID(reportIDs, reportAttributes?.reports);
+            const result = getChatTabBrickRoadReportID(reportIDs, reportStatuses);
 
             // Then the result should be 'undefined' since no IOU action is linked to a transaction with a violation.
             expect(result).toBe(undefined);
@@ -183,9 +198,9 @@ describe('WorkspacesSettingsUtils', () => {
             const reportIDs = Object.values(reports).map((report) => report.reportID);
 
             await waitForBatchedUpdates();
-            const reportAttributes = await readReportAttributes();
+            const reportStatuses = await readReportStatuses();
 
-            const result = getChatTabBrickRoad(reportIDs, reportAttributes?.reports);
+            const result = getChatTabBrickRoad(reportIDs, reportStatuses);
 
             // The result should be 'error' due to violation present in the reports.
             expect(result).toBe('error');
@@ -203,9 +218,9 @@ describe('WorkspacesSettingsUtils', () => {
             const reportIDs = Object.values(reports).map((report) => report.reportID);
 
             await waitForBatchedUpdates();
-            const reportAttributes = await readReportAttributes();
+            const reportStatuses = await readReportStatuses();
 
-            const result = getChatTabBrickRoad(reportIDs, reportAttributes?.reports);
+            const result = getChatTabBrickRoad(reportIDs, reportStatuses);
 
             // Then the result should be 'undefined' since no IOU action is linked to a transaction with a violation.
             expect(result).toBe(undefined);

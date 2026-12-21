@@ -22,7 +22,9 @@ jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockOnyxKeys.SHARE_T
 jest.mock('@hooks/useReportOrReportDraft', () => () => ({reportID: '123'}));
 jest.mock('@hooks/useReportIsArchived', () => () => false);
 jest.mock('@hooks/useAncestors', () => () => []);
-jest.mock('@hooks/useReportAttributes', () => () => ({}));
+jest.mock('@hooks/useReportNames', () => ({useAllReportNames: () => ({})}));
+jest.mock('@hooks/useReportAttention', () => () => ({}));
+jest.mock('@hooks/useReportStatus', () => ({useReportStatuses: () => ({})}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({convertToDisplayString: jest.fn()})}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);

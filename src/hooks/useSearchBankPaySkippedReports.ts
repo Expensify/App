@@ -8,7 +8,7 @@ import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentat
 import {getReportName} from '@libs/ReportNameUtils';
 import {getTransactionsByReportID} from '@libs/SearchUIUtils';
 
-import type {BankAccountList, LastPaymentMethod, Policy, Report, ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {BankAccountList, LastPaymentMethod, Policy, Report, ReportNamesDerivedValue} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
@@ -89,8 +89,8 @@ function useSearchBankPaySkippedReports({
             });
 
         // The skipped reports by the names shown everywhere else
-        const getSkippedReportNames = (reportAttributes: OnyxEntry<ReportAttributesDerivedValue>) =>
-            [...skippedReportsByID].map(([reportID, report]) => getReportName(report, reportAttributes?.reports?.[reportID]?.reportName) || translate('common.report'));
+        const getSkippedReportNames = (reportNames: ReportNamesDerivedValue | undefined) =>
+            [...skippedReportsByID].map(([reportID, report]) => getReportName(report, reportNames?.[reportID]?.reportName) || translate('common.report'));
 
         return {
             skippedReportsByID,
@@ -103,7 +103,7 @@ function useSearchBankPaySkippedReports({
             showAllReportsSkipped: () => showModal(),
 
             /** Lists the skipped reports after the others were paid */
-            showSkippedReports: (reportAttributes: OnyxEntry<ReportAttributesDerivedValue>) => showModal(getSkippedReportNames(reportAttributes)),
+            showSkippedReports: (reportNames: ReportNamesDerivedValue | undefined) => showModal(getSkippedReportNames(reportNames)),
         };
     };
 

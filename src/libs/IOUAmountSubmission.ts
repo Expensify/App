@@ -8,7 +8,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -111,7 +111,7 @@ type SubmitAmountArgs = {
     duplicateTransactions: OnyxCollection<OnyxTypes.Transaction>;
     duplicateTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
     isTrackIntentUser: boolean | undefined;
-    reportAttributes: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
     isASAPSubmitBetaEnabled: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     onboarding: OnyxEntry<OnyxTypes.Onboarding>;
@@ -264,7 +264,7 @@ function buildReportParticipants(args: SubmitAmountArgs) {
         report,
         policy,
         currentUserPersonalDetails,
-        reportAttributes,
+        reportNames,
         allReportDrafts,
         allReportNVPs,
         allPersonalDetails,
@@ -289,7 +289,7 @@ function buildReportParticipants(args: SubmitAmountArgs) {
                   policy,
                   personalDetails: allPersonalDetails,
                   conciergeReportID,
-                  reportAttributesDerived: reportAttributes,
+                  reportNames,
                   reportDraft,
                   currentUserAccountID: currentUserPersonalDetails.accountID,
                   localize: {

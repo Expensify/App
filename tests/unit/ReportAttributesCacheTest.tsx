@@ -5,17 +5,20 @@
 
 import {renderHook} from '@testing-library/react-native';
 
-import useReportAttributes from '@hooks/useReportAttributes';
+import useReportAttention from '@hooks/useReportAttention';
+import useReportEmptiness from '@hooks/useReportEmptiness';
 
-import computeReportAttributes, {resetReportAttributesComputeState} from '@libs/computeReportAttributes';
-import {resetReportAttributesCache} from '@libs/ReportAttributesCache';
+import {getReportAttention, resetReportAttentionCache} from '@libs/ReportAttributes/ReportAttentionCache';
+import {resetReportEmptinessCache} from '@libs/ReportAttributes/ReportEmptinessCache';
+import {getReportNames, resetReportNamesCache} from '@libs/ReportAttributes/ReportNamesCache';
+import {resetReportStatusCache} from '@libs/ReportAttributes/ReportStatusCache';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportActions} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxStateView} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -29,6 +32,19 @@ beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
 });
 
+function resetReportAttributeCaches() {
+    resetReportNamesCache();
+    resetReportEmptinessCache();
+    resetReportAttentionCache();
+    resetReportStatusCache();
+}
+
+/** A plain object stands in for the Onyx state view: each key holds its Onyx value, and a collection key the whole collection */
+function toState(values: Record<string, unknown>): OnyxStateView {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a plain object is enough for the parts, which only read keys
+    return {[ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING]: false, ...values} as unknown as OnyxStateView;
+}
+
 beforeEach(async () => {
     await Onyx.clear();
 });
@@ -41,7 +57,7 @@ describe('ReportAttributesCache', () => {
 
     beforeEach(async () => {
         // Each test starts from no attributes, so none of them diffs against what an earlier test left behind
-        resetReportAttributesCache();
+        resetReportAttributeCaches();
         await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
         await waitForBatchedUpdates();
     });
@@ -149,9 +165,12 @@ describe('ReportAttributesCache', () => {
         });
     });
 
-    it('should recompute in the new locale when the locale changes', async () => {
-        // Given a stored room
+    it('should rename in the new locale when the locale changes', async () => {
+        // Given an archived room, whose name gets a translated suffix, named in English
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${mockReport.reportID}`, {private_isArchived: 'true'});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`, mockReport);
+        await waitForBatchedUpdates();
+        const englishAttributes = await readReportAttributes();
 
         // When the user switches to Spanish and its translations finish loading
         await IntlStore.load(CONST.LOCALES.ES);
@@ -159,91 +178,35 @@ describe('ReportAttributesCache', () => {
 
         const derivedReportAttributes = await readReportAttributes();
 
-        // Then the attributes are computed in Spanish, since names are built from translated copy
-        expect(derivedReportAttributes).toMatchObject({
-            locale: 'es',
-        });
+        // Then the name is built again in Spanish, since names are built from translated copy
+        expect(englishAttributes.reports[mockReport.reportID]?.reportName).toContain('(archived)');
+        expect(derivedReportAttributes.reports[mockReport.reportID]?.reportName).toContain('(archivado)');
     });
 
-    it('should contain both report attributes update when there are report and transaction updates', async () => {
-        // The compute keeps its baselines between calls, like the cache does between writes. Start from none.
-        resetReportAttributesComputeState();
-        await waitForBatchedUpdates();
-        // Given 2 reports and 1 transaction
+    it('should keep both reports in the attention when a report and a transaction change in the same write', () => {
+        // Given 2 reports whose attention was computed
         const reportID1 = '0';
         const reportID2 = '1';
         const reports: OnyxCollection<Report> = {
             [`${ONYXKEYS.COLLECTION.REPORT}${reportID1}`]: createRandomReport(Number(reportID1), undefined),
             [`${ONYXKEYS.COLLECTION.REPORT}${reportID2}`]: createRandomReport(Number(reportID2), undefined),
         };
+        getReportAttention(toState({[ONYXKEYS.COLLECTION.REPORT]: reports}));
+
+        // When one write changes the first report and adds a transaction
         const transaction = createRandomTransaction(1);
-
-        // When the report attributes are recomputed with both report and transaction updates
-        computeReportAttributes(
-            [
-                reports,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-            ],
-            {},
+        const attention = getReportAttention(
+            toState({
+                [ONYXKEYS.COLLECTION.REPORT]: {...reports, [`${ONYXKEYS.COLLECTION.REPORT}${reportID1}`]: {...reports[`${ONYXKEYS.COLLECTION.REPORT}${reportID1}`], lastMessageText: 'new'}},
+                [ONYXKEYS.COLLECTION.TRANSACTION]: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+            }),
         );
-        const reportAttributesComputedValue = computeReportAttributes(
-            [
-                reports,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-            ],
-            {
-                sourceValues: {
-                    [ONYXKEYS.COLLECTION.REPORT]: {
-                        [`${ONYXKEYS.COLLECTION.REPORT}${reportID1}`]: reports[`${ONYXKEYS.COLLECTION.REPORT}${reportID1}`],
-                    },
-                    [ONYXKEYS.COLLECTION.TRANSACTION]: {
-                        [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction,
-                    },
-                },
-            },
-        ).reports;
 
-        // Then the computed report attributes should contain both reports
-        expect(Object.keys(reportAttributesComputedValue)).toEqual([reportID1, reportID2]);
+        // Then the attention still holds both reports, since only the changed ones are computed again
+        expect(Object.keys(attention)).toEqual([reportID1, reportID2]);
     });
 
-    it('should not recompute reportAttributes when personalDetailsList changes without displayName change', async () => {
+    it('should not rename any report when personalDetailsList changes without a displayName change', async () => {
         // Given a room and a personal detail whose display name it could read
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`, mockReport);
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -257,12 +220,11 @@ describe('ReportAttributesCache', () => {
         });
         await waitForBatchedUpdates();
 
-        // Get initial computed value
+        // And the attributes were read once
         const initialDerivedReportAttributes = await readReportAttributes();
 
-        // Spy on generateReportAttributes - this function should NOT be called
-        // when the optimization kicks in and skips the computation
-        const generateReportAttributesSpy = jest.spyOn(require('@libs/ReportUtils'), 'generateReportAttributes');
+        // Spy on computeReportName, the only part that reads personal details: it should not be called
+        const computeReportNameSpy = jest.spyOn(require('@libs/computeReportName'), 'default');
 
         // When only the login changes, which no report name reads
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -274,13 +236,13 @@ describe('ReportAttributesCache', () => {
         const derivedReportAttributesAfterLoginChange = await readReportAttributes();
 
         // Then no report is recomputed and the attributes stay as they were
-        expect(generateReportAttributesSpy).not.toHaveBeenCalled();
+        expect(computeReportNameSpy).not.toHaveBeenCalled();
         expect(derivedReportAttributesAfterLoginChange).toEqual(initialDerivedReportAttributes);
 
-        generateReportAttributesSpy.mockRestore();
+        computeReportNameSpy.mockRestore();
     });
 
-    it('should recompute reportAttributes when personalDetailsList displayName changes', async () => {
+    it('should rename a DM when the displayName of its participant changes', async () => {
         // Given a DM whose name comes from the other participant's display name
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockDMReport.reportID}`, mockDMReport);
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -294,10 +256,10 @@ describe('ReportAttributesCache', () => {
         });
         await waitForBatchedUpdates();
 
-        // Get initial computed value reference
+        // Given the DM's name was read
         const initialDerivedReportAttributes = await readReportAttributes();
 
-        // Change the displayName - this should trigger full recomputation
+        // When the participant's display name changes
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
             '1': {
                 displayName: 'Jane Doe',
@@ -306,19 +268,15 @@ describe('ReportAttributesCache', () => {
         });
         await waitForBatchedUpdates();
 
-        // Get the computed value after displayName change
         const derivedReportAttributesAfterDisplayNameChange = await readReportAttributes();
 
         // Then the DM name follows the new display name
-        expect(derivedReportAttributesAfterDisplayNameChange).not.toBe(initialDerivedReportAttributes);
         expect(derivedReportAttributesAfterDisplayNameChange.reports[mockDMReport.reportID]?.reportName).toContain('Jane');
         expect(initialDerivedReportAttributes.reports[mockDMReport.reportID]?.reportName).toContain('John');
     });
 
-    it('should only recompute reports that reference the changed accountID when a display name changes', () => {
-        // The compute keeps its baselines between calls, like the cache does between writes. Start from none.
-        resetReportAttributesComputeState();
-        // Given two reports, one owned by account 2 and the other by account 3
+    it('should only rename reports that reference the changed accountID when a display name changes', () => {
+        // Given two reports whose names were read, one owned by account 2 and the other by account 3
         const reports: OnyxCollection<Report> = {
             [`${ONYXKEYS.COLLECTION.REPORT}ref_report`]: {...mockDMReport, reportID: 'ref_report', ownerAccountID: 2, participants: {'2': {notificationPreference: 'always'}}},
             [`${ONYXKEYS.COLLECTION.REPORT}unrelated_report`]: {...mockReport, reportID: 'unrelated_report', policyID: '456', ownerAccountID: 3},
@@ -327,73 +285,18 @@ describe('ReportAttributesCache', () => {
             '2': {accountID: 2, displayName: 'Alice', login: 'alice@example.com'},
             '3': {accountID: 3, displayName: 'Bob', login: 'bob@example.com'},
         };
-        const changedPersonalDetails = {...personalDetails, '2': {accountID: 2, displayName: 'Alice Smith', login: 'alice@example.com'}};
+        const initialNames = getReportNames(toState({[ONYXKEYS.COLLECTION.REPORT]: reports, [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails}));
+        const initialRefName = initialNames.ref_report;
+        const initialUnrelatedName = initialNames.unrelated_report;
 
-        // PERSONAL_DETAILS_LIST is a valid runtime source key (hasKeyTriggeredCompute reads it), but the
-        // sourceValues type only models collection keys, so there's no representable type for this marker.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
-        const personalDetailsSource = {
-            sourceValues: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: true},
-            triggeredKeys: new Set([ONYXKEYS.PERSONAL_DETAILS_LIST]),
-        } as unknown as Parameters<typeof computeReportAttributes>[1];
-
-        // First personal-details compute computes both reports (no prior currentValue) and seeds the baseline.
-        const initial = computeReportAttributes(
-            [
-                reports,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                personalDetails,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-            ],
-            personalDetailsSource,
-        );
         // When only account 2's display name changes
-        const afterChange = computeReportAttributes(
-            [
-                reports,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                changedPersonalDetails,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-            ],
-            {...personalDetailsSource, currentValue: initial},
-        );
+        const changedPersonalDetails = {...personalDetails, '2': {accountID: 2, displayName: 'Alice Smith', login: 'alice@example.com'}};
+        const names = getReportNames(toState({[ONYXKEYS.COLLECTION.REPORT]: reports, [ONYXKEYS.PERSONAL_DETAILS_LIST]: changedPersonalDetails}));
 
-        // Then only account 2's report is recomputed; the other keeps its object, so its readers don't re-render
-        expect(afterChange.reports.ref_report).not.toBe(initial.reports.ref_report);
-        expect(afterChange.reports.ref_report?.reportName).toContain('Alice Smith');
-        expect(afterChange.reports.unrelated_report).toBe(initial.reports.unrelated_report);
+        // Then only account 2's report is renamed; the other keeps its object, so its readers don't re-render
+        expect(names.ref_report).not.toBe(initialRefName);
+        expect(names.ref_report?.reportName).toContain('Alice Smith');
+        expect(names.unrelated_report).toBe(initialUnrelatedName);
     });
 
     it('should not compute again for every reader while the same inputs keep throwing', async () => {
@@ -404,8 +307,8 @@ describe('ReportAttributesCache', () => {
             throw new Error('compute failed');
         });
 
-        // When two components read the attributes of that same state
-        const {unmount} = renderHook(() => [useReportAttributes(), useReportAttributes()]);
+        // When two components read the attention of that same state
+        const {unmount} = renderHook(() => [useReportAttention(), useReportAttention()]);
         await waitForBatchedUpdates();
 
         // Then the compute runs once, since running it again on the same inputs can only throw again
@@ -421,18 +324,20 @@ describe('ReportAttributesCache', () => {
             reports[`${ONYXKEYS.COLLECTION.REPORT}${index}`] = createRandomReport(index, undefined);
         }
         await Onyx.setCollection(ONYXKEYS.COLLECTION.REPORT, reports);
-        const {result, unmount} = renderHook(() => useReportAttributes());
+        const {result, unmount} = renderHook(() => ({attention: useReportAttention(), emptiness: useReportEmptiness()}));
         await waitForBatchedUpdates();
-        const initialAttributes = result.current;
+        const initialAttention = result.current.attention;
+        const initialEmptiness = result.current.emptiness;
         const generateReportAttributesSpy = jest.spyOn(require('@libs/ReportUtils'), 'generateReportAttributes');
 
         // When a full reconnect sets every report again with the same values in new objects
         await Onyx.setCollection(ONYXKEYS.COLLECTION.REPORT, structuredClone(reports));
         await waitForBatchedUpdates();
 
-        // Then no report is recomputed and readers keep the same map, since nothing they show changed
+        // Then no report is computed again and readers keep the same maps, since nothing they show changed
         expect(generateReportAttributesSpy).not.toHaveBeenCalled();
-        expect(result.current).toBe(initialAttributes);
+        expect(result.current.attention).toBe(initialAttention);
+        expect(result.current.emptiness).toBe(initialEmptiness);
         unmount();
         generateReportAttributesSpy.mockRestore();
     });
@@ -623,7 +528,7 @@ describe('ReportAttributesCache', () => {
     });
 
     describe('RBR propagation for IOU reports', () => {
-        it('should correctly propagate and resolve RBR for IOU reports', async () => {
+        it('should propagate and resolve the RBR of an IOU report', async () => {
             const parentReport = createRandomReport(2, undefined);
             const iouReport = {
                 ...createRandomReport(2, undefined),
@@ -752,7 +657,7 @@ describe('ReportAttributesCache', () => {
             await waitForBatchedUpdates();
         });
 
-        it('should show the RBR to the submitter while the report waits on its first approver, and hides it once the report is forwarded', async () => {
+        it('should show the RBR to the submitter while the report waits on its first approver, and hide it once the report is forwarded', async () => {
             // Given a submitted report with an empty required field, held by the approver the submitter sends reports to
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
             await waitForBatchedUpdates();

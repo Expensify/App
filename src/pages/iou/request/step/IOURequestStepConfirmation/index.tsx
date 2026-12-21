@@ -19,7 +19,7 @@ import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicies from '@hooks/useParticipantsPolicies';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
-import useReportAttributes from '@hooks/useReportAttributes';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useStableArrayReference from '@hooks/useStableArrayReference';
 import useTheme from '@hooks/useTheme';
@@ -110,7 +110,7 @@ import SplitConfirmation from './variants/SplitConfirmation';
 
 type ConfirmationParticipantsParams = Pick<
     Parameters<typeof getReportOption>[0],
-    'policy' | 'personalDetails' | 'conciergeReportID' | 'reportAttributesDerived' | 'currentUserAccountID' | 'localize' | 'rules'
+    'policy' | 'personalDetails' | 'conciergeReportID' | 'reportNames' | 'currentUserAccountID' | 'localize' | 'rules'
 > & {
     participants: Participant[] | undefined;
     iouType: IOUType;
@@ -243,7 +243,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         selector: validTransactionDraftIDsSelector,
     });
 
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
 
     const policyCategories = isDraftPolicy && draftPolicyID ? policyCategoriesDraft : policyCategoriesReal;
 
@@ -332,7 +332,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         policy,
         personalDetails,
         conciergeReportID,
-        reportAttributesDerived,
+        reportNames,
         currentUserAccountID: currentUserPersonalDetails.accountID,
         localize: {translate, dateFnsLocale, convertToDisplayString, formatPhoneNumber},
         rules,

@@ -12,7 +12,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import useReportAttributes from '@hooks/useReportAttributes';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableReference from '@hooks/useStableReference';
 
@@ -245,7 +245,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
 
     // Only CHAT/TASK sections read report attributes, and only TASK sections read name-value pairs (parent archived state).
     // Both change on almost every report write, so other types select nothing and aren't re-rendered by them.
-    const reportAttributesForSections = useReportAttributes(isChat || isTask);
+    const reportNamesForSections = useAllReportNames(isChat || isTask);
     const [reportNameValuePairsForSections] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: isTask ? undefined : selectNoReportNameValuePairs});
 
     const isLoading = !!searchResults?.search?.isLoading;
@@ -303,7 +303,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   onyxPersonalDetailsList,
                   isAttendeesEnabledForMovingPolicy,
                   convertToDisplayString,
-                  reportAttributes: reportAttributesForSections,
+                  reportNames: reportNamesForSections,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
                   accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
@@ -354,7 +354,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       onyxPersonalDetailsList,
                       convertToDisplayString,
                       reportActions: groupReportActions,
-                      reportAttributes: undefined,
+                      reportNames: undefined,
                   });
                   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
                   const typedGroupTransactions = groupTransactions as TransactionListItemType[];

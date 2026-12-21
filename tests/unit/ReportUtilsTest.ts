@@ -318,7 +318,8 @@ import type {
     Report,
     ReportAction,
     ReportActions,
-    ReportAttributesDerivedValue,
+    ReportAttention,
+    ReportNamesDerivedValue,
     ReportMetadata,
     ReportNameValuePairs,
     Rule,
@@ -26843,7 +26844,7 @@ describe('ReportUtils', () => {
             expect(result).toBe('Expense Report 2025-01-15');
         });
 
-        it('getReportPreviewMessageForCopy should use the report name from the reportAttributes param', async () => {
+        it('getReportPreviewMessageForCopy should use the report name from the reportNames param', async () => {
             const report = LHNTestUtils.getFakeReport();
             report.reportName = 'Stale Report Name';
             const reportAction: ReportAction = {
@@ -26852,22 +26853,18 @@ describe('ReportUtils', () => {
                 childReportName: 'Child Report Name',
                 childMoneyRequestCount: 0,
             };
-            const reportAttributes: ReportAttributesDerivedValue['reports'] = {
+            const reportNames: ReportNamesDerivedValue = {
                 [report.reportID]: {
                     reportName: 'Computed Report Name',
-                    isEmpty: false,
-                    brickRoadStatus: undefined,
-                    requiresAttention: false,
-                    reportErrors: {},
                 },
             };
 
-            // When called with reportAttributes that provide a report name, it should be preferred over the report's own name
+            // When called with reportNames that provide a report name, it should be preferred over the report's own name
             const result = getReportPreviewMessageForCopy({
                 reportOrID: report,
                 iouReportAction: reportAction,
                 originalReportAction: reportAction,
-                derivedReportName: reportAttributes?.[report.reportID]?.reportName,
+                derivedReportName: reportNames?.[report.reportID]?.reportName,
             });
             expect(result).toBe('Computed Report Name');
         });
@@ -33720,58 +33717,54 @@ describe('ReportUtils', () => {
             error1: 'Some real error',
         };
 
-        it('returns empty when attributes is undefined', () => {
-            expect(getEffectiveReportErrors(undefined)).toEqual({});
+        const buildAttention = (overrides: Partial<ReportAttention>): ReportAttention => ({
+            requiresAttention: false,
+            reportErrors: childErrors,
+            areErrorsShownOnParentChat: false,
+            hasViolationsToDisplayInLHN: false,
+            ...overrides,
         });
 
-        it('returns the report errors when not propagating to parent', () => {
-            const attributes = {
-                reportName: 'Report',
-                isEmpty: false,
-                brickRoadStatus: undefined,
-                requiresAttention: false,
-                reportErrors: childErrors,
-                needsParentChatErrorPropagation: false,
-            };
-            expect(getEffectiveReportErrors(attributes)).toEqual(childErrors);
+        it('should return no errors when the attention is undefined', () => {
+            // Given a report whose attention is not computed yet
+            // When its effective errors are read
+            const result = getEffectiveReportErrors(undefined);
+
+            // Then there are no errors to show
+            expect(result).toEqual({});
         });
 
-        it('returns empty when child is propagating to an accessible parent (brickRoadStatus suppressed)', () => {
-            const attributes = {
-                reportName: 'Child expense report',
-                isEmpty: false,
-                // brickRoadStatus suppressed by reportAttributes.ts because the parent workspace chat is accessible
-                brickRoadStatus: undefined,
-                requiresAttention: false,
-                reportErrors: childErrors,
-                needsParentChatErrorPropagation: true,
-            };
-            expect(getEffectiveReportErrors(attributes)).toEqual({});
+        it('should return the report errors when they do not show on the parent chat', () => {
+            // Given a report with errors that show on the report itself
+            const attention = buildAttention({areErrorsShownOnParentChat: false});
+
+            // When its effective errors are read
+            const result = getEffectiveReportErrors(attention);
+
+            // Then the report shows its own errors
+            expect(result).toEqual(childErrors);
         });
 
-        it('returns the report errors when child has its own brickRoadStatus (not propagating)', () => {
-            const attributes = {
-                reportName: 'Child IOU on personal DM',
-                isEmpty: false,
-                // brickRoadStatus stayed because parent is not an accessible workspace chat (e.g. DM-based IOU)
-                brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
-                requiresAttention: false,
-                reportErrors: childErrors,
-                needsParentChatErrorPropagation: true,
-            };
-            expect(getEffectiveReportErrors(attributes)).toEqual(childErrors);
+        it('should return no errors when the errors show on the accessible parent workspace chat', () => {
+            // Given a child expense report whose errors show on its parent workspace chat, because the user can see that chat
+            const attention = buildAttention({areErrorsShownOnParentChat: true});
+
+            // When its effective errors are read
+            const result = getEffectiveReportErrors(attention);
+
+            // Then the child shows none, so the LHN does not show a duplicate red dot on it
+            expect(result).toEqual({});
         });
 
-        it('returns empty when reportErrors is missing', () => {
-            const attributes = {
-                reportName: 'Report',
-                isEmpty: false,
-                brickRoadStatus: undefined,
-                requiresAttention: false,
-                reportErrors: {},
-                needsParentChatErrorPropagation: false,
-            };
-            expect(getEffectiveReportErrors(attributes)).toEqual({});
+        it('should return no errors when the report has none', () => {
+            // Given a report without errors
+            const attention = buildAttention({reportErrors: {}});
+
+            // When its effective errors are read
+            const result = getEffectiveReportErrors(attention);
+
+            // Then there are no errors to show
+            expect(result).toEqual({});
         });
     });
 

@@ -260,7 +260,7 @@ import type {
     ReportAction,
     ReportActionReactions,
     ReportActions,
-    ReportAttributesDerivedValue,
+    ReportNamesDerivedValue,
     ReportNameValuePairs,
     Report as ReportType,
     Rule,
@@ -446,7 +446,7 @@ type ContextMenuActionPayload = {
     conciergeChat: OnyxEntry<ReportType>;
     originalReportOfUnapprovedTransaction?: OnyxEntry<ReportType>;
     delegateAccountID: number | undefined;
-    reportAttributes: ReportAttributesDerivedValue['reports'] | undefined;
+    reportNames: ReportNamesDerivedValue | undefined;
     memberChangeLogRoomReportName: string | undefined;
     rules: OnyxCollection<Rule>;
     reportIDToName: Record<string, string>;
@@ -1245,7 +1245,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 harvestReportOriginalID,
                 currentUserPersonalDetails,
                 bankAccountList,
-                reportAttributes,
+                reportNames,
                 originalReportOfUnapprovedTransaction,
                 personalDetails,
                 memberChangeLogRoomReportName,
@@ -1272,7 +1272,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const displayMessage = getReportPreviewMessageForCopy({
                         reportOrID: iouReportID,
                         iouReportAction: reportAction,
-                        derivedReportName: iouReportID ? reportAttributes?.[iouReportID]?.reportName : undefined,
+                        derivedReportName: iouReportID ? reportNames?.[iouReportID]?.reportName : undefined,
                     });
                     setClipboardText(displayMessage);
                 } else if (isTaskActionReportActionsUtils(reportAction)) {
@@ -1454,7 +1454,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         getUnreportedTransactionMessage({
                             translate,
                             fromReportID,
-                            derivedReportName: fromReportID ? reportAttributes?.[fromReportID]?.reportName : undefined,
+                            derivedReportName: fromReportID ? reportNames?.[fromReportID]?.reportName : undefined,
                         }),
                     );
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED)) {
@@ -1712,7 +1712,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                             translate,
                             fromReportID,
                             toReportID,
-                            derivedReportName: displayReportID ? reportAttributes?.[displayReportID]?.reportName : undefined,
+                            derivedReportName: displayReportID ? reportNames?.[displayReportID]?.reportName : undefined,
                         }),
                     );
                 } else if (isMovedAction(reportAction)) {

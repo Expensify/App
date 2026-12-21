@@ -23,7 +23,7 @@ function useSavedSearchTitles({savedSearches, translate, formatPhoneNumber, enab
     const shouldResolveTitles = enabled && hasUnnamedSavedSearchSelector(savedSearches);
     const deferredRest = useDeferredValue(shouldResolveTitles ? rest : undefined);
     const titleData = deferredRest ?? rest;
-    const {PersonalDetails, reports, taxRates, cardList, cardFeeds, policies, currentUserAccountID, feedKeysWithCards, reportAttributes, bankAccountList} = titleData;
+    const {PersonalDetails, reports, taxRates, cardList, cardFeeds, policies, currentUserAccountID, feedKeysWithCards, reportNames, bankAccountList} = titleData;
 
     const titles = new Map<string, string>();
 
@@ -50,7 +50,7 @@ function useSavedSearchTitles({savedSearches, translate, formatPhoneNumber, enab
             translate,
             formatPhoneNumber,
             feedKeysWithCards,
-            reportAttributes,
+            reportNames,
             bankAccountList,
         });
         titles.set(item.query, title);

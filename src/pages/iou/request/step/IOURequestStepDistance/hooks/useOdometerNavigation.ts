@@ -19,7 +19,7 @@ import type {IOUAction, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OdometerDraft, PersonalDetailsList, Policy, Report, Transaction} from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 
@@ -51,8 +51,8 @@ type UseOdometerNavigationParams = {
     /** Route param: the transactionID being acted upon. */
     transactionID: string;
 
-    /** Derived report attributes used by the navigation utility for participant resolution. */
-    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    /** Report names used by the navigation utility for participant resolution. */
+    reportNames: ReportNamesDerivedValue | undefined;
 
     /** All personal details — used to resolve participants when there is no policy. */
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -125,7 +125,7 @@ function useOdometerNavigation({
     transaction,
     reportID,
     transactionID,
-    reportAttributesDerived,
+    reportNames,
     personalDetails,
     currentUserLogin,
     currentUserAccountID,
@@ -160,7 +160,7 @@ function useOdometerNavigation({
         personalDetails,
         conciergeReportID,
         isArchived,
-        reportAttributesDerived,
+        reportNames,
         reportDraft,
         translate,
     });

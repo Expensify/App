@@ -12,10 +12,8 @@ import type Rule from './Rule';
 import type Transaction from './Transaction';
 import type TransactionViolations from './TransactionViolation';
 
-/**
- * The attributes of a report.
- */
-type ReportAttributes = {
+/** A report's display name, computed from the report and the data around it */
+type ReportName = {
     reportName: string;
 
     /**
@@ -24,51 +22,78 @@ type ReportAttributes = {
      * Set it for other report types when another use needs it.
      */
     rawReportName?: string;
-    /**
-     * Whether the report is empty (has no visible messages).
-     */
-    isEmpty: boolean;
-    brickRoadStatus: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
+};
+
+/** Report names keyed by reportID. A name is computed the first time it is read, so reading a name costs one report */
+type ReportNamesDerivedValue = Record<string, ReportName>;
+
+/** Whether each report is empty (has no visible messages), keyed by reportID */
+type ReportEmptinessDerivedValue = Record<string, boolean>;
+
+/** What a report needs from the current user, and its errors */
+type ReportAttention = {
     /**
      * Whether the report requires attention from current user.
      */
     requiresAttention: boolean;
+
     /**
-     * The action badge to display instead of the GBR/RBR dot (e.g. 'submit', 'approve', 'pay').
+     * The green action badge (e.g. 'submit', 'approve', 'pay') of a report that requires attention.
      */
     actionBadge?: ValueOf<typeof CONST.REPORT.ACTION_BADGE>;
+
     /**
-     * The reportActionID that the action badge refers to, used for deep linking when the LHN row is pressed.
+     * The reportActionID that the green action badge refers to.
      */
     actionTargetReportActionID?: string;
+
     reportErrors: Errors;
+
+    /**
+     * True when the report's errors show on its parent workspace chat instead of on the report itself, because the user
+     * can see that chat. The LHN and the option lists then skip the report's own errors.
+     */
+    areErrorsShownOnParentChat: boolean;
+
+    /**
+     * Whether a transaction of the report has a violation the LHN shows a red dot for.
+     */
+    hasViolationsToDisplayInLHN: boolean;
+
     /**
      * The reportID of the one-transaction thread report, if applicable.
      */
     oneTransactionThreadReportID?: string;
-
-    /**
-     * True when this report (typically a child expense report) has an RBR-worthy reason that should
-     * propagate up to its parent workspace chat. Set by the per-report pass; consumed by the propagation
-     * loop. We track it separately from `brickRoadStatus` because we suppress the child's own RBR/Fix badge
-     * when the parent workspace chat is accessible (so we can't read `brickRoadStatus` to drive propagation).
-     */
-    needsParentChatErrorPropagation?: boolean;
 };
 
-/** Report names keyed by reportID, the only part of the report attributes that option rows read for reports other than their own */
-type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName' | 'rawReportName'>>;
+/** The attention of each report, keyed by reportID */
+type ReportAttentionDerivedValue = Record<string, ReportAttention>;
 
-/**
- * The derived value for report attributes.
- */
-type ReportAttributesDerivedValue = {
-    reports: Record<string, ReportAttributes>;
+/** The red or green dot of a report and the action badge that replaces it */
+type ReportStatus = {
+    /** The dot the LHN shows for the report: red, green, or undefined for none */
+    brickRoadStatus: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
+
     /**
-     * The locale used to compute the report attributes.
+     * The action badge to display instead of the GBR/RBR dot (e.g. 'submit', 'approve', 'pay', 'fix').
      */
-    locale: string | null;
+    actionBadge?: ValueOf<typeof CONST.REPORT.ACTION_BADGE>;
+
+    /**
+     * The reportActionID that the action badge refers to, used for deep linking when the LHN row is pressed.
+     */
+    actionTargetReportActionID?: string;
+
+    /**
+     * True when this report (typically a child expense report) has a red dot reason that its parent workspace chat
+     * shows too. We track it separately from `brickRoadStatus` because the child's own red dot is hidden when the
+     * parent workspace chat is accessible.
+     */
+    needsParentChatErrorPropagation: boolean;
 };
+
+/** The status of each report, keyed by reportID. A status is computed the first time it is read */
+type ReportStatusDerivedValue = Record<string, ReportStatus>;
 
 /**
  * The transactions and violations of a report.
@@ -255,9 +280,13 @@ type OneOnOneChatReportIDsDerivedValue = {
 };
 
 export type {
-    ReportAttributes,
-    ReportAttributesDerivedValue,
+    ReportName,
     ReportNamesDerivedValue,
+    ReportEmptinessDerivedValue,
+    ReportAttention,
+    ReportAttentionDerivedValue,
+    ReportStatus,
+    ReportStatusDerivedValue,
     ReportTransactionsAndViolationsDerivedValue,
     ReportTransactionsAndViolations,
     OutstandingReportsByPolicyIDDerivedValue,

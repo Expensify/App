@@ -374,6 +374,7 @@ describe('PersonalDetailOptionsListUtils', () => {
             ACCOUNT_ID_TO_REPORT_ID_MAP,
             translateReportObjectToOnyxCollection(REPORTS),
             undefined,
+            undefined,
             {},
             formatPhoneNumber,
             translateLocal,
@@ -383,6 +384,7 @@ describe('PersonalDetailOptionsListUtils', () => {
             PERSONAL_DETAILS,
             ACCOUNT_ID_TO_REPORT_ID_MAP,
             translateReportObjectToOnyxCollection(REPORTS_WITH_SELF_DM),
+            undefined,
             undefined,
             {},
             formatPhoneNumber,
@@ -394,6 +396,7 @@ describe('PersonalDetailOptionsListUtils', () => {
             ACCOUNT_ID_TO_REPORT_ID_MAP,
             translateReportObjectToOnyxCollection(REPORTS_WITH_CONCIERGE),
             undefined,
+            undefined,
             {},
             formatPhoneNumber,
             translateLocal,
@@ -404,6 +407,7 @@ describe('PersonalDetailOptionsListUtils', () => {
             ACCOUNT_ID_TO_REPORT_ID_MAP,
             translateReportObjectToOnyxCollection(REPORTS_WITH_CHRONOS),
             undefined,
+            undefined,
             {},
             formatPhoneNumber,
             translateLocal,
@@ -413,6 +417,7 @@ describe('PersonalDetailOptionsListUtils', () => {
             PERSONAL_DETAILS_WITH_RECEIPTS,
             ACCOUNT_ID_TO_REPORT_ID_MAP,
             translateReportObjectToOnyxCollection(REPORTS_WITH_RECEIPTS),
+            undefined,
             undefined,
             {},
             formatPhoneNumber,
@@ -508,7 +513,7 @@ describe('PersonalDetailOptionsListUtils', () => {
             const hiddenDetail = {accountID: 424242, login: '', displayName: '', isOptimisticPersonalDetail: false} as PersonalDetails;
             const translateWithMarker: LocalizedTranslate = (path, ...parameters) => (path === 'common.hidden' ? 'HiddenOptionMarker' : translateLocal(path, ...parameters));
 
-            const option = createOption(hiddenDetail, undefined, formatPhoneNumber, undefined, undefined, undefined, translateWithMarker);
+            const option = createOption(hiddenDetail, undefined, formatPhoneNumber, undefined, undefined, undefined, undefined, translateWithMarker);
 
             // The nameless participant resolves to the marker, proving getDisplayNameForParticipant received the injected translate
             expect(option.text).toBe('HiddenOptionMarker');
@@ -699,6 +704,7 @@ describe('PersonalDetailOptionsListUtils', () => {
                 personalDetailsWithStaleContact,
                 {...ACCOUNT_ID_TO_REPORT_ID_MAP, [staleAccountID]: staleReportID},
                 translateReportObjectToOnyxCollection(reportsWithStaleContact),
+                undefined,
                 undefined,
                 {},
                 formatPhoneNumber,

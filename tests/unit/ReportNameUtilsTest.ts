@@ -25,7 +25,7 @@ import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, Policy, PolicyTagLists, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {PersonalDetailsList, Policy, PolicyTagLists, Report, ReportAction, ReportActions, ReportNamesDerivedValue, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 import type {Message} from '@src/types/onyx/ReportAction';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -1856,13 +1856,9 @@ describe('ReportNameUtils', () => {
                 ownerAccountID: 1,
             };
 
-            const derived: ReportAttributesDerivedValue['reports'] = {
+            const derived: ReportNamesDerivedValue = {
                 [report.reportID]: {
                     reportName: "Ragnar Lothbrok's expenses",
-                    isEmpty: false,
-                    brickRoadStatus: undefined,
-                    requiresAttention: false,
-                    reportErrors: {},
                 },
             };
 

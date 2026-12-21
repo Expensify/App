@@ -24,8 +24,8 @@ jest.mock('@components/MenuItem/presets/MenuItemFieldHTML', () => {
 });
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)}));
-jest.mock('@hooks/useReportAttributes', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@hooks/useReportAttributes'),
+jest.mock('@hooks/useReportNames', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@hooks/useReportNames'),
     useReportName: () => undefined,
 }));
 

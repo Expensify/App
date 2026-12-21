@@ -15,8 +15,8 @@ import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import usePrevious from '@hooks/usePrevious';
-import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useWaypointItems from '@hooks/useWaypointItems';
@@ -114,7 +114,7 @@ function IOURequestStepDistanceMap({
                   waypoint1: {keyForList: 'stop_waypoint'},
               }
             : transactionWaypoints);
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
 
     const transactionState: TransactionStateType = shouldUseTransactionDraft(action) ? CONST.TRANSACTION.STATE.DRAFT : CONST.TRANSACTION.STATE.CURRENT;
     const {shouldFetchRoute, validatedWaypoints} = useFetchRoute(transaction, waypoints, action, transactionState, policy);
@@ -233,7 +233,7 @@ function IOURequestStepDistanceMap({
         transaction,
         reportID,
         transactionID,
-        reportAttributesDerived,
+        reportNames,
         personalDetails,
         waypoints,
         currentUserLogin: currentUserEmailParam,

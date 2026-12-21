@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, PersonalDetailsList, Policy, Report, ReportAction} from '@src/types/onyx';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -66,7 +66,7 @@ type Case = {
     isTrackIntentUser?: boolean;
     conciergeReportID?: string;
     lastActionReport?: OnyxEntry<Report>;
-    reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
+    reportAttributesDerived?: ReportNamesDerivedValue;
     currentUserAccountID?: number;
 };
 
@@ -86,7 +86,9 @@ function getAlternateText({
     const result = SidebarUtils.getOptionData({
         lastOriginalAction: undefined,
         report,
-        reportAttributes: undefined,
+        reportAttention: undefined,
+        reportStatus: undefined,
+        isReportEmpty: undefined,
         oneTransactionThreadReport: undefined,
         reportNameValuePairs: {},
         personalDetails: PERSONAL_DETAILS,
@@ -409,7 +411,7 @@ describe('getOptionData alternateText parity snapshots', () => {
                 getAlternateText({
                     lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION, {originalMessage: {toReportID: '300', fromReportID: '100'}}),
                     reportAttributesDerived: {
-                        '300': {reportName: 'Target Expense Report', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+                        '300': {reportName: 'Target Expense Report'},
                     },
                 }),
             ).toMatchSnapshot();

@@ -24,8 +24,8 @@ import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePreMountDestination from '@hooks/usePreMountDestination';
 import usePrevious from '@hooks/usePrevious';
-import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useAllReportNames} from '@hooks/useReportNames';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useWaypointItems from '@hooks/useWaypointItems';
@@ -152,7 +152,7 @@ function DynamicIOURequestStepDistance({
               }
             : transactionWaypoints);
 
-    const reportAttributesDerived = useReportAttributes();
+    const reportNames = useAllReportNames();
 
     let transactionState: TransactionStateType = CONST.TRANSACTION.STATE.CURRENT;
     if (isEditingSplit) {
@@ -448,7 +448,7 @@ function DynamicIOURequestStepDistance({
         transaction,
         reportID,
         transactionID,
-        reportAttributesDerived,
+        reportNames,
         personalDetails,
         waypoints,
         currentUserLogin: currentUserEmailParam,

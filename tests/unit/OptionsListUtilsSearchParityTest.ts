@@ -19,7 +19,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import Navigation from '@src/libs/Navigation/Navigation';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Rule} from '@src/types/onyx';
+import type {Report, ReportAttentionDerivedValue, ReportEmptinessDerivedValue, ReportNamesDerivedValue, ReportStatusDerivedValue, Rule} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
@@ -159,6 +159,42 @@ const SEARCH_ROUTER_IDLE_REPORTS_CAP = 10;
 // allPolicyTags is omitted because it only reaches modified-expense previews and the fixture has none, so changes to tag names, rules or the track-intent welcome text are not pinned here.
 const RULES: OnyxCollection<Rule> = {};
 
+type ReportParts = {
+    reportNames: ReportNamesDerivedValue;
+    reportEmptiness: ReportEmptinessDerivedValue;
+    reportAttention: ReportAttentionDerivedValue;
+    reportStatuses: ReportStatusDerivedValue;
+};
+
+/** Splits the merged report attributes the fixture read from Onyx into the parts the option list functions take. */
+function getReportParts(reportAttributes: SearchFixture['derived']['reportAttributes']): ReportParts {
+    const parts: ReportParts = {reportNames: {}, reportEmptiness: {}, reportAttention: {}, reportStatuses: {}};
+    for (const [reportID, attributes] of Object.entries(reportAttributes)) {
+        parts.reportNames[reportID] = {reportName: attributes.reportName, rawReportName: attributes.rawReportName};
+        if (attributes.isEmpty !== undefined) {
+            parts.reportEmptiness[reportID] = attributes.isEmpty;
+        }
+        if (attributes.requiresAttention !== undefined) {
+            parts.reportAttention[reportID] = {
+                requiresAttention: attributes.requiresAttention,
+                reportErrors: attributes.reportErrors ?? {},
+                areErrorsShownOnParentChat: attributes.areErrorsShownOnParentChat ?? false,
+                hasViolationsToDisplayInLHN: attributes.hasViolationsToDisplayInLHN ?? false,
+                oneTransactionThreadReportID: attributes.oneTransactionThreadReportID,
+            };
+        }
+        if (attributes.needsParentChatErrorPropagation !== undefined) {
+            parts.reportStatuses[reportID] = {
+                brickRoadStatus: attributes.brickRoadStatus,
+                actionBadge: attributes.actionBadge,
+                actionTargetReportActionID: attributes.actionTargetReportActionID,
+                needsParentChatErrorPropagation: attributes.needsParentChatErrorPropagation,
+            };
+        }
+    }
+    return parts;
+}
+
 type BuildOptionListConfig = {
     isSearching: boolean;
     maxRecentReports?: number;
@@ -169,10 +205,13 @@ type BuildOptionListConfig = {
 /** Builds the list as useFilteredOptions does, keeping whatever search cached from earlier builds. */
 function buildOptionList(sourceFixture: SearchFixture, {isSearching, maxRecentReports, deferContactsUntilSearch, includeP2P = true}: BuildOptionListConfig): OptionList {
     const {sortedActions, lastActions, transactionThreadIDs} = sourceFixture.derived.sortedReportActions;
+    const {reportNames, reportAttention, reportStatuses} = getReportParts(sourceFixture.derived.reportAttributes);
     return createFilteredOptionList(
         sourceFixture.personalDetails,
         sourceFixture.reports,
-        sourceFixture.derived.reportAttributes,
+        reportNames,
+        reportAttention,
+        reportStatuses,
         sourceFixture.privateIsArchivedMap,
         sourceFixture.policies,
         {
@@ -281,7 +320,7 @@ function createCallSites(sourceFixture: SearchFixture) {
         visibleReportActionsData,
         transactionThreadIDs,
         lastActions,
-        reportAttributesDerived: sourceFixture.derived.reportAttributes,
+        ...getReportParts(sourceFixture.derived.reportAttributes),
         localeCompare,
     };
 
@@ -541,7 +580,7 @@ function computeGoldenMaster(sourceFixture: SearchFixture) {
     );
     const serverReportIDs = new Set(orderedServerReportIDs);
 
-    // SearchAutocompleteList server pass reads derived attributes from Onyx because reportAttributesDerived is omitted
+    // SearchAutocompleteList server pass reads the derived report parts from Onyx because they are omitted
     const serverPassOptions = getSearchOptions({
         lastActions: undefined,
         ...serverPassConfig,
