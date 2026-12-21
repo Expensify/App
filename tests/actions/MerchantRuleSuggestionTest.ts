@@ -14,6 +14,8 @@ import {getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const CURRENT_USER_EMAIL = 'employee@example.com';
+const CURRENT_USER_ACCOUNT_ID = 1;
+const OTHER_MEMBER_ACCOUNT_ID = 2;
 const POLICY_ID = 'ABC123';
 const OTHER_POLICY_ID = 'XYZ789';
 const TRANSACTION_ID = '777';
@@ -31,8 +33,8 @@ function buildPolicy(type: ValueOf<typeof CONST.POLICY.TYPE>, role: ValueOf<type
     });
 }
 
-function buildExpenseReport(policyID: string): Report {
-    return createMock<Report>({reportID: '999', type: CONST.REPORT.TYPE.EXPENSE, policyID});
+function buildExpenseReport(policyID: string, ownerAccountID = CURRENT_USER_ACCOUNT_ID): Report {
+    return createMock<Report>({reportID: '999', type: CONST.REPORT.TYPE.EXPENSE, policyID, ownerAccountID});
 }
 
 function buildSelfDM(): Report {
@@ -59,6 +61,7 @@ function trackCategoryEdit(policy: Policy, parentReport: Report) {
         transaction,
         parentReport,
         currentUserLogin: CURRENT_USER_EMAIL,
+        currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
     });
 }
 
@@ -77,7 +80,7 @@ describe('trackMerchantRuleSuggestion', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
     beforeEach(async () => {
-        await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: 1});
+        await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
         await waitForBatchedUpdates();
     });
 
@@ -121,6 +124,18 @@ describe('trackMerchantRuleSuggestion', () => {
 
         // Then the edit is recorded, so the server can confirm the personal rule the callout offers
         expect(suggestion?.transactionID).toBe(TRANSACTION_ID);
+    });
+
+    it("skips an approver's edit on another member's expense, since a personal rule only changes the approver's own expenses", async () => {
+        // Given a member who approves a report another member submitted, editing an expense on it
+        trackCategoryEdit(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), buildExpenseReport(POLICY_ID, OTHER_MEMBER_ACCOUNT_ID));
+        await waitForBatchedUpdates();
+
+        // When the stored offer is read back
+        const suggestion = await getRecordedSuggestion();
+
+        // Then nothing is recorded, because the only rule they could be offered would never apply to this expense
+        expect(suggestion).toBeUndefined();
     });
 
     it('records a member edit on a Collect workspace, since a personal rule works on any plan', async () => {
@@ -172,6 +187,7 @@ describe('trackMerchantRuleSuggestion', () => {
             transaction,
             parentReport: buildSelfDM(),
             currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
         await waitForBatchedUpdates();
 
@@ -193,6 +209,7 @@ describe('trackMerchantRuleSuggestion', () => {
             transaction,
             parentReport: buildSelfDM(),
             currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
         await waitForBatchedUpdates();
 

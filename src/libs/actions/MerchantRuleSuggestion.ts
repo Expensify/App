@@ -1,6 +1,6 @@
 import {getRuleSuggestionTarget} from '@libs/MerchantRuleSuggestionUtils';
 import {canMemberWrite} from '@libs/PolicyUtils';
-import {isInvoiceReport, isSelfDM} from '@libs/ReportUtils';
+import {isCurrentUserSubmitter, isInvoiceReport, isSelfDM} from '@libs/ReportUtils';
 import {isDistanceRequest, isMerchantMissing, isPerDiemRequest} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -39,6 +39,9 @@ type TrackMerchantRuleSuggestionParams = {
 
     /** The editor's login, which decides whether they can write the workspace's Rules */
     currentUserLogin: string;
+
+    /** The editor's account ID, which decides whether the expense is theirs */
+    currentUserAccountID: number;
 };
 
 /**
@@ -63,6 +66,7 @@ function trackMerchantRuleSuggestion({
     parentReport,
     editedTagLevels,
     currentUserLogin,
+    currentUserAccountID,
 }: TrackMerchantRuleSuggestionParams) {
     if (!transactionID || !reportID) {
         return;
@@ -81,7 +85,14 @@ function trackMerchantRuleSuggestion({
         // An edit that no rule could come from isn't recorded, otherwise one made with Rules off would surface the
         // moment somebody turned Rules on.
         const canWriteRules = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.RULES);
-        if (!getRuleSuggestionTarget({policy, policyCategories, canWriteRules, currentUserLogin})) {
+        const ruleTarget = getRuleSuggestionTarget({policy, policyCategories, canWriteRules, currentUserLogin});
+        if (!ruleTarget) {
+            return;
+        }
+
+        // A personal rule only changes the editor's own expenses, so an approver editing someone else's expense would
+        // be offered a rule that never applies to it.
+        if (ruleTarget === 'personal' && !isCurrentUserSubmitter(parentReport, currentUserAccountID)) {
             return;
         }
     }
