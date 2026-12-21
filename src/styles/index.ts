@@ -2664,16 +2664,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderColor: theme.transparent,
         },
 
-        chatFooterGlass: {
-            backgroundColor: theme.transparent,
-            experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG}E6 40%)`,
-            marginTop: -variables.chatFooterGlassOverlap,
-        },
-
-        chatContentScrollViewGlass: {
-            paddingTop: variables.chatFooterGlassOverlap,
-        },
-
         chatFooterFullCompose: {
             height: '100%',
             paddingTop: 20,
@@ -7400,6 +7390,23 @@ const staticStyles = (theme: ThemeColors) =>
 
 const dynamicStyles = (theme: ThemeColors) =>
     ({
+        chatFooterGlass: (bottomSafeAreaPadding: number) =>
+            ({
+                backgroundColor: theme.transparent,
+                experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG}E6 40%)`,
+                marginTop: -(variables.chatFooterGlassOverlap + bottomSafeAreaPadding),
+            }) satisfies ViewStyle,
+
+        chatContentScrollViewGlass: (bottomSafeAreaPadding: number) =>
+            ({
+                paddingTop: variables.chatFooterGlassOverlap + bottomSafeAreaPadding,
+            }) satisfies ViewStyle,
+
+        moneyRequestReportActionsListGlass: (bottomSafeAreaPadding: number) =>
+            ({
+                paddingBottom: variables.chatFooterGlassOverlap + bottomSafeAreaPadding,
+            }) satisfies ViewStyle,
+
         // Fixed width so the stack never re-measures mid-drag, and always rendered because adding or removing it remounts the stack.
         singleRHPStackBox: (isResizable: boolean) =>
             (isResizable

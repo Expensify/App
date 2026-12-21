@@ -8,6 +8,8 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import useReportFooterBottomSafeArea from '@pages/inbox/report/useReportFooterBottomSafeArea';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -33,7 +35,13 @@ function ComposerPlaceholder() {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Emoji', 'Send']);
 
-    const wrapperStyle = [styles.chatFooter, {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT}, isFloatingButtonGlassAvailable ? styles.chatFooterGlass : undefined];
+    const {bottomSafeAreaPadding, bottomSafeAreaPaddingStyle} = useReportFooterBottomSafeArea();
+    const wrapperStyle = [
+        styles.chatFooter,
+        {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT},
+        isFloatingButtonGlassAvailable ? styles.chatFooterGlass(bottomSafeAreaPadding) : undefined,
+        bottomSafeAreaPaddingStyle,
+    ];
 
     const plusButtonStyle = [
         {flexBasis: (styles.composerSizeButton.width ?? 0) + (styles.composerSizeButton.marginHorizontal ?? 0) * 2},

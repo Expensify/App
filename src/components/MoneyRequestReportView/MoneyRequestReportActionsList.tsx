@@ -9,6 +9,7 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
+import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
@@ -32,6 +33,7 @@ import FloatingMessageCounter from '@pages/inbox/report/FloatingMessageCounter';
 import {ReportActionPositionContextProvider, ReportActionScrollToNewestContext} from '@pages/inbox/report/ReportActionIndexContext';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 import useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
+import useShouldOverlapListWithGlassComposer from '@pages/inbox/report/useShouldOverlapListWithGlassComposer';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
@@ -114,6 +116,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportIDFromRoute}`);
     const [reportPaginationState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportIDFromRoute}`);
     const reportID = report?.reportID;
+    const shouldReserveSpaceForGlassComposer = useShouldOverlapListWithGlassComposer(reportID);
+    const {paddingBottom: bottomSafeAreaPadding} = useSafeAreaPaddings();
 
     const {reportActions: unfilteredReportActions, hasNewerActions, hasOlderActions} = usePaginatedReportActions(reportID, linkedReportActionID);
     const {draftReportAction, isDraftPendingCompletion} = useConciergeDraft();
@@ -437,7 +441,11 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
                         onEndReached={onEndReached}
                         onStartReached={onStartReached}
                         // 20px between the report header and the first row of content, which is the report field inputs when the report has fields.
-                        contentContainerStyle={[styles.pt5, shouldReserveBulkActionBarSpace && styles.bulkActionBarListSpacing]}
+                        contentContainerStyle={[
+                            styles.pt5,
+                            shouldReserveSpaceForGlassComposer && styles.moneyRequestReportActionsListGlass(bottomSafeAreaPadding),
+                            shouldReserveBulkActionBarSpace && styles.bulkActionBarListSpacing,
+                        ]}
                         isLoadingInitialActions={isInitialReportLoadPending}
                         /* This list is not inverted, so the footer is the bottom of the message feed —
                            the same position the indicator occupies in ReportActionsList. */

@@ -15,6 +15,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useReportStatus} from '@hooks/useReportAttributes';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
+import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
@@ -96,6 +97,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
     const shouldReserveSpaceForGlassComposer = useShouldOverlapListWithGlassComposer(reportID);
+    const {paddingBottom: bottomSafeAreaPadding} = useSafeAreaPaddings();
 
     const reportAttributes = useReportStatus(reportID);
 
@@ -251,7 +253,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={[styles.chatContentScrollView, shouldReserveSpaceForGlassComposer && styles.chatContentScrollViewGlass]}
+                    contentContainerStyle={[styles.chatContentScrollView, shouldReserveSpaceForGlassComposer && styles.chatContentScrollViewGlass(bottomSafeAreaPadding)]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}

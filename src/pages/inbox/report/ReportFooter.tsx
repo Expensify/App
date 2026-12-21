@@ -44,6 +44,7 @@ import {Keyboard, View} from 'react-native';
 import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNotificationsBanner';
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
+import useReportFooterBottomSafeArea from './useReportFooterBottomSafeArea';
 import useShouldHideComposer from './useShouldHideComposer';
 import useShouldOverlapListWithGlassComposer from './useShouldOverlapListWithGlassComposer';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
@@ -65,6 +66,7 @@ function ReportFooter() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
+    const {bottomSafeAreaPadding, bottomSafeAreaPaddingStyle} = useReportFooterBottomSafeArea();
     // shouldUseNarrowLayout drives layout-only spacing, while the offline indicator keys off isSmallScreenWidth:
     // only actual small screens get the page-level indicator from ScreenWrapper, so RHP footers on wide screens
     // must keep rendering their own inline one.
@@ -111,7 +113,7 @@ function ReportFooter() {
 
     if (shouldShowResolvedSupportTicketFooter) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <SupportTicketResolvedFooter
                     reportID={reportIDFromRoute}
                     isOffline={isOffline}
@@ -142,7 +144,8 @@ function ReportFooter() {
             <View
                 style={[
                     chatFooterStyles,
-                    shouldOverlapListWithGlassComposer && styles.chatFooterGlass,
+                    shouldOverlapListWithGlassComposer && styles.chatFooterGlass(bottomSafeAreaPadding),
+                    bottomSafeAreaPaddingStyle,
                     shouldShowConciergeWelcome && styles.conciergeAskColumn,
                     isComposerFullSize && styles.chatFooterFullCompose,
                 ]}
@@ -159,7 +162,7 @@ function ReportFooter() {
     // Archived room
     if (isArchivedRoom) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <ArchivedReportFooter reportID={reportIDFromRoute} />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -173,7 +176,7 @@ function ReportFooter() {
     // Anonymous user
     if (isAnonymousUser) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <AnonymousReportFooter reportID={reportIDFromRoute} />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -187,7 +190,7 @@ function ReportFooter() {
     // Blocked from chat
     if (isBlockedFromChat) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <BlockedReportFooter />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -201,7 +204,7 @@ function ReportFooter() {
     // System chat where user can't write
     if (!canWriteInReport && isSystemChat) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <SystemChatReportFooterMessage />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -217,7 +220,7 @@ function ReportFooter() {
         const isEditingWithComposer = shouldShowComposerForActiveEditDraft;
 
         return (
-            <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 {isEditingWithComposer && (
                     <View style={[isComposerFullSize ? styles.chatFooterFullCompose : undefined, styles.mb2]}>
                         <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
@@ -248,7 +251,7 @@ function ReportFooter() {
     // indicators keep priority.
     if (!canWriteInReport) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <Banner
                     containerStyles={[styles.chatFooterBanner]}
                     text={translate('readOnlyConversation')}
@@ -264,7 +267,7 @@ function ReportFooter() {
         );
     }
 
-    return null;
+    return <View style={bottomSafeAreaPaddingStyle} />;
 }
 
 export default ReportFooter;
