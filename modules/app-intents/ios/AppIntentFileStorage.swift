@@ -31,16 +31,6 @@ struct AppIntentFileStorage: Sendable {
         try? FileManager.default.removeItem(at: directory.appendingPathComponent(fileName))
     }
 
-    /// Moves an unreadable file aside rather than deleting it, so a bug report can still recover what was in it
-    func setAside(_ fileName: String) {
-        let corruptedName = "\(fileName).corrupted"
-        remove(corruptedName)
-        try? FileManager.default.moveItem(
-            at: directory.appendingPathComponent(fileName),
-            to: directory.appendingPathComponent(corruptedName)
-        )
-    }
-
     private func prepareDirectory() throws {
         guard !FileManager.default.fileExists(atPath: directory.path) else {
             return

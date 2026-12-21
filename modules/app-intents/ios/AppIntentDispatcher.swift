@@ -4,7 +4,6 @@
 import Foundation
 import os
 
-/// A request an App Intent queued for NewDot, such as "log an expense", with the values Siri collected.
 public struct AppIntentInvocation: Codable, Sendable {
     public let id: String
     public let name: String
@@ -13,11 +12,11 @@ public struct AppIntentInvocation: Codable, Sendable {
     /// Milliseconds since the epoch, as JavaScript dates use
     public let createdAt: Double
 
-    init(name: String, params: AppIntentParams, now: Date) {
+    init(name: String, params: AppIntentParams) {
         id = UUID().uuidString
         self.name = name
         self.params = params
-        createdAt = now.timeIntervalSince1970 * 1000
+        createdAt = Date().timeIntervalSince1970 * 1000
     }
 
     public var dictionary: [String: Any] {
@@ -48,20 +47,16 @@ public actor AppIntentDispatcher {
     private static let queueFileName = "queue.json"
     private static let logger = Logger(subsystem: "com.expensify.app-intents", category: "queue")
 
-    private let storage: AppIntentFileStorage
-    private let now: @Sendable () -> Date
+    private let storage = AppIntentFileStorage.shared
     private var listeners: [UUID: @Sendable (AppIntentInvocation) -> Void] = [:]
 
-    init(storage: AppIntentFileStorage = .shared, now: @escaping @Sendable () -> Date = Date.init) {
-        self.storage = storage
-        self.now = now
-    }
+    private init() {}
 
     /// Never fails: an intent has nowhere to report an error to, so a queue that cannot be read starts over and a
     /// write that fails is logged. The listeners are told either way, so a running NewDot still gets the invocation.
     @discardableResult
     public func dispatch(name: String, params: AppIntentParams = [:]) -> String {
-        let invocation = AppIntentInvocation(name: name, params: params, now: now())
+        let invocation = AppIntentInvocation(name: name, params: params)
         var invocations = unexpired(readQueue())
         invocations.append(invocation)
         if invocations.count > Self.maxPendingInvocations {
@@ -82,7 +77,6 @@ public actor AppIntentDispatcher {
         return invocation.id
     }
 
-    /// The queued invocations that have not expired, oldest first
     func pendingInvocations() -> [AppIntentInvocation] {
         let invocations = readQueue()
         let current = unexpired(invocations)
@@ -96,7 +90,6 @@ public actor AppIntentDispatcher {
         try writeQueue(readQueue().filter { $0.id != id })
     }
 
-    /// Whether there is an invocation that has not run yet
     public func hasPendingInvocations() -> Bool {
         return !pendingInvocations().isEmpty
     }
@@ -132,21 +125,30 @@ public actor AppIntentDispatcher {
     }
 
     private func unexpired(_ invocations: [AppIntentInvocation]) -> [AppIntentInvocation] {
-        let oldestAllowed = (now().timeIntervalSince1970 - Self.maxInvocationAge) * 1000
+        let oldestAllowed = (Date().timeIntervalSince1970 - Self.maxInvocationAge) * 1000
         return invocations.filter { $0.createdAt >= oldestAllowed }
     }
 
-    /// A queue that cannot be decoded, for example one written by a different version of this code, is set aside
-    /// and the queue starts empty, so one bad file does not block every later invocation.
+    /// A queue that cannot be decoded, for example one written by a different version of this code, is deleted so one
+    /// bad file does not block every later invocation. A file that cannot be read is kept: before the first unlock
+    /// after a restart, file protection makes a valid queue unreadable.
     private func readQueue() -> [AppIntentInvocation] {
+        let data: Data
         do {
-            guard let data = try storage.read(Self.queueFileName) else {
+            guard let storedData = try storage.read(Self.queueFileName) else {
                 return []
             }
+            data = storedData
+        } catch {
+            Self.logger.error("Could not read the App Intents queue: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
+
+        do {
             return try JSONDecoder().decode([AppIntentInvocation].self, from: data)
         } catch {
-            Self.logger.error("Could not read the App Intents queue, starting it over: \(error.localizedDescription, privacy: .public)")
-            storage.setAside(Self.queueFileName)
+            Self.logger.error("Could not decode the App Intents queue, starting it over: \(error.localizedDescription, privacy: .public)")
+            storage.remove(Self.queueFileName)
             return []
         }
     }

@@ -29,7 +29,6 @@ public final class AppIntentsBridge: NSObject {
         }
     }
 
-    /// Reports a failure as a message, since the module only passes it on to JavaScript
     @objc public static func removePendingInvocation(_ invocationID: String, completion: @escaping @Sendable (String?) -> Void) {
         Task {
             do {
@@ -41,7 +40,6 @@ public final class AppIntentsBridge: NSObject {
         }
     }
 
-    /// Forgets the requests the signed-out account left in the queue
     @objc public static func clearAll() {
         Task {
             await AppIntentDispatcher.shared.clear()

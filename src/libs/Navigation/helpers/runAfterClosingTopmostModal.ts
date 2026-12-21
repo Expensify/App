@@ -8,8 +8,6 @@ function isRootRouteOpen(routeKey: string | undefined) {
 }
 
 /**
- * Dismisses the root modal with the given key.
- *
  * @returns whether the modal closed, or false when the user kept the form in it
  */
 async function closeModal(modalKey: string | undefined): Promise<boolean> {

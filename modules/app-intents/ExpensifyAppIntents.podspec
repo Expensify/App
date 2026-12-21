@@ -13,8 +13,6 @@ Pod::Spec.new do |s|
   s.platforms    = { :ios => min_ios_version_supported }
   s.source       = { :git => ".git", :tag => "#{s.version}" }
 
-  # The Swift sources are the queue, which the App Intents in the app target import. The Objective-C++ file is the
-  # TurboModule that hands it to JavaScript.
   s.source_files  = "ios/**/*.{h,m,mm,swift}"
   s.swift_version = "5.9"
   s.pod_target_xcconfig = {

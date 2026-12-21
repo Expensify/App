@@ -1,4 +1,3 @@
-/** A request an App Intent queued for NewDot, such as "log an expense", with the values Siri collected */
 type AppIntentInvocation = {
     id: string;
     name: string;
