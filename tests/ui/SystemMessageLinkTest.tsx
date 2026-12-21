@@ -7,6 +7,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ExportIntegration from '@components/ReportActionItem/ExportIntegration';
 import IssueCardMessage from '@components/ReportActionItem/IssueCardMessage';
+import {ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 
 import useTheme from '@hooks/useTheme';
 
@@ -129,8 +130,28 @@ describe('Links in system messages', () => {
         expect(screen.queryAllByRole(CONST.ROLE.LINK)).toHaveLength(0);
     });
 
-    it('gives the Explain link no link menu', async () => {
-        // Given an export message with an Explain link, which runs an action and has no URL
+    it('opens the menu of the message for its Explain link', async () => {
+        // Given an export message in a report, with an Explain link, which runs an action and has no URL
+        const action = createExportAction({reasoning: EXPORT_REASONING});
+        await renderMessage(
+            <ShowContextMenuStateContext.Provider value={{anchor: null, report: {reportID: '10'}, action, isDisabled: false, shouldDisplayContextMenu: true}}>
+                <ExportIntegration
+                    action={action}
+                    originalReport={undefined}
+                />
+            </ShowContextMenuStateContext.Provider>,
+        );
+
+        // When the user long presses Explain
+        fireEvent(screen.getByText('Explain'), 'longPress', {preventDefault: jest.fn()});
+
+        // Then the menu is the message's own, because there is no URL to copy
+        expect(showContextMenu).toHaveBeenCalledTimes(1);
+        expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION, reportAction: {reportActionID: action.reportActionID}}));
+    });
+
+    it('opens no menu for the Explain link where the message has none', async () => {
+        // Given an export message with an Explain link, shown where messages have no menu
         await renderMessage(
             <ExportIntegration
                 action={createExportAction({reasoning: EXPORT_REASONING})}
@@ -141,7 +162,7 @@ describe('Links in system messages', () => {
         // When the user long presses Explain
         fireEvent(screen.getByText('Explain'), 'longPress', {preventDefault: jest.fn()});
 
-        // Then no link menu opens, because there is no URL to copy and the message's own menu has to open instead
+        // Then nothing opens, because the link must not offer actions that the message itself does not
         expect(showContextMenu).not.toHaveBeenCalled();
     });
 
