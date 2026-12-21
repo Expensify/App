@@ -19,6 +19,8 @@
         "src/types/web/**",
         "src/**/*.web.ts",
         "src/**/*.web.tsx",
-        "modules/ExpensifyNitroUtils/**"
+        "modules/ExpensifyNitroUtils/**",
+        // Web entry of the bootsplash module; native resolves `index.native.ts`.
+        "modules/bootsplash/src/index.ts"
     ]
 }
