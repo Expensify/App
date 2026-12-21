@@ -50,6 +50,9 @@ const translations = {
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
+        createBill: 'Create bill',
+        vendorEmail: 'Vendor email',
+        createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
         label: 'Bulk actions',
