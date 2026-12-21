@@ -300,8 +300,9 @@ function MoneyRequestReportTransactionList({
      * Navigate to the transaction thread for a transaction, creating one optimistically if it doesn't yet exist.
      */
     const navigateToTransaction = (activeTransactionID: string) => {
-        // Before navigateToTransactionThread replaces the carousel, and with the same array it gets, since the report
-        // checks by identity that the carousel is still this press's when it hands the old one back
+        // This must run before navigateToTransactionThread replaces the carousel, and it must get the same array as
+        // siblingTransactionIDs. When the user comes back to the report, the hook compares the active carousel's IDs
+        // with this array by reference, and it hands back the carousel it replaced only if they match.
         rememberCarouselBeforeRowPress(visualOrderTransactionIDs);
         navigateToTransactionThread({
             transactionID: activeTransactionID,

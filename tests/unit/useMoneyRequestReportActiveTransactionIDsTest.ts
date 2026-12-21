@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import useMoneyRequestReportActiveTransactionIDs from '@components/MoneyRequestReportView/useMoneyRequestReportActiveTransactionIDs';
 
-import {clearActiveTransactionIDsForSource, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import {CAROUSEL_SOURCE, clearActiveTransactionIDsForSource, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import {navigationRef} from '@libs/Navigation/Navigation';
 
 import SCREENS from '@src/SCREENS';
@@ -17,7 +17,8 @@ jest.mock('@libs/actions/TransactionThreadNavigation', () => ({
     setActiveTransactionIDs: jest.fn(() => Promise.resolve()),
     clearActiveTransactionIDsForSource: jest.fn(() => Promise.resolve()),
     getActiveTransactionIDs: jest.fn(() => ({ids: null, descriptors: null, source: null})),
-    CAROUSEL_SOURCE: {report: (reportID: string | undefined) => `report:${reportID}`},
+    // The real sources, so the fixtures can't drift from the values the screens stamp
+    CAROUSEL_SOURCE: jest.requireActual<{CAROUSEL_SOURCE: typeof CAROUSEL_SOURCE}>('@libs/actions/TransactionThreadNavigation').CAROUSEL_SOURCE,
 }));
 
 // Mock the navigation module
@@ -36,7 +37,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 const REPORT_ID = 'reportA';
-const CAROUSEL_SOURCE_FOR_REPORT = `report:${REPORT_ID}`;
+const CAROUSEL_SOURCE_FOR_REPORT = CAROUSEL_SOURCE.report(REPORT_ID);
 
 describe('useMoneyRequestReportActiveTransactionIDs', () => {
     const mockSetActiveTransactionIDs = jest.mocked(setActiveTransactionIDs);
@@ -318,11 +319,11 @@ describe('useMoneyRequestReportActiveTransactionIDs', () => {
         const homeCarousel = {
             ids: ['trans1', 'homeExpense2'],
             descriptors: {homeExpense2: {reportID: 'r2', transaction: {...createRandomTransaction(2), transactionID: 'homeExpense2'}}},
-            source: 'home:recentlyAdded',
+            source: CAROUSEL_SOURCE.homeRecentlyAdded,
             snapshotHash: null,
         };
         const rowTransactionIDs = ['trans1'];
-        const rowCarousel = {ids: rowTransactionIDs, descriptors: null, source: `reportRow:${REPORT_ID}`, snapshotHash: null};
+        const rowCarousel = {ids: rowTransactionIDs, descriptors: null, source: CAROUSEL_SOURCE.reportRow(REPORT_ID), snapshotHash: null};
 
         // Runs the focus effect the hook registered last, as the screen does when the user is back on the report
         const focusReport = () => {
@@ -372,7 +373,7 @@ describe('useMoneyRequestReportActiveTransactionIDs', () => {
 
             // When a row press opens the expense, and another screen seeds its own list before the user is back
             result.current(rowTransactionIDs);
-            mockGetActiveTransactionIDs.mockReturnValue({ids: ['other1', 'other2'], descriptors: null, source: 'search:1234', snapshotHash: 1234});
+            mockGetActiveTransactionIDs.mockReturnValue({ids: ['other1', 'other2'], descriptors: null, source: CAROUSEL_SOURCE.search(1234), snapshotHash: 1234});
             focusReport();
 
             // Then that screen keeps the carousel, because it owns it now
