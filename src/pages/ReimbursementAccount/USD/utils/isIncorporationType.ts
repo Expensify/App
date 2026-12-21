@@ -1,5 +1,7 @@
 import {hasOwnKey} from '@libs/ObjectUtils';
+
 import type {IncorporationType} from '@pages/ReimbursementAccount/USD/BusinessInfo/subSteps/TypeBusiness/BusinessTypePicker/types';
+
 import CONST from '@src/CONST';
 
 /**
