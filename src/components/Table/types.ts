@@ -258,8 +258,14 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
         /** Optional initial sort order to apply to `initialSortColumn` on mount. Defaults to ascending. */
         initialSortOrder?: SortOrder;
 
+        /** Whether the user customized the table's columns. */
+        hasCustomizedColumns?: boolean;
+
         /** Called when the user presses Edit columns in the Display popup. The popup offers Edit columns only when this is set. */
         onEditColumns?: () => void;
+
+        /** Called when the user resets the customized columns from the Display popup. */
+        onResetColumns?: () => void;
 
         /** Optional initial search string to apply on mount. */
         initialSearchString?: string;

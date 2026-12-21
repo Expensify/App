@@ -77,10 +77,16 @@ type WorkspaceMembersTableProps = {
     /** Columns the wide layout shows */
     visibleColumns: WorkspaceMembersColumn[];
 
-    shouldUseOrdinalApproverLabel: boolean;
+    /** Whether the user customized the table's columns */
+    hasCustomizedColumns: boolean;
 
     /** Called when the user presses Edit columns in the Display popup */
     onEditColumns: () => void;
+
+    /** Called when the user resets the customized columns from the Display popup */
+    onResetColumns: () => void;
+
+    shouldUseOrdinalApproverLabel: boolean;
 
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
@@ -110,8 +116,10 @@ export default function WorkspaceMembersTable({
     rulesCollection,
     selectedKeys,
     visibleColumns,
-    shouldUseOrdinalApproverLabel,
+    hasCustomizedColumns,
     onEditColumns,
+    onResetColumns,
+    shouldUseOrdinalApproverLabel,
     members,
     onRowSelectionChange,
     headerComponent,
@@ -428,7 +436,9 @@ export default function WorkspaceMembersTable({
             selectionEnabled={canSelectMembers}
             columns={workspaceMembersColumns}
             initialSortColumn="member"
+            hasCustomizedColumns={hasCustomizedColumns}
             onEditColumns={onEditColumns}
+            onResetColumns={onResetColumns}
             title={translate('common.members')}
             renderItem={renderTableItem}
             compareItems={compareTableItems}

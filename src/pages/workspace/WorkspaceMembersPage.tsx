@@ -187,7 +187,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
     const {approvalWorkflows, enforcedApprovalWorkflows, approverPendingActionByMemberEmail, shouldUseApprovalWorkflowRules, rulesCollection} = useApprovalWorkflows(policy);
-    const {savedColumns} = useWorkspaceTableColumns(CONST.TABLES.WORKSPACE_CUSTOM_COLUMNS_TABLE_IDS.MEMBERS);
+    const {savedColumns, resetColumns} = useWorkspaceTableColumns(CONST.TABLES.WORKSPACE_CUSTOM_COLUMNS_TABLE_IDS.MEMBERS);
 
     const shouldShowMemberBankAccounts = isPolicyAdmin(policy) && arePaymentsEnabled(policy);
     const getWorkspaceMembersEvent = useEffectEvent(() => getWorkspaceMembers());
@@ -879,8 +879,10 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         canSelectMembers={canWriteMembers}
                         selectedKeys={selectedEmployees}
                         visibleColumns={visibleColumns}
-                        shouldUseOrdinalApproverLabel={shouldUseOrdinalApproverLabel}
+                        hasCustomizedColumns={!!savedColumns?.length}
                         onEditColumns={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBERS_COLUMNS_SETTINGS.getRoute(policyID))}
+                        onResetColumns={resetColumns}
+                        shouldUseOrdinalApproverLabel={shouldUseOrdinalApproverLabel}
                         onRowSelectionChange={setSelectedEmployees}
                         headerComponent={tableHeaderComponent}
                         bulkActionOptions={canWriteMembers ? getBulkActionsButtonOptions() : undefined}

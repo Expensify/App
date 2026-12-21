@@ -61,8 +61,10 @@ function renderTable(
                             canSelectMembers={false}
                             selectedKeys={[]}
                             visibleColumns={visibleColumns}
-                            shouldUseOrdinalApproverLabel={false}
+                            hasCustomizedColumns={false}
                             onEditColumns={jest.fn()}
+                            onResetColumns={jest.fn()}
+                            shouldUseOrdinalApproverLabel={false}
                             onRowSelectionChange={jest.fn()}
                         />
                     </ScreenWrapperStatusContext.Provider>

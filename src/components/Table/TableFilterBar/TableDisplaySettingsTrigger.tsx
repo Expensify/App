@@ -51,8 +51,8 @@ export default function TableDisplaySettingsTrigger() {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Eye']);
     const {shouldUseNarrowLayout: shouldUseNarrowFilterBarLayout, isMediumScreenWidth} = useResponsiveLayout();
-    const {columns, shouldUseNarrowTableLayout, isSortingChanged} = useTableContext();
-    const changedSettingsCount = isSortingChanged ? 1 : 0;
+    const {columns, shouldUseNarrowTableLayout, isSortingChanged, hasCustomizedColumns} = useTableContext();
+    const changedSettingsCount = Number(isSortingChanged) + Number(hasCustomizedColumns);
 
     if (!shouldShowTableDisplaySettingsTrigger({columns})) {
         return null;

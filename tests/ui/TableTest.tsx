@@ -185,10 +185,25 @@ jest.mock('@libs/getPlatform', () => ({
 }));
 
 jest.mock('@components/MenuItem', () => {
+    const {Text: MockText} = jest.requireActual<{Text: React.ComponentType<React.PropsWithChildren>}>('react-native');
     function MockMenuItem(): null {
         return null;
     }
-    return MockMenuItem;
+    // The Display popup's Edit columns row is built from these parts, so its title must render for tests to find it
+    function MockPassThrough({children}: React.PropsWithChildren) {
+        return children;
+    }
+    function MockTitle({children}: React.PropsWithChildren) {
+        return <MockText>{children}</MockText>;
+    }
+    return Object.assign(MockMenuItem, {
+        Root: MockPassThrough,
+        Row: MockPassThrough,
+        Leading: MockPassThrough,
+        Content: MockPassThrough,
+        Title: MockTitle,
+        IconNarrow: MockMenuItem,
+    });
 });
 
 jest.mock('@components/Modal', () => {
@@ -3492,6 +3507,110 @@ describe('Table', () => {
             // Then the dot and the count go away
             expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
             expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
+        });
+        describe('with customized columns', () => {
+            function TableWithCustomizedColumns({hasCustomizedColumns, onResetColumns}: {hasCustomizedColumns: boolean; onResetColumns: () => void}) {
+                const props = createDefaultProps();
+                return (
+                    <DisplaySettingsProviders>
+                        <Table
+                            {...props}
+                            initialSortColumn="name"
+                            hasCustomizedColumns={hasCustomizedColumns}
+                            onEditColumns={jest.fn()}
+                            onResetColumns={onResetColumns}
+                        >
+                            <Table.ListHeader>
+                                {composeTableListHeader(
+                                    <ListFilterHeightContextProvider>
+                                        <TableDisplaySettingsPopoverComponent closeOverlay={jest.fn()} />
+                                    </ListFilterHeightContextProvider>,
+                                    <Table.FilterBar label="Find" />,
+                                )}
+                            </Table.ListHeader>
+                            <Table.Body />
+                        </Table>
+                    </DisplaySettingsProviders>
+                );
+            }
+
+            const sortByCategory = () => {
+                fireEvent.press(screen.getByText('search.display.sortBy'), {});
+                fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}category`));
+                fireEvent.press(screen.getByText('common.apply'));
+            };
+
+            it('counts customized columns as a changed setting, and Reset puts them back with the sort', async () => {
+                // Given customized columns and the initial sort
+                setLayout(layouts[0]);
+                const onResetColumns = jest.fn();
+                render(
+                    <TableWithCustomizedColumns
+                        hasCustomizedColumns
+                        onResetColumns={onResetColumns}
+                    />,
+                );
+                await waitForBatchedUpdatesWithAct();
+
+                // Then Display counts them, and Reset is offered without a sort change
+                expect(screen.getByText('search.display.labelWithCount (1)')).toBeOnTheScreen();
+                expect(screen.getByText('common.reset')).toBeOnTheScreen();
+
+                // When the sort changes too
+                sortByCategory();
+                await waitForBatchedUpdatesWithAct();
+
+                // Then both changes count
+                expect(screen.getByText('search.display.labelWithCount (2)')).toBeOnTheScreen();
+
+                // When Reset is pressed
+                fireEvent.press(screen.getByText('common.reset'));
+
+                // Then the columns are reset and the sort goes back to Name ascending
+                expect(onResetColumns).toHaveBeenCalledTimes(1);
+                expect(screen.getByText(`Name ${CONST.DOT_SEPARATOR} search.filters.sortOrder.asc`)).toBeOnTheScreen();
+            });
+
+            it('does not count columns or offer Reset without customized columns', async () => {
+                // Given the default columns
+                setLayout(layouts[0]);
+                render(
+                    <TableWithCustomizedColumns
+                        hasCustomizedColumns={false}
+                        onResetColumns={jest.fn()}
+                    />,
+                );
+                await waitForBatchedUpdatesWithAct();
+
+                // Then nothing counts and Reset isn't offered, but Edit columns is
+                expect(screen.getByText('search.display.labelWithCount')).toBeOnTheScreen();
+                expect(screen.queryByText('common.reset')).toBeNull();
+                expect(screen.getByText('search.editColumns')).toBeOnTheScreen();
+            });
+
+            it.each(layouts.slice(1))('counts and resets customized columns on $name layouts, without offering Edit columns', async (layout) => {
+                // Given customized columns on a layout that doesn't offer the Columns page
+                setLayout(layout);
+                const onResetColumns = jest.fn();
+                render(
+                    <TableWithCustomizedColumns
+                        hasCustomizedColumns
+                        onResetColumns={onResetColumns}
+                    />,
+                );
+                await waitForBatchedUpdatesWithAct();
+
+                // Then they still count, but Edit columns isn't offered
+                expect(screen.getByTestId('DisplaySettingsChangedIndicator')).toBeOnTheScreen();
+                expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
+                expect(screen.queryByText('search.editColumns')).toBeNull();
+
+                // When Reset is pressed
+                fireEvent.press(screen.getByText('common.reset'));
+
+                // Then the columns are reset
+                expect(onResetColumns).toHaveBeenCalledTimes(1);
+            });
         });
     });
 

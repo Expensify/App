@@ -102,7 +102,9 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
         initialSortColumn,
         initialSortOrder,
         isSortingChanged,
+        hasCustomizedColumns,
         onEditColumns,
+        onResetColumns,
         tableMethods: {updateSorting},
     } = useTableContext();
     const [selectedSetting, setSelectedSetting] = useState<'sortBy' | 'sortOrder' | null>(null);
@@ -143,6 +145,13 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
             order: activeSorting.order,
         });
         setSelectedSetting('sortBy');
+    };
+
+    const resetDisplaySettings = () => {
+        if (hasCustomizedColumns) {
+            onResetColumns?.();
+        }
+        resetSorting(closeOverlay);
     };
 
     const closeSettingsOverlay = () => {
@@ -223,11 +232,11 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                     </MenuItem.Root>
                 </CompactMenuContext.Provider>
             )}
-            {isSortingChanged && (
+            {(isSortingChanged || hasCustomizedColumns) && (
                 <View style={[styles.ph5, styles.mt2]}>
                     <Button
                         size={CONST.BUTTON_SIZE.MEDIUM}
-                        onPress={() => resetSorting(closeOverlay)}
+                        onPress={resetDisplaySettings}
                         sentryLabel={CONST.SENTRY_LABEL.TABLE.RESET_DISPLAY_BUTTON}
                     >
                         <Button.Text>{translate('common.reset')}</Button.Text>
