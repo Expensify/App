@@ -2,6 +2,7 @@ import AnonymousReportFooter from '@components/AnonymousReportFooter';
 import ArchivedReportFooter from '@components/ArchivedReportFooter';
 import Banner from '@components/Banner';
 import BlockedReportFooter from '@components/BlockedReportFooter';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import OfflineIndicator from '@components/OfflineIndicator';
 import SupportTicketResolvedFooter from '@components/SupportTicketResolvedFooter';
@@ -143,7 +144,14 @@ function ReportFooter() {
             />
         );
         return (
-            <View style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose]}>
+            <View
+                style={[
+                    chatFooterStyles,
+                    isFloatingButtonGlassAvailable && !isComposerFullSize && styles.chatFooterGlass,
+                    shouldShowConciergeWelcome && styles.conciergeAskColumn,
+                    isComposerFullSize && styles.chatFooterFullCompose,
+                ]}
+            >
                 {merchantRuleBanner}
                 {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
                 {shouldShowEnableNotificationsBanner && <EnableNotificationsBanner />}

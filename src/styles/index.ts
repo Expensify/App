@@ -2656,6 +2656,24 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        chatItemComposeBoxGlass: {
+            ...spacing.pv1,
+            ...spacing.pr1,
+            borderRadius: variables.componentBorderRadiusXLarge,
+            backgroundColor: theme.transparent,
+            borderColor: theme.transparent,
+        },
+
+        chatFooterGlass: {
+            backgroundColor: theme.transparent,
+            experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG}E6 40%)`,
+            marginTop: -variables.chatFooterGlassOverlap,
+        },
+
+        chatContentScrollViewGlass: {
+            paddingTop: variables.chatFooterGlassOverlap,
+        },
+
         chatFooterFullCompose: {
             height: '100%',
             paddingTop: 20,

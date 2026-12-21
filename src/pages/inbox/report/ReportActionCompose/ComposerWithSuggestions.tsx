@@ -2,6 +2,7 @@ import type {Emoji} from '@assets/emojis/types';
 
 import Composer from '@components/Composer';
 import type {ComposerRef, CustomSelectionChangeEvent, TextSelection} from '@components/Composer/types';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FSClassContext from '@components/FSClassView/FSClassContext';
 import {useWideRHPState} from '@components/WideRHPContextProvider';
 
@@ -1000,6 +1001,7 @@ function ComposerWithSuggestions({
                     style={[
                         styles.textInputCompose,
                         isComposerFullSize ? styles.textInputFullCompose : styles.textInputCollapseCompose,
+                        isFloatingButtonGlassAvailable && styles.bgTransparent,
                         composerHeightAfterClear != null && {height: composerHeightAfterClear},
                     ]}
                     maxLines={maxComposerLines}

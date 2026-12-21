@@ -1,4 +1,7 @@
+import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
+
 import useOnyx from '@hooks/useOnyx';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,6 +16,7 @@ import {useComposerMeta, useComposerSendState, useComposerState} from './Compose
 function ComposerBox({children}: PropsWithChildren) {
     const {reportID} = useComposerState();
     const styles = useThemeStyles();
+    const theme = useTheme();
     const {isFocused} = useComposerState();
     const {isExceedingMaxLength, isBlockedFromConcierge} = useComposerSendState();
     const {containerRef} = useComposerMeta();
@@ -23,6 +27,7 @@ function ComposerBox({children}: PropsWithChildren) {
         shouldUseFocusedColor ? styles.chatItemComposeBoxFocusedColor : styles.chatItemComposeBoxColor,
         styles.flexRow,
         styles.chatItemComposeBox,
+        isFloatingButtonGlassAvailable ? styles.chatItemComposeBoxGlass : undefined,
         isComposerFullSize && styles.chatItemFullComposeBox,
         isExceedingMaxLength && styles.borderColorDanger,
     ];
@@ -32,6 +37,11 @@ function ComposerBox({children}: PropsWithChildren) {
             ref={containerRef}
             style={containerStyles}
         >
+            <FloatingButtonGlass
+                tintColor={theme.componentBG}
+                style={styles.chatItemComposeBoxGlass}
+                isInteractive={false}
+            />
             {children}
         </View>
     );
