@@ -13,7 +13,6 @@ import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {policyExpenseChatSelector} from '@selectors/Report';
 import Onyx from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
@@ -25,6 +24,7 @@ import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from './usePersonalDetails';
+import usePolicyExpenseChat from './usePolicyExpenseChat';
 
 type UseBulkDuplicateReportActionParams = {
     selectedReports: SelectedReports[];
@@ -47,7 +47,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
 
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id)});
+    const activePolicyExpenseChat = usePolicyExpenseChat(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id);
     const [personalDetails] = usePersonalDetailsByIDs(
         [
             activePolicyExpenseChat,

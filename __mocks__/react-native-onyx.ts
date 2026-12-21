@@ -1,3 +1,5 @@
+import ONYX_INDEXES from '@libs/OnyxIndexes';
+
 /**
  * We are disabling the lint rule that doesn't allow the usage of Onyx.connect outside libs
  * because the intent of this file is to mock the usage of react-native-onyx so we will have to mock the connect function
@@ -20,6 +22,8 @@ type ConnectionCallback<TKey extends OnyxKey> = NonNullable<ConnectOptions<TKey>
 
 const reactNativeOnyxMock: ReactNativeOnyxMock = {
     ...Onyx,
+    // Tests initialize Onyx themselves, and app code reads the indexes whatever the test passed to init.
+    init: (options) => Onyx.init({indexes: ONYX_INDEXES, ...options}),
     connectWithoutView: <TKey extends OnyxKey>(mapping: ConnectOptions<TKey>) => {
         const callback: ConnectionCallback<TKey> = (...params) => {
             if (connectCallbackDelay > 0) {

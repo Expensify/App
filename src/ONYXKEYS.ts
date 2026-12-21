@@ -1659,6 +1659,18 @@ const ONYXKEYS = {
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
     },
 
+    /**
+     * Reverse lookups that Onyx keeps up to date, declared in `src/libs/OnyxIndexes.ts`. Each is read like a
+     * collection whose members are the groups: `${indexKey}${groupKey}` holds the IDs of the members in that group.
+     */
+    INDEXES: {
+        /** IDs of the transactions on each report. The group key is the report ID. */
+        TRANSACTION_IDS_BY_REPORT_ID: 'transactionIDsByReportID_',
+
+        /** IDs of the workspace chats of each member of each workspace. Build the group key with `getPolicyExpenseChatGroupKey`. */
+        POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER: 'policyExpenseChatIDsByPolicyIDAndOwner_',
+    },
+
     /** Stores HybridApp specific state required to interoperate with OldDot */
     HYBRID_APP: 'hybridApp',
 } as const;
@@ -1815,6 +1827,8 @@ type OnyxFormDraftValuesMapping = {
 };
 
 type OnyxCollectionValuesMapping = {
+    [ONYXKEYS.INDEXES.TRANSACTION_IDS_BY_REPORT_ID]: readonly string[];
+    [ONYXKEYS.INDEXES.POLICY_EXPENSE_CHAT_IDS_BY_POLICY_ID_AND_OWNER]: readonly string[];
     [ONYXKEYS.COLLECTION.AGENT]: OnyxTypes.Agent;
     [ONYXKEYS.COLLECTION.ATTACHMENT]: OnyxTypes.Attachment;
     [ONYXKEYS.COLLECTION.DOMAIN]: OnyxTypes.Domain;

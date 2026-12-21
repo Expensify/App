@@ -175,7 +175,6 @@ import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -211,6 +210,7 @@ import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
+import usePolicyExpenseChat from './usePolicyExpenseChat';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import useReportPDFDownloadModal from './useReportPDFDownloadModal';
 import useRestrictedActionPolicyID from './useRestrictedActionPolicyID';
@@ -2077,11 +2077,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         duplicateHandlerRef.current();
     }, []);
 
-    const activePolicyExpenseChatSelector = useMemo(
-        () => policyExpenseChatSelector(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id),
-        [currentUserPersonalDetails.accountID, defaultExpensePolicy?.id],
-    );
-    const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: activePolicyExpenseChatSelector});
+    const activePolicyExpenseChat = usePolicyExpenseChat(currentUserPersonalDetails.accountID, defaultExpensePolicy?.id);
 
     const allTransactionsForDuplicate = useMemo(
         () =>

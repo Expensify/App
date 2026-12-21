@@ -16,7 +16,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import {policyExpenseChatSelector} from '@selectors/Report';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import Onyx from 'react-native-onyx';
 
@@ -24,6 +23,7 @@ import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useFilesValidation from './useFilesValidation';
 import useIsAnonymousUser from './useIsAnonymousUser';
 import useOnyx from './useOnyx';
+import usePolicyExpenseChat from './usePolicyExpenseChat';
 import useSelfDMReport from './useSelfDMReport';
 
 function areBlobBackedFiles(files: FileObject[]): files is Array<FileObject & Blob> {
@@ -43,7 +43,7 @@ function useReceiptScanDrop() {
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const [personalPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`);
-    const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(currentUserPersonalDetails.accountID, activePolicy?.id)});
+    const activePolicyExpenseChat = usePolicyExpenseChat(currentUserPersonalDetails.accountID, activePolicy?.id);
     // Memoize the new report ID to avoid re-generating it on every render and cause the hook to change, which leads to performance issues.
     const newReportID = generateReportID();
 
