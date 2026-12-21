@@ -92,12 +92,17 @@ function getReportFieldKeyFromName(fieldName: string): ReportFieldTextKey {
     return `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${getReportFieldNameAsKey(fieldName)}`;
 }
 
+/** Whether a table of this data type can show report field columns. Reports show their own fields, and expenses show their report's. */
+function canShowReportFieldColumns(value?: SearchDataTypes | SearchGroupBy): boolean {
+    return value === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || value === CONST.SEARCH.DATA_TYPES.EXPENSE;
+}
+
 /**
- * Whether users can pick a column for a table of this data type, or of this grouping. Reports can also show any report field,
- * and which ones exist depends on the user's workspaces, so those columns aren't listed in CONST.
+ * Whether users can pick a column for a table of this data type, or of this grouping. Reports and expenses can also show any
+ * report field, and which ones exist depends on the user's workspaces, so those columns aren't listed in CONST.
  */
 function isCustomColumn(column: SearchSortBy, value?: SearchDataTypes | SearchGroupBy): boolean {
-    if (value === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && isReportFieldColumn(column)) {
+    if (canShowReportFieldColumns(value) && isReportFieldColumn(column)) {
         return true;
     }
     return getCustomColumns(value).some((customColumn) => customColumn === column);
@@ -152,6 +157,7 @@ function getSortByForColumn(column: SearchColumnType): SearchSortBy {
 }
 
 export {
+    canShowReportFieldColumns,
     groupByRequiredColumns,
     getCustomColumns,
     getExportableColumns,

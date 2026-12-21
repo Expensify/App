@@ -4,7 +4,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import {canShowReportFieldColumns, isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {getSearchColumnLabel, isCreatedDateType} from '@libs/SearchUIUtils';
 
@@ -806,15 +806,14 @@ function SearchTableHeader({
     const searchColumnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
 
     // Report field columns are named after workspace fields, so getSearchColumns can't list them. Their headers are built from the columns the user turned on.
-    const reportFieldColumnConfig: SearchColumnConfig[] =
-        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
-            ? columns.filter(isReportFieldColumn).map((column) => ({
-                  columnName: column,
-                  translationKey: undefined,
-                  label: getSearchColumnLabel(column, translate, reportFieldColumnNames),
-                  isColumnSortable: true,
-              }))
-            : [];
+    const reportFieldColumnConfig: SearchColumnConfig[] = canShowReportFieldColumns(type)
+        ? columns.filter(isReportFieldColumn).map((column) => ({
+              columnName: column,
+              translationKey: undefined,
+              label: getSearchColumnLabel(column, translate, reportFieldColumnNames),
+              isColumnSortable: true,
+          }))
+        : [];
     const columnConfig = searchColumnConfig ? [...searchColumnConfig, ...reportFieldColumnConfig] : null;
 
     let orderedColumnConfig;
