@@ -22,7 +22,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
-import {setOptimisticWiseOnboardingInReview, setWisePaymentInstrument} from '@userActions/Wise';
+import {setOptimisticWiseOnboardingStatus, setWisePaymentInstrument} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -156,13 +156,17 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
 
         // A redirect without an instrument comes from a KYC form that had no direct-debit page to end on, or from a direct-debit page that failed to name it, which the redirect
         // can't tell apart, so a status waiting on the authorization keeps its prompt. Only an onboarding still waiting for the KYC form takes its outcome, so an old redirect
-        // does not overwrite a status the server sent since
+        // does not overwrite a status the server sent since. A form the server sends on to the direct-debit page leaves the account waiting on that authorization, so an admin
+        // who closes Wise's page without it is asked again instead of told the account is in review
         if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
-            setOptimisticWiseOnboardingInReview(bankAccountID);
+            setOptimisticWiseOnboardingStatus(
+                bankAccountID,
+                shouldRedirectContinueToDirectDebit ? CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED : CONST.WISE.ONBOARDING_STATUS.IN_REVIEW,
+            );
         }
         // The screen's own navigation reaches the route even on a cold start, when the navigators above it are not listening yet
         navigation.setParams({status: undefined, paymentInstrumentId: undefined, continueToDirectDebit: undefined});
-    }, [embeddedFlowStatus, paymentInstrumentID, hasBankAccount, onboardingStatus, isOnboardingOpen, bankAccountID, navigation]);
+    }, [embeddedFlowStatus, paymentInstrumentID, shouldRedirectContinueToDirectDebit, hasBankAccount, onboardingStatus, isOnboardingOpen, bankAccountID, navigation]);
 
     // On a cold direct link the account list can be empty until the payment-method fetch finishes, so wait for it before judging the account
     const isWaitingForBankAccount = !hasBankAccount && !!isLoadingPaymentMethods;

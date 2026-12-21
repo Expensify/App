@@ -440,7 +440,7 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status', true);
     });
 
-    it("shows the account's own status when the admin comes back from Wise's direct-debit page that opened over the status page", async () => {
+    it("asks for the authorization again when the admin closes Wise's direct-debit page that opened over the status page without finishing", async () => {
         // Given Wise's KYC form returned here to continue to the direct-debit page, whose link arrived
         mockPaymentInstrumentLinkResponse();
         await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', continueToDirectDebit: 'true'});
@@ -457,8 +457,11 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the page shows the review the KYC form led to, instead of a redirect screen that waits for a page that already closed, and doesn't open Wise's page again
-        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+        // Then the page asks for the authorization the account still needs, instead of a review that would let the admin leave without it or a redirect screen that waits
+        // for a page that already closed, and doesn't open Wise's page again
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.inReview.heading')).not.toBeOnTheScreen();
+        expect(await getDisplayedOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
         expect(openWiseEmbeddedFlow).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(REDIRECT_HEADING)).not.toBeOnTheScreen();
     });
