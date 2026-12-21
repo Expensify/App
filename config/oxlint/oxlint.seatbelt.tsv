@@ -1274,7 +1274,6 @@
 "../../tests/unit/backgroundLocationTrackingTaskTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/BankAccountUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	15
 "../../tests/unit/canEditFieldOfMoneyRequestTest.ts"	"@typescript-eslint/no-deprecated/randomReportAction.originalMessage"	3
-"../../tests/unit/canEditFieldOfMoneyRequestTest.ts"	"no-restricted-imports"	1
 "../../tests/unit/CategoryUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/ChronosTimerActionTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/cleanupPreMountedDraftReportsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
