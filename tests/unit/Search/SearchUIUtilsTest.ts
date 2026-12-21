@@ -100,6 +100,7 @@ jest.mock('@userActions/Search', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
 const adminAccountID = 18439984;
+const COMPACT_DATE_RANGE_FORMATTER = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
 const adminEmail = 'admin@policy.com';
 const receiverAccountID = 18439985;
 const receiverEmail = 'receiver@policy.com';
@@ -975,6 +976,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: emptyPersonalDetails,
         transactionID: '1',
         receipt: undefined,
@@ -1042,6 +1044,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 18439984,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1106,6 +1109,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1179,6 +1183,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1344,6 +1349,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: emptyPersonalDetails,
                 transactionID: '1',
                 receipt: undefined,
@@ -1492,6 +1498,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 18439984,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1631,6 +1638,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1703,6 +1711,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -3417,7 +3426,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 62;
+            const expectedPropertyCount = 63;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3460,7 +3469,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 61;
+            const expectedPropertyCount = 62;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -4147,12 +4156,16 @@ describe('SearchUIUtils', () => {
             ).toStrictEqual(transactionCardGroupListItems);
         });
 
-        it('should label personal card groups as "Personal card" while keeping company-feed names for company cards and "Deleted feed" for removed feeds', () => {
+        it('uses the server feed label when available and falls back to local card data for older snapshots', () => {
             const personalCardID = 40404040;
             const csvPersonalCardID = 50505050;
             const deletedFeedCardID = 60606060;
             const workspaceFeedCardID = 70707070;
+            const mockFeedCardID = 80808080;
+            const renamedFeedCardID = 90909090;
+            const renamedFeedOwnerAccountID = 10101010;
 
+            // Given a server label and older card groups without that field.
             const data: OnyxTypes.SearchResults['data'] = {
                 personalDetailsList: {},
                 [`${CONST.SEARCH.GROUP_PREFIX}${personalCardID}` as const]: {
@@ -4195,6 +4208,28 @@ describe('SearchUIUtils', () => {
                     lastFourPAN: '4444',
                     total: 40,
                 },
+                [`${CONST.SEARCH.GROUP_PREFIX}${mockFeedCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: 'vcfmock1',
+                    cardID: mockFeedCardID,
+                    cardName: 'Mock Feed card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '5555',
+                    total: 50,
+                    feedLabel: {type: 'default', name: 'Mock Commercial Feed'},
+                },
+                [`${CONST.SEARCH.GROUP_PREFIX}${renamedFeedCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: 'vcfmock1',
+                    cardID: renamedFeedCardID,
+                    cardName: 'Renamed Feed card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '6666',
+                    total: 60,
+                    feedLabel: {type: 'default', name: 'Mock Commercial Feed', ownerAccountID: renamedFeedOwnerAccountID},
+                },
             };
 
             // Personal cards have no fundID; the deleted company feed card keeps its fundID so it is not personal.
@@ -4221,8 +4256,12 @@ describe('SearchUIUtils', () => {
                         },
                     },
                 },
+                [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${renamedFeedOwnerAccountID}`]: {
+                    settings: {companyCardNicknames: {vcfmock1: 'Mock Commercial Feed'}},
+                },
             } satisfies OnyxCollection<OnyxTypes.CardFeeds>;
 
+            // When Search builds the card group rows.
             const [sections] = getSectionsByType(
                 SearchUIUtils.getSections({
                     dateFnsLocale: undefined,
@@ -4247,6 +4286,9 @@ describe('SearchUIUtils', () => {
 
             const feedNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedFeedName]));
 
+            // Then only the renamed feed drops the default suffix, and cached groups keep their fallback labels.
+            expect(feedNameByCardID.get(mockFeedCardID)).toBe('Mock Commercial Feed cards');
+            expect(feedNameByCardID.get(renamedFeedCardID)).toBe('Mock Commercial Feed');
             expect(feedNameByCardID.get(personalCardID)).toBe('Personal card');
             expect(feedNameByCardID.get(csvPersonalCardID)).toBe('Personal card');
             expect(feedNameByCardID.get(deletedFeedCardID)).toBe('Deleted feed');
@@ -4678,7 +4720,7 @@ describe('SearchUIUtils', () => {
                 total: 100,
                 groupedBy: CONST.SEARCH.GROUP_BY.DAY,
                 formattedDay: 'September 15, 2026',
-                shortFormattedDay: 'Sep 15, ’26',
+                shortFormattedDay: 'Sep 15, 26',
                 lineChartFormattedDay: 'Sep 15',
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -4702,7 +4744,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'January 2026',
-                    shortFormattedMonth: 'Jan ’26',
+                    shortFormattedMonth: 'Jan 26',
                     sortKey: 202601,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4716,7 +4758,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'December 2025',
-                    shortFormattedMonth: 'Dec ’25',
+                    shortFormattedMonth: 'Dec 25',
                     sortKey: 202512,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4912,7 +4954,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the short labels show only the date range, without the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25 - 31', 'Feb 1 - 7']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25\u2009–\u200931', 'Feb 1\u2009–\u20097']);
         });
 
         it('should leave the year out of short week labels when the date filter trims the first week to the new year', () => {
@@ -4949,7 +4991,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the December days don't count, so no label shows the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1 - 3', 'Jan 4 - 10']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1\u2009–\u20093', 'Jan 4\u2009–\u200910']);
         });
 
         it('should calculate sortKey correctly for month groups', () => {
@@ -4986,7 +5028,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                 formattedMonth: 'January 2026',
-                shortFormattedMonth: 'Jan ’26',
+                shortFormattedMonth: 'Jan 26',
                 sortKey: 202601,
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5004,7 +5046,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                 formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                shortFormattedWeek: 'Jan 25 - 31, ’26',
+                shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                 lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5666,7 +5708,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                    shortFormattedWeek: 'Jan 25 - 31, ’26',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -5679,7 +5721,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Dec 21\u2009–\u200927, 2025',
-                    shortFormattedWeek: 'Dec 21 - 27, ’25',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2025-12-21T00:00:00Z'), new Date('2025-12-27T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2025-12-21', undefined, new Date().getFullYear() !== 2025),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -7844,6 +7886,17 @@ describe('SearchUIUtils', () => {
                     const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([status])});
                     expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
                 }
+            });
+
+            it('should include a Submitted and Closed report in the DONE filter', () => {
+                // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+                const data = makeFilterTestData({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+
+                // When the sections are built for the Done filter
+                const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE])});
+
+                // Then the report stays in the results, because the server returns it for status:done
+                expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
             });
 
             it('should bypass status filter when isActionLoadingSet contains the report metadata key', () => {
@@ -18507,6 +18560,15 @@ describe('getViolationFilterOptions', () => {
         // Then they're in alphabetical order, matching the autocomplete suggestions
         expect(labels).toEqual([...labels].sort(localeCompare));
         expect(labels.length).toBeGreaterThanOrEqual(CONST.STANDARD_LIST_ITEM_LIMIT);
+    });
+
+    it('lists a selected violation type the filter does not offer', () => {
+        // Given a violation type the picker leaves out, excluded from Insights Top violations
+        // When building the picker options with it selected
+        const values = SearchUIUtils.getViolationFilterOptions(translateLocal, localeCompare, [CONST.VIOLATIONS.CUSTOM_RULES]).map((option) => option.value);
+
+        // Then it is listed, so applying the picker keeps it instead of dropping it
+        expect(values).toContain(CONST.VIOLATIONS.CUSTOM_RULES);
     });
 
     it('leaves out the Classic-only and new rules engine violations', () => {
