@@ -47,8 +47,7 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
     const options = groupByOptions.filter((option) => visibleGraphKeys.includes(option.graphKey));
     const defaultOption = options.at(0) ?? groupByOptions[0];
 
-    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy ?? defaultOption.groupBy;
-    const option = options.find((visibleOption) => visibleOption.groupBy === pickedOrSavedGroupBy) ?? defaultOption;
+    const option = options.find((visibleOption) => visibleOption.groupBy === (pickedGroupBy ?? savedGroupBy)) ?? defaultOption;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
         setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
