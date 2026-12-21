@@ -551,6 +551,42 @@ describe('FlatNavTabPressListeners', () => {
         expect(getMoreMenuProps()?.isVisible).toBe(true);
     });
 
+    it('closes the More menu on a second press on More made before the menu is drawn', async () => {
+        // Given Home focused with the More menu closed
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses More twice before the first press has rendered, as native reports a quick double tap
+        act(() => {
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.MORE)?.();
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.MORE)?.();
+        });
+
+        // Then the second press closes the menu the first one opened, because it reads the menu the first press left and not
+        // the closed menu of the last render, and the card it fades out is the one that was opened
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+        expect(fadeEndCallbacks).toHaveLength(1);
+        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.visibility.exit, expect.objectContaining({toValue: 1}));
+
+        // When the fade has finished
+        act(() => fadeEndCallbacks.at(0)?.({finished: true}));
+
+        // Then the menu is unmounted
+        expect(screen.queryByTestId('MoreMenu')).toBeNull();
+
+        // When the user presses More three times before any of the presses has rendered
+        act(() => {
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.MORE)?.();
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.MORE)?.();
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.MORE)?.();
+        });
+
+        // Then the menu ends up open, each press having undone the one before it
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+        expect(screen.getByTestId('MoreMenu')).toBeTruthy();
+    });
+
     it('keeps the More menu open while the tab under it settles its own state', async () => {
         // Given the More menu open over Search, which takes the params of its last navigation in a later render
         jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);

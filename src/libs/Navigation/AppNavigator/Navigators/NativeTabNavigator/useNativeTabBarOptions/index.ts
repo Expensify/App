@@ -6,7 +6,7 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTopTabBarFrame} from './types';
 
 type UseNativeTabBarOptions = (params: NativeTabBarOptionsParams) => {
     screenOptions: NativeBottomTabNavigationOptions;
@@ -23,5 +23,8 @@ const getTabBarTop = (bottomInset: number) => bottomInset;
 
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => variables.floatingTabBarHorizontalInset;
 
+/** The bar is never drawn at the top of the window here. */
+const getTopTabBarFrame: GetTopTabBarFrame = () => undefined;
+
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset, getTopTabBarFrame};
