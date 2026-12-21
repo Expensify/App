@@ -1239,6 +1239,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             reportSubmitted: 'Raport wysłany',
             reportApproved: 'Raport zatwierdzony',
+            reportRejected: 'Raport odrzucony',
             reportPaid: 'Raport opłacony',
             reportExported: 'Raport wyeksportowany',
             allDone: 'Wszystko gotowe!',

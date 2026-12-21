@@ -1272,6 +1272,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             reportSubmitted: 'Η αναφορά υποβλήθηκε',
             reportApproved: 'Η αναφορά εγκρίθηκε',
+            reportRejected: 'Η αναφορά απορρίφθηκε',
             reportPaid: 'Η έκθεση πληρώθηκε',
             reportExported: 'Η αναφορά εξαχθεί',
             allDone: 'Όλα έτοιμα!',

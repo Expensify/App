@@ -1178,6 +1178,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             reportSubmitted: '报表已提交',
             reportApproved: '报销单已批准',
+            reportRejected: '报销单已拒绝',
             reportPaid: '报销单已支付',
             reportExported: '报表已导出',
             allDone: '全部完成！',

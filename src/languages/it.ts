@@ -1213,6 +1213,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             reportSubmitted: 'Report inviato',
             reportApproved: 'Report approvato',
+            reportRejected: 'Report rifiutato',
             reportPaid: 'Report pagato',
             reportExported: 'Report esportato',
             allDone: 'Tutto fatto!',
