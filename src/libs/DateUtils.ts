@@ -1146,6 +1146,28 @@ const MAX_AVERAGE_DURATION_FRACTION_DIGITS = 1;
 /** The smallest difference between two average durations of a day or more that formatAverageDuration writes differently, in seconds */
 const AVERAGE_DURATION_PRECISION_IN_SECONDS = CONST.DATE.SECONDS_PER_DAY / 10 ** MAX_AVERAGE_DURATION_FRACTION_DIGITS;
 
+type DurationCountKey = 'common.minuteCount' | 'common.hourCount' | 'common.dayCount';
+type DurationAbbreviationKey = 'common.minuteAbbreviation' | 'common.hourAbbreviation' | 'common.dayAbbreviation';
+
+/** Converts a duration to a unit and rounds it to the written precision. A small negative difference rounds to -0, which would print as "-0 minutes", so it becomes 0. */
+function roundDuration(durationInSeconds: number, secondsPerUnit: number, fractionDigits = MAX_AVERAGE_DURATION_FRACTION_DIGITS): number {
+    return Number((durationInSeconds / secondsPerUnit).toFixed(fractionDigits)) || 0;
+}
+
+/** Writes a rounded duration count in its unit, e.g. "2.5 hours" or "2.5h" when compact. */
+function formatDurationCount(
+    count: number,
+    countKey: DurationCountKey,
+    abbreviationKey: DurationAbbreviationKey,
+    translateParam: LocaleContextProps['translate'],
+    numberFormat: LocaleContextProps['numberFormat'],
+    shouldUseCompactNotation: boolean,
+): string {
+    // Formatted here, because locales whose `one` plural category covers 0 and fractions would print a literal "1"
+    const formattedCount = numberFormat(count, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
+    return shouldUseCompactNotation ? `${formattedCount}${translateParam(abbreviationKey)}` : translateParam(countKey, {count, formattedCount});
+}
+
 /**
  * Picks the Y-axis tick step for a chart of average durations from the unit its largest value reads in, so ticks land on round minutes,
  * hours or days and short durations are not drawn against an axis stretched to a tenth of a day.
@@ -1154,17 +1176,12 @@ function getAverageDurationTickStep(maxDurationInSeconds: number): number {
     if (maxDurationInSeconds < CONST.DATE.SECONDS_PER_HOUR) {
         return CONST.DATE.SECONDS_PER_MINUTE;
     }
-    if (maxDurationInSeconds < CONST.DATE.SECONDS_PER_DAY) {
-        return CONST.DATE.SECONDS_PER_HOUR / 10 ** MAX_AVERAGE_DURATION_FRACTION_DIGITS;
-    }
-    return AVERAGE_DURATION_PRECISION_IN_SECONDS;
+    return getHoursOrDaysTickStep(maxDurationInSeconds);
 }
 
 /**
  * Writes an average duration in a single unit in the viewer's locale: minutes under an hour, hours under a day and days otherwise,
  * e.g. "50 minutes", "2.5 hours" or "2.5 days", or "50m", "2.5h" or "2.5d" when compact.
- * The number is rounded and formatted here rather than left to the translation, because locales whose `one` plural category also covers 0 and fractions
- * would otherwise print a literal "1" for them.
  */
 function formatAverageDuration(
     durationInSeconds: number,
@@ -1173,41 +1190,49 @@ function formatAverageDuration(
     shouldUseCompactNotation = false,
 ): string {
     // The unit is picked after rounding, so 59.8 minutes reads "1 hour" rather than "60 minutes".
-    // A small negative difference rounds to -0, which would print as "-0 minutes", so it becomes 0.
-    const roundTo = (secondsPerUnit: number, fractionDigits: number) => Number((durationInSeconds / secondsPerUnit).toFixed(fractionDigits)) || 0;
-    const minutes = roundTo(CONST.DATE.SECONDS_PER_MINUTE, 0);
-    const hours = roundTo(CONST.DATE.SECONDS_PER_HOUR, MAX_AVERAGE_DURATION_FRACTION_DIGITS);
-    const formatInUnit = (
-        count: number,
-        countKey: 'common.minuteCount' | 'common.hourCount' | 'common.dayCount',
-        abbreviationKey: 'common.minuteAbbreviation' | 'common.hourAbbreviation' | 'common.dayAbbreviation',
-    ) => {
-        const formattedCount = numberFormat(count, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
-        return shouldUseCompactNotation ? `${formattedCount}${translateParam(abbreviationKey)}` : translateParam(countKey, {count, formattedCount});
-    };
+    const minutes = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_MINUTE, 0);
+    const hours = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_HOUR);
     if (Math.abs(minutes) < CONST.DATE.SECONDS_PER_HOUR / CONST.DATE.SECONDS_PER_MINUTE) {
-        return formatInUnit(minutes, 'common.minuteCount', 'common.minuteAbbreviation');
+        return formatDurationCount(minutes, 'common.minuteCount', 'common.minuteAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
     }
     if (Math.abs(hours) < CONST.DATE.SECONDS_PER_DAY / CONST.DATE.SECONDS_PER_HOUR) {
-        return formatInUnit(hours, 'common.hourCount', 'common.hourAbbreviation');
+        return formatDurationCount(hours, 'common.hourCount', 'common.hourAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
     }
-    return formatInUnit(roundTo(CONST.DATE.SECONDS_PER_DAY, MAX_AVERAGE_DURATION_FRACTION_DIGITS), 'common.dayCount', 'common.dayAbbreviation');
+    const days = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_DAY);
+    return formatDurationCount(days, 'common.dayCount', 'common.dayAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
 }
 
-/** Below this many hours, a handling time reads as "<0.1 hours" rather than rounding to zero */
-const MIN_WRITTEN_HANDLING_HOURS = 0.1;
+/** Below this many hours, a duration written in hours reads as "<0.1 hours" rather than rounding to zero */
+const MIN_WRITTEN_HOURS = 0.1;
 
-/** Writes how long a workflow stage took in the viewer's locale: "<0.1 hours" when shorter than that, hours under a day, e.g. "2.4 hours", and days otherwise, e.g. "4.2 days". */
-function formatHandlingTime(durationInSeconds: number, translateParam: LocaleContextProps['translate'], numberFormat: LocaleContextProps['numberFormat']): string {
-    if (durationInSeconds >= CONST.DATE.SECONDS_PER_DAY) {
-        return formatAverageDuration(durationInSeconds, translateParam, numberFormat);
+/** Writes a duration in hours when the longest compared one is under a day ("2.4 hours", "<0.1 hours", "0 hours"), in days otherwise. */
+function formatDurationInHoursOrDays(
+    durationInSeconds: number,
+    maxDurationInSeconds: number,
+    translateParam: LocaleContextProps['translate'],
+    numberFormat: LocaleContextProps['numberFormat'],
+    shouldUseCompactNotation = false,
+): string {
+    // Unlike formatAverageDuration it never switches to minutes, so the rows of a ranking or table share one unit
+    if (maxDurationInSeconds >= CONST.DATE.SECONDS_PER_DAY) {
+        const days = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_DAY);
+        return formatDurationCount(days, 'common.dayCount', 'common.dayAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
     }
     const exactHours = durationInSeconds / CONST.DATE.SECONDS_PER_HOUR;
-    if (exactHours < MIN_WRITTEN_HANDLING_HOURS) {
-        return translateParam('insightsPage.handledBy.lessThanHours', numberFormat(MIN_WRITTEN_HANDLING_HOURS, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS}));
+    if (exactHours > 0 && exactHours < MIN_WRITTEN_HOURS) {
+        const formattedMinimum = numberFormat(MIN_WRITTEN_HOURS, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
+        return shouldUseCompactNotation ? `<${formattedMinimum}${translateParam('common.hourAbbreviation')}` : translateParam('insightsPage.handledBy.lessThanHours', formattedMinimum);
     }
-    const hours = Number(exactHours.toFixed(MAX_AVERAGE_DURATION_FRACTION_DIGITS));
-    return translateParam('common.hourCount', {count: hours, formattedCount: numberFormat(hours, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS})});
+    const hours = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_HOUR);
+    return formatDurationCount(hours, 'common.hourCount', 'common.hourAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
+}
+
+/** Picks the Y-axis tick step for a chart written by formatDurationInHoursOrDays, so every tick lands on a value its labels write differently */
+function getHoursOrDaysTickStep(maxDurationInSeconds: number): number {
+    if (maxDurationInSeconds < CONST.DATE.SECONDS_PER_DAY) {
+        return CONST.DATE.SECONDS_PER_HOUR / 10 ** MAX_AVERAGE_DURATION_FRACTION_DIGITS;
+    }
+    return AVERAGE_DURATION_PRECISION_IN_SECONDS;
 }
 
 const TIME_UNIT_PADDING = 2; // Pad time units to 2 digits (e.g., "09" instead of "9")
@@ -1753,7 +1778,8 @@ const DateUtils = {
     getFormattedDurationBetweenDates,
     getFormattedDuration,
     formatAverageDuration,
-    formatHandlingTime,
+    formatDurationInHoursOrDays,
+    getHoursOrDaysTickStep,
     getAverageDurationTickStep,
     formatCountdownTimer,
     isFutureDay,

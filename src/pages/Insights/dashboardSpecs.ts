@@ -160,6 +160,9 @@ type InsightsChartSpec = {
 
     /** Shows the time period in the average's pill, like "$61k monthly avg" instead of "$61k avg" */
     shouldNameAveragePeriod?: boolean;
+
+    /** Writes every duration in hours, or in days when the longest is a day or more, instead of each in its own unit */
+    shouldWriteDurationsInHoursOrDays?: boolean;
 };
 
 /** Sections of a ranking chart's points, which unlike a time chart's also get the item's recent history */
@@ -350,6 +353,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortBy: CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 stages: WORKFLOW_STAGES,
+                shouldWriteDurationsInHoursOrDays: true,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT,
@@ -366,6 +370,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
                 hasSortOrderControl: true,
+                shouldWriteDurationsInHoursOrDays: true,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE,
@@ -383,6 +388,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
                 hasSortOrderControl: true,
+                shouldWriteDurationsInHoursOrDays: true,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.MOST_TIME_TO_PAY,
@@ -400,6 +406,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
                 hasSortOrderControl: true,
+                shouldWriteDurationsInHoursOrDays: true,
             },
         ],
     },

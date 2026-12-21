@@ -578,6 +578,7 @@ function InsightsChartCard({
                                     shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
                                     today={today}
                                     shouldShowSinglePointAsBar
+                                    shouldWriteDurationsInHoursOrDays={chart.shouldWriteDurationsInHoursOrDays}
                                     shouldShowGroupLabels={isTimeGrouped}
                                     onGroupPress={openDetails}
                                     tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}

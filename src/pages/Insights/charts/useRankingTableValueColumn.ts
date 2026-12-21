@@ -23,7 +23,9 @@ function useRankingTableValueColumn(secondaryMetric: SearchChartMetric): Ranking
             title: translate('insightsPage.handledBy.averageTimeColumn'),
             formatValue: (item) => {
                 const averageDuration = getAverageDuration(item);
-                return averageDuration === undefined ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER : DateUtils.formatHandlingTime(averageDuration, translate, numberFormat);
+                return averageDuration === undefined
+                    ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER
+                    : DateUtils.formatDurationInHoursOrDays(averageDuration, averageDuration, translate, numberFormat);
             },
         };
     }
