@@ -1094,6 +1094,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.WORKSPACE_COMPANY_CARDS_SETTINGS_REIMBURSABLE.route,
                         },
                         [SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DETAILS]: DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.path,
+                        [SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DEACTIVATED]: DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path,
                         [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_COMPANY_CARDS_ADD_NEW]: DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path,
                         [SCREENS.WORKSPACE.COMPANY_CARDS_IMPORT_SPREADSHEET]: {
                             path: ROUTES.WORKSPACE_COMPANY_CARDS_IMPORT_SPREADSHEET.route,
@@ -1229,6 +1230,9 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         },
                         [SCREENS.WORKSPACE.MEMBER_DETAILS_CATEGORY_VISIBILITY]: {
                             path: ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.route,
+                        },
+                        [SCREENS.WORKSPACE.MEMBER_DETAILS_TAG_VISIBILITY]: {
+                            path: ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.route,
                         },
                         [SCREENS.WORKSPACE.MEMBERS_ROLE]: {
                             path: ROUTES.WORKSPACE_MEMBERS_ROLE.route,
@@ -2045,6 +2049,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                 },
                 [SCREENS.RIGHT_MODAL.MONEY_REQUEST]: {
                     screens: {
+                        [SCREENS.MONEY_REQUEST.CREATE_BILL]: ROUTES.CREATE_BILL,
                         [SCREENS.MONEY_REQUEST.START]: ROUTES.MONEY_REQUEST_START.route,
                         [SCREENS.MONEY_REQUEST.CREATE]: {
                             path: ROUTES.MONEY_REQUEST_CREATE.route,

@@ -70,7 +70,6 @@ const lightTheme = {
     textDark: colors.productLight900,
     textReversed: colors.productDark900,
     textBackground: colors.productLight200,
-    textSelectionBackground: colors.blue100,
     textMutedReversed: colors.productLight700,
     textError: colors.tangerine600,
     textSuccess: colors.green600,

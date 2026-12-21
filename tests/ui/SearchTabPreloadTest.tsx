@@ -48,7 +48,7 @@ jest.mock('@libs/getPlatform', () => ({
 // Jest resolves the native file first, so each test picks the desktop browser or the native preload target here.
 let mockIsNativePreloadTarget = false;
 jest.mock('@libs/Navigation/helpers/getSearchTabPreloadTarget', () => {
-    const getWebTarget = jest.requireActual<typeof GetSearchTabPreloadTargetModule>('@libs/Navigation/helpers/getSearchTabPreloadTarget/index.ts').default;
+    const getWebTarget = jest.requireActual<typeof GetSearchTabPreloadTargetModule>('@libs/Navigation/helpers/getSearchTabPreloadTarget/index.web.ts').default;
     const getNativeTarget = jest.requireActual<typeof GetSearchTabPreloadTargetModule>('@libs/Navigation/helpers/getSearchTabPreloadTarget/index.native.ts').default;
     return {
         __esModule: true,
