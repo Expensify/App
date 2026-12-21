@@ -26,7 +26,7 @@ jest.mock('@userActions/CanvasSize', () => ({
     retrieveMaxCanvasWidth: jest.fn(),
 }));
 // Jest resolves the native PDFThumbnail; LocalPDFReceiptPreview needs the web one.
-jest.mock('@components/PDFThumbnail', () => jest.requireActual<Record<string, unknown>>('@components/PDFThumbnail/index.tsx'));
+jest.mock('@components/PDFThumbnail', () => jest.requireActual<Record<string, unknown>>('@components/PDFThumbnail/index.web.tsx'));
 jest.mock('@components/PDFThumbnail/PDFThumbnailError', () => {
     const {Text: MockText} = jest.requireActual<{Text: ComponentType<{children: ReactNode}>}>('react-native');
     return () => <MockText>pdf-error</MockText>;
@@ -53,9 +53,9 @@ jest.mock('@hooks/usePDFWorker', () => {
     return {__esModule: true, default: useMockPDFWorker};
 });
 
-const {default: PDFThumbnail} = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.tsx');
-const {default: PDFView} = jest.requireActual<{default: ComponentType<PDFViewProps>}>('@components/PDFView/index.tsx');
-const {default: LocalPDFReceiptPreview} = jest.requireActual<{default: ComponentType<LocalPDFReceiptPreviewProps>}>('@components/ReportActionItem/LocalPDFReceiptPreview/index.tsx');
+const {default: PDFThumbnail} = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.web.tsx');
+const {default: PDFView} = jest.requireActual<{default: ComponentType<PDFViewProps>}>('@components/PDFView/index.web.tsx');
+const {default: LocalPDFReceiptPreview} = jest.requireActual<{default: ComponentType<LocalPDFReceiptPreviewProps>}>('@components/ReportActionItem/LocalPDFReceiptPreview/index.web.tsx');
 
 const SOURCE = 'blob:receipt.pdf';
 
