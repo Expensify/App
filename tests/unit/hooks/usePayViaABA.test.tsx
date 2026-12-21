@@ -134,8 +134,8 @@ describe('usePayViaABA', () => {
 
     it('shows the download modal for the ABA file', async () => {
         // Given a payment via ABA
-        const abaFileRequest = Promise.resolve({abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}});
-        jest.mocked(payViaABA).mockReturnValueOnce(abaFileRequest);
+        const payViaABAResult = {abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}};
+        jest.mocked(payViaABA).mockResolvedValueOnce(payViaABAResult);
         const {result} = renderHook(() => usePayViaABA(), {wrapper: Wrapper});
         await waitForBatchedUpdatesWithAct();
 
@@ -143,7 +143,26 @@ describe('usePayViaABA', () => {
         act(() => result.current.payReportsViaABA([{reportID: '123'}], policy));
 
         // Then the download modal waits for the file, so it can save it once the report is paid
-        expect(mockShowModal).toHaveBeenCalledWith({component: PayViaABADownloadModal, props: expect.objectContaining({abaFileRequest})});
+        expect(mockShowModal.mock.calls.at(0)?.[0].component).toBe(PayViaABADownloadModal);
+        await expect(mockShowModal.mock.calls.at(0)?.[0].props?.abaFileRequest).resolves.toEqual(payViaABAResult);
+    });
+
+    it('lists the reports the App left out with the reports the backend found nothing to pay on', async () => {
+        // Given a payment via ABA where the backend left out a report with nothing to pay
+        jest.mocked(payViaABA).mockResolvedValueOnce({
+            abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'},
+            skippedReportIDs: {[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: ['456']},
+        });
+        const {result} = renderHook(() => usePayViaABA(), {wrapper: Wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When a report is paid via ABA after the App left out another selected report for having nothing owed
+        act(() => result.current.payReportsViaABA([{reportID: '123'}], policy, {skippedBeforePaymentReportIDs: ['789']}));
+
+        // Then the download modal gets both as reports with nothing to pay, so it explains them in one place instead of another modal replacing it
+        await expect(mockShowModal.mock.calls.at(0)?.[0].props?.abaFileRequest).resolves.toEqual(
+            expect.objectContaining({skippedReportIDs: {[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: ['456', '789']}}),
+        );
     });
 
     it('tells the user when the ABA file fails to download', async () => {

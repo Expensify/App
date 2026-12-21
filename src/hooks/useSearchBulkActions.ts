@@ -1711,7 +1711,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 payReportsViaABA(
                     reportIDs.map((reportID) => ({reportID, ownerAccountID: getReportFromSearchSnapshot(reportID, searchData, allReports)?.ownerAccountID})),
                     bulkPayPolicy,
-                    bankPaySkippedReportsByID.size > 0 ? {onPaid: showBankPaySkippedReports} : undefined,
+                    bankPaySkippedReportsByID.size > 0 ? {skippedBeforePaymentReportIDs: [...bankPaySkippedReportsByID.keys()]} : undefined,
                 );
                 clearSelectedTransactions();
                 return;

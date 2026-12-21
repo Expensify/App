@@ -35,6 +35,9 @@ type ReportToPayViaABA = Pick<Report, 'reportID' | 'ownerAccountID'>;
 type PayReportsViaABAOptions = {
     shouldReimburseHeldTransactions?: boolean;
     onPaid?: () => void;
+
+    /** Selected reports the App skipped because nothing is owed on them, which the download modal shows with the ones the backend skipped */
+    skippedBeforePaymentReportIDs?: string[];
 };
 
 /**
@@ -74,7 +77,7 @@ function usePayViaABA() {
         return name ? translate('iou.missingABADepositAccount', {name}) : translate('iou.submittersMissingABADepositAccount');
     };
 
-    const downloadABAFile = (reports: ReportToPayViaABA[], {shouldReimburseHeldTransactions, onPaid}: PayReportsViaABAOptions) => {
+    const downloadABAFile = (reports: ReportToPayViaABA[], {shouldReimburseHeldTransactions, onPaid, skippedBeforePaymentReportIDs = []}: PayReportsViaABAOptions) => {
         setIsDownloadingABAFile(true);
         const abaFileRequest = payViaABA({
             reportIDs: reports.map((report) => report.reportID),
@@ -85,6 +88,14 @@ function usePayViaABA() {
             conciergeChat,
             delegateAccountID,
             onPaid,
+        }).then((result) => {
+            if (!skippedBeforePaymentReportIDs.length) {
+                return result;
+            }
+
+            // Nothing is owed on the reports the App skipped either, so the download modal shows them under the same reason as the backend's
+            const noAmountToPayReportIDs = [...(result.skippedReportIDs[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY] ?? []), ...skippedBeforePaymentReportIDs];
+            return {...result, skippedReportIDs: {...result.skippedReportIDs, [CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: noAmountToPayReportIDs}};
         });
         deferModalPresentationAfterPopoverDismiss(() => {
             modal.showModal({component: PayViaABADownloadModal, props: {abaFileRequest, getDownloadFailedMessage: (error) => getDownloadFailedPrompt(reports, error)}});
