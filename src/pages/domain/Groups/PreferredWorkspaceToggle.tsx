@@ -136,7 +136,7 @@ function PreferredWorkspaceToggle({domainAccountID, groupID}: PreferredWorkspace
                             }
                             Navigation.navigate(ROUTES.DOMAIN_SECURITY_GROUPS_PREFERRED_WORKSPACE.getRoute(domainAccountID, groupID));
                         }}
-                        linkRoute={ROUTES.DOMAIN_SECURITY_GROUPS_PREFERRED_WORKSPACE.getRoute(domainAccountID, groupID)}
+                        linkRoute={isDomainValidated ? ROUTES.DOMAIN_SECURITY_GROUPS_PREFERRED_WORKSPACE.getRoute(domainAccountID, groupID) : undefined}
                         isDisabled={!isEnabled || (!hasAdminPolicies && !!preferredPolicyName)}
                         value={preferredWorkspaceName}
                     />
