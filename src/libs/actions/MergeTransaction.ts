@@ -4,6 +4,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import * as API from '@libs/API';
 import type {GetTransactionsForMergingParams, MergeTransactionParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import Log from '@libs/Log';
 import {
     areTransactionsEligibleForMerge,
@@ -539,8 +540,7 @@ function mergeTransactionRequest({
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints ?? null,
-            // The API needs an email key on every attendee, even a name-only guest, or it does not count that attendee.
-            attendees: mergeTransaction.attendees?.map((attendee) => ({...attendee, email: attendee.email ?? ''})),
+            attendees: mergeTransaction.attendees && normalizeAttendeesForAPI(mergeTransaction.attendees),
             originalTransactionID: mergeTransaction.originalTransactionID,
             ...(mergeTransaction.odometerStart !== undefined && {odometerStart: mergeTransaction.odometerStart}),
             ...(mergeTransaction.odometerEnd !== undefined && {odometerEnd: mergeTransaction.odometerEnd}),

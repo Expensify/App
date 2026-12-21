@@ -20,6 +20,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
+import type {Attendee} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -32,6 +33,7 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createExpenseReport, createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
@@ -920,18 +922,31 @@ describe('mergeTransactionRequest', () => {
         expect(updatedTargetViolations?.some((v) => v.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)).toBeFalsy();
     });
 
-    it('should send an empty email for a name-only guest attendee so the server counts them', async () => {
-        // Given a merge where the chosen attendees include a guest that was saved with no email key
+    it.each([
+        {
+            description: 'a guest with missing fields and blank placeholders',
+            attendees: [
+                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
+                createMock<Attendee>({displayName: 'Zed Guest'}),
+                {displayName: '', avatarUrl: ''},
+                {email: '  ', displayName: ' \t ', avatarUrl: ''},
+            ],
+            expectedAttendees: [
+                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
+                {email: '', displayName: 'Zed Guest', avatarUrl: ''},
+            ],
+        },
+        {description: 'an empty attendee list', attendees: [], expectedAttendees: []},
+        {description: 'missing attendees', attendees: undefined, expectedAttendees: undefined},
+    ])('should normalize $description for the merge request', async ({attendees, expectedAttendees}) => {
+        // Given a merge whose chosen attendees may have missing API fields or blank placeholders
         const targetTransaction = {...createRandomTransaction(1), transactionID: 'target-guest-001'};
         const sourceTransaction = {...createRandomTransaction(2), transactionID: 'source-guest-002'};
         const mergeTransaction: MergeTransactionType = {
             ...createRandomMergeTransaction(1),
             targetTransactionID: targetTransaction.transactionID,
             sourceTransactionID: sourceTransaction.transactionID,
-            attendees: [
-                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
-                {displayName: 'Zed Guest', avatarUrl: ''},
-            ],
+            attendees,
         };
         const mergeTransactionID = 'merge-guest-001';
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
@@ -978,16 +993,17 @@ describe('mergeTransactionRequest', () => {
         await mockFetch?.resume?.();
         await waitForBatchedUpdates();
 
-        // Then the guest is sent with an empty email instead of no email key, which the server rejects
+        // Then only valid attendees are sent with all required API fields, without adding an omitted attendee list
         const params = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MERGE_TRANSACTION)?.[1];
         if (!params || !('comment' in params)) {
             throw new Error('Missing merge transaction comment');
         }
-        expect(JSON.parse(String(params.comment))).toEqual(
-            expect.objectContaining({
-                attendees: [expect.objectContaining({email: 'owner@example.com'}), expect.objectContaining({displayName: 'Zed Guest', email: ''})],
-            }),
-        );
+        const comment: unknown = JSON.parse(String(params.comment));
+        if (expectedAttendees === undefined) {
+            expect(comment).not.toHaveProperty('attendees');
+        } else {
+            expect(comment).toEqual(expect.objectContaining({attendees: expectedAttendees}));
+        }
         writeSpy.mockRestore();
     });
 
