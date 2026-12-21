@@ -230,12 +230,14 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const vendorRows: WorkspaceVendorTableRowData[] = sortedVendors.map((vendor) => {
         const isDefaultVendor = isDefaultVendorUtil(vendor.vendorKey, vendor.externalID, defaultVendorID ? `${defaultVendorID}` : undefined);
         const isDefaultVendorLocked = vendor.enabled && isDefaultVendor;
-        const isLocked = isDefaultVendorLocked || !canWriteVendors || isOptimisticVendorID(vendor.vendorKey);
+        const isOptimisticVendor = isOptimisticVendorID(vendor.vendorKey);
+        const isLocked = isDefaultVendorLocked || !canWriteVendors || isOptimisticVendor;
 
         return {
             keyForList: vendor.vendorKey,
             name: vendor.name,
             enabled: vendor.enabled,
+            disabled: isOptimisticVendor,
             isLocked,
             isDefaultVendorLocked: isDefaultVendorLocked && canWriteVendors,
             origin: vendor.origin,
@@ -243,7 +245,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
             pendingAction: vendor.pendingAction,
             action: () => {
                 // Pending optimistic vendors do not have a confirmed external ID yet, so avoid opening a details URL that disappears on sync.
-                if (isOptimisticVendorID(vendor.vendorKey)) {
+                if (isOptimisticVendor) {
                     return;
                 }
                 Navigation.navigate(ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendor.vendorKey));
