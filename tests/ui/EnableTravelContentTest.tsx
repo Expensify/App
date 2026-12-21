@@ -283,7 +283,7 @@ describe('EnableTravelContent', () => {
             await waitForBatchedUpdatesWithAct();
 
             // The server provisions the workspace before the admin, so the workspace can be provisioned when the request fails
-            rerender(getContent({...unprovisionedPolicy, travelSettings: {associatedTravelDomainAccountID: 1}}, adminAccount, COMPLETE_PERSONAL_DETAILS, {enabledSteps}));
+            rerender(getContent({...unprovisionedPolicy, travelSettings: {associatedTravelDomainAccountID: '1'}}, adminAccount, COMPLETE_PERSONAL_DETAILS, {enabledSteps}));
             await waitForBatchedUpdatesWithAct();
             expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
 
