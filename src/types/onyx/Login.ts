@@ -23,7 +23,7 @@ type Login = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Field-specific server side errors keyed by microtime */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'whatsAppPreference'
 >;
 
 /** Record of user login data, indexed by partnerUserID */

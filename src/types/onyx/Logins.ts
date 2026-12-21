@@ -58,9 +58,9 @@ type Login = OnyxValueWithOfflineFeedback<
             isAlertLogin?: boolean;
         };
 
-        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin'>;
+        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin' | 'whatsAppPreference'>;
     },
-    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent' | 'whatsAppPreference'
 >;
 
 /** Record of user login data, indexed by partnerID_partnerUserID */

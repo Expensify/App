@@ -105,6 +105,7 @@ const WRITE_COMMANDS = {
     TOGGLE_PLATFORM_MUTE: 'TogglePlatformMute',
     SET_CONTACT_METHOD_AS_DEFAULT: 'SetContactMethodAsDefault',
     SET_ALERT_CONTACT_METHOD: 'SetAlertContactMethod',
+    SET_CONTACT_METHOD_WHATSAPP_PREFERENCE: 'SetContactMethodWhatsAppPreference',
     UPDATE_THEME: 'UpdateTheme',
     UPDATE_STATUS: 'UpdateStatus',
     CLEAR_STATUS: 'ClearStatus',
@@ -968,6 +969,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_CHAT_PRIORITY_MODE]: Parameters.UpdateChatPriorityModeParams;
     [WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT]: Parameters.SetContactMethodAsDefaultParams;
     [WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD]: Parameters.SetAlertContactMethodParams;
+    [WRITE_COMMANDS.SET_CONTACT_METHOD_WHATSAPP_PREFERENCE]: Parameters.SetContactMethodWhatsAppPreferenceParams;
     [WRITE_COMMANDS.TOGGLE_PLATFORM_MUTE]: Parameters.TogglePlatformMuteParams;
     [WRITE_COMMANDS.UPDATE_THEME]: Parameters.UpdateThemeParams;
     [WRITE_COMMANDS.UPDATE_STATUS]: Parameters.UpdateStatusParams;
