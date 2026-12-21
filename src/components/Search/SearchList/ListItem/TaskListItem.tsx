@@ -51,6 +51,7 @@ function TaskListItemInner({
     onLongPressRow,
     shouldSyncFocus,
     isLastItem,
+    delegateAccountID,
 }: Omit<TaskListItemProps<SearchListItem>, 'item'> & {item: TaskListItemType}) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
     const parentReportID = item.parentReportID;
@@ -112,6 +113,7 @@ function TaskListItemInner({
                 <TaskListItemRow
                     item={liveTaskItem}
                     showTooltip={showTooltip}
+                    delegateAccountID={delegateAccountID}
                 />
             </FSClassView>
         </ListItemComposed>
