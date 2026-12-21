@@ -275,6 +275,9 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
+        /** Applied over the item's style, background included, while the item is pressed and not focused */
+        pressedStyle?: StyleProp<ViewStyle>;
+
         /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
         onPressIn?: () => void;
 
@@ -480,6 +483,7 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    pressedStyle,
     onPressIn,
     onPressOut,
     hoveredTitleStyle,
@@ -796,6 +800,7 @@ function MenuItem({
                                             !shouldRemoveBackground &&
                                             !shouldRemoveHoverBackground &&
                                             (hoveredStyle ?? styles.hoveredComponentBG),
+                                        pressed && interactive && !focused && !shouldRemoveBackground && pressedStyle,
                                     ] as StyleProp<ViewStyle>
                                 }
                                 disabledStyle={shouldUseDefaultCursorWhenDisabled && [styles.cursorDefault]}

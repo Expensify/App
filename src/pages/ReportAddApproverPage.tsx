@@ -35,6 +35,7 @@ import type SCREENS from '@src/SCREENS';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFound';
 
@@ -56,7 +57,6 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
     const currentUserDetails = useCurrentUserPersonalDetails();
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const isDEWEnabled = hasDynamicExternalWorkflow(policy);
     const employeeList = policy?.employeeList;
@@ -106,7 +106,8 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
         if (isDEWEnabled || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
-        startWithLoading(() => {
+        startWithLoading(async () => {
+            const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
             addReportApprover({
                 report,
                 newApproverEmail: selectedApproverEmail,

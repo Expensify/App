@@ -65,7 +65,7 @@ function ReportAvatarModalContent({navigation, route}: AttachmentModalScreenProp
         };
     }
 
-    const onDownloadAttachment = useDownloadAttachment();
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment();
 
     const shouldShowNotFoundPage = !report?.reportID && !isLoadingApp;
     const isLoading = (!report?.reportID || !policy?.id) && !!isLoadingApp;
@@ -76,6 +76,7 @@ function ReportAvatarModalContent({navigation, route}: AttachmentModalScreenProp
         isLoading,
         maybeIcon: true,
         onDownloadAttachment,
+        downloadingSources,
         shouldCloseOnSwipeDown: true,
     };
 

@@ -130,7 +130,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6.1.0
 
       - name: Block compromised Java certificates
-        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@b70c378d6cfae84f6844379eef3568cb33ea9680
+        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@70194d727358e859e5bb51bbf690e39f993e5e75
         with:
           restrict-gradle: 'true'
 

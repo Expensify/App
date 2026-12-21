@@ -211,6 +211,38 @@ describe('ReportNameUtils', () => {
             );
             expect(name).toBe('Ragnar, floki@vikings.net, Lagertha, (833) 240-3627');
         });
+
+        test('should name an unnamed group chat from the personal details it is given', () => {
+            // Given an unnamed group chat whose members are only in the passed personal details, like on a cold start
+            // where the report attributes compute runs before the module-level personal details have loaded
+            const erikAccountID = 101;
+            const olafAccountID = 102;
+            const snapshotOnlyPersonalDetails: PersonalDetailsList = {
+                [currentUserAccountID]: participantsPersonalDetails[currentUserAccountID],
+                [erikAccountID]: {accountID: erikAccountID, displayName: 'Erik Larsen', firstName: 'Erik', login: 'erik@vikings.net'},
+                [olafAccountID]: {accountID: olafAccountID, displayName: 'Olaf Hansen', firstName: 'Olaf', login: 'olaf@vikings.net'},
+            };
+            const report: Report = {
+                ...createRegularChat(110323, [currentUserAccountID, erikAccountID, olafAccountID]),
+                chatType: CONST.REPORT.CHAT_TYPE.GROUP,
+                reportName: undefined,
+            };
+
+            // When the name is computed with those personal details
+            const name = computeReportName(
+                report,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                snapshotOnlyPersonalDetails,
+                emptyCollections.reportActions,
+                currentUserAccountID,
+            );
+
+            // Then the members' names come from them, so the group isn't cached as Hidden
+            expect(name).toBe('Erik, Lagertha, Olaf');
+        });
     });
 
     describe('computeReportName - support tickets', () => {

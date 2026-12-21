@@ -489,6 +489,28 @@ describe('AmountSubmission', () => {
             expect(mockRequestMoney).toHaveBeenCalledTimes(1);
         });
 
+        it('requests the skip-confirm expense with the given current user details', () => {
+            // Given current user details with a display name and avatar
+            const currentUserPersonalDetails: PersonalDetails = {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                login: 'me@test.com',
+                displayName: 'Me Tester',
+                avatar: 'https://example.com/me.png',
+            };
+
+            // When a skip-confirm expense is submitted for another person
+            submitAmount(
+                buildBaseArgs({
+                    iouType: CONST.IOU.TYPE.SUBMIT,
+                    shouldSkipConfirmation: true,
+                    currentUserPersonalDetails,
+                }),
+            );
+
+            // Then the expense is requested with those current user details
+            expect(mockRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
         it('calls requestMoney on non-edit + skip-confirm + REQUEST', () => {
             submitAmount(
                 buildBaseArgs({

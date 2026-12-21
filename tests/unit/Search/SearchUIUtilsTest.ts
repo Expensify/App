@@ -100,6 +100,7 @@ jest.mock('@userActions/Search', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
 const adminAccountID = 18439984;
+const COMPACT_DATE_RANGE_FORMATTER = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
 const adminEmail = 'admin@policy.com';
 const receiverAccountID = 18439985;
 const receiverEmail = 'receiver@policy.com';
@@ -975,6 +976,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: emptyPersonalDetails,
         transactionID: '1',
         receipt: undefined,
@@ -1042,6 +1044,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isTaxAmountColumnWide: false,
         tag: '',
         reportManagerLogin: adminEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 18439984,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1106,6 +1109,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1179,6 +1183,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             login: 'admin@policy.com',
         },
         reportManagerLogin: approverEmail,
+        reportOwnerLogin: adminEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1344,6 +1349,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: emptyPersonalDetails,
                 transactionID: '1',
                 receipt: undefined,
@@ -1492,6 +1498,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isTaxAmountColumnWide: false,
                 tag: '',
                 reportManagerLogin: adminEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 18439984,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1631,6 +1638,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1703,6 +1711,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     login: 'admin@policy.com',
                 },
                 reportManagerLogin: approverEmail,
+                reportOwnerLogin: adminEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -3173,6 +3182,54 @@ describe('SearchUIUtils', () => {
             isReportActionVisibleSpy.mockRestore();
         });
 
+        it('should list a whisper only for the account it is whispered to', () => {
+            const whisperReportID = 'whisperReportID';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisperAction: OnyxTypes.ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: 'whisperActionID',
+                reportID: whisperReportID,
+                created: '2025-01-01 00:00:00',
+                message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a chat in the search results whose only action is a comment whispered to one account
+            const data: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${whisperReportID}`]: {
+                    [whisperAction.reportActionID]: whisperAction,
+                },
+            };
+
+            // When the CHAT sections are built for a given account
+            const getListedWhisperIDsFor = (currentAccountID: number) => {
+                const [sections] = SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.CHAT,
+                    data,
+                    currentAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportNames: {},
+                });
+                return sections
+                    .filter(SearchUIUtils.isReportActionListItemType)
+                    .filter((item) => item.reportID === whisperReportID)
+                    .map((item) => item.reportActionID);
+            };
+
+            // Then the whisper's target sees the whisper
+            expect(getListedWhisperIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toStrictEqual([whisperAction.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedWhisperIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toStrictEqual([]);
+        });
+
         it('should hide a MARKED_REIMBURSED action that has a sibling PAY action in the Search snapshot when the report is not loaded into Onyx', () => {
             // Given a CHAT search result whose report only exists in the snapshot, with a stale MARKED_REIMBURSED action and its sibling PAY action
             const snapshotReportID = 'snapshotOnlyReportID';
@@ -3369,7 +3426,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 62;
+            const expectedPropertyCount = 63;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3412,7 +3469,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 61;
+            const expectedPropertyCount = 62;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3504,7 +3561,7 @@ describe('SearchUIUtils', () => {
         });
 
         it('should fill formattedViolations from the positive has filter only, ignoring a negated one', () => {
-            // Given an expense whose report has a submit snapshot and an approve snapshot with different violations,
+            // Given an expense with different submitted and approved violations,
             // and a query that includes approved violations but excludes submitted ones
             const violationsReportID = 'formatted-violations-report';
             const violationsTransactionID = 'formatted-violations-transaction';
@@ -3515,35 +3572,8 @@ describe('SearchUIUtils', () => {
                     ...searchResults.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID2}`],
                     transactionID: violationsTransactionID,
                     reportID: violationsReportID,
-                },
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${violationsReportID}`]: {
-                    submitted: {
-                        accountID: adminAccountID,
-                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                        created: '2024-12-21 13:05:20',
-                        message: [],
-                        reportActionID: 'submitted',
-                        reportID: violationsReportID,
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                            violations: {transactions: {[violationsTransactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}]}},
-                        },
-                    },
-                    approved: {
-                        accountID: adminAccountID,
-                        actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
-                        created: '2024-12-22 13:05:20',
-                        message: [],
-                        reportActionID: 'approved',
-                        reportID: violationsReportID,
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                            expenseReportID: violationsReportID,
-                            violations: {transactions: {[violationsTransactionID]: [{name: CONST.VIOLATIONS.OVER_LIMIT}, {name: CONST.VIOLATIONS.MISSING_COMMENT}]}},
-                        },
-                    },
+                    submittedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY],
+                    approvedViolations: [CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_COMMENT],
                 },
             } as OnyxTypes.SearchResults['data'];
             const queryJSON = buildSearchQueryJSON(`type:expense has:${CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION} -has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION}`);
@@ -4126,12 +4156,16 @@ describe('SearchUIUtils', () => {
             ).toStrictEqual(transactionCardGroupListItems);
         });
 
-        it('should label personal card groups as "Personal card" while keeping company-feed names for company cards and "Deleted feed" for removed feeds', () => {
+        it('uses the server feed label when available and falls back to local card data for older snapshots', () => {
             const personalCardID = 40404040;
             const csvPersonalCardID = 50505050;
             const deletedFeedCardID = 60606060;
             const workspaceFeedCardID = 70707070;
+            const mockFeedCardID = 80808080;
+            const renamedFeedCardID = 90909090;
+            const renamedFeedOwnerAccountID = 10101010;
 
+            // Given a server label and older card groups without that field.
             const data: OnyxTypes.SearchResults['data'] = {
                 personalDetailsList: {},
                 [`${CONST.SEARCH.GROUP_PREFIX}${personalCardID}` as const]: {
@@ -4174,6 +4208,28 @@ describe('SearchUIUtils', () => {
                     lastFourPAN: '4444',
                     total: 40,
                 },
+                [`${CONST.SEARCH.GROUP_PREFIX}${mockFeedCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: 'vcfmock1',
+                    cardID: mockFeedCardID,
+                    cardName: 'Mock Feed card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '5555',
+                    total: 50,
+                    feedLabel: {type: 'default', name: 'Mock Commercial Feed'},
+                },
+                [`${CONST.SEARCH.GROUP_PREFIX}${renamedFeedCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: 'vcfmock1',
+                    cardID: renamedFeedCardID,
+                    cardName: 'Renamed Feed card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '6666',
+                    total: 60,
+                    feedLabel: {type: 'default', name: 'Mock Commercial Feed', ownerAccountID: renamedFeedOwnerAccountID},
+                },
             };
 
             // Personal cards have no fundID; the deleted company feed card keeps its fundID so it is not personal.
@@ -4200,8 +4256,12 @@ describe('SearchUIUtils', () => {
                         },
                     },
                 },
+                [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${renamedFeedOwnerAccountID}`]: {
+                    settings: {companyCardNicknames: {vcfmock1: 'Mock Commercial Feed'}},
+                },
             } satisfies OnyxCollection<OnyxTypes.CardFeeds>;
 
+            // When Search builds the card group rows.
             const [sections] = getSectionsByType(
                 SearchUIUtils.getSections({
                     dateFnsLocale: undefined,
@@ -4226,6 +4286,9 @@ describe('SearchUIUtils', () => {
 
             const feedNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedFeedName]));
 
+            // Then only the renamed feed drops the default suffix, and cached groups keep their fallback labels.
+            expect(feedNameByCardID.get(mockFeedCardID)).toBe('Mock Commercial Feed cards');
+            expect(feedNameByCardID.get(renamedFeedCardID)).toBe('Mock Commercial Feed');
             expect(feedNameByCardID.get(personalCardID)).toBe('Personal card');
             expect(feedNameByCardID.get(csvPersonalCardID)).toBe('Personal card');
             expect(feedNameByCardID.get(deletedFeedCardID)).toBe('Deleted feed');
@@ -4657,7 +4720,7 @@ describe('SearchUIUtils', () => {
                 total: 100,
                 groupedBy: CONST.SEARCH.GROUP_BY.DAY,
                 formattedDay: 'September 15, 2026',
-                shortFormattedDay: 'Sep 15, ’26',
+                shortFormattedDay: 'Sep 15, 26',
                 lineChartFormattedDay: 'Sep 15',
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -4681,7 +4744,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'January 2026',
-                    shortFormattedMonth: 'Jan ’26',
+                    shortFormattedMonth: 'Jan 26',
                     sortKey: 202601,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4695,7 +4758,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                     formattedMonth: 'December 2025',
-                    shortFormattedMonth: 'Dec ’25',
+                    shortFormattedMonth: 'Dec 25',
                     sortKey: 202512,
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -4891,7 +4954,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the short labels show only the date range, without the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25 - 31', 'Feb 1 - 7']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 25\u2009–\u200931', 'Feb 1\u2009–\u20097']);
         });
 
         it('should leave the year out of short week labels when the date filter trims the first week to the new year', () => {
@@ -4928,7 +4991,7 @@ describe('SearchUIUtils', () => {
             );
 
             // Then the December days don't count, so no label shows the year
-            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1 - 3', 'Jan 4 - 10']);
+            expect(result.map((item) => item.shortFormattedWeek)).toEqual(['Jan 1\u2009–\u20093', 'Jan 4\u2009–\u200910']);
         });
 
         it('should calculate sortKey correctly for month groups', () => {
@@ -4965,7 +5028,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.MONTH,
                 formattedMonth: 'January 2026',
-                shortFormattedMonth: 'Jan ’26',
+                shortFormattedMonth: 'Jan 26',
                 sortKey: 202601,
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -4983,7 +5046,7 @@ describe('SearchUIUtils', () => {
                 total: 250,
                 groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                 formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                shortFormattedWeek: 'Jan 25 - 31, ’26',
+                shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                 lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                 transactions: [],
                 transactionsQueryJSON: undefined,
@@ -5645,7 +5708,7 @@ describe('SearchUIUtils', () => {
                     total: 250,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Jan 25\u2009–\u200931, 2026',
-                    shortFormattedWeek: 'Jan 25 - 31, ’26',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2026-01-25T00:00:00Z'), new Date('2026-01-31T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2026-01-25', undefined, new Date().getFullYear() !== 2026),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -5658,7 +5721,7 @@ describe('SearchUIUtils', () => {
                     total: 75,
                     groupedBy: CONST.SEARCH.GROUP_BY.WEEK,
                     formattedWeek: 'Dec 21\u2009–\u200927, 2025',
-                    shortFormattedWeek: 'Dec 21 - 27, ’25',
+                    shortFormattedWeek: COMPACT_DATE_RANGE_FORMATTER.formatRange(new Date('2025-12-21T00:00:00Z'), new Date('2025-12-27T00:00:00Z')),
                     lineChartFormattedWeek: DateUtils.getShortFormattedDayForSearch('2025-12-21', undefined, new Date().getFullYear() !== 2025),
                     transactions: [],
                     transactionsQueryJSON: undefined,
@@ -7823,6 +7886,17 @@ describe('SearchUIUtils', () => {
                     const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([status])});
                     expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
                 }
+            });
+
+            it('should include a Submitted and Closed report in the DONE filter', () => {
+                // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+                const data = makeFilterTestData({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+
+                // When the sections are built for the Done filter
+                const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE])});
+
+                // Then the report stays in the results, because the server returns it for status:done
+                expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
             });
 
             it('should bypass status filter when isActionLoadingSet contains the report metadata key', () => {
@@ -14881,6 +14955,7 @@ describe('SearchUIUtils', () => {
         });
 
         test('Should not show Violations on expense search when no submitted-violation data is present', () => {
+            // Given an expense that Search returned without any violation names
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
                 ...baseTransaction,
@@ -14894,62 +14969,44 @@ describe('SearchUIUtils', () => {
             const data: OnyxTypes.SearchResults['data'] = {
                 [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
                 [`transactions_${tx.transactionID}`]: tx,
-                [`reportActions_${reportID}`]: {
-                    '1': {
-                        reportActionID: '1',
-                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                        created: '2025-01-01 00:00:00',
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                        },
-                    },
-                },
                 personalDetailsList: searchResults.data.personalDetailsList,
             };
 
+            // When the columns are worked out for a search with a violation filter
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: submitterAccountID, data, visibleColumns: [], shouldShowViolationsColumn: true});
+
+            // Then the Violations column is hidden, because it would be empty
             expect(columns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
-        test('Should not show Violations when FORWARDED snapshot data is present without a violation has-filter', () => {
+        test('Should not show Violations when approved violation names are present without a violation has-filter', () => {
+            // Given an expense that has approved violation names
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
                 ...baseTransaction,
-                transactionID: 'forwarded-without-filter',
+                transactionID: 'approved-without-filter',
                 merchant: 'Test Merchant',
                 modifiedMerchant: '',
                 reportID,
+                approvedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY],
             };
 
             // @ts-expect-error minimal dataset for getColumnsToShow
             const data: OnyxTypes.SearchResults['data'] = {
                 [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
                 [`transactions_${tx.transactionID}`]: tx,
-                [`reportActions_${reportID}`]: {
-                    '1': {
-                        reportActionID: '1',
-                        actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED,
-                        created: '2025-01-01 00:00:00',
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                            violations: {
-                                transactions: {
-                                    [tx.transactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                                },
-                            },
-                        },
-                    },
-                },
                 personalDetailsList: searchResults.data.personalDetailsList,
             };
 
+            // When the columns are worked out for a search without a violation filter
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: submitterAccountID, data, visibleColumns: []});
+
+            // Then the Violations column is hidden, because it only describes the violation filters
             expect(columns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
         test('Should show Violations only when submitted-violation data is present', () => {
+            // Given an expense that Search returned with submitted violation names
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
                 ...baseTransaction,
@@ -14957,36 +15014,25 @@ describe('SearchUIUtils', () => {
                 merchant: 'Test Merchant',
                 modifiedMerchant: '',
                 reportID,
+                submittedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY],
             };
 
             // @ts-expect-error minimal dataset for getColumnsToShow
             const data: OnyxTypes.SearchResults['data'] = {
                 [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
                 [`transactions_${tx.transactionID}`]: tx,
-                [`reportActions_${reportID}`]: {
-                    '1': {
-                        reportActionID: '1',
-                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                        created: '2025-01-01 00:00:00',
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                            violations: {
-                                transactions: {
-                                    [tx.transactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                                },
-                            },
-                        },
-                    },
-                },
                 personalDetailsList: searchResults.data.personalDetailsList,
             };
 
+            // When the columns are worked out for a search with a violation filter
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: submitterAccountID, data, visibleColumns: [], shouldShowViolationsColumn: true});
+
+            // Then the Violations column is shown
             expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
         test('Should inject Violations into custom column layouts when submitted-violation data is present', () => {
+            // Given an expense with submitted violation names and a custom column layout without Violations
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
                 ...baseTransaction,
@@ -14995,6 +15041,7 @@ describe('SearchUIUtils', () => {
                 modifiedMerchant: '',
                 category: 'Advertising',
                 reportID,
+                submittedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY],
             };
             const customVisibleColumns = [
                 CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
@@ -15008,36 +15055,24 @@ describe('SearchUIUtils', () => {
             const data: OnyxTypes.SearchResults['data'] = {
                 [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
                 [`transactions_${tx.transactionID}`]: tx,
-                [`reportActions_${reportID}`]: {
-                    '1': {
-                        reportActionID: '1',
-                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                        created: '2025-01-01 00:00:00',
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                            violations: {
-                                transactions: {
-                                    [tx.transactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                                },
-                            },
-                        },
-                    },
-                },
                 personalDetailsList: searchResults.data.personalDetailsList,
             };
 
+            // When the columns are worked out for a search with a violation filter
             const columns = SearchUIUtils.getColumnsToShow({
                 currentAccountID: submitterAccountID,
                 data,
                 visibleColumns: customVisibleColumns,
                 shouldShowViolationsColumn: true,
             });
+
+            // Then Violations is added just before the total
             expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
             expect(columns.indexOf(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS)).toBeLessThan(columns.indexOf(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT));
         });
 
         test('Should keep Violations in custom column layouts when the user selected it', () => {
+            // Given an expense without violation names and a custom column layout that includes Violations
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
                 ...baseTransaction,
@@ -15058,26 +15093,18 @@ describe('SearchUIUtils', () => {
             const data: OnyxTypes.SearchResults['data'] = {
                 [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
                 [`transactions_${tx.transactionID}`]: tx,
-                [`reportActions_${reportID}`]: {
-                    '1': {
-                        reportActionID: '1',
-                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                        created: '2025-01-01 00:00:00',
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                        },
-                    },
-                },
                 personalDetailsList: searchResults.data.personalDetailsList,
             };
 
+            // When the columns are worked out for a search with a violation filter
             const columns = SearchUIUtils.getColumnsToShow({
                 currentAccountID: submitterAccountID,
                 data,
                 visibleColumns: customVisibleColumns,
                 shouldShowViolationsColumn: true,
             });
+
+            // Then the column the user chose stays
             expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
@@ -17809,570 +17836,94 @@ describe('SearchUIUtils', () => {
         });
     });
 
-    describe('getSubmittedViolationsForTransaction', () => {
-        const transactionIDForViolations = 'tx-violations-1';
-        const otherTransactionID = 'tx-violations-2';
-
-        const createSubmittedAction = (
-            actionName: typeof CONST.REPORT.ACTIONS.TYPE.SUBMITTED | typeof CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED | typeof CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED,
-            violations?: {transactions: Record<string, Array<{name: string}>>},
-            reportActionID = 'submit-action-1',
-        ): OnyxTypes.ReportAction =>
-            ({
-                reportActionID,
-                actionName,
-                created: '2025-01-01 00:00:00',
-                originalMessage: {
-                    amount: 1000,
-                    currency: CONST.CURRENCY.USD,
-                    ...(violations ? {violations} : {}),
-                },
-            }) as OnyxTypes.ReportAction;
-
-        test('returns undefined when reportActions or transactionID is missing', () => {
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction(undefined, transactionIDForViolations, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([], transactionIDForViolations, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED)], undefined, translateLocal)).toBeUndefined();
-        });
-
-        test('ignores non-submit report actions', () => {
-            const iouAction: OnyxTypes.ReportAction = {
-                reportActionID: 'iou-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                created: '2025-01-01 00:00:00',
-                originalMessage: {
-                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
-                    IOUTransactionID: transactionIDForViolations,
-                },
-            };
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([iouAction], transactionIDForViolations, translateLocal)).toBeUndefined();
-        });
-
-        test('returns comma-separated translated violation labels from a SUBMITTED action', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.MISSING_COMMENT}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBe(
-                `${translateLocal('violations.shortName.missingComment')}, ${translateLocal('violations.shortName.missingCategory')}`,
-            );
-        });
-
-        test('includes translated labels from SUBMITTED_AND_CLOSED actions', () => {
-            const submitAndCloseAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAndCloseAction], transactionIDForViolations, translateLocal)).toBe(
-                translateLocal('violations.shortName.receiptRequired'),
-            );
-        });
-
-        test('reads the snapshot recorded when an expense joined an already submitted report', () => {
-            const addExpenseAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.OVER_LIMIT}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([addExpenseAction], transactionIDForViolations, translateLocal)).toBe(translateLocal('violations.shortName.overLimit'));
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([addExpenseAction], otherTransactionID, translateLocal)).toBeUndefined();
-        });
-
-        test('aggregates across multiple submit actions and dedupes by name', () => {
-            const firstSubmit = createSubmittedAction(
-                CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.MISSING_TAG}],
-                    },
-                },
-                'submit-1',
-            );
-            const secondSubmit = createSubmittedAction(
-                CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.RECEIPT_REQUIRED}],
-                    },
-                },
-                'submit-2',
-            );
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([firstSubmit, secondSubmit], transactionIDForViolations, translateLocal)).toBe(
-                `${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.missingTag')}, ${translateLocal('violations.shortName.receiptRequired')}`,
-            );
-        });
-
-        test('omits receiptRequired when itemizedReceiptRequired is also present', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}, {name: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBe(
-                translateLocal('violations.shortName.itemizedReceiptRequired'),
-            );
-        });
-
-        test('keeps receiptRequired from an earlier submit action that had no itemizedReceiptRequired', () => {
-            // Given a report submitted with only receiptRequired, then resubmitted with both receipt violations
-            const firstSubmit = createSubmittedAction(
-                CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}],
-                    },
-                },
-                'submit-1',
-            );
-            const secondSubmit = createSubmittedAction(
-                CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}, {name: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED}],
-                    },
-                },
-                'submit-2',
-            );
-
-            // When the submitted violations column is built for the expense
-            const violations = SearchUIUtils.getSubmittedViolationsForTransaction([firstSubmit, secondSubmit], transactionIDForViolations, translateLocal);
-
-            // Then both are listed, because the first submission still matches violation:receiptRequired in Search and Insights
-            expect(violations).toBe(`${translateLocal('violations.shortName.itemizedReceiptRequired')}, ${translateLocal('violations.shortName.receiptRequired')}`);
-        });
-
-        test('keeps receiptRequired when itemizedReceiptRequired is not present', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}, {name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBe(
-                `${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.receiptRequired')}`,
-            );
-        });
-
-        test('omits the cash expense notice that only Classic records', () => {
-            // Given a submit snapshot taken by Classic, which records the cash expense notice next to another violation
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.CASH_EXPENSE_WITH_NO_RECEIPT}, {name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                },
-            });
-
-            // When the submitted violations column is built for the expense
-            const violations = SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal);
-
-            // Then only the other violation is listed, so the column matches Search, Insights and the CSV export
-            expect(violations).toBe(translateLocal('violations.shortName.missingCategory'));
-        });
-
-        test('translates maxAge via violations.shortName', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MAX_AGE}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBe(translateLocal('violations.shortName.maxAge'));
-            expect(translateLocal('violations.shortName.maxAge')).toBe('Date older than max expense age');
-        });
-
-        test('translates fieldRequired via violations.shortName', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.FIELD_REQUIRED}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBe(translateLocal('violations.shortName.fieldRequired'));
-        });
-
-        test('falls back to the raw identifier when no short-name translation exists', () => {
-            const unknownViolationName = 'unknownSubmittedViolation';
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: unknownViolationName}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBe(unknownViolationName);
-        });
-
-        test('ignores violations for other transaction IDs', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [otherTransactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                },
-            });
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBeUndefined();
-        });
-
-        test('returns undefined when submit actions have no violations for the transaction', () => {
-            const submitAction = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {
-                transactions: {
-                    [transactionIDForViolations]: [],
-                },
-            });
-            const submitActionWithoutViolations = createSubmittedAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED);
-
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitAction], transactionIDForViolations, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getSubmittedViolationsForTransaction([submitActionWithoutViolations], transactionIDForViolations, translateLocal)).toBeUndefined();
-        });
-    });
-
-    describe('getApprovedViolationsForTransaction', () => {
-        const transactionIDForViolations = 'tx-approved-violations-1';
-        const otherTransactionID = 'tx-approved-violations-2';
-
-        const createApprovalAction = (
-            actionName: typeof CONST.REPORT.ACTIONS.TYPE.FORWARDED | typeof CONST.REPORT.ACTIONS.TYPE.APPROVED,
-            violations?: {transactions: Record<string, Array<{name: string}>>},
-            reportActionID = 'approval-action-1',
-        ): OnyxTypes.ReportAction =>
-            ({
-                reportActionID,
-                actionName,
-                created: '2025-01-01 00:00:00',
-                originalMessage: {
-                    amount: 1000,
-                    currency: CONST.CURRENCY.USD,
-                    expenseReportID: '1',
-                    ...(violations ? {violations} : {}),
-                },
-            }) as OnyxTypes.ReportAction;
-
-        test('returns undefined when reportActions or transactionID is missing', () => {
-            expect(SearchUIUtils.getApprovedViolationsForTransaction(undefined, transactionIDForViolations, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([], transactionIDForViolations, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([createApprovalAction(CONST.REPORT.ACTIONS.TYPE.FORWARDED)], undefined, translateLocal)).toBeUndefined();
-        });
-
-        test('ignores report actions that are not APPROVED or FORWARDED', () => {
-            const submittedAction = {
-                reportActionID: 'submit-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                created: '2025-01-01 00:00:00',
-                originalMessage: {
-                    amount: 1000,
-                    currency: CONST.CURRENCY.USD,
-                    violations: {
-                        transactions: {
-                            [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                        },
-                    },
-                },
-            } as OnyxTypes.ReportAction;
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([submittedAction], transactionIDForViolations, translateLocal)).toBeUndefined();
-        });
-
-        test('returns comma-separated translated violation labels from a FORWARDED action', () => {
-            const forwardedAction = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.FORWARDED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.MISSING_COMMENT}],
-                },
-            });
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction], transactionIDForViolations, translateLocal)).toBe(
-                `${translateLocal('violations.shortName.missingComment')}, ${translateLocal('violations.shortName.missingCategory')}`,
-            );
-        });
-
-        test('returns comma-separated translated violation labels from an APPROVED action', () => {
-            const approvedAction = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.APPROVED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.OVER_LIMIT}],
-                },
-            });
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([approvedAction], transactionIDForViolations, translateLocal)).toBe(
-                `${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.overLimit')}`,
-            );
-        });
-
-        test('aggregates across APPROVED and FORWARDED actions and dedupes by name', () => {
-            const forwardedAction = createApprovalAction(
-                CONST.REPORT.ACTIONS.TYPE.FORWARDED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.MISSING_TAG}],
-                    },
-                },
-                'forward-1',
-            );
-            const approvedAction = createApprovalAction(
-                CONST.REPORT.ACTIONS.TYPE.APPROVED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.RECEIPT_REQUIRED}],
-                    },
-                },
-                'approved-1',
-            );
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction, approvedAction], transactionIDForViolations, translateLocal)).toBe(
-                `${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.missingTag')}, ${translateLocal('violations.shortName.receiptRequired')}`,
-            );
-        });
-
-        test('omits receiptRequired when itemizedReceiptRequired is also present', () => {
-            const forwardedAction = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.FORWARDED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}, {name: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED}],
-                },
-            });
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction], transactionIDForViolations, translateLocal)).toBe(
-                translateLocal('violations.shortName.itemizedReceiptRequired'),
-            );
-        });
-
-        test('keeps receiptRequired from an earlier approval action that had no itemizedReceiptRequired', () => {
-            // Given a report forwarded with only receiptRequired, then approved with both receipt violations
-            const forwardedAction = createApprovalAction(
-                CONST.REPORT.ACTIONS.TYPE.FORWARDED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}],
-                    },
-                },
-                'forward-1',
-            );
-            const approvedAction = createApprovalAction(
-                CONST.REPORT.ACTIONS.TYPE.APPROVED,
-                {
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED}, {name: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED}],
-                    },
-                },
-                'approved-1',
-            );
-
-            // When the approved violations column is built for the expense
-            const violations = SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction, approvedAction], transactionIDForViolations, translateLocal);
-
-            // Then both are listed, because the forwarded snapshot still matches violation:receiptRequired in Search and Insights
-            expect(violations).toBe(`${translateLocal('violations.shortName.itemizedReceiptRequired')}, ${translateLocal('violations.shortName.receiptRequired')}`);
-        });
-
-        test('falls back to the raw identifier when no short-name translation exists', () => {
-            const unknownViolationName = 'unknownApprovedViolation';
-            const forwardedAction = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.FORWARDED, {
-                transactions: {
-                    [transactionIDForViolations]: [{name: unknownViolationName}],
-                },
-            });
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction], transactionIDForViolations, translateLocal)).toBe(unknownViolationName);
-        });
-
-        test('ignores violations for other transaction IDs', () => {
-            const forwardedAction = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.FORWARDED, {
-                transactions: {
-                    [otherTransactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                },
-            });
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction], transactionIDForViolations, translateLocal)).toBeUndefined();
-        });
-
-        test('returns undefined when approval actions have no violations for the transaction', () => {
-            const forwardedAction = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.FORWARDED, {
-                transactions: {
-                    [transactionIDForViolations]: [],
-                },
-            });
-            const approvedActionWithoutViolations = createApprovalAction(CONST.REPORT.ACTIONS.TYPE.APPROVED);
-
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([forwardedAction], transactionIDForViolations, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getApprovedViolationsForTransaction([approvedActionWithoutViolations], transactionIDForViolations, translateLocal)).toBeUndefined();
-        });
-    });
-
     describe('getViolationsForTransaction', () => {
-        const transactionIDForViolations = 'tx-has-violations-1';
-
-        const createSubmittedAction = (violations?: {transactions: Record<string, Array<{name: string}>>}): OnyxTypes.ReportAction =>
-            ({
-                reportActionID: 'submit-action-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                created: '2025-01-01 00:00:00',
-                originalMessage: {
-                    amount: 1000,
-                    currency: CONST.CURRENCY.USD,
-                    ...(violations ? {violations} : {}),
-                },
-            }) as OnyxTypes.ReportAction;
-
-        const createApprovedAction = (violations?: {transactions: Record<string, Array<{name: string}>>}): OnyxTypes.ReportAction =>
-            ({
-                reportActionID: 'approved-action-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
-                created: '2025-01-01 00:00:00',
-                originalMessage: {
-                    amount: 1000,
-                    currency: CONST.CURRENCY.USD,
-                    expenseReportID: '1',
-                    ...(violations ? {violations} : {}),
-                },
-            }) as OnyxTypes.ReportAction;
+        const transaction = {
+            submittedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY, CONST.VIOLATIONS.MISSING_TAG],
+            approvedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY, CONST.VIOLATIONS.OVER_LIMIT],
+        };
 
         test('returns undefined when the has filter does not include submitted or approved violation', () => {
-            const reportActions = [
-                createSubmittedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                    },
-                }),
-            ];
+            // Given an expense with both submitted and approved violations
 
-            expect(SearchUIUtils.getViolationsForTransaction(reportActions, transactionIDForViolations, undefined, translateLocal)).toBeUndefined();
-            expect(SearchUIUtils.getViolationsForTransaction(reportActions, transactionIDForViolations, [CONST.SEARCH.HAS_VALUES.RECEIPT], translateLocal)).toBeUndefined();
+            // When the search has no has filter, or a has filter that is not about violations
+            const withoutHas = SearchUIUtils.getViolationsForTransaction(transaction, undefined, translateLocal);
+            const withReceiptHas = SearchUIUtils.getViolationsForTransaction(transaction, [CONST.SEARCH.HAS_VALUES.RECEIPT], translateLocal);
+
+            // Then the column has nothing to show, because it only describes the violation filters
+            expect(withoutHas).toBeUndefined();
+            expect(withReceiptHas).toBeUndefined();
         });
 
         test('returns only submitted violations when the has filter is submitted-violation', () => {
-            const reportActions = [
-                createSubmittedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                    },
-                }),
-                createApprovedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_COMMENT}],
-                    },
-                }),
-            ];
+            // Given an expense with both submitted and approved violations
 
-            expect(SearchUIUtils.getViolationsForTransaction(reportActions, transactionIDForViolations, [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], translateLocal)).toBe(
-                translateLocal('violations.shortName.missingCategory'),
-            );
+            // When the search filters on submitted violations
+            const violations = SearchUIUtils.getViolationsForTransaction(transaction, [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], translateLocal);
+
+            // Then only the violations Search returned for the submit-time snapshots are shown
+            expect(violations).toBe(`${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.missingTag')}`);
         });
 
         test('returns only approved violations when the has filter is approved-violation', () => {
-            const reportActions = [
-                createSubmittedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                    },
-                }),
-                createApprovedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_COMMENT}],
-                    },
-                }),
-            ];
+            // Given an expense with both submitted and approved violations
 
-            expect(SearchUIUtils.getViolationsForTransaction(reportActions, transactionIDForViolations, [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION], translateLocal)).toBe(
-                translateLocal('violations.shortName.missingComment'),
-            );
+            // When the search filters on approved violations
+            const violations = SearchUIUtils.getViolationsForTransaction(transaction, [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION], translateLocal);
+
+            // Then only the violations Search returned for the approve-time snapshots are shown
+            expect(violations).toBe(`${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.overLimit')}`);
         });
 
         test('combines submitted and approved violations and removes duplicates', () => {
-            const reportActions = [
-                createSubmittedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.MISSING_TAG}],
-                    },
-                }),
-                createApprovedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.OVER_LIMIT}],
-                    },
-                }),
-            ];
+            // Given an expense whose missing category violation was there both when submitted and when approved
 
-            expect(
-                SearchUIUtils.getViolationsForTransaction(
-                    reportActions,
-                    transactionIDForViolations,
-                    [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
-                    translateLocal,
-                ),
-            ).toBe(`${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.missingTag')}, ${translateLocal('violations.shortName.overLimit')}`);
+            // When the search filters on both submitted and approved violations
+            const violations = SearchUIUtils.getViolationsForTransaction(
+                transaction,
+                [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
+                translateLocal,
+            );
+
+            // Then each violation is listed once
+            expect(violations).toBe(
+                `${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.missingTag')}, ${translateLocal('violations.shortName.overLimit')}`,
+            );
         });
 
-        test('lists the labels alphabetically, whatever order the snapshot holds the names in', () => {
-            // Given a submit snapshot whose names are out of label order
-            const reportActions = [
-                createSubmittedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.RULE_VIOLATION}, {name: CONST.VIOLATIONS.MISSING_CATEGORY}, {name: CONST.VIOLATIONS.CUSTOM_RULES}],
-                    },
-                }),
-            ];
+        test('returns undefined when Search returned no violation names for the expense', () => {
+            // Given an expense whose violations were all dismissed before submitting, so Search returns no names for it
+
+            // When the search filters on submitted violations
+            const violations = SearchUIUtils.getViolationsForTransaction({}, [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], translateLocal);
+
+            // Then the column is empty
+            expect(violations).toBeUndefined();
+        });
+
+        test('shows the violation name itself when it has no short label', () => {
+            // Given an expense with a violation App has no short label for, like one added on the backend before App knows about it
+            const unknownViolationName = 'unknownSubmittedViolation';
+
+            // When the search filters on submitted violations
+            const violations = SearchUIUtils.getViolationsForTransaction({submittedViolations: [unknownViolationName]}, [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], translateLocal);
+
+            // Then the raw name is shown, so the cell is not left empty
+            expect(violations).toBe(unknownViolationName);
+        });
+
+        test('lists the labels alphabetically, whatever order Search returns the names in', () => {
+            // Given an expense whose submitted violation names are out of label order
+            const transactionWithUnsortedViolations = {
+                submittedViolations: [CONST.VIOLATIONS.RULE_VIOLATION, CONST.VIOLATIONS.MISSING_CATEGORY, CONST.VIOLATIONS.CUSTOM_RULES],
+            };
 
             // When the violations are read for a submitted-violation search
-            const violations = SearchUIUtils.getViolationsForTransaction(reportActions, transactionIDForViolations, [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], translateLocal);
+            const violations = SearchUIUtils.getViolationsForTransaction(transactionWithUnsortedViolations, [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION], translateLocal);
 
             // Then the labels read alphabetically, matching the key the Violations column sorts by
             expect(violations).toBe(
                 `${translateLocal('violations.shortName.customRules')}, ${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.ruleViolation')}`,
             );
-        });
-
-        test('gives the same violations when only the snapshot actions are passed', () => {
-            // Given a report whose violation snapshots sit between comments, for two expenses
-            const otherTransactionID = 'tx-has-violations-2';
-            const commentAction = {
-                reportActionID: 'comment-action-1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-                created: '2025-01-01 00:00:00',
-            } as OnyxTypes.ReportAction;
-            const reportActions = [
-                commentAction,
-                createSubmittedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
-                        [otherTransactionID]: [{name: CONST.VIOLATIONS.MISSING_TAG}],
-                    },
-                }),
-                commentAction,
-                createApprovedAction({
-                    transactions: {
-                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.OVER_LIMIT}],
-                    },
-                }),
-            ];
-            const hasValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
-
-            // When the actions are filtered once, as the Search list does per report
-            const snapshotActions = SearchUIUtils.getViolationSnapshotActions(reportActions);
-
-            // Then only the snapshot actions are kept in order, and each expense reads the same violations as from the full list
-            expect(snapshotActions).toEqual([reportActions.at(1), reportActions.at(3)]);
-            for (const id of [transactionIDForViolations, otherTransactionID, 'tx-without-violations']) {
-                expect(SearchUIUtils.getViolationsForTransaction(snapshotActions, id, hasValues, translateLocal)).toBe(
-                    SearchUIUtils.getViolationsForTransaction(reportActions, id, hasValues, translateLocal),
-                );
-            }
-        });
-
-        test('keeps add-expense-on-submitted and forwarded actions, which also hold snapshots', () => {
-            // Given the other action types the collectors read violations from
-            const reportActions = [
-                {reportActionID: 'a', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, created: '2025-01-01 00:00:00'},
-                {reportActionID: 'b', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED, created: '2025-01-01 00:00:00'},
-                {reportActionID: 'c', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2025-01-01 00:00:00'},
-                {reportActionID: 'd', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: '2025-01-01 00:00:00'},
-            ] as OnyxTypes.ReportAction[];
-
-            // When the actions are filtered
-            const snapshotActions = SearchUIUtils.getViolationSnapshotActions(reportActions);
-
-            // Then every snapshot type is kept and the money request action is dropped
-            expect(snapshotActions.map((action) => action.reportActionID)).toEqual(['a', 'b', 'c']);
         });
     });
 
@@ -19011,6 +18562,15 @@ describe('getViolationFilterOptions', () => {
         expect(labels.length).toBeGreaterThanOrEqual(CONST.STANDARD_LIST_ITEM_LIMIT);
     });
 
+    it('lists a selected violation type the filter does not offer', () => {
+        // Given a violation type the picker leaves out, excluded from Insights Top violations
+        // When building the picker options with it selected
+        const values = SearchUIUtils.getViolationFilterOptions(translateLocal, localeCompare, [CONST.VIOLATIONS.CUSTOM_RULES]).map((option) => option.value);
+
+        // Then it is listed, so applying the picker keeps it instead of dropping it
+        expect(values).toContain(CONST.VIOLATIONS.CUSTOM_RULES);
+    });
+
     it('leaves out the Classic-only and new rules engine violations', () => {
         // Given the Classic-only cash expense notice and the new rules engine violations, which have no clear filter names yet
         // When building the violation picker options
@@ -19398,6 +18958,15 @@ describe('getDatePresets', () => {
             CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS,
             CONST.SEARCH.DATE_PRESETS.NEVER,
         ]);
+    });
+
+    it('offers never for exportFailed', () => {
+        // Given exportFailed, where Auth matches never against reports with no export failure date
+        // When presets are requested
+        const presets = SearchUIUtils.getDatePresets(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, false);
+
+        // Then never is offered, so users can search for reports whose export never failed
+        expect(presets).toContain(CONST.SEARCH.DATE_PRESETS.NEVER);
     });
 });
 

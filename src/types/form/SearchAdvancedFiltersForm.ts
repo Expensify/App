@@ -47,6 +47,7 @@ const DATE_FILTER_KEYS: SearchDateFilterKeys[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN,
 ];
@@ -134,6 +135,12 @@ const FILTER_KEYS = {
     EXPORTED_AFTER: 'exportedAfter',
     EXPORTED_BEFORE: 'exportedBefore',
     EXPORTED_RANGE: 'exportedRange',
+
+    EXPORT_FAILED_NOT: 'exportFailedNot',
+    EXPORT_FAILED_ON: 'exportFailedOn',
+    EXPORT_FAILED_AFTER: 'exportFailedAfter',
+    EXPORT_FAILED_BEFORE: 'exportFailedBefore',
+    EXPORT_FAILED_RANGE: 'exportFailedRange',
 
     POSTED_NOT: 'postedNot',
     POSTED_ON: 'postedOn',
@@ -340,6 +347,7 @@ const FILTER_KEYS = {
     FOOTER_TOTAL: 'footerTotal',
     FOOTER_CURRENCY: 'footerCurrency',
     COMPARE: 'compare',
+    EXCLUDED_VIOLATIONS: 'excludedViolations',
 } as const;
 
 const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
@@ -366,6 +374,7 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.TRAVEL_PLATFORM_NOT,
         FILTER_KEYS.VIOLATION,
         FILTER_KEYS.VIOLATION_NOT,
+        FILTER_KEYS.EXCLUDED_VIOLATIONS,
         FILTER_KEYS.TRANSACTION_STATUS,
         FILTER_KEYS.TRANSACTION_STATUS_NOT,
         FILTER_KEYS.MERCHANT,
@@ -471,6 +480,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_AFTER,
         FILTER_KEYS.EXPORTED_BEFORE,
         FILTER_KEYS.EXPORTED_RANGE,
+        FILTER_KEYS.EXPORT_FAILED_ON,
+        FILTER_KEYS.EXPORT_FAILED_NOT,
+        FILTER_KEYS.EXPORT_FAILED_AFTER,
+        FILTER_KEYS.EXPORT_FAILED_BEFORE,
+        FILTER_KEYS.EXPORT_FAILED_RANGE,
         FILTER_KEYS.EXPORTER,
         FILTER_KEYS.EXPORTER_NOT,
         FILTER_KEYS.EXPORTED_TO,
@@ -593,6 +607,11 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPORTED_ON,
         FILTER_KEYS.EXPORTED_NOT,
         FILTER_KEYS.EXPORTED_RANGE,
+        FILTER_KEYS.EXPORT_FAILED_AFTER,
+        FILTER_KEYS.EXPORT_FAILED_BEFORE,
+        FILTER_KEYS.EXPORT_FAILED_ON,
+        FILTER_KEYS.EXPORT_FAILED_NOT,
+        FILTER_KEYS.EXPORT_FAILED_RANGE,
         FILTER_KEYS.EXPORTER,
         FILTER_KEYS.EXPORTED_TO,
         FILTER_KEYS.EXPORTED_TO_NOT,
@@ -951,6 +970,12 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.EXPORTED_BEFORE]: string;
         [FILTER_KEYS.EXPORTED_RANGE]: string;
 
+        [FILTER_KEYS.EXPORT_FAILED_ON]: string;
+        [FILTER_KEYS.EXPORT_FAILED_NOT]: string;
+        [FILTER_KEYS.EXPORT_FAILED_AFTER]: string;
+        [FILTER_KEYS.EXPORT_FAILED_BEFORE]: string;
+        [FILTER_KEYS.EXPORT_FAILED_RANGE]: string;
+
         [FILTER_KEYS.POSTED_ON]: string;
         [FILTER_KEYS.POSTED_NOT]: string;
         [FILTER_KEYS.POSTED_AFTER]: string;
@@ -1155,6 +1180,7 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.FOOTER_TOTAL]: SearchFooterTotal;
         [FILTER_KEYS.FOOTER_CURRENCY]: string;
         [FILTER_KEYS.COMPARE]: string;
+        [FILTER_KEYS.EXCLUDED_VIOLATIONS]: string[];
     } & Record<ReportFieldTextKey, string> &
         Record<ReportFieldDateKey, string> &
         Record<ReportFieldNegatedKey, string>
