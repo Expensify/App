@@ -1,3 +1,4 @@
+import {getRHPRouteWidth} from '@components/WideRHPContextProvider';
 import {ALL_WIDE_RIGHT_MODALS, SUPER_WIDE_RIGHT_MODALS} from '@components/WideRHPContextProvider/WIDE_RIGHT_MODALS';
 
 import SidePanelActions from '@libs/actions/SidePanel';
@@ -1001,6 +1002,14 @@ function getReportRouteByID(reportID?: string, routes: NavigationRoute[] = navig
 }
 
 /**
+ * A `SEARCH_REPORT` route is super wide only while it shows a report as a table, so it isn't in
+ * `SUPER_WIDE_RIGHT_MODALS`. Its screen registers its width by route key instead.
+ */
+function isSuperWideRHPRoute(route: {key?: string; name: string}): boolean {
+    return SUPER_WIDE_RIGHT_MODALS.has(route.name) || getRHPRouteWidth(route.key) === 'super-wide';
+}
+
+/**
  * Get the report ID from the topmost Super Wide RHP modal in the navigation stack.
  */
 function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.getRootState()): string | undefined {
@@ -1013,7 +1022,7 @@ function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.g
         return;
     }
 
-    const topmostSuperWideRHP = topmostRightModalNavigator.state?.routes.findLast((route) => SUPER_WIDE_RIGHT_MODALS.has(route.name));
+    const topmostSuperWideRHP = topmostRightModalNavigator.state?.routes.findLast(isSuperWideRHPRoute);
 
     return getReportParamsFromRoute(topmostSuperWideRHP)?.reportID;
 }
@@ -1177,11 +1186,11 @@ function clearPreloadedRoutes() {
 }
 
 /**
- * When multiple screens are open in RHP, returns to the last modal stack specified in the parameter. If none are found, it dismisses the entire modal.
+ * When multiple screens are open in RHP, returns to the last modal stack the predicate matches. If none are found, it dismisses the entire modal.
  *
- * @param modalStackNames - names of the modal stacks we want to dismiss to
+ * @param isModalStackToDismissTo - whether a route is one of the modal stacks we want to dismiss to
  */
-function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransition?: () => void} = {}) {
+function dismissToModalStack(isModalStackToDismissTo: (route: {key?: string; name: string}) => boolean, options: {afterTransition?: () => void} = {}) {
     const rootState = navigationRef.getRootState();
     if (!rootState) {
         return;
@@ -1193,7 +1202,7 @@ function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransi
         return;
     }
 
-    const lastFoundModalStackIndex = rhpState.routes.slice(0, -1).findLastIndex((route) => modalStackNames.has(route.name));
+    const lastFoundModalStackIndex = rhpState.routes.slice(0, -1).findLastIndex(isModalStackToDismissTo);
     const routesToPop = rhpState.routes.length - lastFoundModalStackIndex - 1;
 
     if (routesToPop <= 0 || lastFoundModalStackIndex === -1) {
@@ -1234,11 +1243,11 @@ function popToRHPRoute(routeKey: string): boolean {
  * Dismiss top layer modal and go back to the Wide/Super Wide RHP.
  */
 function dismissToPreviousRHP(options: {afterTransition?: () => void} = {}) {
-    return dismissToModalStack(ALL_WIDE_RIGHT_MODALS, options);
+    return dismissToModalStack((route) => ALL_WIDE_RIGHT_MODALS.has(route.name), options);
 }
 
 function navigateBackToLastSuperWideRHPScreen(options: {afterTransition?: () => void} = {}) {
-    return dismissToModalStack(SUPER_WIDE_RIGHT_MODALS, options);
+    return dismissToModalStack(isSuperWideRHPRoute, options);
 }
 
 function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {

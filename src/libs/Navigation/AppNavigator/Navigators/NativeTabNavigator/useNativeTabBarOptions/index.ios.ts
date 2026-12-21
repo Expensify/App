@@ -118,6 +118,10 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
         tabBarControllerMode: 'tabBar',
         // The bar stays put while the content scrolls, instead of collapsing the way iOS 26 does by default.
         tabBarMinimizeBehavior: 'none',
+        // Each tab's list sets its own inset adjustment in useTabRootScrollProps. Left on, react-native-screens turns the
+        // adjustment on for the first scroll view it finds, which on Inbox is the row of tabs above the list, and UIKit
+        // then slides that row sideways whenever it lays the bars out again, like after going back from a chat.
+        overrideScrollViewContentInsetAdjustmentBehavior: false,
     };
 
     const getTabOptions = (name: NativeTabRouteName, moreTabItemID?: MoreMenuItemID): NativeBottomTabNavigationOptions => ({
