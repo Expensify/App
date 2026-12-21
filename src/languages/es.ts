@@ -7532,7 +7532,6 @@ ${amount} para ${merchant} - ${date}`,
             assignCardFailedError: 'Error al asignar la tarjeta.',
             unassignCardFailedError: 'Error al desasignar la tarjeta.',
             cardAlreadyAssignedError: 'Esta tarjeta ya está asignada a un usuario en otro espacio de trabajo.',
-            linkFeedFailedError: 'No pudimos vincular este feed de tarjetas a tu espacio de trabajo. Por favor, inténtalo de nuevo.',
             importTransactions: {
                 title: 'Importar transacciones desde archivo',
                 description: 'Por favor, ajusta la configuración de archivo que se aplicará al importar.',
@@ -8777,6 +8776,14 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando tasas de impuestos';
                         case 'odooSyncVendors':
                             return 'Sincronizando proveedores';
+                        case 'odooSyncJournals':
+                            return 'Sincronizando diarios';
+                        case 'odooSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
+                        case 'odooSyncCardSettlements':
+                            return 'Sincronizando liquidaciones de tarjetas';
+                        case 'odooSyncTravelSettlements':
+                            return 'Sincronizando liquidaciones de viaje';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
                         case 'countSyncTitle':
@@ -10751,6 +10758,35 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: 'Proveedor predeterminado de tarjeta de empresa',
             },
+            noJournalsFound: 'No se encontraron diarios bancarios',
+            noJournalsFoundDescription: 'Por favor, añade un diario bancario en Odoo y sincroniza la conexión de nuevo',
+            autoSyncDescription: 'Sincroniza Odoo y Expensify automáticamente, todos los días. Los informes se sincronizan en tiempo real.',
+            accountingMethods: {
+                label: 'Método de exportación',
+                description: 'Elige cuándo exportar los gastos.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Devengo',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Efectivo',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Los gastos por cuenta propia se exportarán cuando queden aprobados de forma definitiva',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Los gastos por cuenta propia se exportarán cuando se paguen',
+                },
+            },
+            syncReimbursedReports: 'Sincronizar informes reembolsados',
+            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se registrará un pago de factura en este diario.',
+            billPaymentJournal: {
+                label: 'Diario de pago de facturas',
+                description: 'Elige el diario bancario en el que Odoo registra los pagos de facturas cuando Expensify paga un informe.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
+            settlementJournal: {label: 'Libro diario de liquidación de la Tarjeta Expensify', description: 'Elige tu diario de liquidación y crearemos el pago en Odoo.'},
+            syncTravelBillingSettlements: 'Sincronizar liquidaciones de facturación consolidada de viajes',
+            travelBillingSettlementJournal: {
+                label: 'Asiento de liquidación de facturación de viajes consolidada',
+                description: 'Elige tu diario de liquidación y crearemos el pago en Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',
