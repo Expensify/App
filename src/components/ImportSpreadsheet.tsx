@@ -19,6 +19,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
+import type {ComponentRef} from 'react';
+
 import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
@@ -85,6 +87,7 @@ function ImportSpreadsheet({
     const {showConfirmModal} = useConfirmModal();
     const [isReadingFile, setIsReadingFile] = useState(false);
     const [fileTopPosition, setFileTopPosition] = useState(0);
+    const uploadIllustrationRef = useRef<ComponentRef<typeof View>>(null);
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to use different copies depending on the screen size
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
@@ -269,11 +272,12 @@ function ImportSpreadsheet({
     const desktopView = (
         <>
             <View
-                onLayout={({nativeEvent}) => {
-                    const {layout} = nativeEvent;
-                    // Only web layout events include the element's top position
-                    if ('top' in layout && typeof layout.top === 'number') {
-                        setFileTopPosition(PixelRatio.roundToNearestPixel(layout.top));
+                ref={uploadIllustrationRef}
+                onLayout={() => {
+                    // The drop overlay places its image at this view's viewport position, so it doesn't jump when a drag starts
+                    const top = uploadIllustrationRef.current?.getBoundingClientRect().top;
+                    if (top !== undefined) {
+                        setFileTopPosition(PixelRatio.roundToNearestPixel(top));
                     }
                 }}
             >

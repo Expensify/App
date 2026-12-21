@@ -11,6 +11,7 @@ import {
     reportingObserverIntegration,
     thirdPartyErrorFilterIntegration,
     tracingIntegration,
+    urlCredentialFilterIntegration,
 } from '@libs/telemetry/integrations';
 import {processBeforeSendLogs, processBeforeSendMetric, processBeforeSendSpan, processBeforeSendTransactions} from '@libs/telemetry/middlewares';
 import getAppVersion from '@libs/VersionUtils';
@@ -46,6 +47,7 @@ function setupSentry(): void {
         consoleIntegration,
         reportingObserverIntegration,
         ...THIRD_PARTY_NOISE_INTEGRATIONS,
+        urlCredentialFilterIntegration,
     ].filter((integration): integration is NonNullable<typeof integration> => integration !== undefined);
 
     Sentry.init({

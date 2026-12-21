@@ -78,7 +78,11 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
 
     const hasReportActions = !!reportActions;
 
-    const shouldFetchReport = isEmptyObject(reportActions?.[reportActionID ?? CONST.DEFAULT_NUMBER_ID]);
+    // A picked file has no report action to look up, so its preview doesn't need OpenReport when the chat is already in Onyx.
+    // A missing chat, or one the user can't post in, still fetches.
+    const hasPickedFile = Array.isArray(fileParam) ? fileParam.length > 0 : !!fileParam;
+    const canPreviewLocalFile = hasPickedFile && !attachmentID && canPerformWriteAction && !isEmptyObject(report);
+    const shouldFetchReport = !canPreviewLocalFile && isEmptyObject(reportActions?.[reportActionID ?? CONST.DEFAULT_NUMBER_ID]);
 
     const fetchReport = () => {
         openReport({
@@ -163,7 +167,7 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         }
     };
 
-    const onDownloadAttachment = useDownloadAttachment({
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment({
         isAuthTokenRequired,
     });
 
@@ -188,6 +192,7 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
                   onConfirm,
                   onWillConfirm: markAsConfirmed,
                   onDownloadAttachment,
+                  downloadingSources,
                   AttachmentContent: AddAttachmentModalCarouselView,
               };
 

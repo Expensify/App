@@ -231,7 +231,7 @@ The **Submit** button only appears once your report includes at least one valid 
 
 ## Why can’t I submit a report with pending card transactions?
 
-If all transactions on a report are pending, the report can’t be submitted yet. This applies to Expensify Card transactions and to company or personal cards connected through Plaid. You can submit the report once at least one transaction posts.
+If all transactions on a report are pending, the report can’t be submitted yet. This applies to Expensify Card transactions and to company or personal cards connected through Plaid, American Express direct, and Chase direct. You can submit the report once at least one transaction posts. [Learn which connections import pending transactions](/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Direct-Connection-for-Company-Cards#do-pending-transactions-import-from-a-direct-connection).
 
 ## What happens to held expenses when I submit a report?
 

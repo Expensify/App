@@ -23,7 +23,7 @@ Workspaces help manage company expenses, enforce policies, and integrate with ac
 
 # Connect to Accounting Software
 
-If your team uses **QuickBooks Online**, **Xero**, **NetSuite**, or **Sage Intacct**, connect your workspace for seamless imports and exports.
+If your team uses **QuickBooks Online**, **Xero**, **NetSuite**, or **Sage Intacct**, connect your workspace for seamless imports and exports. If you see a waitlist notice when choosing your accounting software during onboarding, select **Continue** to join that integration's waitlist.
 
 **Benefits of connecting an accounting integration to Expensify:**
 - **Import:** Sync your chart of accounts for accurate coding.

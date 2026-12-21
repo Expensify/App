@@ -7,6 +7,7 @@ import {
     appendTimeToFileName,
     canvasFallback,
     createFile,
+    getAttachmentDownloadID,
     getConvertedJpegFileName,
     getDownloadFileName,
     getExportFileName,
@@ -120,6 +121,34 @@ describe('FileUtils', () => {
 
             // Then the raw segment is returned, with illegal file name characters still replaced
             expect(fileName).toBe(expected);
+        });
+    });
+
+    describe('getAttachmentDownloadID', () => {
+        it.each([
+            ['a chat attachment', 'https://www.expensify.com/chat-attachments/123/w_abc.mp4', '123_w_abc.mp4'],
+            ['a chat attachment on staging with an auth token', 'https://www.expensify.com/staging/chat-attachments/123/w_abc.mp4?encryptedAuthToken=token', '123_w_abc.mp4'],
+            ['another attachment of the same message', 'https://www.expensify.com/chat-attachments/123/w_def.png', '123_w_def.png'],
+        ])('should identify %s by its message and file name', (_, url, expected) => {
+            // Given the URL of a chat attachment, where one message can hold several attachments
+            // When the ID that keys its download state is read from it
+            const downloadID = getAttachmentDownloadID(url);
+
+            // Then the ID names both the message and the file, without the query, so attachments of one message stay apart
+            expect(downloadID).toBe(expected);
+        });
+
+        it.each([
+            ['a receipt', 'https://www.expensify.com/receipts/w_abc.jpg'],
+            ['a local file', 'blob:https://dev.new.expensify.com:8082/1b2c'],
+            ['no URL', undefined],
+        ])('should return undefined for %s', (_, url) => {
+            // Given a file that is not a chat attachment, which has no shared download state
+            // When the ID that keys its download state is read from it
+            const downloadID = getAttachmentDownloadID(url);
+
+            // Then there is no ID, so its download is tracked only by the screen that started it
+            expect(downloadID).toBeUndefined();
         });
     });
 
@@ -727,19 +756,31 @@ describe('FileUtils', () => {
             expect(result).toEqual({uri: 'file://resized.jpg', name: 'large.jpg', type: 'image/jpeg', width: 3000, height: 2000});
         });
 
-        it('should resize a 12 MiB image when given the receipt limit', async () => {
-            // Given a 12 MiB receipt: over the 10 MiB receipt limit, under the 24 MiB attachment limit
+        it('should resize an image above the receipt limit', async () => {
+            // Given a receipt that is too large for the server
             jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
             jest.mocked(ImageSize.getSize).mockResolvedValue({width: 8000, height: 6000});
             jest.mocked(getImageManipulator).mockResolvedValue(Object.assign(new File(['resized'], 'receipt.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg'}));
-            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1};
 
             // When it is resized against the receipt limit
-            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
 
             // Then it is resized instead of being uploaded over the receipt limit
             expect(getImageManipulator).toHaveBeenCalled();
             expect(result.uri).toBe('file://resized.jpg');
+        });
+
+        it('should not resize a 12 MiB receipt image', async () => {
+            // Given a receipt above 10 MiB but below the server's 24 MiB limit
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+
+            // When checking whether it needs resizing against the receipt limit
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+
+            // Then it retains its original quality because the server accepts its size
+            expect(getImageManipulator).not.toHaveBeenCalled();
+            expect(result).toBe(file);
         });
 
         it('should not resize a 12 MiB image when no limit is given', async () => {
@@ -817,6 +858,24 @@ describe('FileUtils', () => {
             parameters.some(() => false);
             return path;
         };
+
+        it.each([
+            [false, 'attachmentPicker.sizeExceededWithLimit'],
+            [true, 'attachmentPicker.sizeLimitExceeded'],
+        ])('uses the 24 MB receipt limit in the warning when multiple files is %s', (isValidatingMultipleFiles, translationKey) => {
+            // Given a receipt size error for a single file or a batch
+            const recordTranslation = jest.fn();
+            const translate: LocaleContextProps['translate'] = (path, ...parameters) => {
+                recordTranslation(path, ...parameters);
+                return path;
+            };
+
+            // When formatting the warning
+            getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE, isValidatingMultipleFiles}, {isValidatingReceipt: true});
+
+            // Then the displayed limit matches the new upload limit
+            expect(recordTranslation).toHaveBeenCalledWith(translationKey, 24);
+        });
 
         it('should return correct error text for IMAGE_DIMENSIONS_TOO_LARGE', () => {
             const result = getFileValidationErrorText(mockTranslate, {error: CONST.FILE_VALIDATION_ERRORS.IMAGE_DIMENSIONS_TOO_LARGE});

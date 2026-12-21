@@ -20,7 +20,7 @@ import {getExpenseCreationTransactionID, isSentMoneyReportAction} from '@libs/Re
 import {findSelfDMReportID, isOneTransactionReport} from '@libs/ReportUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
-import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
+import {getMovedSentMoneyThreadReportID, getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
 import Navigation from '@navigation/Navigation';
 import navigationRef from '@navigation/navigationRef';
@@ -30,8 +30,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute, useIsFocused} from '@react-navigation/native';
@@ -332,6 +332,23 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             return siblingTransactionToOpen?.reportID;
         }
 
+        const liveSiblingExpense: TransactionThreadNavigationDescriptor | undefined = siblingTransaction
+            ? {
+                  reportID: siblingTransaction.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID,
+                  transaction: siblingTransaction,
+                  reportAction: siblingParentReportAction,
+                  report: siblingParentReport ?? undefined,
+              }
+            : undefined;
+
+        // Money sent with Pay someone has no creation action, and the shared resolver opens its report instead. Once that
+        // report is moved to a workspace it shows the money as a table row, so step onto the pay action's thread.
+        const siblingExpense = descriptor ?? liveSiblingExpense;
+        const movedSentMoneyThreadReportID = !siblingParentReportAction && siblingExpense ? getMovedSentMoneyThreadReportID(siblingExpense) : undefined;
+        if (movedSentMoneyThreadReportID) {
+            return movedSentMoneyThreadReportID;
+        }
+
         // Resolve the descriptor's sibling lazily here so we only ever create a thread for the expense the user
         // actually navigates to, then let OpenReport hydrate it on arrival.
         if (descriptor) {
@@ -347,22 +364,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             return threadReportID;
         }
 
-        if (!siblingTransaction) {
+        if (!liveSiblingExpense) {
             return undefined;
         }
 
         // No thread yet. The shared resolver creates one, including for an unreported (self-DM) expense, whose IOU
         // action lives in the self-DM rather than under report "0". Those used to fall through with no target at
         // all and dump the user in their self-DM.
-        return getReportIDToOpenForExpense(
-            {
-                reportID: siblingTransaction.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID,
-                transaction: siblingTransaction,
-                reportAction: siblingParentReportAction,
-                report: siblingParentReport ?? undefined,
-            },
-            resolveContext,
-        );
+        return getReportIDToOpenForExpense(liveSiblingExpense, resolveContext);
     };
 
     /**
@@ -398,7 +407,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     };
 
     const navigateToSibling = (
-        e: GestureResponderEvent | KeyboardEvent | undefined,
+        e: PressEvent | undefined,
         siblingTransactionID: string | undefined,
         siblingTransaction: OnyxTypes.Transaction | undefined,
         siblingParentReportAction: OnyxTypes.ReportAction | undefined,
@@ -435,13 +444,17 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
 
         markReportRHPWidth(targetReportID, 'wide');
         // Wait for the next frame to ensure Onyx has processed any optimistic thread data before navigating
-        requestAnimationFrame(() => startTransition(() => Navigation.setParams({reportID: targetReportID, reportActionID: undefined, anchorTransactionID: siblingTransactionID, backTo})));
+        requestAnimationFrame(() =>
+            startTransition(() =>
+                Navigation.setParams({reportID: targetReportID, reportActionID: undefined, transactionThreadReportID: undefined, anchorTransactionID: siblingTransactionID, backTo}),
+            ),
+        );
     };
 
-    const onNext = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+    const onNext = (e: PressEvent | undefined) =>
         navigateToSibling(e, nextTransactionID, nextTransaction, nextParentReportAction, nextTransactionParentReport, nextThreadReport, hasNextParentReportActions);
 
-    const onPrevious = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+    const onPrevious = (e: PressEvent | undefined) =>
         navigateToSibling(e, prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, prevThreadReport, hasPrevParentReportActions);
 
     // Replays a staged press once its parent report's actions arrive, but only if the user is still where they pressed -

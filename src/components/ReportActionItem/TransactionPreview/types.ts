@@ -1,7 +1,8 @@
 import type {Policy, Report, ReportAction, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {DimensionValue, GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {DimensionValue, StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 type TransactionPreviewStyleType = {
@@ -15,7 +16,7 @@ type TransactionPreviewProps = {
 
     chatReport: OnyxEntry<Report>;
     reportID: string | undefined;
-    onPreviewPressed?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPreviewPressed?: (event?: PressEvent) => void;
 
     /** All the data of the action, used for showing context menu */
     action: OnyxEntry<ReportAction>;
