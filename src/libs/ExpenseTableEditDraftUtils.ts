@@ -16,6 +16,11 @@ function normalizeMerchantOrDescription(value: string, isDescription: boolean | 
     return isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim();
 }
 
+/** Inline edit and table edit mode must agree on whether a value changed */
+function isSameMerchantOrDescription(value: string, originalValue: string, isDescription: boolean | undefined) {
+    return normalizeMerchantOrDescription(value, isDescription) === normalizeMerchantOrDescription(originalValue, isDescription);
+}
+
 /** The error for a cleaned-up value, or `undefined` when it can be saved. Edit mode never clears a merchant, so an empty one has no error and is reverted instead. */
 function getMerchantOrDescriptionDraftError(translate: LocalizedTranslate, value: string, isDescription: boolean | undefined) {
     return isDescription ? getInlineDescriptionErrorMessage(translate, value) : getInlineMerchantErrorMessage(translate, value, true);
@@ -54,4 +59,4 @@ function getExpenseTableEditChangesError(translate: LocalizedTranslate, changesB
     return undefined;
 }
 
-export {getExpenseTableEditChanges, getExpenseTableEditChangesError, getMerchantOrDescriptionDraftError, normalizeMerchantOrDescription};
+export {getExpenseTableEditChanges, getExpenseTableEditChangesError, getMerchantOrDescriptionDraftError, isSameMerchantOrDescription, normalizeMerchantOrDescription};
