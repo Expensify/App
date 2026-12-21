@@ -21,4 +21,4 @@
 
 - Upstream PR/issue: https://github.com/software-mansion/react-freeze/issues/44, same change as https://github.com/software-mansion/react-freeze/pull/46 (open). Remove this patch when a react-freeze release includes it.
 - E/App issue: https://github.com/Expensify/App/issues/110814
-- PR introducing patch: TBD
+- PR introducing patch: https://github.com/Expensify/App/pull/110818
