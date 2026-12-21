@@ -13,7 +13,7 @@
 #import <React_RCTAppDelegate/React_RCTAppDelegate-umbrella.h>
 #endif
 
-#import "RCTBootSplash.h"
+#import <ExpensifyBootSplash/RCTBootSplash.h>
 #import "SentryNativeSDKManager.h"
 #import <HardwareShortcuts.h>
 #import <BackgroundTasks/BackgroundTasks.h>
