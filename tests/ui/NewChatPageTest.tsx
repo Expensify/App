@@ -7,6 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import Navigation from '@libs/Navigation/Navigation';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import NewChatPage from '@pages/NewChatPage';
 
@@ -86,6 +87,38 @@ describe('NewChatPage', () => {
             await Onyx.clear();
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        {scenario: 'navigation finishes early', starts: true, finishes: true},
+        {scenario: 'navigation never starts', starts: false, finishes: false},
+        {scenario: 'navigation starts but never finishes', starts: true, finishes: false},
+    ])('shows cached contacts by the fallback deadline when $scenario', async ({starts, finishes}) => {
+        // Given cached contacts that can be displayed without a network request
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
+        });
+        jest.useFakeTimers();
+        render(<NewChatPage />, {wrapper});
+        const transition = starts ? TransitionTracker.startTransition('navigation') : undefined;
+        try {
+            await advanceTimers(finishes ? CONST.ANIMATED_TRANSITION / 2 : CONST.ANIMATED_TRANSITION - 1);
+            expect(screen.queryAllByText(/^Email /)).toHaveLength(0);
+
+            // When the transition finishes early or the original loading deadline arrives
+            if (transition && finishes) {
+                act(() => TransitionTracker.endTransition(transition));
+            } else {
+                await advanceTimers(1);
+            }
+
+            // Then the user can select a contact without waiting for another timer
+            expect(screen.getAllByText(/^Email /).length).toBeGreaterThan(0);
+        } finally {
+            if (transition) {
+                TransitionTracker.endTransition(transition);
+            }
+        }
     });
 
     it('should not auto-scroll when adding a user to the group selection', async () => {
