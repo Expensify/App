@@ -8,32 +8,20 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getHeaderMessageForNonUserList} from '@libs/OptionsListUtils';
 import type {OptionData} from '@libs/ReportUtils';
-import type {SelectedTagOption} from '@libs/TagsOptionsListUtils';
 import {getTagListSections} from '@libs/TagsOptionsListUtils';
 
 import CONST from '@src/CONST';
-import type {PolicyTag} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import React from 'react';
 
-type TagPickerModel = {
-    tags: Array<PolicyTag | SelectedTagOption>;
-    selectedOptions: SelectedTagOption[];
-    selectedTag: string;
-    recentlyUsedTags: string[];
-    searchInputThreshold: number;
-    shouldOrderListByTagName: boolean;
-    shouldShowGLCode: boolean;
-    shouldShowSearchInput: boolean;
-    hasSearchablePolicyTags: boolean;
-    isLoading: boolean;
-};
+import type {TagPickerModel} from './TagPickerModelContext';
+
+import {useTagPickerModel} from './TagPickerModelContext';
 
 type TagPickerSections = ReturnType<typeof getTagListSections>;
 
 type TagPickerResultsProps = {
-    model: TagPickerModel;
     searchQuery: string;
     onSelectTag: (tag: Partial<OptionData>) => void;
     unfilteredSections?: TagPickerSections;
@@ -49,7 +37,8 @@ function buildTagPickerSections(
     return getTagListSections({searchValue: searchQuery, selectedOptions, tags, recentlyUsedTags, localeCompare, translate, shouldShowGLCode, searchInputThreshold});
 }
 
-function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, shouldAddBottomSafeAreaPadding}: TagPickerResultsProps) {
+function TagPickerResults({searchQuery, onSelectTag, unfilteredSections, shouldAddBottomSafeAreaPadding}: TagPickerResultsProps) {
+    const model = useTagPickerModel();
     const {selectedTag, shouldOrderListByTagName, shouldShowSearchInput, isLoading} = model;
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
@@ -92,4 +81,4 @@ function TagPickerResults({model, searchQuery, onSelectTag, unfilteredSections, 
 
 export default TagPickerResults;
 export {buildTagPickerSections};
-export type {TagPickerModel, TagPickerSections};
+export type {TagPickerSections};

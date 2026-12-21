@@ -4,19 +4,20 @@ import SelectionListWithSections from '@components/SelectionList/SelectionListWi
 import React, {useState} from 'react';
 
 import type {TagPickerProps} from '.';
-import type {TagPickerModel, TagPickerSections} from './TagPickerResults';
+import type {TagPickerSections} from './TagPickerResults';
 
+import {useTagPickerModel} from './TagPickerModelContext';
 import TagPickerResults from './TagPickerResults';
 import TagPickerSearchField from './TagPickerSearchField';
 
 type TagPickerSearchProps = Pick<TagPickerProps, 'onSubmit' | 'shouldAutoFocusSearchInput'> & {
-    model: TagPickerModel;
     shouldAddBottomSafeAreaPadding?: boolean;
     unfilteredSections?: TagPickerSections;
     setRowCountFrozen?: (shouldFreeze: boolean) => void;
 };
 
-function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, shouldAddBottomSafeAreaPadding = false, unfilteredSections, setRowCountFrozen}: TagPickerSearchProps) {
+function TagPickerSearch({shouldAutoFocusSearchInput = false, onSubmit, shouldAddBottomSafeAreaPadding = false, unfilteredSections, setRowCountFrozen}: TagPickerSearchProps) {
+    const {shouldShowSearchInput, isLoading} = useTagPickerModel();
     const [searchQuery, setSearchQuery] = useState('');
     const updateResultsQuery = (query: string) => {
         setSearchQuery(query);
@@ -26,13 +27,12 @@ function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, s
     return (
         <SelectionListWithSections.Root>
             <TagPickerSearchField
-                shouldShowSearchInput={model.shouldShowSearchInput}
-                isLoading={model.isLoading}
+                shouldShowSearchInput={shouldShowSearchInput}
+                isLoading={isLoading}
                 shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
                 onQueryChange={updateResultsQuery}
             />
             <TagPickerResults
-                model={model}
                 searchQuery={searchQuery}
                 onSelectTag={onSubmit}
                 unfilteredSections={unfilteredSections}

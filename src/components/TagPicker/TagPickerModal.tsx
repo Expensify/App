@@ -12,6 +12,7 @@ import CONST from '@src/CONST';
 import React from 'react';
 
 import {getTagPickerModel, useTagPickerData} from '.';
+import TagPickerModelContext from './TagPickerModelContext';
 import {buildTagPickerSections} from './TagPickerResults';
 import TagPickerSearch from './TagPickerSearch';
 
@@ -85,14 +86,15 @@ function TagPickerModal({
             backButtonSentryLabel={CONST.SENTRY_LABEL.TAG_PICKER_MODAL.BACK_BUTTON}
         >
             {model && (
-                <TagPickerSearch
-                    key={searchKey}
-                    model={model}
-                    unfilteredSections={unfilteredSections}
-                    setRowCountFrozen={setRowCountFrozen}
-                    onSubmit={handleTagSelected}
-                    shouldAutoFocusSearchInput
-                />
+                <TagPickerModelContext.Provider value={model}>
+                    <TagPickerSearch
+                        key={searchKey}
+                        unfilteredSections={unfilteredSections}
+                        setRowCountFrozen={setRowCountFrozen}
+                        onSubmit={handleTagSelected}
+                        shouldAutoFocusSearchInput
+                    />
+                </TagPickerModelContext.Provider>
             )}
         </AnchoredSelectionListPopover>
     );

@@ -3,6 +3,7 @@ import {fireEvent, render, renderHook, screen} from '@testing-library/react-nati
 import type PopoverWithMeasuredContentProps from '@components/PopoverWithMeasuredContent/types';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 import TagPickerModal from '@components/TagPicker/TagPickerModal';
+import type * as TagPickerModelContextModule from '@components/TagPicker/TagPickerModelContext';
 import type {TagPickerSearchProps} from '@components/TagPicker/TagPickerSearch';
 
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -51,9 +52,14 @@ jest.mock('@hooks/useLocalize', () => () => ({
 
 // The list itself is covered elsewhere; here only what the modal hands it matters.
 let mockTagPickerProps: TagPickerSearchProps | undefined;
-jest.mock('@components/TagPicker/TagPickerSearch', () => (props: TagPickerSearchProps) => {
-    mockTagPickerProps = props;
-    return null;
+let mockShouldShowSearchInput: boolean | undefined;
+jest.mock('@components/TagPicker/TagPickerSearch', () => {
+    const {useTagPickerModel} = jest.requireActual<typeof TagPickerModelContextModule>('@components/TagPicker/TagPickerModelContext');
+    return function MockTagPickerSearch(props: TagPickerSearchProps) {
+        mockTagPickerProps = props;
+        mockShouldShowSearchInput = useTagPickerModel().shouldShowSearchInput;
+        return null;
+    };
 });
 
 let mockPopoverProps: PopoverWithMeasuredContentProps | undefined;
@@ -77,6 +83,7 @@ describe('TagPickerModal', () => {
     beforeEach(async () => {
         mockPopoverProps = undefined;
         mockTagPickerProps = undefined;
+        mockShouldShowSearchInput = undefined;
         mockIsSmallScreenWidth = true;
         mockIsInLandscapeMode = false;
         mockKeyboardHeight = 0;
@@ -144,7 +151,7 @@ describe('TagPickerModal', () => {
         );
 
         // Then the list shows its search input at that threshold rather than the standard one
-        expect(mockTagPickerProps?.model.shouldShowSearchInput).toBe(true);
+        expect(mockShouldShowSearchInput).toBe(true);
     });
 
     it('fills the screen on a phone in landscape, however short the list', () => {

@@ -9,11 +9,13 @@ import {getTagArrayFromName} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyTag, PolicyTags} from '@src/types/onyx';
+import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import React, {useDeferredValue} from 'react';
 
-import type {TagPickerModel} from './TagPickerResults';
+import type {TagPickerModel} from './TagPickerModelContext';
 
+import TagPickerModelContext from './TagPickerModelContext';
 import TagPickerSearch from './TagPickerSearch';
 
 type TagPickerProps = {
@@ -191,15 +193,23 @@ function getTagPickerModel(
     };
 }
 
-function TagPicker({policyID, tagListName, onSubmit, shouldAutoFocusSearchInput, addBottomSafeAreaPadding: shouldAddBottomSafeAreaPadding, ...options}: TagPickerProps) {
+type TagPickerDataProviderProps = Pick<TagPickerProps, 'policyID' | 'tagListName'> & TagPickerModelOptions & ChildrenProps;
+
+function TagPickerDataProvider({policyID, tagListName, children, ...options}: TagPickerDataProviderProps) {
     const data = useTagPickerData({policyID, tagListName, tagListIndex: options.tagListIndex, additionalTagsToInclude: options.additionalTagsToInclude});
+    const model = getTagPickerModel(data, options);
+    return <TagPickerModelContext.Provider value={model}>{children}</TagPickerModelContext.Provider>;
+}
+
+function TagPicker({onSubmit, shouldAutoFocusSearchInput, addBottomSafeAreaPadding: shouldAddBottomSafeAreaPadding, ...options}: TagPickerProps) {
     return (
-        <TagPickerSearch
-            model={getTagPickerModel(data, options)}
-            onSubmit={onSubmit}
-            shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
-            shouldAddBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
-        />
+        <TagPickerDataProvider {...options}>
+            <TagPickerSearch
+                onSubmit={onSubmit}
+                shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
+                shouldAddBottomSafeAreaPadding={shouldAddBottomSafeAreaPadding}
+            />
+        </TagPickerDataProvider>
     );
 }
 
