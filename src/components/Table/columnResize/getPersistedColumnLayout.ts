@@ -6,7 +6,7 @@ import type {CappedColumnGroup, CappedGroupLayout} from './getCappedColumnGroupW
 import type {ResizableColumnLayout, RowChromeWidths} from './getResizableColumnLayout';
 import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
-import {getCappedGroupLayout, getCappedSlackWidth} from './getCappedColumnGroupWidths';
+import {getCappedGroupLayout} from './getCappedColumnGroupWidths';
 import getFrozenColumnWidths from './getFrozenColumnWidths';
 import getResizableColumnLayout, {getAvailableColumnsWidth} from './getResizableColumnLayout';
 
@@ -116,9 +116,8 @@ function getPersistedColumnLayout({
             if (isGroupColumnResized) {
                 cappedGroupLayout = getCappedGroupLayout(cappedGroupParams);
             } else if (storedTableColumnWidths?.cappedColumnWidths) {
-                // Resizing a column outside the group keeps the widths saved with the held column. The group stays narrower
-                // than its cap asks only as far as it is on screen, so this save can't narrow it.
-                const slackWidth = Math.min(storedTableColumnWidths.cappedSlackWidth ?? 0, getCappedSlackWidth(cappedGroupParams));
+                // A column resized outside the group has a header, so the group's cap stays as it was, and so does what was saved with the held column.
+                const slackWidth = storedTableColumnWidths.cappedSlackWidth ?? 0;
                 cappedGroupLayout = {cappedColumnWidths: storedTableColumnWidths.cappedColumnWidths, ...(slackWidth > 0 ? {cappedSlackWidth: slackWidth} : {})};
             }
 

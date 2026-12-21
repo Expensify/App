@@ -1,4 +1,4 @@
-/** Narrows a capped group of columns, like the pinned ones, so they take no more of an overflowing row than their cap. */
+/** Narrows a capped group of columns, like the pinned ones, so they take no more of the row than their cap. */
 import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
@@ -8,8 +8,8 @@ import getColumnsWidthSum, {getLeftoverWidth} from './getColumnsWidthSum';
 import {isColumnResizable} from './resolveDraggedColumnWidths';
 
 /**
- * Leading columns that together may take only part of the row while it overflows, like pinned columns that would otherwise
- * cover the columns scrolling under them.
+ * Leading columns that together may take only part of the row, like pinned columns that would otherwise cover the columns
+ * scrolling under them.
  */
 type CappedColumnGroup = {
     /**
@@ -18,7 +18,7 @@ type CappedColumnGroup = {
      */
     columnKeys: string[];
 
-    /** Width the group's columns may take together, in px. */
+    /** Width the group's columns may take together, in px, while a headed column follows them. */
     maxWidth: number;
 };
 
@@ -90,10 +90,21 @@ function getRoundedWidths(widths: number[], totalWidth: number): number[] {
     return roundedWidths.map((width, index) => width + (roundedUpIndexes.has(index) ? 1 : 0));
 }
 
-/** Width the group has to give up to its cap: what it takes past the cap, but no more than the row overflows by. Zero or less when it fits. */
+/** Width the group's columns may take together: their cap, or the room the row has when no headed column follows the group. */
+function getGroupMaxWidth(columns: ResizableColumn[], columnWidths: Record<string, number>, cappedColumnGroup: CappedColumnGroup, availableColumnsWidth: number): number {
+    const outsideColumns = columns.filter((column) => !cappedColumnGroup.columnKeys.includes(column.key));
+    if (outsideColumns.some((column) => !!column.label)) {
+        return cappedColumnGroup.maxWidth;
+    }
+
+    // With no headed column after the group, its own last column would fill the room the cap frees, so the group gets the
+    // room the row has instead.
+    return Math.max(cappedColumnGroup.maxWidth, getLeftoverWidth(outsideColumns, columnWidths, availableColumnsWidth));
+}
+
+/** Width the group has to give up to take no more than it may. Zero or less when it fits. */
 function getGroupExcessWidth(columns: ResizableColumn[], columnWidths: Record<string, number>, cappedColumnGroup: CappedColumnGroup, availableColumnsWidth: number): number {
-    const overflowWidth = getColumnsWidthSum(columns, columnWidths) - availableColumnsWidth;
-    return Math.min(getColumnsWidthSum(getGroupColumns(columns, cappedColumnGroup), columnWidths) - cappedColumnGroup.maxWidth, overflowWidth);
+    return getColumnsWidthSum(getGroupColumns(columns, cappedColumnGroup), columnWidths) - getGroupMaxWidth(columns, columnWidths, cappedColumnGroup, availableColumnsWidth);
 }
 
 /**
@@ -139,7 +150,7 @@ type GetCappedColumnGroupWidthsParams = CappedGroupLayout & {
 };
 
 /**
- * Narrows the group's resizable columns to their cap, by no more than the row overflows, each no further than its floor.
+ * Narrows the group's resizable columns to their cap, each no further than its floor.
  * Without a held column they narrow together. With one, the columns after it narrow first, then the ones before it, and
  * the held column last. They pass through the widths saved with the held column, so the table paints those again at the
  * width it was saved at, and no column narrows while the table widens.
@@ -305,27 +316,25 @@ function getDraggedGroupColumnWidths({
     }, 0);
     const startWidth = startWidths[columnKey] ?? 0;
 
-    // A group already past the cap keeps its width, so nothing jumps narrower when the drag starts. It can also take the
-    // room the row has left, because the cap only applies while the row overflows.
-    const leftoverWidth = getLeftoverWidth(columns, startWidths, availableColumnsWidth);
-    const maxGroupWidth = Math.max(cappedColumnGroup.maxWidth, getColumnsWidthSum(groupColumns, startWidths) + leftoverWidth);
-    const cappedWidth = Math.min(width, maxGroupWidth - getColumnsWidthSum(earlierColumns, startWidths) - laterFloorsWidth);
+    // A group already past its cap, with its columns at their floors, keeps its width, so nothing jumps narrower when the drag starts.
+    const groupWidthLimit = Math.max(getGroupMaxWidth(columns, startWidths, cappedColumnGroup, availableColumnsWidth), getColumnsWidthSum(groupColumns, startWidths));
+    const cappedWidth = Math.min(width, groupWidthLimit - getColumnsWidthSum(earlierColumns, startWidths) - laterFloorsWidth);
 
     // The painted widths already gave up what the cap asked before the drag, so only what the drag adds is taken.
     const startExcessWidth = Math.max(getGroupExcessWidth(columns, startWidths, cappedColumnGroup, availableColumnsWidth), 0);
     const addedExcessWidth = getGroupExcessWidth(columns, {...startWidths, [columnKey]: cappedWidth}, cappedColumnGroup, availableColumnsWidth) - startExcessWidth;
-    const laterDeficitWidths = resizableLaterColumns.map((column) => Math.max((uncappedWidths[column.key] ?? 0) - (startWidths[column.key] ?? 0), 0));
-    const laterDeficitWidth = getTotalWidth(laterDeficitWidths);
-    const regainedWidth = Math.min(Math.max(startWidth - cappedWidth, 0), laterDeficitWidth);
 
     if (addedExcessWidth > 0) {
         return {...getNarrowedColumnWidths(resizableLaterColumns, startWidths, addedExcessWidth), [columnKey]: cappedWidth};
     }
 
     // Each column gets back a share in proportion to what it is short of its uncapped width.
+    const laterDeficitWidths = resizableLaterColumns.map((column) => Math.max((uncappedWidths[column.key] ?? 0) - (startWidths[column.key] ?? 0), 0));
+    const regainedWidth = Math.min(Math.max(startWidth - cappedWidth, 0), getTotalWidth(laterDeficitWidths));
+
     return {...getColumnWidthsChangedBy(resizableLaterColumns, startWidths, laterDeficitWidths, regainedWidth), [columnKey]: cappedWidth};
 }
 
 export default getCappedColumnGroupWidths;
-export {getCappedGroupLayout, getCappedSlackWidth, getDraggedGroupColumnWidths};
+export {getCappedGroupLayout, getDraggedGroupColumnWidths};
 export type {CappedColumnGroup, CappedGroupLayout};

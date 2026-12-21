@@ -369,7 +369,7 @@ describe('getFreshColumnWidths', () => {
 });
 
 describe('getResizableColumnLayout with a capped column group', () => {
-    it('narrows the group by one factor to its cap while the row overflows, leaving the other columns as they are', () => {
+    it('narrows the group by one factor to its cap, leaving the other columns as they are', () => {
         // Given a 600px table whose two leading columns, 300px and 100px, may take only 300px together
         const columns = [column('a'), column('b'), column('c'), column('d')];
         const widths = {a: 300, b: 100, c: 300, d: 300};
@@ -389,8 +389,8 @@ describe('getResizableColumnLayout with a capped column group', () => {
         expect(resolvedColumnWidths).toEqual({a: 225, b: 75, c: 300, d: 300});
     });
 
-    it('narrows the group only by what overflows, so a table that barely scrolls just stops scrolling', () => {
-        // Given the same columns in a 950px table, which they overflow by only 50px
+    it('narrows the group to its cap even when the table has room for every column, and gives that room to the last column', () => {
+        // Given the same columns in a 1200px table, which has 200px more than they need
         const columns = [column('a'), column('b'), column('c'), column('d')];
         const widths = {a: 300, b: 100, c: 300, d: 300};
 
@@ -400,13 +400,14 @@ describe('getResizableColumnLayout with a capped column group', () => {
             resolvedColumnWidths: widths,
             freshColumnWidths: widths,
             resizedColumnKeys: [],
-            tableWidth: 950,
+            tableWidth: 1200,
             rowChromeWidths,
             cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
         });
 
-        // Then the group gives up exactly those 50px in whole px, so the columns after it keep their widths
-        expect(resolvedColumnWidths).toEqual({a: 263, b: 87, c: 300, d: 300});
+        // Then the group still takes only its 300px, so the columns after it always get the rest of the table, and the last
+        // one fills the 300px the row has left
+        expect(resolvedColumnWidths).toEqual({a: 225, b: 75, c: 300, d: 600});
     });
 
     it('holds a column at its floor and narrows the rest of the group further instead', () => {
