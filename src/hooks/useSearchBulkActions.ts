@@ -493,7 +493,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
     const [csvExportLayouts] = useOnyx(ONYXKEYS.NVP_CSV_EXPORT_LAYOUTS);
-    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -838,12 +837,13 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
     const {exportExpensifyCardStatementPDF, exportExpensifyCardSettlementsCSV} = useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelection});
     const firstTransactionID = selectedTransactionsKeys.at(0);
-    const firstTransaction =
-        (firstTransactionID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined) ??
-        (firstTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined);
+    const firstTransaction = firstTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined;
     const [firstTransactionFetchedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`);
     const isFirstTransactionUnreported = firstTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
-    const firstTransactionReport = firstTransactionFetchedReport ?? (isFirstTransactionUnreported ? selfDMReport : undefined);
+    const firstTransactionReport =
+        firstTransactionFetchedReport ??
+        currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`] ??
+        (isFirstTransactionUnreported ? selfDMReport : undefined);
     const [firstTransactionPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${firstTransactionReport?.policyID}`);
     const splitEffectivePolicy = useSplitEffectivePolicy(firstTransactionReport, undefined, firstTransaction);
     const personalPolicy = usePersonalPolicy();
@@ -3562,25 +3562,16 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         );
 
         const isSplittable = !!firstTransactionMeta?.canSplit;
-        const isAlreadySplit = !!firstTransactionMeta?.hasBeenSplit;
-
-        const canSplitTransaction = selectedTransactionsKeys.length === 1 && !isAlreadySplit && isSplittable;
+        const canSplitTransaction = selectedTransactionsKeys.length === 1 && isSplittable;
         const firstOriginalTransactionID = firstTransaction?.comment?.originalTransactionID;
-        const firstOnyxOriginalTransaction = firstOriginalTransactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined;
-        const firstOriginalTransaction =
-            (firstOriginalTransactionID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined) ??
-            firstOnyxOriginalTransaction ??
-            (firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined);
+        const firstOriginalTransaction = firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined;
         const {isExpenseSplit: isFirstTransactionExpenseSplit, originalTransaction: firstSourceTransaction} = getOriginalTransactionWithSplitInfo(firstTransaction, firstOriginalTransaction);
         const isFirstTransactionPerDiemSplit = selectedTransactionsKeys.length === 1 && isFirstTransactionExpenseSplit && isPerDiemRequest(firstSourceTransaction);
-        const {isExpenseSplit: isFirstTransactionOnyxExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, firstOnyxOriginalTransaction);
-        // The initializer reads live Onyx children, so search-only splits would open a new split instead of editing the existing ones.
-        const canEditPerDiemSplits =
-            isSplittable && isFirstTransactionPerDiemSplit && isFirstTransactionOnyxExpenseSplit && getChildTransactions(transactions, firstOriginalTransactionID).length > 1;
+        const shouldShowSplitIndicator = canSplitTransaction && isFirstTransactionExpenseSplit && getChildTransactions(allTransactions, firstOriginalTransactionID).length > 1;
 
-        if (canSplitTransaction || canEditPerDiemSplits) {
+        if (canSplitTransaction) {
             options.push({
-                text: canEditPerDiemSplits ? translate('iou.editSplits') : translate('iou.split'),
+                text: shouldShowSplitIndicator ? translate('iou.editSplits') : translate('iou.split'),
                 icon: expensifyIcons.ArrowSplit,
                 value: CONST.SEARCH.BULK_ACTION_TYPES.SPLIT,
                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_SPLIT,
@@ -3594,6 +3585,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         personalPolicy?.outputCurrency,
                         getCurrencyDecimals,
                         getCurrencySymbol,
+                        {transactions: allTransactions},
                     );
                 },
             });
@@ -3737,7 +3729,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         getCurrencySymbol,
         amountOwed,
         allTransactions,
-        transactions,
         isBetaEnabled,
         defaultExpensePolicy,
         expensifyCardStatementSelection,

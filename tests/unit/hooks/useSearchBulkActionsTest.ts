@@ -396,7 +396,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
         await Onyx.clear();
     });
 
-    describe('per diem split actions', () => {
+    describe('split actions', () => {
         const originalTransaction: Transaction = {
             transactionID: 'original',
             reportID: CONST.REPORT.SPLIT_REPORT_ID,
@@ -436,20 +436,22 @@ describe('useSearchBulkActions - CSV export flow', () => {
             act(() => result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.onSelected?.());
 
             // Then the existing split initializer receives the selected child, and Delete stays hidden.
-            expect(initSplitExpense).toHaveBeenCalledWith(childTransactions.at(0), undefined, undefined, undefined, undefined, undefined, expect.any(Function), expect.any(Function));
+            expect(initSplitExpense).toHaveBeenCalledWith(childTransactions.at(0), undefined, undefined, undefined, undefined, undefined, expect.any(Function), expect.any(Function), {
+                transactions: mockCurrentSearchResults?.data,
+            });
             expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
         });
 
-        it.each([0, 1])('hides Edit splits with only %s children in Onyx despite a complete search snapshot', async (cachedChildCount) => {
-            // Given all three children in search, but too few in Onyx for the initializer's existing-split branch.
+        it.each([0, 1])('offers Edit splits with only %s children in Onyx and a complete search snapshot', async (cachedChildCount) => {
+            // Given all three children in search, with an empty or partially populated live collection.
             await Promise.all(childTransactions.slice(0, cachedChildCount).map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
 
             // When the menu is built from the search selection.
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
             await waitForBatchedUpdates();
 
-            // Then neither Split nor Edit splits is offered for the existing split.
-            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+            // Then search-only siblings are available for editing rather than hiding the action.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
         });
 
         it('updates Edit splits availability when live children load and are pending deletion', async () => {
@@ -457,14 +459,14 @@ describe('useSearchBulkActions - CSV export flow', () => {
             mockCurrentSearchResults = {data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}child1`]: childTransactions.at(0)}};
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
             await waitForBatchedUpdates();
-            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.split');
 
             // When two live children load, without changing the search snapshot.
             await act(async () => {
                 await Promise.all(childTransactions.slice(0, 2).map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
             });
 
-            // Then Edit splits appears, but disappears again if the only sibling is pending deletion.
+            // Then Edit splits appears, but returns to Split if the only sibling is pending deletion.
             await waitFor(() => {
                 expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
             });
@@ -472,26 +474,17 @@ describe('useSearchBulkActions - CSV export flow', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}child2`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
             });
             await waitFor(() => {
-                expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+                expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.split');
             });
         });
 
-        it.each(['no split permission', 'multiple selections', 'non per diem split', 'bill split in Onyx'])('does not enable Edit splits for %s', async (scenario) => {
+        it.each(['no split permission', 'multiple selections'])('does not enable splitting for %s', async (scenario) => {
             // Given cached children but a selection outside the eligible single per diem split case.
             await Promise.all(childTransactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
             if (scenario === 'no split permission') {
                 mockSelectedTransactions = {child1: makeSelectedTransaction({hasBeenSplit: true, canSplit: false})};
             } else if (scenario === 'multiple selections') {
                 mockSelectedTransactions.child2 = makeSelectedTransaction({hasBeenSplit: true, canSplit: true});
-            } else if (scenario === 'non per diem split') {
-                mockCurrentSearchResults = {
-                    data: {
-                        ...mockCurrentSearchResults?.data,
-                        [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: {...originalTransaction, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL},
-                    },
-                };
-            } else {
-                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}original`, {...originalTransaction, comment: {splits: []}});
             }
 
             // When the bulk action menu is built.
@@ -500,6 +493,34 @@ describe('useSearchBulkActions - CSV export flow', () => {
 
             // Then the new Edit splits path does not bypass existing selection and split restrictions.
             expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+        });
+
+        it.each([CONST.IOU.REQUEST_TYPE.MANUAL, CONST.IOU.REQUEST_TYPE.DISTANCE])('offers Edit splits for a %s expense split', async (iouRequestType) => {
+            // Given an eligible split whose original and siblings exist only in search.
+            mockCurrentSearchResults = {
+                data: Object.fromEntries(
+                    [originalTransaction, ...childTransactions].map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, {...transaction, iouRequestType}]),
+                ),
+            };
+
+            // When Spend builds the single-selection menu.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then editing existing splits is not restricted to per diem expenses.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
+        });
+
+        it('uses live original classification rather than a stale search original', async () => {
+            // Given a search expense split whose live original identifies a bill split.
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}original`, {...originalTransaction, comment: {splits: []}});
+
+            // When the menu resolves the original transaction.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then the label matches the initializer's live classification rather than promising Edit splits.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.split');
         });
 
         it('keeps Split for an eligible unsplit expense', () => {

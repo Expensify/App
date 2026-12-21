@@ -140,8 +140,9 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transaction?.comment?.originalTransactionID)}`];
 
     const report = useReportOrReportDraft(reportID);
-    const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
+    const parentReport =
+        allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`] ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReport?.parentReportID}`];
     const [currentReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.ownerAccountID));
     const [currentReportManagerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.managerID));
     const currentReportSubmittedAndForwardedActions = useSubmittedAndForwardedReportActions(currentReport?.reportID);
@@ -190,7 +191,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         splitExpenses: splitExpensesList ?? [],
         allTransactions,
         allReports,
-        fallbackReport: report,
+        fallbackReport: currentReport,
         searchResultsData: currentSearchResults?.data,
         originalTransaction,
         currentUserLogin: login ?? '',
@@ -248,7 +249,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         (isExpenseUnreported && (!effectivePolicy || hasEnabledOptions(policyCategories ?? {})));
 
     const isSplitAvailable =
-        report &&
+        currentReport &&
         transaction &&
         isSplitAction({
             report: currentReport,
@@ -392,7 +393,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                         return;
                     }
 
-                    initDraftSplitExpenseDataForEdit(originalTransactionDraft, splitExpenseTransactionID, reportID, CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID);
+                    initDraftSplitExpenseDataForEdit(originalTransactionDraft, splitExpenseTransactionID, reportID, CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID, transaction);
                     Navigation.navigate(
                         createDynamicRoute(
                             DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.getRoute(

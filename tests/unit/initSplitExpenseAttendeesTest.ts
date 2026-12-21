@@ -5,16 +5,20 @@ import {renderHook} from '@testing-library/react-native';
 
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 
+import useAllTransactions from '@hooks/useAllTransactions';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 
+import {initDraftSplitExpenseDataForEdit} from '@libs/actions/IOU/SplitExpenseItems';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import initSplitExpense from '@libs/actions/SplitExpenses';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Attendee} from '@src/types/onyx/IOU';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
@@ -54,6 +58,11 @@ jest.mock('@react-navigation/native');
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn(() => false));
 
+let mockSearchResultsData: SearchResultDataType | undefined;
+jest.mock('@components/Search/SearchContext', () => ({
+    useSearchResultsContext: () => ({currentSearchResults: {data: mockSearchResultsData}}),
+}));
+
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
 
@@ -68,6 +77,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+    mockSearchResultsData = undefined;
     jest.clearAllTimers();
     await Onyx.clear();
     Onyx.init({
@@ -92,6 +102,101 @@ afterEach(() => {
 });
 
 describe('initSplitExpense', () => {
+    it.each([0, 1, 3])('initializes existing splits with %s live children and the remaining transactions in search', async (liveChildCount) => {
+        // Given a fresh or partially cached device with the original and all siblings in the search snapshot.
+        const original: Transaction = {
+            transactionID: 'search-original',
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            amount: -300,
+            currency: CONST.CURRENCY.EUR,
+            created: '2026-12-01',
+            merchant: 'Lunch',
+        };
+        const children = [1, 2, 3].map((id): Transaction => ({
+            ...original,
+            transactionID: `search-child${id}`,
+            reportID: 'search-report',
+            amount: -100,
+            comment: {originalTransactionID: original.transactionID, source: CONST.IOU.TYPE.SPLIT},
+        }));
+        mockSearchResultsData = {};
+        for (const transaction of [original, ...children]) {
+            mockSearchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = transaction;
+        }
+        await Promise.all(children.slice(0, liveChildCount).map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
+        const {result, unmount} = renderHook(useAllTransactions);
+        await waitForBatchedUpdates();
+
+        // When Spend passes its search-aware collection to the real initializer.
+        initSplitExpense(children.at(0), undefined, undefined, undefined, undefined, undefined, currencyListActions.getCurrencyDecimals, currencyListActions.getCurrencySymbol, {
+            transactions: result.current,
+        });
+        await waitForBatchedUpdates();
+
+        // Then editing retains all sibling IDs and the original amount instead of creating a new two-way split.
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${original.transactionID}`);
+        expect(draft?.amount).toBe(300);
+        expect(draft?.comment?.splitExpenses?.map((split) => split.transactionID)).toEqual(children.map((child) => child.transactionID));
+        expect(draft?.comment?.splitExpensesTotal).toBe(300);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}search-child1`)).toBeFalsy();
+        expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining(original.transactionID));
+
+        // When an existing split is opened in the detail editor without its original in live Onyx.
+        initDraftSplitExpenseDataForEdit(draft, 'search-child1', 'search-report', undefined, original);
+        await waitForBatchedUpdates();
+
+        // Then its currency and amount are preserved instead of silently defaulting to USD.
+        const editDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
+        expect(editDraft?.currency).toBe(CONST.CURRENCY.EUR);
+        expect(editDraft?.amount).toBe(100);
+        unmount();
+    });
+
+    it('prefers live originals and siblings and excludes pending deletion from a stale search snapshot', async () => {
+        // Given a stale search snapshot plus live edits and a sibling pending deletion.
+        const original: Transaction = {
+            transactionID: 'live-original',
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            amount: -300,
+            currency: CONST.CURRENCY.USD,
+            created: '2026-12-01',
+            merchant: 'Lunch',
+        };
+        const children = [1, 2, 3].map((id): Transaction => ({
+            ...original,
+            transactionID: `live-child${id}`,
+            reportID: 'live-report',
+            amount: -100,
+            comment: {originalTransactionID: original.transactionID, source: CONST.IOU.TYPE.SPLIT},
+        }));
+        mockSearchResultsData = {};
+        for (const transaction of [original, ...children]) {
+            mockSearchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = transaction;
+        }
+        await Promise.all([
+            Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${original.transactionID}`, {...original, amount: -250}),
+            Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}live-child2`, {...children.at(1), amount: -150}),
+            Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}live-child3`, {...children.at(2), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+        ]);
+        const {result, unmount} = renderHook(useAllTransactions);
+        await waitForBatchedUpdates();
+
+        // When the initializer consumes the same merged collection as the split overview.
+        initSplitExpense(children.at(0), undefined, undefined, undefined, undefined, undefined, currencyListActions.getCurrencyDecimals, currencyListActions.getCurrencySymbol, {
+            transactions: result.current,
+        });
+        await waitForBatchedUpdates();
+
+        // Then live amounts win and the snapshot does not restore the pending-deleted sibling.
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${original.transactionID}`);
+        expect(draft?.amount).toBe(250);
+        expect(draft?.comment?.splitExpenses?.map((split) => [split.transactionID, split.amount])).toEqual([
+            ['live-child1', 100],
+            ['live-child2', 150],
+        ]);
+        unmount();
+    });
+
     describe.each([false, true])('attendee preservation with resplit=%s', (isResplit) => {
         const attendeeScenarios = [
             {
