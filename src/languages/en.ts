@@ -13990,6 +13990,7 @@ const translations = {
             exploreAllPlans: 'Explore all plans',
             customPricing: 'Custom pricing',
             asLowAs: (price: string) => `as low as ${price} per active member/month`,
+            asLowAsPerMemberMonth: (price: string) => `as low as ${price}/member/month`,
             pricePerMemberMonth: (price: string) => `${price} per member/month`,
             pricePerMemberPerMonth: (price: string) => `${price} per member per month`,
             perMemberMonth: 'per member/month',

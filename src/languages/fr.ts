@@ -13577,6 +13577,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             exploreAllPlans: 'Découvrir toutes les offres',
             customPricing: 'Tarification personnalisée',
             asLowAs: (price: string) => `à partir de ${price} par membre actif/mois`,
+            asLowAsPerMemberMonth: (price: string) => `à partir de ${price}/membre/mois`,
             pricePerMemberMonth: (price: string) => `${price} par membre/mois`,
             pricePerMemberPerMonth: (price: string) => `${price} par membre et par mois`,
             perMemberMonth: 'par membre/mois',
