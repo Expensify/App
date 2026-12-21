@@ -16,6 +16,8 @@ type CaptureReceiptOptions = {
     transformImage?: TransformImage;
 };
 
+type ShouldTakePhoto = (options: Pick<CaptureReceiptOptions, 'flash' | 'hasFlash' | 'isInLandscapeMode' | 'isTorchOn'>) => boolean;
+
 type CaptureReceipt = (camera: CameraRef, photoOutput: CameraPhotoOutput, options: CaptureReceiptOptions) => Promise<CapturedPhoto>;
 
-export type {CaptureReceipt, CaptureReceiptOptions};
+export type {CaptureReceipt, ShouldTakePhoto};
