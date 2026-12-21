@@ -120,7 +120,6 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
     const isSupportalSession = useIsSupportalSession();
     const personalDetails = usePersonalDetails();
     const sortedReportActionsData = useSortedReportActionsData();
-    const sortedActions = sortedReportActionsData?.sortedActions;
     const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;
     const lastActions = sortedReportActionsData?.lastActions;
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -300,7 +299,6 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 privateIsArchived: contextualReportNVP,
                 rules,
                 policy: contextualReportPolicy,
-                sortedActions,
                 transactionThreadIDs,
                 lastActions,
                 currentUserAccountID,

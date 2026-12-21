@@ -168,7 +168,7 @@ type BuildOptionListConfig = {
 
 /** Builds the list as useFilteredOptions does, keeping whatever search cached from earlier builds. */
 function buildOptionList(sourceFixture: SearchFixture, {isSearching, maxRecentReports, deferContactsUntilSearch, includeP2P = true}: BuildOptionListConfig): OptionList {
-    const {sortedActions, lastActions, transactionThreadIDs} = sourceFixture.derived.sortedReportActions;
+    const {lastActions, transactionThreadIDs} = sourceFixture.derived.sortedReportActions;
     return createFilteredOptionList(
         sourceFixture.personalDetails,
         sourceFixture.reports,
@@ -193,7 +193,6 @@ function buildOptionList(sourceFixture: SearchFixture, {isSearching, maxRecentRe
         undefined,
         undefined,
         false,
-        sortedActions,
     );
 }
 
