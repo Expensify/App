@@ -4,6 +4,8 @@ import SelectionList from '@components/SelectionList';
 import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
+
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -32,6 +34,7 @@ jest.mock('@components/ErrorMessageRow', () => jest.fn(() => null));
 jest.mock('@hooks/useOnyx', () => jest.fn(() => [undefined]));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () => ({})})));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+jest.mock('@hooks/useShouldFooterBeInsideList', () => jest.fn(() => false));
 
 type MockSelectorItem = {value: string; keyForList: string; isSelected?: boolean; text?: string};
 
@@ -41,6 +44,7 @@ type MockSelectionListProps = {
     shouldScrollToFocusedIndexOnMount?: boolean;
     shouldUpdateFocusedIndex?: boolean;
     disableMaintainingScrollPosition?: boolean;
+    shouldFooterBeInsideList?: boolean;
 };
 
 /** Build `count` options; the option at `selectedIndex` is the pre-selected one. */
@@ -97,5 +101,38 @@ describe('SelectionScreen searchable list props', () => {
         expect(props?.data.at(0)?.keyForList).toBe('k01');
         expect(props?.shouldScrollToFocusedIndexOnMount).toBe(true);
         expect(props?.disableMaintainingScrollPosition).toBe(false);
+    });
+});
+
+describe('SelectionScreen footer placement', () => {
+    const mockedSelectionList = jest.mocked(SelectionList);
+    const mockedShouldFooterBeInsideList = jest.mocked(useShouldFooterBeInsideList);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- narrows the props captured from the mocked SelectionList in this test
+    const getListProps = () => mockedSelectionList.mock.lastCall?.[0] as MockSelectionListProps | undefined;
+
+    beforeEach(() => {
+        mockedSelectionList.mockClear();
+    });
+
+    it('moves the footer into the list in landscape with the keyboard open', () => {
+        // Given a searchable list in landscape with the keyboard open, where a fixed footer leaves no room for rows
+        mockedShouldFooterBeInsideList.mockReturnValue(true);
+
+        // When the screen renders
+        render(screenElement(buildData(13, 6), {withSearch: true}));
+
+        // Then the footer scrolls with the rows instead of staying fixed at the bottom
+        expect(getListProps()?.shouldFooterBeInsideList).toBe(true);
+    });
+
+    it('keeps the footer fixed at the bottom otherwise', () => {
+        // Given portrait, or no keyboard
+        mockedShouldFooterBeInsideList.mockReturnValue(false);
+
+        // When the screen renders
+        render(screenElement(buildData(13, 6), {withSearch: true}));
+
+        // Then the footer stays fixed at the bottom
+        expect(getListProps()?.shouldFooterBeInsideList).toBe(false);
     });
 });
