@@ -9,6 +9,7 @@ import {markHadTabNavigation} from '@libs/hadTabNavigation';
 import {isNumeric} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ForwardedRef} from 'react';
 import type {FocusEvent, TextInputKeyPressEvent} from 'react-native';
@@ -353,7 +354,7 @@ function ValidateCodeInput({
             return;
         }
 
-        const handleTabKeyDown = (event: globalThis.KeyboardEvent) => {
+        const handleTabKeyDown = (event: WebKeyboardEvent) => {
             if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !inputRef.current) {
                 return;
             }

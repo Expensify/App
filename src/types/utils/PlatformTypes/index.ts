@@ -9,4 +9,7 @@ type PressEvent = GestureResponderEvent | KeyboardEvent;
 /** The event a keyboard shortcut callback receives. */
 type KeyboardShortcutEvent = KeyboardEvent;
 
-export type {KeyboardShortcutEvent, PressEvent, WebElement};
+/** The event a DOM keyboard listener receives, from `document`, `window` or `addKeyDownPressListener`. */
+type WebKeyboardEvent = KeyboardEvent;
+
+export type {KeyboardShortcutEvent, PressEvent, WebElement, WebKeyboardEvent};

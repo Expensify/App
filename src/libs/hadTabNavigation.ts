@@ -1,3 +1,5 @@
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
+
 import {isTextFieldElement} from './FormElementUtils';
 
 /** True when the user is keyboard-navigating; false when typing or using a mouse. Only Tab sets true; printable/typing keys clear it. */
@@ -13,7 +15,7 @@ function setup(): void {
         return;
     }
 
-    const keydownHandler = (e: KeyboardEvent) => {
+    const keydownHandler = (e: WebKeyboardEvent) => {
         // Autofill/password-manager synthetic events can omit `key` — guard before .length access.
         if (typeof e.key !== 'string') {
             return;

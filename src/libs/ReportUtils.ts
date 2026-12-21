@@ -72,6 +72,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import type {EmptyObject} from '@src/types/utils/EmptyObject';
 import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ColorValue} from 'react-native';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
@@ -13754,7 +13755,7 @@ function hasSmartscanError(
     return !!getReportActionWithSmartscanError(reportActions, report, allTransactions, currentUserAccountID, reports);
 }
 
-function shouldAutoFocusOnKeyPress(event: KeyboardEvent): boolean {
+function shouldAutoFocusOnKeyPress(event: WebKeyboardEvent): boolean {
     if (event.key.length > 1) {
         return false;
     }
