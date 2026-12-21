@@ -17,7 +17,7 @@ import React, {createContext, useContext, useEffect, useLayoutEffect, useRef, us
 // eslint-disable-next-line no-restricted-imports
 import {Animated, Dimensions} from 'react-native';
 
-import type {RHPWidth, RHPWidthHint, WideRHPActionsContextType, WideRHPStateContextType} from './types';
+import type {GetRHPRouteWidth, RHPWidth, RHPWidthHint, SubscribeToRHPRouteKeys, WideRHPActionsContextType, WideRHPStateContextType} from './types';
 
 import countRHPScreensToClose from './countRHPScreensToClose';
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
@@ -71,10 +71,10 @@ function setRHPRouteKeysSnapshot(width: RHPRouteKeys, displayed: RHPRouteKeys) {
     }
 }
 
-function subscribeToRHPRouteKeys(listener: () => void): () => void {
+const subscribeToRHPRouteKeys: SubscribeToRHPRouteKeys = (listener) => {
     rhpRouteKeysListeners.add(listener);
     return () => rhpRouteKeysListeners.delete(listener);
-}
+};
 
 /** A primitive, so `useSyncExternalStore` snapshots compare by value. */
 function findRHPRouteWidth(keys: RHPRouteKeys, routeKey: string | undefined): RHPWidthHint | undefined {
@@ -91,14 +91,14 @@ function findRHPRouteWidth(keys: RHPRouteKeys, routeKey: string | undefined): RH
 }
 
 /** For layout: kept while the screen animates out, so it doesn't reflow as it leaves. */
-function getRHPRouteWidth(routeKey: string | undefined): RHPWidthHint | undefined {
+const getRHPRouteWidth: GetRHPRouteWidth = (routeKey) => {
     return findRHPRouteWidth(rhpRouteKeys.width, routeKey);
-}
+};
 
 /** For visibility: `undefined` once the screen starts animating out. */
-function getDisplayedRHPRouteWidth(routeKey: string | undefined): RHPWidthHint | undefined {
+const getDisplayedRHPRouteWidth: GetRHPRouteWidth = (routeKey) => {
     return findRHPRouteWidth(rhpRouteKeys.displayed, routeKey);
-}
+};
 
 const WideRHPStateContext = createContext<WideRHPStateContextType>(defaultWideRHPStateContextValue);
 const WideRHPActionsContext = createContext<WideRHPActionsContextType>(defaultWideRHPActionsContextValue);
