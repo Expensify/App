@@ -278,3 +278,4 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
 }
 
 export default ViolationFixerCard;
+export type {ViolationFixerCardProps};

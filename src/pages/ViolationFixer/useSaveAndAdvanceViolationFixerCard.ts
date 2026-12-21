@@ -39,16 +39,17 @@ type SaveAndAdvanceViolationFixerCardParams = {
 };
 
 function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetDraft, onSaved, onSkipped}: SaveAndAdvanceViolationFixerCardParams) {
-    const [isSaving, setIsSaving] = useState(false);
-    // Set from the moment the card starts leaving, so a second Next or Ignore can't save it again or skip the card after it.
-    const [isLeaving, setIsLeaving] = useState(false);
-    const isLeavingRef = useRef(false);
+    // The card that started leaving, so a second Next or Ignore can't save it again or skip the card after it. The hook stays
+    // mounted from card to card, so the next card isn't leaving until it starts to.
+    const leavingTransactionIDRef = useRef<string | undefined>(undefined);
     const recheckTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const duplicateTransactionIDs = data.fixes.find((fix) => fix.type === VIOLATION_FIX_TYPE.DUPLICATE)?.duplicateTransactionIDs ?? [];
     // Kept after the duplicate is resolved, which takes it off the card's fixes, so its other expenses can leave the stack too.
-    const [cardDuplicateTransactionIDs, setCardDuplicateTransactionIDs] = useState(duplicateTransactionIDs);
+    // They belong to the card they were kept for, so the next card starts from its own.
+    const [cardDuplicates, setCardDuplicates] = useState({transactionID, duplicateTransactionIDs});
+    const cardDuplicateTransactionIDs = cardDuplicates.transactionID === transactionID ? cardDuplicates.duplicateTransactionIDs : duplicateTransactionIDs;
     if (duplicateTransactionIDs.length > 0 && duplicateTransactionIDs.join() !== cardDuplicateTransactionIDs.join()) {
-        setCardDuplicateTransactionIDs(duplicateTransactionIDs);
+        setCardDuplicates({transactionID, duplicateTransactionIDs});
     }
     const saveDraft = useSaveViolationFixerDraft({
         transaction: data.transaction,
@@ -92,17 +93,15 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
     };
 
     const startLeaving = () => {
-        if (isLeavingRef.current) {
+        if (leavingTransactionIDRef.current === transactionID) {
             return false;
         }
-        isLeavingRef.current = true;
-        setIsLeaving(true);
+        leavingTransactionIDRef.current = transactionID;
         return true;
     };
 
     const stayOnCard = () => {
-        isLeavingRef.current = false;
-        setIsLeaving(false);
+        leavingTransactionIDRef.current = undefined;
     };
 
     // Resolves to whether the card left the stack.
@@ -112,7 +111,6 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         }
         // A card whose violations were fixed elsewhere has nothing to save.
         if (!isResolved) {
-            setIsSaving(true);
             try {
                 const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}` as const;
                 // Compared against the stored list rather than the card's, which leaves out violations the submitter can't fix
@@ -134,7 +132,6 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
                 if (hasNewViolation) {
                     // The save sent everything in the draft, so the card starts over rather than sending it again on the next Next.
                     resetDraft();
-                    setIsSaving(false);
                     stayOnCard();
                     return false;
                 }
@@ -143,7 +140,6 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
                 Log.warn('[ViolationFixer] Saving a card failed', {
                     error: String(error),
                 });
-                setIsSaving(false);
                 stayOnCard();
                 return false;
             }
@@ -164,7 +160,7 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
         onSkipped(await getSettledDuplicateTransactionIDs());
     };
 
-    return {saveAndAdvance, ignoreAndAdvance, isSaving, isLeaving, isResolved, canSave};
+    return {saveAndAdvance, ignoreAndAdvance, isResolved, canSave};
 }
 
 export default useSaveAndAdvanceViolationFixerCard;

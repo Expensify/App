@@ -8743,11 +8743,8 @@ const CONST = {
         /** How many cards at most show behind the top one */
         MAX_STACKED_CARDS_BEHIND: 2,
 
-        /** How long the cards behind take to match a change in the top card's height */
-        STACKED_CARD_RESIZE_DURATION: 150,
-
-        /** How long the next card's content takes to fade in once the top card is on its way off */
-        NEXT_CARD_CONTENT_FADE_IN_DURATION: 200,
+        /** How far the top card has moved off, from 0 to 1, when the card behind it shows its content in full */
+        NEXT_CARD_CONTENT_SHOWN_PROGRESS: 0.5,
 
         /** How long Next waits for the saved expense's violations to update before moving on regardless */
         RECHECK_DELAY_MS: 300,

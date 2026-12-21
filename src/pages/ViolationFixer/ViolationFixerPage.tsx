@@ -20,7 +20,6 @@ import React, {useEffect, useState} from 'react';
 import useViolationFixerQueue from './useViolationFixerQueue';
 import ViolationFixerDoneView from './ViolationFixerDoneView';
 import ViolationFixerLoadedThreadsContext from './ViolationFixerLoadedThreadsContext';
-import ViolationFixerStackLayoutContext, {createViolationFixerStackLayoutStore} from './ViolationFixerStackLayoutContext';
 import ViolationFixerStep from './ViolationFixerStep';
 
 function ViolationFixerPage() {
@@ -31,7 +30,6 @@ function ViolationFixerPage() {
     const nextExpense = queue?.at(currentIndex + 1);
     const isDone = !!queue && !currentExpense;
     const [loadedThreadReportIDs] = useState(() => new Set<string>());
-    const [stackLayoutStore] = useState(createViolationFixerStackLayoutStore);
 
     // The span ends when the first card lays out; leaving before that, or with nothing to review, drops it.
     useEffect(() => () => cancelSpan(CONST.TELEMETRY.SPAN_OPEN_VIOLATION_FIXER), []);
@@ -50,13 +48,12 @@ function ViolationFixerPage() {
         }
         return (
             <ViolationFixerStep
-                key={currentExpense.transactionID}
                 transactionID={currentExpense.transactionID}
                 reportID={currentExpense.reportID}
                 nextExpense={nextExpense}
+                currentIndex={currentIndex}
                 expensesAfterCount={queue.length - currentIndex - 1}
                 isLastCard={!nextExpense}
-                isFirstCard={currentIndex === 0}
                 onSaved={advance}
                 onSkipped={advanceSkipped}
             />
@@ -74,9 +71,7 @@ function ViolationFixerPage() {
                 <Header.Title title={translate('violationFixer.title')} />
                 {!!queue && !isDone && <Text style={styles.textLabelSupporting}>{translate('violationFixer.expensesLeft', {count: queue.length - currentIndex})}</Text>}
             </Header>
-            <ViolationFixerLoadedThreadsContext value={loadedThreadReportIDs}>
-                <ViolationFixerStackLayoutContext value={stackLayoutStore}>{renderContent()}</ViolationFixerStackLayoutContext>
-            </ViolationFixerLoadedThreadsContext>
+            <ViolationFixerLoadedThreadsContext value={loadedThreadReportIDs}>{renderContent()}</ViolationFixerLoadedThreadsContext>
         </ScreenWrapper>
     );
 }

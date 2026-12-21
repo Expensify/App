@@ -3,6 +3,10 @@
  * card right runs Next and swiping it left runs Ignore, through the same handlers as the footer buttons, which call
  * `swipe` so a button press flies the card off the same way. While the user drags, only the top card moves; once it is let go
  * past the threshold, it flies off and fades out while the cards behind move up a place, all on the modal easing curve.
+ *
+ * The stack stays mounted from card to card, and each card stays mounted from the moment it shows behind the top one until it
+ * leaves. Where a card sits comes from its place in the queue and from `progress`, the queue place the stack has reached, so
+ * nothing moves or redraws when the page makes the next card the current one.
  */
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -15,14 +19,12 @@ import type {ReactNode, Ref} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 import type {SharedValue} from 'react-native-reanimated';
 
-import React, {use, useImperativeHandle} from 'react';
-import {View} from 'react-native';
+import React, {useImperativeHandle} from 'react';
 import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
-import Animated, {Easing, interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
-import {scheduleOnRN} from 'react-native-worklets';
+import Animated, {Easing, Extrapolation, interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
+import {scheduleOnRN, scheduleOnUI} from 'react-native-worklets';
 
 import useBlockPressAfterSwipe from './useBlockPressAfterSwipe';
-import ViolationFixerStackLayoutContext from './ViolationFixerStackLayoutContext';
 
 type SwipeDirection = 'left' | 'right';
 
@@ -30,17 +32,30 @@ type SwipeDirection = 'left' | 'right';
 const easing = Easing.bezier(0.76, 0, 0.24, 1);
 const STACK_TIMING = {duration: CONST.VIOLATION_FIXER.FLY_OFF_DURATION, easing};
 
+/** Measured content height of each card, by its place in the queue */
+type CardHeights = Record<number, number>;
+
 type ViolationFixerCardStackHandle = {
     /** Flies the top card off in the given direction, then runs that direction's handler */
     swipe: (direction: SwipeDirection) => void;
 };
 
+type StackCard = {
+    /** The card's expense, which keeps the card mounted as it moves up the stack */
+    transactionID: string;
+
+    content: ReactNode;
+};
+
 type ViolationFixerCardStackProps = {
     /** The card the user is working on */
-    topCard: ReactNode;
+    topCard: StackCard;
 
     /** The card after it, shown behind the top card. Undefined on the last card. */
-    nextCard?: ReactNode;
+    nextCard?: StackCard;
+
+    /** Place of the top card in the queue. The card behind it is at the next place. */
+    topCardIndex: number;
 
     /** How many cards follow the top one, which sets how many edges peek below it */
     cardsBehindCount: number;
@@ -54,6 +69,9 @@ type ViolationFixerCardStackProps = {
     /** Runs Ignore */
     onSwipeLeft: () => Promise<void>;
 
+    /** A worklet called on the UI thread as the top card starts to fly off, so what it starts moves in the same frames */
+    onTopCardLeave: () => void;
+
     ref?: Ref<ViolationFixerCardStackHandle>;
 };
 
@@ -63,50 +81,55 @@ function getStackedCardColors(theme: ThemeColors) {
 }
 
 /**
- * At rest the cards behind are blank edges sized to the top card, each a step lower, smaller and darker. As the top card
- * leaves (`progress` from 0 to 1), the next card takes its place: it grows to its own size and the card after it moves up to
- * the next card's resting place.
+ * The height of every card behind the top one: the top card's own, growing into the next card's as the top card leaves, so
+ * the edges all match the new top card when it takes over.
  */
-function getStackedCardStyle(depth: number, progress: number, topCardHeight: number, nextCardHeight: number, colors: string[]) {
+function getStackedCardHeight(progress: number, heights: CardHeights) {
     'worklet';
 
-    const restingDepth = interpolate(progress, [0, 1], [depth, depth - 1]);
+    const topCardIndex = Math.floor(progress);
+    const topCardHeight = heights[topCardIndex] ?? 0;
+    return interpolate(progress - topCardIndex, [0, 1], [topCardHeight, heights[topCardIndex + 1] || topCardHeight]);
+}
+
+/**
+ * A card behind the top one, `depth` places down: a step lower, smaller and darker for each place. A card past the deepest place
+ * the stack shows is hidden, and fades in as it moves up to that place. It sets every key the top card's style sets, so a card
+ * that becomes the top one keeps the look it had.
+ */
+function getStackedCardStyle(depth: number, progress: number, heights: CardHeights, colors: string[]) {
+    'worklet';
+
+    const height = getStackedCardHeight(progress, heights);
     return {
-        // Every card behind grows with the next one, so they all match the new top card's height when it takes over.
-        height: interpolate(progress, [0, 1], [topCardHeight, nextCardHeight || topCardHeight]),
+        height,
         // Hidden until the top card has laid out, so the edges don't show at zero height for a frame.
-        opacity: topCardHeight ? 1 : 0,
-        backgroundColor: interpolateColor(restingDepth, [0, 1, 2], colors),
+        opacity: height ? interpolate(depth, [CONST.VIOLATION_FIXER.MAX_STACKED_CARDS_BEHIND, CONST.VIOLATION_FIXER.MAX_STACKED_CARDS_BEHIND + 1], [1, 0], Extrapolation.CLAMP) : 0,
+        backgroundColor: interpolateColor(depth, [0, 1, 2], colors),
         // Scaled from the bottom edge, so each card's bottom shows by the offset below the one in front of it.
         transformOrigin: 'bottom',
-        transform: [{translateY: restingDepth * CONST.VIOLATION_FIXER.STACKED_CARD_OFFSET}, {scale: 1 - restingDepth * CONST.VIOLATION_FIXER.STACKED_CARD_SCALE_STEP}],
+        transform: [{translateY: depth * CONST.VIOLATION_FIXER.STACKED_CARD_OFFSET}, {scale: 1 - depth * CONST.VIOLATION_FIXER.STACKED_CARD_SCALE_STEP}, {translateX: 0}, {rotate: '0deg'}],
     };
 }
 
-type BlankStackedCardProps = {
-    /** The card's place behind the top card, from 2 for the card after the next one */
-    depth: number;
+type StackLayout = {
+    /** The queue place the stack has reached: the top card's place at rest, one more once the top card has left */
+    progress: SharedValue<number>;
 
-    /** How far the top card has left, from 0 at rest to 1 once it is off */
-    promotion: SharedValue<number>;
+    cardHeights: SharedValue<CardHeights>;
+};
 
-    topCardHeight: SharedValue<number>;
-    nextCardHeight: SharedValue<number>;
-
-    /** Whether the card is one the stack doesn't show yet, which fades in at the deepest place as the top card leaves */
-    isEntering?: boolean;
+type BlankStackedCardProps = StackLayout & {
+    /** The card's place in the queue, two or more places after the top card */
+    index: number;
 };
 
 /** One of the blank edges behind the next card, which moves up a place as the top card leaves */
-function BlankStackedCard({depth, promotion, topCardHeight, nextCardHeight, isEntering = false}: BlankStackedCardProps) {
+function BlankStackedCard({index, progress, cardHeights}: BlankStackedCardProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const colors = getStackedCardColors(theme);
-    const animatedStyle = useAnimatedStyle(() => {
-        const progress = promotion.get();
-        const style = getStackedCardStyle(depth, progress, topCardHeight.get(), nextCardHeight.get(), colors);
-        return isEntering ? {...style, opacity: style.opacity * progress} : style;
-    });
+    const animatedStyle = useAnimatedStyle(() => getStackedCardStyle(index - progress.get(), progress.get(), cardHeights.get(), colors));
 
     return (
         <Animated.View
@@ -116,27 +139,101 @@ function BlankStackedCard({depth, promotion, topCardHeight, nextCardHeight, isEn
     );
 }
 
-function ViolationFixerCardStack({topCard, nextCard, cardsBehindCount, canSwipeRight, onSwipeRight, onSwipeLeft, ref}: ViolationFixerCardStackProps) {
+type StackedCardProps = StackLayout & {
+    /** The card's place in the queue */
+    index: number;
+
+    /** Whether it is the top card, which the user drags. The card behind it shows below it and fades its content in as it moves up. */
+    isTop: boolean;
+
+    /** How far the top card is dragged or flown sideways */
+    translateX: SharedValue<number>;
+
+    stackWidth: SharedValue<number>;
+
+    /** Whether the card casts a shadow on the card behind it */
+    hasShadow: boolean;
+
+    children: ReactNode;
+};
+
+/** The top card or the card behind it. It keeps the same views in both places, so moving up doesn't redraw its content. */
+function StackedCard({index, isTop, progress, cardHeights, translateX, stackWidth, hasShadow, children}: StackedCardProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const {getLayout, saveLayout} = use(ViolationFixerStackLayoutContext);
-    const previousLayout = getLayout();
-    const translateX = useSharedValue(0);
-    // A stack mounted after a card left starts where the previous one ended: same width, and the card that moved up keeps its height.
-    const stackWidth = useSharedValue(previousLayout.stackWidth);
-    const topCardHeight = useSharedValue(previousLayout.nextCardHeight);
-    const nextCardHeight = useSharedValue(0);
-    // How far the top card has left once it was let go, which moves the cards behind. A drag alone leaves it at 0.
-    const promotion = useSharedValue(0);
-    const nextCardContentOpacity = useSharedValue(0);
-    const {ref: topCardContentRef, blockNextPress} = useBlockPressAfterSwipe();
+    const colors = getStackedCardColors(theme);
 
+    const cardStyle = useAnimatedStyle(() => {
+        const depth = index - progress.get();
+        if (!isTop) {
+            return getStackedCardStyle(depth, progress.get(), cardHeights.get(), colors);
+        }
+        const width = stackWidth.get() || 1;
+        return {
+            height: cardHeights.get()[index],
+            // The top card fades out as it flies off.
+            opacity: interpolate(depth, [-1, 0], [0, 1], Extrapolation.CLAMP),
+            backgroundColor: colors.at(0),
+            transformOrigin: 'center',
+            transform: [
+                {translateY: 0},
+                {scale: 1},
+                {translateX: translateX.get()},
+                {
+                    rotate: `${interpolate(translateX.get(), [-width, width], [-CONST.VIOLATION_FIXER.MAX_ROTATION_DEG, CONST.VIOLATION_FIXER.MAX_ROTATION_DEG])}deg`,
+                },
+            ],
+        };
+    });
+
+    // The card behind shows only its edge until the top card is on its way off.
+    const contentStyle = useAnimatedStyle(() => ({
+        opacity: isTop ? 1 : interpolate(index - progress.get(), [1, 1 - CONST.VIOLATION_FIXER.NEXT_CARD_CONTENT_SHOWN_PROGRESS], [0, 1], Extrapolation.CLAMP),
+    }));
+
+    // The card's height comes from its content, so the card behind can take the top card's height and grow into its own.
+    const saveContentHeight = (event: LayoutChangeEvent) => {
+        cardHeights.set({...cardHeights.get(), [index]: event.nativeEvent.layout.height});
+    };
+
+    return (
+        <Animated.View
+            style={[!isTop && [styles.pAbsolute, styles.t0, styles.l0, styles.r0], styles.widgetContainer, hasShadow && styles.stackedCardShadow, cardStyle]}
+            pointerEvents={isTop ? 'auto' : 'none'}
+            accessibilityElementsHidden={!isTop}
+            importantForAccessibility={isTop ? 'auto' : 'no-hide-descendants'}
+        >
+            <Animated.View
+                style={contentStyle}
+                onLayout={saveContentHeight}
+            >
+                {children}
+            </Animated.View>
+        </Animated.View>
+    );
+}
+
+function ViolationFixerCardStack({topCard, nextCard, topCardIndex, cardsBehindCount, canSwipeRight, onSwipeRight, onSwipeLeft, onTopCardLeave, ref}: ViolationFixerCardStackProps) {
+    const styles = useThemeStyles();
+    const translateX = useSharedValue(0);
+    const stackWidth = useSharedValue(0);
+    const progress = useSharedValue(topCardIndex);
+    const cardHeights = useSharedValue<CardHeights>({});
+    const {ref: stackRef, blockNextPress} = useBlockPressAfterSwipe();
+
+    // The top card is leaving, or coming back after a save that kept it, until the page moves to the next card.
+    const isTopCardMoving = () => {
+        'worklet';
+
+        return progress.get() !== topCardIndex;
+    };
+
+    // Brings back a card that flew right, from the side it left by.
     const returnTopCard = () => {
         'worklet';
 
-        translateX.set(withTiming(0, STACK_TIMING));
-        promotion.set(withTiming(0, STACK_TIMING));
-        nextCardContentOpacity.set(withTiming(0, STACK_TIMING));
+        translateX.set(withSequence(withTiming(stackWidth.get() * CONST.VIOLATION_FIXER.FLY_OFF_DISTANCE_RATIO, {duration: 0}), withTiming(0, STACK_TIMING)));
+        progress.set(withTiming(topCardIndex, STACK_TIMING));
     };
 
     const runSwipeRight = async () => {
@@ -151,13 +248,15 @@ function ViolationFixerCardStack({topCard, nextCard, cardsBehindCount, canSwipeR
         'worklet';
 
         const sign = direction === 'right' ? 1 : -1;
-        promotion.set(withTiming(1, STACK_TIMING));
-        nextCardContentOpacity.set(withTiming(1, {duration: CONST.VIOLATION_FIXER.NEXT_CARD_CONTENT_FADE_IN_DURATION, easing}));
+        onTopCardLeave();
+        progress.set(withTiming(topCardIndex + 1, STACK_TIMING));
         translateX.set(
             withTiming(sign * stackWidth.get() * CONST.VIOLATION_FIXER.FLY_OFF_DISTANCE_RATIO, STACK_TIMING, (isFinished) => {
                 if (!isFinished) {
                     return;
                 }
+                // The card that left is invisible by now, and the card that takes its place starts from the middle.
+                translateX.set(0);
                 if (direction === 'right') {
                     scheduleOnRN(runSwipeRight);
                     return;
@@ -168,11 +267,13 @@ function ViolationFixerCardStack({topCard, nextCard, cardsBehindCount, canSwipeR
     };
 
     useImperativeHandle(ref, () => ({
+        // The footer buttons stay as they are while a card leaves, so a press then is dropped here instead of by disabling them.
         swipe: (direction: SwipeDirection) => {
-            if (direction === 'right' && !canSwipeRight) {
+            if (isTopCardMoving() || (direction === 'right' && !canSwipeRight)) {
                 return;
             }
-            flyOff(direction);
+            // Flown off on the UI thread, like a swipe, so `onTopCardLeave` runs there too.
+            scheduleOnUI(flyOff, direction);
         },
     }));
 
@@ -185,13 +286,13 @@ function ViolationFixerCardStack({topCard, nextCard, cardsBehindCount, canSwipeR
         },
         // A card that is flying off or coming back can't be grabbed.
         onUpdate: (event) => {
-            if (promotion.get() > 0) {
+            if (isTopCardMoving()) {
                 return;
             }
             translateX.set(canSwipeRight ? event.translationX : Math.min(0, event.translationX));
         },
         onDeactivate: (event) => {
-            if (promotion.get() > 0) {
+            if (isTopCardMoving()) {
                 return;
             }
             const threshold = stackWidth.get() * CONST.VIOLATION_FIXER.SWIPE_THRESHOLD_RATIO;
@@ -207,102 +308,67 @@ function ViolationFixerCardStack({topCard, nextCard, cardsBehindCount, canSwipeR
         },
     });
 
-    const topCardStyle = useAnimatedStyle(() => {
-        const width = stackWidth.get() || 1;
-        return {
-            opacity: 1 - promotion.get(),
-            transform: [
-                {translateX: translateX.get()},
-                {
-                    rotate: `${interpolate(translateX.get(), [-width, width], [-CONST.VIOLATION_FIXER.MAX_ROTATION_DEG, CONST.VIOLATION_FIXER.MAX_ROTATION_DEG])}deg`,
-                },
-            ],
-        };
-    });
-
-    const stackedCardColors = getStackedCardColors(theme);
-    const nextCardStyle = useAnimatedStyle(() => getStackedCardStyle(1, promotion.get(), topCardHeight.get(), nextCardHeight.get(), stackedCardColors));
-
-    const nextCardContentStyle = useAnimatedStyle(() => ({
-        opacity: nextCardContentOpacity.get(),
-    }));
-
-    // The blank edges behind the next card, deepest first so each renders below the one in front of it. Every card but the
-    // deepest casts a shadow on the card behind it.
-    const blankCardDepths = Array.from({length: Math.max(0, Math.min(cardsBehindCount, CONST.VIOLATION_FIXER.MAX_STACKED_CARDS_BEHIND) - 1)}, (_, index) => index + 2).reverse();
-
-    // With more cards left than the stack shows, the next hidden one fades in at the deepest place as the top card leaves.
-    const enteringCardDepth = cardsBehindCount > CONST.VIOLATION_FIXER.MAX_STACKED_CARDS_BEHIND ? CONST.VIOLATION_FIXER.MAX_STACKED_CARDS_BEHIND + 1 : undefined;
+    // The blank edges behind the next card, by their place in the queue, deepest first so each renders below the one in front
+    // of it. With more cards left than the stack shows, one more waits hidden at the deepest place, to fade in as the top card leaves.
+    const blankCardIndexes = Array.from(
+        {length: Math.max(0, Math.min(cardsBehindCount, CONST.VIOLATION_FIXER.MAX_STACKED_CARDS_BEHIND + 1) - 1)},
+        (_, offset) => topCardIndex + 2 + offset,
+    ).reverse();
 
     const updateStackWidth = (event: LayoutChangeEvent) => {
         stackWidth.set(event.nativeEvent.layout.width);
-        saveLayout({stackWidth: event.nativeEvent.layout.width});
-    };
-
-    // The edges follow later changes in the top card's height, like a card that moved up laying out at its own height.
-    const updateTopCardHeight = (event: LayoutChangeEvent) => {
-        const {height} = event.nativeEvent.layout;
-        topCardHeight.set(topCardHeight.get() ? withTiming(height, {duration: CONST.VIOLATION_FIXER.STACKED_CARD_RESIZE_DURATION}) : height);
-    };
-
-    const updateNextCardHeight = (event: LayoutChangeEvent) => {
-        nextCardHeight.set(event.nativeEvent.layout.height);
-        saveLayout({nextCardHeight: event.nativeEvent.layout.height});
     };
 
     return (
-        // The bottom padding makes room for the edges peeking below the top card, so the page scrolls to them.
-        <View
-            style={[styles.pRelative, styles.pb5]}
-            onLayout={updateStackWidth}
+        <GestureDetector
+            gesture={panGesture}
+            // On web the detector blocks touch scrolling unless told otherwise, so a vertical drag on the card scrolls the page.
+            touchAction="pan-y"
         >
-            {!!nextCard && enteringCardDepth !== undefined && (
-                <BlankStackedCard
-                    depth={enteringCardDepth}
-                    promotion={promotion}
-                    topCardHeight={topCardHeight}
-                    nextCardHeight={nextCardHeight}
-                    isEntering
-                />
-            )}
-            {!!nextCard &&
-                blankCardDepths.map((depth) => (
+            {/* The bottom padding makes room for the edges peeking below the top card, so the page scrolls to them. The cards are
+                keyed by expense and by queue place, and the card behind comes before the top one, so React keeps each card's views
+                as it moves up. */}
+            <Animated.View
+                ref={stackRef}
+                style={[styles.pRelative, styles.pb5]}
+                onLayout={updateStackWidth}
+            >
+                {blankCardIndexes.map((index) => (
                     <BlankStackedCard
-                        key={depth}
-                        depth={depth}
-                        promotion={promotion}
-                        topCardHeight={topCardHeight}
-                        nextCardHeight={nextCardHeight}
+                        key={`blank_${index}`}
+                        index={index}
+                        progress={progress}
+                        cardHeights={cardHeights}
                     />
                 ))}
-            {!!nextCard && (
-                <Animated.View
-                    style={[styles.pAbsolute, styles.t0, styles.l0, styles.r0, styles.widgetContainer, blankCardDepths.length > 0 && styles.stackedCardShadow, nextCardStyle]}
-                    pointerEvents="none"
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                >
-                    <Animated.View
-                        style={nextCardContentStyle}
-                        onLayout={updateNextCardHeight}
+                {!!nextCard && (
+                    <StackedCard
+                        key={nextCard.transactionID}
+                        index={topCardIndex + 1}
+                        isTop={false}
+                        progress={progress}
+                        cardHeights={cardHeights}
+                        translateX={translateX}
+                        stackWidth={stackWidth}
+                        hasShadow={blankCardIndexes.length > 0}
                     >
-                        {nextCard}
-                    </Animated.View>
-                </Animated.View>
-            )}
-            <GestureDetector
-                gesture={panGesture}
-                // On web the detector blocks touch scrolling unless told otherwise, so a vertical drag on the card scrolls the page.
-                touchAction="pan-y"
-            >
-                <Animated.View
-                    style={[!!nextCard && styles.stackedCardShadow, topCardStyle]}
-                    onLayout={updateTopCardHeight}
+                        {nextCard.content}
+                    </StackedCard>
+                )}
+                <StackedCard
+                    key={topCard.transactionID}
+                    index={topCardIndex}
+                    isTop
+                    progress={progress}
+                    cardHeights={cardHeights}
+                    translateX={translateX}
+                    stackWidth={stackWidth}
+                    hasShadow={!!nextCard}
                 >
-                    <View ref={topCardContentRef}>{topCard}</View>
-                </Animated.View>
-            </GestureDetector>
-        </View>
+                    {topCard.content}
+                </StackedCard>
+            </Animated.View>
+        </GestureDetector>
     );
 }
 

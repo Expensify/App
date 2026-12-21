@@ -20,8 +20,9 @@ import useViolationMessages from './useViolationMessages';
 import ViolationMessageList from './ViolationMessageList';
 
 /**
- * The duplicate row on a violation fixer card. "Keep all" waits in the draft until Next. "Keep this one" opens the
- * duplicate review, where the user picks the values to keep from each expense.
+ * The duplicate row on a violation fixer card: the matching expenses as nested cards, then the two ways to resolve them.
+ * "Keep all" waits in the draft until Next. "Keep this one" opens the duplicate review, where the user picks the values
+ * to keep from each expense.
  */
 function DuplicateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     const {translate} = useLocalize();
@@ -35,14 +36,14 @@ function DuplicateFix({fix, data, draft, onDraftChange}: ViolationFixProps) {
     return (
         <View>
             <ViolationMessageList messages={messages} />
-            <View style={styles.mh4}>
+            <View style={[styles.mh4, styles.mb4, styles.gap3]}>
                 {(fix.duplicateTransactionIDs ?? []).map((transactionID) => (
                     <DuplicateTransactionRow
                         key={transactionID}
                         transactionID={transactionID}
                     />
                 ))}
-                <View style={[styles.flexRow, styles.gap2, styles.mb2]}>
+                <View style={[styles.flexRow, styles.gap2]}>
                     <Button
                         size={CONST.BUTTON_SIZE.SMALL}
                         style={styles.flex1}

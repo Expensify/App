@@ -1,6 +1,6 @@
 /**
  * The violation fixer's current card with its footer. It holds the card's unsaved edits, which Next or a swipe right
- * saves. The page renders it keyed by the expense, so moving to the next card starts from an empty draft.
+ * saves. It stays mounted from card to card, so the card behind keeps its views when it moves to the top.
  */
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
@@ -27,9 +27,10 @@ import type {ComponentRef} from 'react';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
-import {useAnimatedRef} from 'react-native-reanimated';
+import {scrollTo, useAnimatedRef} from 'react-native-reanimated';
 
 import type {ViolationFixerDraft} from './useSaveViolationFixerDraft';
+import type {ViolationFixerCardProps} from './ViolationFixerCard';
 import type {ViolationFixerCardStackHandle} from './ViolationFixerCardStack';
 
 import {hasEditableFix, VIOLATION_FIX_TYPE} from './getViolationFixes';
@@ -43,17 +44,23 @@ type ExpenseIDs = {
     reportID: string;
 };
 
+/** A draft with the card it was made on */
+type CardDraft = {
+    transactionID: string;
+    draft: ViolationFixerDraft;
+};
+
 type ViolationFixerStepProps = ExpenseIDs & {
     /** The expense after this one, shown behind the card. Undefined on the last card. */
     nextExpense?: ExpenseIDs;
+
+    /** Place of the card in the queue */
+    currentIndex: number;
 
     /** How many expenses follow this one in the queue, which sets how many cards show behind it */
     expensesAfterCount: number;
 
     isLastCard: boolean;
-
-    /** Whether this is the first card shown since the fixer opened, whose layout ends the open span */
-    isFirstCard: boolean;
 
     /** Moves past the card once it is saved, dropping the given expenses from the cards still to come */
     onSaved: (settledTransactionIDs: string[]) => void;
@@ -62,23 +69,29 @@ type ViolationFixerStepProps = ExpenseIDs & {
     onSkipped: (settledTransactionIDs: string[]) => void;
 };
 
-function ViolationFixerPreviewCard({transactionID, reportID}: ExpenseIDs) {
+type ViolationFixerQueueCardProps = ExpenseIDs & Omit<ViolationFixerCardProps, 'data'>;
+
+/** A card in the stack, which reads its own expense, so it stays the same component as it moves from behind the top card to the top */
+function ViolationFixerQueueCard({transactionID, reportID, ...cardProps}: ViolationFixerQueueCardProps) {
     const data = useViolationFixerCardData(transactionID, reportID);
     return (
         <ViolationFixerCard
             data={data}
-            draft={{}}
+            {...cardProps}
         />
     );
 }
 
-function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfterCount, isLastCard, isFirstCard, onSaved, onSkipped}: ViolationFixerStepProps) {
+function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex, expensesAfterCount, isLastCard, onSaved, onSkipped}: ViolationFixerStepProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Info']);
     const data = useViolationFixerCardData(transactionID, reportID);
-    const [draft, setDraft] = useState<ViolationFixerDraft>({});
+    // The draft belongs to the card it was made on, so the next card starts from an empty one. Keying the step by the card
+    // would reset it too, but would also mount the card behind again when it moves to the top.
+    const [cardDraft, setCardDraft] = useState<CardDraft>({transactionID, draft: {}});
+    const draft = cardDraft.transactionID === transactionID ? cardDraft.draft : {};
     const cardStackRef = useRef<ViolationFixerCardStackHandle>(null);
     const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
@@ -100,21 +113,42 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
         }
         scrollViewRef.current?.scrollToEnd();
     };
-    const {saveAndAdvance, ignoreAndAdvance, isSaving, isLeaving, isResolved, canSave} = useSaveAndAdvanceViolationFixerCard({
+    // The page scrolls back to the top while the card flies off, so the card behind moves up into view rather than jumping
+    // there once it is the current card.
+    const scrollToTop = () => {
+        'worklet';
+
+        scrollTo(scrollViewRef, 0, 0, true);
+    };
+
+    // The next card starts with its composer not focused yet.
+    const moveToNextCard = () => {
+        isComposerFocusedRef.current = false;
+    };
+
+    const {saveAndAdvance, ignoreAndAdvance, isResolved, canSave} = useSaveAndAdvanceViolationFixerCard({
         transactionID,
         data,
         draft,
-        resetDraft: () => setDraft({}),
-        onSaved,
-        onSkipped,
+        resetDraft: () => setCardDraft({transactionID, draft: {}}),
+        onSaved: (settledTransactionIDs) => {
+            moveToNextCard();
+            onSaved(settledTransactionIDs);
+        },
+        onSkipped: (settledTransactionIDs) => {
+            moveToNextCard();
+            onSkipped(settledTransactionIDs);
+        },
     });
     const shouldShowSkipHint = !isResolved && !hasEditableFix(data.fixes);
     const isReadOnly = data.fixes.some((fix) => fix.type === VIOLATION_FIX_TYPE.READ_ONLY);
 
-    const updateDraft = (changes: Partial<ViolationFixerDraft>) => setDraft((previousDraft) => ({...previousDraft, ...changes}));
+    const updateDraft = (changes: Partial<ViolationFixerDraft>) =>
+        setCardDraft((previous) => ({transactionID, draft: {...(previous.transactionID === transactionID ? previous.draft : {}), ...changes}}));
 
+    // The first card's layout ends the span that started when the fixer opened.
     const endOpenSpan = () => {
-        if (!isFirstCard) {
+        if (currentIndex !== 0) {
             return;
         }
         endSpan(CONST.TELEMETRY.SPAN_OPEN_VIOLATION_FIXER);
@@ -133,30 +167,40 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
             >
                 <ViolationFixerCardStack
                     ref={cardStackRef}
+                    topCardIndex={currentIndex}
                     cardsBehindCount={expensesAfterCount}
-                    canSwipeRight={canSave && !isLeaving}
+                    canSwipeRight={canSave}
                     onSwipeRight={saveAndAdvance}
                     onSwipeLeft={ignoreAndAdvance}
-                    topCard={
-                        <ViolationFixerCard
-                            data={data}
-                            draft={draft}
-                            onDraftChange={updateDraft}
-                            onLayout={endOpenSpan}
-                            onComposerFocusChange={(isFocused) => {
-                                isComposerFocusedRef.current = isFocused;
-                                scrollToComposer();
-                            }}
-                            onInputFocus={scrollToInput}
-                        />
-                    }
-                    nextCard={
-                        !!nextExpense && (
-                            <ViolationFixerPreviewCard
-                                transactionID={nextExpense.transactionID}
-                                reportID={nextExpense.reportID}
+                    onTopCardLeave={scrollToTop}
+                    topCard={{
+                        transactionID,
+                        content: (
+                            <ViolationFixerQueueCard
+                                transactionID={transactionID}
+                                reportID={reportID}
+                                draft={draft}
+                                onDraftChange={updateDraft}
+                                onLayout={endOpenSpan}
+                                onComposerFocusChange={(isFocused) => {
+                                    isComposerFocusedRef.current = isFocused;
+                                    scrollToComposer();
+                                }}
+                                onInputFocus={scrollToInput}
                             />
-                        )
+                        ),
+                    }}
+                    nextCard={
+                        nextExpense && {
+                            transactionID: nextExpense.transactionID,
+                            content: (
+                                <ViolationFixerQueueCard
+                                    transactionID={nextExpense.transactionID}
+                                    reportID={nextExpense.reportID}
+                                    draft={{}}
+                                />
+                            ),
+                        }
                     }
                 />
             </ScrollView>
@@ -179,7 +223,6 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
                         style={styles.flex1}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={() => cardStackRef.current?.swipe('left')}
-                        isDisabled={isLeaving}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.IGNORE_BUTTON}
                     >
                         <Button.Text>{translate('violationFixer.ignoreForNow')}</Button.Text>
@@ -189,8 +232,7 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, expensesAfter
                         size={CONST.BUTTON_SIZE.LARGE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         onPress={() => cardStackRef.current?.swipe('right')}
-                        isDisabled={!canSave || isLeaving}
-                        isLoading={isSaving}
+                        isDisabled={!canSave}
                         sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.NEXT_BUTTON}
                     >
                         <Button.Text>{translate(isLastCard ? 'common.done' : 'common.next')}</Button.Text>

@@ -1,13 +1,11 @@
-import Text from '@components/Text';
+import TransactionItemRow from '@components/TransactionItemRow';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import DateUtils from '@libs/DateUtils';
-import {getAmount, getCurrency, getFormattedCreated, getMerchant} from '@libs/TransactionUtils';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -17,29 +15,34 @@ type DuplicateTransactionRowProps = {
     transactionID: string;
 };
 
-/** One expense the card's expense may duplicate, shown so the user can compare the two before choosing. */
+/**
+ * One expense the card's expense may duplicate, as a small card nested in the fixer card. It is the same expense row
+ * the duplicate review shows, so it matches what the user sees after "Keep this one".
+ */
 function DuplicateTransactionRow({transactionID}: DuplicateTransactionRowProps) {
     const styles = useThemeStyles();
-    const {dateFnsLocale} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
     if (!transaction) {
         return null;
     }
-    const created = getFormattedCreated(transaction);
 
     return (
-        <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.p3, styles.borderRadiusComponentNormal, styles.highlightBG, styles.mb2]}>
-            <View style={[styles.flex1, styles.mr2]}>
-                <Text
-                    variant="textStrong"
-                    numberOfLines={1}
-                >
-                    {getMerchant(transaction)}
-                </Text>
-                <Text style={styles.textLabelSupporting}>{created ? DateUtils.formatToMonthDayWithOptionalYearInUTC(created, dateFnsLocale) : ''}</Text>
-            </View>
-            <Text variant="textStrong">{convertToDisplayString(getAmount(transaction), getCurrency(transaction))}</Text>
+        <View style={[styles.border, styles.br3, styles.overflowHidden]}>
+            <TransactionItemRow
+                transactionItem={transaction}
+                report={report}
+                policy={policy}
+                shouldUseNarrowLayout
+                isSelected={false}
+                shouldShowTooltip
+                dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                shouldShowErrors={false}
+                style={styles.p3}
+            />
         </View>
     );
 }
