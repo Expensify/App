@@ -480,10 +480,29 @@ describe('Selecting violation groups that share an expense', () => {
         onyxTransactions = undefined;
         await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
 
-        // Then X stays unchecked out of Missing category, even once its Onyx copy is gone, since only a delete seen going through takes it out
+        // Then X stays unchecked out of Missing category, even once its Onyx copy is gone, since the group's count still holds it
         const entry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
         expect(Object.keys(entry?.uncheckedRows ?? {})).toEqual(['X']);
         expect(getCheckedGroupCount(missingCategoryCount, entry)).toBe(2);
+    });
+
+    it('stops leaving out an expense unchecked out of a collapsed group once it leaves the search without a pending delete being seen', async () => {
+        // Given Missing category checked while collapsed with a third expense, and X unchecked under Receipt required, which is collapsed again
+        missingCategoryCount = 3;
+        const {result, rerender} = await checkMissingCategoryAndUncheckX();
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // When X leaves the search with no pending delete seen, as when it's merged into another expense, or deleted while Search isn't focused, so
+        // Receipt required goes and Missing category's count falls to 2
+        missingCategoryCount = 2;
+        hasReceiptRequiredGroup = false;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then Missing category no longer leaves X out, so both of its expenses stay selected and it reads fully checked
+        const entry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(entry?.uncheckedRows).toBeUndefined();
+        expect(getCheckedGroupCount(missingCategoryCount, entry)).toBe(2);
+        expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
     });
 
     it('puts an expense back into a collapsed group when it is checked again', async () => {
