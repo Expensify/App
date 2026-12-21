@@ -51,7 +51,10 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
         if (!abaFile) {
             return translate('iou.waitForABAFile');
         }
-        return [translate('iou.successABAFile'), ...getSkippedABAReportsMessages(payViaABAResult?.skippedReportIDs, translate)].join('\n\n');
+        return [
+            translate('iou.successABAFile'),
+            ...getSkippedABAReportsMessages(payViaABAResult?.skippedReportIDs, translate).map((skippedReportsMessage) => skippedReportsMessage.message),
+        ].join('\n\n');
     })();
 
     return (

@@ -766,8 +766,11 @@ describe('PaymentUtils', () => {
             // When the skipped-report messages are built
             const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
 
-            // Then each reason gets its own message, with the deposit account one first
-            expect(messages).toEqual([translateLocal('iou.submittersMissingABADepositAccount'), translateLocal('iou.reportsWithNothingToPayViaABA')]);
+            // Then each reason gets its own message and list of reportIDs, with the deposit account one first
+            expect(messages).toEqual([
+                {message: translateLocal('iou.submittersMissingABADepositAccount'), reportIDs: ['1']},
+                {message: translateLocal('iou.reportsWithNothingToPayViaABA'), reportIDs: ['2']},
+            ]);
         });
 
         it('ignores known reasons with no reports', () => {
@@ -778,14 +781,14 @@ describe('PaymentUtils', () => {
         });
 
         it('falls back to a generic message for reasons App does not know yet', () => {
-            // Given the backend skipped reports for a reason added after this App version
-            const skippedReportIDs = {someNewReason: ['3']};
+            // Given the backend skipped reports for two reasons added after this App version
+            const skippedReportIDs = {someNewReason: ['3'], anotherNewReason: [4]};
 
             // When the skipped-report messages are built
             const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
 
-            // Then the user still learns that some reports were left out of the file
-            expect(messages).toEqual([translateLocal('iou.reportsLeftOutOfABAFile')]);
+            // Then the user still learns that some reports were left out of the file, with one message for all of them
+            expect(messages).toEqual([{message: translateLocal('iou.reportsLeftOutOfABAFile'), reportIDs: ['3', '4']}]);
         });
     });
 });

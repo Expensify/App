@@ -238,7 +238,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                 <>
                     <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.readyTitle')}</Text>
                     {isTruncated && <Text style={styles.mb2}>{translate('exportDownload.truncatedBody')}</Text>}
-                    {getSkippedABAReportsMessages(displayedExport?.skippedReportIDs, translate).map((message) => (
+                    {getSkippedABAReportsMessages(displayedExport?.skippedReportIDs, translate).map(({message}) => (
                         <Text
                             key={message}
                             style={styles.mb2}
