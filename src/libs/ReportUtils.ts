@@ -7147,7 +7147,7 @@ function canHoldUnholdReportAction(
     return {canHoldRequest, canUnholdRequest};
 }
 
-const rejectMoneyRequestReason = (reportAction: OnyxEntry<ReportAction>): void => {
+const rejectMoneyRequestReason = (reportAction: OnyxEntry<ReportAction>, moneyRequestReport: OnyxEntry<Report>): void => {
     if (!isMoneyRequestAction(reportAction)) {
         return;
     }
@@ -7161,8 +7161,7 @@ const rejectMoneyRequestReason = (reportAction: OnyxEntry<ReportAction>): void =
         return;
     }
 
-    const report = getReport(moneyRequestReportID, deprecatedAllReports);
-    if (isInvoiceReport(report) || isIOUReport(report)) {
+    if (isInvoiceReport(moneyRequestReport) || isIOUReport(moneyRequestReport)) {
         return; // Disable invoice
     }
 

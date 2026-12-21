@@ -263,6 +263,7 @@ import {
     pushTransactionAutoSelectionsOnyxData,
     pushTransactionViolationsOnyxData,
     reasonForReportToBeInOptionList,
+    rejectMoneyRequestReason,
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
     restoreAttachmentAnchorLabels,
@@ -7203,6 +7204,46 @@ describe('ReportUtils', () => {
                 // Then the thread should be disabled
                 expect(isThreadDisabled).toBeTruthy();
             });
+        });
+    });
+
+    describe('rejectMoneyRequestReason', () => {
+        const moneyRequestReportID = '9201';
+        const transactionID = '9202';
+        const expenseAction = {
+            ...createRandomReportAction(1),
+            reportID: moneyRequestReportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, IOUReportID: moneyRequestReportID, amount: 100, currency: CONST.CURRENCY.USD},
+        } as ReportAction;
+
+        beforeEach(() => {
+            jest.mocked(Navigation.navigate).mockClear();
+        });
+
+        it('opens the reject reason page for an expense on an expense report', () => {
+            // Given an expense on an expense report
+            const expenseReport: Report = {...createRandomReport(1), reportID: moneyRequestReportID, type: CONST.REPORT.TYPE.EXPENSE};
+
+            // When the expense is rejected
+            rejectMoneyRequestReason(expenseAction, expenseReport);
+
+            // Then the reject reason page opens for that expense
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REJECT_MONEY_REQUEST_REASON.getRoute(transactionID, moneyRequestReportID, encodeURIComponent('mock-route')));
+        });
+
+        it.each([
+            ['an IOU report', CONST.REPORT.TYPE.IOU],
+            ['an invoice', CONST.REPORT.TYPE.INVOICE],
+        ])('does not open the reject reason page for an expense on %s', (_, type) => {
+            // Given an expense on a report that can't be rejected
+            const report: Report = {...createRandomReport(1), reportID: moneyRequestReportID, type};
+
+            // When the expense is rejected
+            rejectMoneyRequestReason(expenseAction, report);
+
+            // Then no page opens
+            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
     });
 
