@@ -1,17 +1,26 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {SearchQueryContext} from '@components/Search/SearchContext';
+import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
+import type {SearchQueryContextValue} from '@components/Search/types';
+
 import usePolicyExpenseChat from '@hooks/usePolicyExpenseChat';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
+import type {PropsWithChildren} from 'react';
+
+import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const ownerAccountID = 1;
 const policyID = 'policy1';
+const SEARCH_HASH = 12345;
 
 const policyExpenseChat = {
     reportID: '1',
@@ -117,6 +126,42 @@ describe('usePolicyExpenseChat', () => {
         });
 
         // Then the hook returns nothing again
+        expect(result.current).toBeUndefined();
+    });
+
+    it('should return the workspace chat of the Search snapshot when rendered on Search', async () => {
+        // Given a Search page whose snapshot holds the owner's workspace chat under another ID than the live one
+        const wrapper = ({children}: PropsWithChildren) => (
+            <SearchScopeProvider>
+                <SearchQueryContext.Provider value={createMock<SearchQueryContextValue>({currentSearchHash: SEARCH_HASH})}>{children}</SearchQueryContext.Provider>
+            </SearchScopeProvider>
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, policyExpenseChat);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[`${ONYXKEYS.COLLECTION.REPORT}7` as const]: {...policyExpenseChat, reportID: '7'}}});
+
+        // When the hook is called for that owner and workspace
+        const {result} = renderHook(() => usePolicyExpenseChat(ownerAccountID, policyID), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it returns the snapshot's chat, because Search screens read reports from their snapshot and not from live data
+        expect(result.current?.reportID).toBe('7');
+    });
+
+    it('should return undefined on Search when the snapshot has no workspace chat for the owner', async () => {
+        // Given a Search page whose snapshot has no workspace chat, while live data has one
+        const wrapper = ({children}: PropsWithChildren) => (
+            <SearchScopeProvider>
+                <SearchQueryContext.Provider value={createMock<SearchQueryContextValue>({currentSearchHash: SEARCH_HASH})}>{children}</SearchQueryContext.Provider>
+            </SearchScopeProvider>
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, policyExpenseChat);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[`${ONYXKEYS.COLLECTION.REPORT}8` as const]: {reportID: '8', type: CONST.REPORT.TYPE.CHAT}}});
+
+        // When the hook is called for that owner and workspace
+        const {result} = renderHook(() => usePolicyExpenseChat(ownerAccountID, policyID), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it returns nothing, because the live chat must not leak into a Search screen
         expect(result.current).toBeUndefined();
     });
 });
