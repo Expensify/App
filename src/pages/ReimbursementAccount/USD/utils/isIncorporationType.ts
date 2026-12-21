@@ -1,8 +1,6 @@
 import {hasOwnKey} from '@libs/ObjectUtils';
-
+import type {IncorporationType} from '@pages/ReimbursementAccount/USD/BusinessInfo/subSteps/TypeBusiness/BusinessTypePicker/types';
 import CONST from '@src/CONST';
-
-type IncorporationType = keyof typeof CONST.INCORPORATION_TYPES;
 
 /**
  * Returns whether a saved or submitted value is a known incorporation type key.
