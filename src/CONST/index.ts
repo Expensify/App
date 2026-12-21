@@ -1701,11 +1701,13 @@ const CONST = {
         NEW_DOT_BILL_PAY: 'newDotBillPay',
         HYBRID_WEB: 'hybridWeb',
         MILEAGE_UI: 'mileageUI',
+        TIERED_DISTANCE_RATES: 'tieredDistanceRates',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TAG_VISIBILITY: 'tagVisibility',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -1935,11 +1937,6 @@ const CONST = {
             shortcutKey: 'Backspace',
             modifiers: [],
         },
-        DELETE: {
-            descriptionKey: null,
-            shortcutKey: 'Delete',
-            modifiers: [],
-        },
         SPACE: {
             descriptionKey: null,
             shortcutKey: 'Space',
@@ -2026,6 +2023,7 @@ const CONST = {
     IMAGE_BASE64_MATCH: 'base64',
     DEEPLINK_BASE_URL: 'new-expensify://',
     SAML_REDIRECT_URL: 'expensify://open',
+    NATIVE_SAML_CALLBACK_PATH: '/saml/native-callback',
     CLOUDFRONT_DOMAIN_REGEX: /^https:\/\/\w+\.cloudfront\.net/i,
     CONCIERGE_ICON_URL_2021: `${CLOUDFRONT_URL}/images/icons/concierge_2021.png`,
     CONCIERGE_ICON_URL: `${CLOUDFRONT_URL}/images/icons/concierge_2022.png`,
@@ -2998,6 +2996,7 @@ const CONST = {
         EXPENSE: 'expense',
         TRACK_DISTANCE: 'track-distance',
         CREATE_REPORT: 'create-report',
+        CREATE_BILL: 'create-bill',
         NEW_CHAT: 'new-chat',
         INVOICE: 'invoice',
         TRAVEL: 'travel',
@@ -3246,6 +3245,7 @@ const CONST = {
         SEARCH_ROUTER_QUERY_MAX_DURATION_MS: 10_000,
         SPAN_OPEN_CREATE_EXPENSE: 'ManualOpenCreateExpense',
         SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY: 'ManualOpenMemberCategoryVisibility',
+        SPAN_OPEN_MEMBER_TAG_VISIBILITY: 'ManualOpenMemberTagVisibility',
         SPAN_OPEN_CATEGORY_VISIBLE_TO: 'ManualOpenCategoryVisibleTo',
         SPAN_OPEN_INVITE_CATEGORY_VISIBILITY: 'ManualOpenInviteCategoryVisibility',
         SPAN_OPEN_CATEGORY_PICKER: 'ManualOpenCategoryPicker',
@@ -7413,6 +7413,8 @@ const CONST = {
             ATTACHMENT_ID: /data-attachment-id=(["'])(.*?)\1/,
             // Retrive attachment source id from attachment source url link
             ATTACHMENT_SOURCE_ID: /chat-attachments\/(\d+)/,
+            // Retrieve the action ID and the file name from an attachment source url link, which together identify one attachment
+            ATTACHMENT_DOWNLOAD_ID: /chat-attachments\/(\d+)\/([^/?#]+)/,
             // Retrieve attachment source either local or remote
             ATTACHMENT_SOURCE: /(src|data-expensify-source|data-optimistic-src)="([^"]+)"/i,
         },

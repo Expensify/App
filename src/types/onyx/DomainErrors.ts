@@ -100,6 +100,12 @@ type DomainErrors = {
      */
     adminshipRequesterErrors?: Record<number, GeneralDomainMemberErrors>;
 
+    /**
+     * Errors related to denying a pending account merge request, keyed by the merge request ID. Stored here rather than on the
+     * review entry because the OpenDomainPage response replaces that collection and would otherwise clear a failed denial's error.
+     */
+    accountMergeRequestErrors?: Record<string, GeneralDomainMemberErrors>;
+
     technicalContactEmailErrors?: OnyxCommon.Errors;
 
     /**

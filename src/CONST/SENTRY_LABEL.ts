@@ -4,7 +4,6 @@ const SENTRY_LABEL = {
     TEXT_INPUT: {
         FIELD: 'TextInput-Field',
         CLEAR_BUTTON: 'TextInput-ClearButton',
-        ICON_BUTTON: 'TextInput-IconButton',
         PASSWORD_VISIBILITY_TOGGLE: 'TextInput-PasswordVisibilityToggle',
     },
     MENU_ITEM: {
@@ -79,9 +78,6 @@ const SENTRY_LABEL = {
     },
     DATE_PICKER: {
         CLEAR_BUTTON: 'DatePicker-ClearButton',
-    },
-    DATE_SEGMENTS_INPUT: {
-        EMPTY_SPACE: 'DateSegmentsInput-EmptySpace',
     },
     COUNTRY_PICKER: {
         OPEN: 'CountryPicker-Open',
@@ -276,6 +272,7 @@ const SENTRY_LABEL = {
         CREATE_EXPENSE: 'FABMenu-CreateExpense',
         TRACK_DISTANCE: 'FABMenu-TrackDistance',
         CREATE_REPORT: 'FABMenu-CreateReport',
+        CREATE_BILL: 'FABMenu-CreateBill',
         START_CHAT: 'FABMenu-StartChat',
         SEND_INVOICE: 'FABMenu-SendInvoice',
         BOOK_TRAVEL: 'FABMenu-BookTravel',
@@ -869,6 +866,7 @@ const SENTRY_LABEL = {
             CREATE_EXPENSE: 'Search-CreateMenu-CreateExpense',
             TRACK_DISTANCE: 'Search-CreateMenu-TrackDistance',
             CREATE_REPORT: 'Search-CreateMenu-CreateReport',
+            CREATE_BILL: 'Search-CreateMenu-CreateBill',
         },
         EMPTY_STATE: {
             TAKE_TEST_DRIVE: 'Search-EmptyState-TakeTestDrive',
@@ -993,6 +991,7 @@ const SENTRY_LABEL = {
         CONTROL_DATE: 'Insights-ControlDate',
         CHART_MENU_VIEW_ON_SPEND: 'Insights-ChartMenuViewOnSpend',
         CHART_MENU_DOWNLOAD_CSV: 'Insights-ChartMenuDownloadCSV',
+        CHART_MENU_COPY_IMAGE: 'Insights-ChartMenuCopyImage',
         CHART_MENU_EXCLUDE: 'Insights-ChartMenuExclude',
         EXCLUSIONS_NOTE: 'Insights-ExclusionsNote',
         EDIT_EXCLUSIONS: 'Insights-EditExclusions',
@@ -2063,6 +2062,7 @@ const SENTRY_LABEL = {
             MORE_MENU_DOWNLOAD_CSV: 'WorkspaceMembers-MoreMenuDownloadCSV',
             MORE_MENU_SYNC_WITH_HR: 'WorkspaceMembers-MoreMenuSyncWithHR',
             CATEGORY_VISIBILITY_SAVE: 'WorkspaceMemberDetails-CategoryVisibilitySave',
+            TAG_VISIBILITY_SAVE: 'WorkspaceMemberDetails-TagVisibilitySave',
             CHANGE_OFFICE_LOCATION_CONFIRM: 'WorkspaceMembers-ChangeOfficeLocationConfirm',
             CHANGE_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMembers-ChangeWorkArrangementConfirm',
             DETAILS_APPROVER: 'WorkspaceMemberDetails-Approver',
@@ -2103,6 +2103,7 @@ const SENTRY_LABEL = {
             LIST_ROW: 'WorkspaceMembers-ListRow',
             ROLE_SAVE_BUTTON: 'WorkspaceMembers-RoleSaveButton',
             CATEGORY_VISIBILITY: 'WorkspaceMemberDetails-CategoryVisibility',
+            TAG_VISIBILITY: 'WorkspaceMemberDetails-TagVisibility',
             ROLE_FEEDBACK_CONCIERGE_LINK: 'WorkspaceMembers-RoleFeedbackConciergeLink',
             CONFIGURE_HR_SYNC_LINK: 'WorkspaceMembers-ConfigureHRSyncLink',
         },
@@ -3103,6 +3104,8 @@ const SENTRY_LABEL = {
             ADD_WORK_EMAIL: 'WorkspaceExpensifyCard-AddWorkEmail',
             BANK_ACCOUNT_ROW: 'WorkspaceExpensifyCard-BankAccountRow',
             DETAILS_CARD_NAME: 'WorkspaceExpensifyCard-DetailsCardName',
+            DEACTIVATED_ISSUE_NEW_CARD: 'WorkspaceExpensifyCard-DeactivatedIssueNewCard',
+            DEACTIVATED_NOT_NOW: 'WorkspaceExpensifyCard-DeactivatedNotNow',
             DETAILS_DEACTIVATE: 'WorkspaceExpensifyCard-DetailsDeactivate',
             DETAILS_EDIT_SPEND_RULES: 'WorkspaceExpensifyCard-DetailsEditSpendRules',
             DETAILS_FREEZE: 'WorkspaceExpensifyCard-DetailsFreeze',
