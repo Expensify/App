@@ -50,6 +50,9 @@ const translations = {
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
+        createBill: 'Create bill',
+        vendorEmail: 'Vendor email',
+        createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
         label: 'Bulk actions',
@@ -243,6 +246,7 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
+        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -476,8 +480,6 @@ const translations = {
         clear: 'Clear',
         // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
         clearField: (fieldName: string) => `Clear ${fieldName}`,
-        // @context Screen reader label of the button inside a date field that opens the calendar. fieldName is the field's label, such as "Date" or "Date of birth".
-        showCalendar: (fieldName: string) => `Show calendar for ${fieldName}`,
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -654,11 +656,6 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
-        dateSegments: {
-            year: 'Year',
-            month: 'Month',
-            day: 'Day',
-        },
         locked: 'Locked',
         month: 'Month',
         week: 'Week',
@@ -1486,6 +1483,9 @@ const translations = {
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
+        copyChartImage: 'Copy as image',
+        chartImageCopied: 'Image copied',
+        copyChartImageError: 'Couldn’t copy the image. Please try again.',
         explain: 'Explain',
         explainChartPrompt: (chartTitle: string) => `Explain the data in ${chartTitle}.`,
         // @context Screen reader label of a chart's Explain button. chartTitle is the chart's name, such as "Spend over time".
@@ -8491,6 +8491,7 @@ const translations = {
             assignCardFailedError: 'Card assignment failed.',
             unassignCardFailedError: 'Card unassignment failed.',
             cardAlreadyAssignedError: 'This card is already assigned to a user in another workspace.',
+            linkFeedFailedError: "We couldn't link this card feed to your workspace. Please try again.",
             importTransactions: {
                 title: 'Import transactions from file',
                 description: 'Please adjust the settings for your file that will be applied on import.',
@@ -9339,6 +9340,16 @@ const translations = {
                 title: 'Members must have at least one category',
                 description: 'Select at least one category this member can use.',
             },
+            tagVisibility: (tagListName: string) => `${tagListName} visibility`,
+            allTags: 'All tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                other: `${count} tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Members must have at least one tag',
+                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+            },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
             editCategoryVisibility: 'Edit category visibility',
@@ -9507,6 +9518,11 @@ const translations = {
                 deactivate: 'Deactivate',
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
+            },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
             },
         },
         accounting: {
@@ -14740,6 +14756,7 @@ const translations = {
         domainMembers: 'Domain members',
         members: {
             title: 'Members',
+            accountMergeRequestDenied: 'Account merge denied.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {
