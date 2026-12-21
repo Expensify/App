@@ -58,6 +58,8 @@ function BankAccountAddressWidgetItem({title, subtitle, ctaText, onCtaPress, isC
 
     return (
         <BaseWidgetItem
+            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.TIME_SENSITIVE_ITEM.ADD_BANK_ACCOUNT_ADDRESS}
+            buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.TIME_SENSITIVE_ITEM_BUTTON.ADD_BANK_ACCOUNT_ADDRESS}
             icon={icons.Bank}
             title={title}
             subtitle={subtitle}

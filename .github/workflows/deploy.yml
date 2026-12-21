@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   prep:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     outputs:
       APP_VERSION: ${{ steps.getAppVersion.outputs.VERSION }}
       TAG: ${{ steps.getTagName.outputs.TAG }}
@@ -37,7 +37,7 @@ jobs:
       IOS_VERSION: ${{ steps.getIOSVersion.outputs.IOS_VERSION }}
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ inputs.ENVIRONMENT || github.sha }}
           token: ${{ secrets.OS_BOTIFY_TOKEN }}
@@ -51,7 +51,7 @@ jobs:
 
       - name: Validate actor
         id: validateActor
-        uses: ./.github/actions/composite/validateActor
+        uses: $/.github/actions/composite/validateActor
         with:
           OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_COMMIT_TOKEN }}
 
@@ -110,7 +110,7 @@ jobs:
         # JS is better at handling JSON: https://stackoverflow.com/questions/72953526/github-actions-how-to-pass-tojson-result-to-shell-commands
       - name: Check if this deploy was triggered by a cherry-pick
         id: isCherryPick
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8.0.0
         env:
           HEAD_COMMIT_SHA: ${{ steps.getDeploySHA.outputs.SHA }}
           DEPLOY_TAG: ${{ steps.getTagName.outputs.TAG }}
@@ -213,11 +213,11 @@ jobs:
   androidUploadGooglePlay:
     name: Upload Android to Google Play
     needs: [prep, androidBuild]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ fromJSON(needs.prep.outputs.SHOULD_BUILD_NATIVE) }}
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
@@ -238,8 +238,7 @@ jobs:
           echo "aabPath=$AAB_PATH" >> "$GITHUB_ENV"
 
       - name: Setup Ruby
-        # v1.310.0
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
 
@@ -267,17 +266,16 @@ jobs:
   androidSubmit:
     name: Submit Android for production rollout
     needs: [prep, androidBuild, androidUploadGooglePlay]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ always() && !cancelled() && needs.prep.outputs.DEPLOY_ENV == 'production' && needs.androidBuild.result != 'failure' && needs.androidUploadGooglePlay.result != 'failure' }}
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
       - name: Setup Ruby
-        # v1.310.0
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
 
@@ -298,7 +296,7 @@ jobs:
 
       - name: Get current Android rollout percentage
         id: getAndroidRolloutPercentage
-        uses: ./.github/actions/javascript/getAndroidRolloutPercentage
+        uses: $/.github/actions/javascript/getAndroidRolloutPercentage
         with:
           GOOGLE_KEY_FILE: ./android-fastlane-json-key.json
           PACKAGE_NAME: org.me.mobiexpensifyg
@@ -333,7 +331,7 @@ jobs:
   androidUploadBrowserStack:
     name: Upload Android to BrowserStack
     needs: [prep, androidBuild]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ fromJSON(needs.prep.outputs.SHOULD_BUILD_NATIVE) }}
     continue-on-error: true
     steps:
@@ -368,8 +366,7 @@ jobs:
 
       - name: Load BrowserStack Automate credentials from 1Password
         id: load-browserstack-automate
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -402,8 +399,7 @@ jobs:
 
       - name: Load Applause API key from 1Password
         id: load-credentials
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -449,14 +445,14 @@ jobs:
     steps:
       - name: Checkout
         # Upstream checkout on macOS - Blacksmith's git-mirror cache can't work there (see workflows/README.md)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
           token: ${{ secrets.OS_BOTIFY_TOKEN }}
           submodules: true
 
       - name: Set up Xcode version
-        uses: ./.github/actions/composite/getXcodeVersion
+        uses: $/.github/actions/composite/getXcodeVersion
 
       - name: Download iOS build artifact
         # v7
@@ -494,8 +490,7 @@ jobs:
           echo "dsymPath=$DSYM_PATH" >> "$GITHUB_ENV"
 
       - name: Setup Ruby
-        # v1.310.0
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
 
@@ -531,16 +526,15 @@ jobs:
     steps:
       - name: Checkout
         # Upstream checkout on macOS - Blacksmith's git-mirror cache can't work there (see workflows/README.md)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
       - name: Set up Xcode version
-        uses: ./.github/actions/composite/getXcodeVersion
+        uses: $/.github/actions/composite/getXcodeVersion
 
       - name: Setup Ruby
-        # v1.310.0
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
 
@@ -590,7 +584,7 @@ jobs:
   iosUploadBrowserStack:
     name: Upload iOS to BrowserStack
     needs: [prep, iosBuild]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ fromJSON(needs.prep.outputs.SHOULD_BUILD_NATIVE) }}
     continue-on-error: true
     steps:
@@ -625,8 +619,7 @@ jobs:
 
       - name: Load BrowserStack Automate credentials from 1Password
         id: load-browserstack-automate
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -640,7 +633,7 @@ jobs:
   iosUploadApplause:
     name: Upload iOS to Applause
     needs: [prep, iosBuild]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ github.repository == 'Expensify/App' && needs.prep.outputs.DEPLOY_ENV == 'staging' && !fromJSON(needs.prep.outputs.IS_CHERRY_PICK) }}
     continue-on-error: true
     steps:
@@ -659,8 +652,7 @@ jobs:
 
       - name: Load Applause API key from 1Password
         id: load-credentials
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -707,10 +699,10 @@ jobs:
     name: Deploy Web to the Cloudflare Worker
     needs: [prep, webBuild, buildStorybook]
     if: ${{ always() && needs.webBuild.result == 'success' }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
@@ -762,7 +754,7 @@ jobs:
 
       - name: Install Cloudflare Worker dependencies
         working-directory: web/cloudflare-worker
-        run: npm ci
+        run: npm ci --workspaces=false
 
       - name: Deploy to Cloudflare Workers
         working-directory: web/cloudflare-worker
@@ -786,12 +778,12 @@ jobs:
     continue-on-error: true
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Build storybook docs
         run: |
@@ -802,15 +794,14 @@ jobs:
           fi
 
       - name: Upload storybook docs artifact
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: storybook-docs-artifact
           path: ./dist/docs
 
   postSlackMessageOnFailure:
     name: Post a Slack message when any platform fails to build or deploy
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ failure() }}
     needs:
       [
@@ -829,17 +820,14 @@ jobs:
         victoryChartRendererBuild,
       ]
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
-
       - name: Post Slack message on failure
-        uses: ./.github/actions/composite/announceFailedWorkflowInSlack
+        uses: $/.github/actions/composite/announceFailedWorkflowInSlack
         with:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
 
   postSlackMessageOnCancellation:
     name: Post a Slack message when the deploy is cancelled manually
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ cancelled() }}
     needs: [androidBuild, androidUploadGooglePlay, androidSubmit, iosBuild, iosUploadTestflight, iosSubmit, webBuild, webDeploy]
     steps:
@@ -872,7 +860,7 @@ jobs:
             }
 
   checkDeploymentSuccess:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     outputs:
       IS_ALL_PLATFORMS_DEPLOYED: ${{ steps.checkDeploymentSuccessOnAllPlatforms.outputs.IS_ALL_PLATFORMS_DEPLOYED }}
       IS_RELEASE_READY: ${{ steps.checkReleaseReady.outputs.IS_RELEASE_READY }}
@@ -960,17 +948,17 @@ jobs:
 
   autoRetestRequestForCP:
     name: File retest request for cherry-picked deploy-blocker fixes
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     # A later staging deploy can supersede a cherry-pick, even if it was not itself a cherry-pick.
     # always() lets this run when production-only submit jobs are skipped on staging.
     if: ${{ always() && !cancelled() && github.repository == 'Expensify/App' && needs.prep.outputs.DEPLOY_ENV == 'staging' && needs.deployChecklist.result == 'success' && fromJSON(needs.checkDeploymentSuccess.outputs.IS_ALL_PLATFORMS_DEPLOYED) }}
     needs: [prep, deployChecklist, checkDeploymentSuccess]
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       # The retest request tags the cherry-pick requester, which means reading the employee whitelist in Salt.
       # Only the OSBotify app token can read that repo.
@@ -985,8 +973,7 @@ jobs:
 
       - name: Load retest webhook from 1Password
         id: loadWebhook
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -1002,7 +989,7 @@ jobs:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
 
   createRelease:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ always() && fromJSON(needs.checkDeploymentSuccess.outputs.IS_RELEASE_READY) }}
     needs: [prep, checkDeploymentSuccess, victoryChartRendererBuild]
     permissions:
@@ -1028,7 +1015,7 @@ jobs:
             echo "Release ${{ needs.prep.outputs.TAG }} already exists, skipping creating it again."
           else
             echo "Release ${{ needs.prep.outputs.TAG }} does not exist, creating it now."
-            readonly CREATE_MAX_RETRIES=5
+            readonly CREATE_MAX_RETRIES=4
             for ((i = 0; i <= CREATE_MAX_RETRIES; i++)); do
               if gh release create "${{ needs.prep.outputs.TAG }}" ${{ env.DEPLOY_ENV == 'staging' && '--prerelease' || '' }} \
                 --repo "${{ github.repository }}" \
@@ -1046,8 +1033,9 @@ jobs:
                 break
               fi
               if [[ $i -lt $CREATE_MAX_RETRIES ]]; then
-                echo "Failed to create release. Retrying in 3 seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
-                sleep 3
+                RETRY_DELAY_SECONDS=$((2 ** (i + 1)))
+                echo "Failed to create release. Retrying in ${RETRY_DELAY_SECONDS} seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
+                sleep "$RETRY_DELAY_SECONDS"
               else
                 echo "Failed to create release after $((CREATE_MAX_RETRIES + 1)) attempts"
                 exit 1
@@ -1133,7 +1121,7 @@ jobs:
   androidUploadSentry:
     name: Upload Android build to Sentry for size analysis
     needs: [prep, androidBuild, checkDeploymentSuccess]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: >-
       ${{ always()
           && needs.prep.outputs.DEPLOY_ENV == 'production'
@@ -1144,11 +1132,11 @@ jobs:
       SENTRY_URL: ${{ steps.sentry-upload.outputs.SENTRY_URL }}
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Upload to Sentry for size analysis
         id: sentry-upload
-        uses: ./.github/actions/composite/uploadSentrySizeAnalysis
+        uses: $/.github/actions/composite/uploadSentrySizeAnalysis
         env:
           GH_TOKEN: ${{ github.token }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -1174,11 +1162,11 @@ jobs:
       SENTRY_URL: ${{ steps.sentry-upload.outputs.SENTRY_URL }}
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       - name: Upload to Sentry for size analysis
         id: sentry-upload
-        uses: ./.github/actions/composite/uploadSentrySizeAnalysis
+        uses: $/.github/actions/composite/uploadSentrySizeAnalysis
         env:
           GH_TOKEN: ${{ github.token }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -1208,7 +1196,7 @@ jobs:
 
   postSlackMessageOnSuccess:
     name: Post a Slack message when all platforms deploy successfully
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ always() && fromJSON(needs.checkDeploymentSuccess.outputs.IS_ALL_PLATFORMS_DEPLOYED) && needs.victoryChartRendererBuild.result == 'success' && needs.createRelease.result == 'success' }}
     needs: [prep, androidUploadGooglePlay, androidSubmit, iosUploadTestflight, iosSubmit, webDeploy, checkDeploymentSuccess, victoryChartRendererBuild, createRelease]
     steps:

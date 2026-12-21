@@ -20,6 +20,7 @@ import ROUTES from '@src/ROUTES';
 import type {ConnectionName, GustoConnectionConfig, MergeHRConnectionConfig, PolicyConnectionSyncProgress, ZenefitsConnectionConfig} from '@src/types/onyx/Policy';
 import type Policy from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -193,7 +194,7 @@ type GetHRCardsParams = {
     trinetIcon: IconAsset;
 };
 
-/** Builds the full list of HR provider card descriptors for the workspace HR page, including static providers (Gusto, Zenefits) and dynamic Merge HR sub-providers. */
+/** Builds the full list of HR provider card descriptors for the HR tab on Connections, including static providers (Gusto, Zenefits) and dynamic Merge HR sub-providers. */
 function getHRCards({
     policy,
     policyEmployeePersonalDetails,
@@ -218,6 +219,7 @@ function getHRCards({
             : [
                   {
                       field: 'finalApprover',
+                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.HR_FINAL_APPROVER,
                       description: translate('workspace.merge.finalApprover'),
                       title: getMergeFinalApproverDisplayName(config?.finalApprover, policyEmployeePersonalDetails, translate, formatPhoneNumber) ?? translate('workspace.merge.notSet'),
                       route: provider.finalApproverRoute.getRoute(policyID),
@@ -237,6 +239,7 @@ function getHRCards({
                     ? [
                           {
                               field: 'approvalMode',
+                              sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.HR_APPROVAL_MODE,
                               description: translate('workspace.merge.approvalMode'),
                               title: getApprovalModeLabel(policy, connectionName, translate),
                               route: provider.approvalModeRoute.getRoute(policyID),
@@ -253,7 +256,7 @@ function getHRCards({
     const mergeConnectionName = CONST.POLICY.CONNECTIONS.NAME.MERGE_HR;
     const disconnectedState = {isConnected: false, isSyncInProgress: false, isInitialSyncInProgress: false, hasError: false, needsReconnect: false} as const;
 
-    for (const [slug, providerEntry] of Object.entries(MERGE_HR_PROVIDERS) as Array<[MergeHRProviderSlug, (typeof MERGE_HR_PROVIDERS)[MergeHRProviderSlug]]>) {
+    for (const [slug, providerEntry] of ObjectUtils.typedEntries(MERGE_HR_PROVIDERS)) {
         const state = getHRCardState({policy, connectionName: mergeConnectionName, connectionSyncProgress, getLocalDateFromDatetime, mergeSlug: slug});
         const mergeConfig = state.isConnected ? policy?.connections?.merge_hris?.config : undefined;
         const needsSetup = state.isConnected && !state.needsReconnect && isMergeHRCompleteSetupNeeded(policy);
@@ -267,6 +270,7 @@ function getHRCards({
             : [
                   {
                       field: 'finalApprover',
+                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.HR_FINAL_APPROVER,
                       description: translate('workspace.merge.finalApprover'),
                       title: getMergeFinalApproverDisplayName(mergeConfig?.finalApprover, policyEmployeePersonalDetails, translate, formatPhoneNumber) ?? translate('workspace.merge.notSet'),
                       route: ROUTES.WORKSPACE_HR_MERGE_FINAL_APPROVER.getRoute(policyID),
@@ -280,6 +284,7 @@ function getHRCards({
                 ? [
                       {
                           field: 'groups',
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.HR_GROUPS,
                           description: translate('workspace.hr.mergeHR.groups.title'),
                           title: getMergeHRGroupsLabel(policy),
                           route: groupsRoute,
@@ -289,6 +294,7 @@ function getHRCards({
                       },
                       {
                           field: 'approvalMode',
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CONFIG_ROW.HR_APPROVAL_MODE,
                           description: translate('workspace.merge.approvalMode'),
                           title: getApprovalModeLabel(policy, mergeConnectionName, translate),
                           route: ROUTES.WORKSPACE_HR_MERGE_APPROVAL_MODE.getRoute(policyID),

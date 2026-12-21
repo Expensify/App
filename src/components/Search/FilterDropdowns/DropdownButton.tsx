@@ -4,13 +4,14 @@ import Icon from '@components/Icon';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 
@@ -21,8 +22,8 @@ import type {FilterPopupButtonProps} from './FilterPopupButton';
 
 import FilterPopupButton from './FilterPopupButton';
 
-type DropdownButtonProps = WithSentryLabel &
-    Omit<FilterPopupButtonProps, 'renderButton' | 'viewportOffsetTop'> & {
+type DropdownButtonProps = WithRequiredSentryLabel &
+    Omit<FilterPopupButtonProps, 'renderButton'> & {
         label: string;
         value: string | string[] | null;
 
@@ -42,6 +43,7 @@ type DropdownButtonProps = WithSentryLabel &
 function DropdownButton({label, value, medium = false, labelStyle, innerStyles, caretWrapperStyle, hoverStyles, sentryLabel, onClosePress, ...props}: DropdownButtonProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
+    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Close']);
 
     const shouldShowCloseButton = !!onClosePress;
@@ -102,6 +104,8 @@ function DropdownButton({label, value, medium = false, labelStyle, innerStyles, 
                         <>
                             <View style={[styles.buttonDivider]} />
                             <Button
+                                sentryLabel={CONST.SENTRY_LABEL.DROPDOWN_BUTTON.CLOSE_BUTTON}
+                                accessibilityLabel={translate('listField.removeItem', {name: label})}
                                 size={CONST.BUTTON_SIZE.SMALL}
                                 removeBorderRadius={CONST.BUTTON_REMOVE_BORDER_RADIUS.LEFT}
                                 innerStyles={[styles.pl0, styles.pr0half, styles.filterDropDownCloseIcon]}

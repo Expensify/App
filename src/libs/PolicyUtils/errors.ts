@@ -2,20 +2,66 @@
  * Policy error flags, the brick-road indicator, and settings error and pending-action helpers.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {isQBORefreshTokenExpiringSoon} from '@libs/AccountingUtils';
 import {hasSynchronizationErrorMessage} from '@libs/actions/connections';
+import {getLatestErrorField} from '@libs/ErrorUtils';
+import {isFuelBandGovernmentRate} from '@libs/GovernmentRateUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
+import {getObjectKeys} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
-import type {ErrorFields, PendingAction, PendingFields} from '@src/types/onyx/OnyxCommon';
+import type {ErrorFields, Errors, PendingAction, PendingFields} from '@src/types/onyx/OnyxCommon';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {getAccountingConnectionNames} from './connections';
-import {isPolicyAdmin} from './permissions';
+import {getAccountingConnectionNames, getCurrentConnectionName} from './connections';
+import {getDistanceRateCustomUnit} from './customUnits';
+import {canMemberWrite, isPolicyAdmin} from './permissions';
+import {isPolicyTaxImported, isSelectableTaxCode, isTaxTrackingEnabled} from './tax';
+
+/** Returns enabled UK fuel bands whose VAT mapping needs an admin's attention. */
+function getUKFuelRatesWithInvalidTax(policy: OnyxEntry<Policy>) {
+    const customUnit = getDistanceRateCustomUnit(policy);
+    if (!isPolicyAdmin(policy) || !policy?.areDistanceRatesEnabled || !isTaxTrackingEnabled(true, policy, true) || !customUnit || customUnit.attributes?.isUKFuelRateTaxErrorDismissed) {
+        return [];
+    }
+    // A fuel band still being added gets its tax rate from the server's response, so it has nothing to fix yet
+    return Object.values(customUnit.rates ?? {}).filter(
+        (rate) =>
+            rate.enabled &&
+            rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+            !(rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !rate.attributes?.taxRateExternalID) &&
+            !!rate.attributes?.governmentRate?.sourceRateID &&
+            isFuelBandGovernmentRate(rate.attributes.governmentRate.sourceRateID) &&
+            !isSelectableTaxCode(policy, rate.attributes?.taxRateExternalID),
+    );
+}
+
+/** Whether the workspace has a UK advisory fuel rate without a valid VAT mapping. */
+function shouldShowUKFuelRateTaxError(policy: OnyxEntry<Policy>): boolean {
+    return getUKFuelRatesWithInvalidTax(policy).length > 0;
+}
+
+/** Omitting rateID includes any affected rate; dismissal failures stay visible even when no warning applies. */
+function getUKFuelRateTaxErrors(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate'], rateID?: string): Errors {
+    const invalidRates = getUKFuelRatesWithInvalidTax(policy);
+    const hasFuelRateTaxError = rateID === undefined ? invalidRates.length > 0 : invalidRates.some((rate) => rate.customUnitRateID === rateID);
+    const connectionName = isPolicyTaxImported(policy) ? getCurrentConnectionName(policy) : undefined;
+    const fuelRateTaxError = hasFuelRateTaxError
+        ? {
+              ukFuelRateTax: connectionName
+                  ? translate('workspace.distanceRates.ukFuelRateTaxErrorWithIntegration', {integrationName: connectionName})
+                  : translate('workspace.distanceRates.ukFuelRateTaxError'),
+          }
+        : undefined;
+
+    return {...fuelRateTaxError, ...getLatestErrorField(getDistanceRateCustomUnit(policy) ?? {}, 'isUKFuelRateTaxErrorDismissed')};
+}
 
 /**
  * Checks if we have any errors stored within the policy?.employeeList. Determines whether we should show a red brick road error or not.
@@ -51,11 +97,19 @@ function hasPolicyRulesError(policy: OnyxEntry<Policy>, hasMerchantRuleErrors: b
 }
 
 /**
+ * Checks whether the current user has accounting write access on the policy.
+ * An empty login makes canMemberWrite fall back to policy.role (the current user's role on this workspace).
+ */
+function canCurrentUserWriteAccounting(policy: OnyxEntry<Policy>): boolean {
+    return canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+}
+
+/**
  * Checks if the policy had a sync error.
  */
 function shouldShowSyncError(policy: OnyxEntry<Policy>, isSyncInProgress: boolean, connectionNames?: readonly ConnectionName[]): boolean {
-    const connectionsToCheck = connectionNames ?? (Object.keys(policy?.connections ?? {}) as ConnectionName[]);
-    return isPolicyAdmin(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
+    const connectionsToCheck = connectionNames ?? (policy?.connections ? getObjectKeys(policy.connections) : []);
+    return canCurrentUserWriteAccounting(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
 }
 
 /**
@@ -80,7 +134,7 @@ function shouldShowCustomUnitsError(policy: OnyxEntry<Policy>): boolean {
 }
 
 function shouldShowReimbursableExportDestinationAccountError(policy: OnyxEntry<Policy>, connectionNames?: readonly ConnectionName[]): boolean {
-    if (!isPolicyAdmin(policy)) {
+    if (!canCurrentUserWriteAccounting(policy)) {
         return false;
     }
     const connectionsToCheck = connectionNames ?? getAccountingConnectionNames();
@@ -114,10 +168,11 @@ function getPolicyBrickRoadIndicatorStatus(policy: OnyxEntry<Policy>, isConnecti
     if (
         shouldShowEmployeeListError(policy) ||
         shouldShowCustomUnitsError(policy) ||
+        shouldShowUKFuelRateTaxError(policy) ||
         shouldShowPolicyErrorFields(policy) ||
         shouldShowSyncError(policy, isConnectionInProgress, getAccountingConnectionNames()) ||
         shouldShowReimbursableExportDestinationAccountError(policy) ||
-        shouldShowHRConnectionError(policy, isConnectionInProgress, isPolicyAdmin(policy))
+        shouldShowHRConnectionError(policy, isConnectionInProgress, canCurrentUserWriteAccounting(policy))
     ) {
         return CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
     }
@@ -132,7 +187,7 @@ const isMergeHRCompleteSetupNeededSelector = (policy: OnyxEntry<Policy>) => isMe
 /**
  * Returns whether an admin should be warned that the workspace's QuickBooks Online connection is about to expire.
  */
-const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => isPolicyAdmin(policy) && isQBORefreshTokenExpiringSoon(policy);
+const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => canCurrentUserWriteAccounting(policy) && isQBORefreshTokenExpiringSoon(policy);
 
 function areSettingsInErrorFields(settings?: string[], errorFields?: ErrorFields) {
     if (settings === undefined || errorFields === undefined) {
@@ -156,6 +211,10 @@ function settingsPendingAction(settings?: string[], pendingFields?: PendingField
 }
 
 export {
+    canCurrentUserWriteAccounting,
+    getUKFuelRatesWithInvalidTax,
+    shouldShowUKFuelRateTaxError,
+    getUKFuelRateTaxErrors,
     shouldShowEmployeeListError,
     shouldShowTaxRateError,
     hasPolicyCategoriesError,

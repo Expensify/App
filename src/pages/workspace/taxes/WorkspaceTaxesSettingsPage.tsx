@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -37,18 +37,24 @@ function WorkspaceTaxesSettingsPage({
         {
             title: policy?.taxRates?.name,
             description: translate('workspace.taxes.customTaxName'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.SETTINGS_ROW.CUSTOM_TAX_NAME,
+            linkRoute: ROUTES.WORKSPACE_TAXES_SETTINGS_CUSTOM_TAX_NAME.getRoute(policyID),
             action: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS_CUSTOM_TAX_NAME.getRoute(policyID)),
             pendingAction: policy?.taxRates?.pendingFields?.name,
         },
         {
             title: policy?.taxRates?.taxes?.[policy?.taxRates?.defaultExternalID]?.name,
             description: translate('workspace.taxes.workspaceDefault'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.SETTINGS_ROW.WORKSPACE_DEFAULT,
+            linkRoute: ROUTES.WORKSPACE_TAXES_SETTINGS_WORKSPACE_CURRENCY_DEFAULT.getRoute(policyID),
             action: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS_WORKSPACE_CURRENCY_DEFAULT.getRoute(policyID)),
             pendingAction: policy?.taxRates?.pendingFields?.defaultExternalID,
         },
         {
             title: policy?.taxRates?.taxes?.[policy?.taxRates?.foreignTaxDefault]?.name,
             description: translate('workspace.taxes.foreignDefault'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.SETTINGS_ROW.FOREIGN_DEFAULT,
+            linkRoute: ROUTES.WORKSPACE_TAXES_SETTINGS_FOREIGN_CURRENCY_DEFAULT.getRoute(policyID),
             action: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS_FOREIGN_CURRENCY_DEFAULT.getRoute(policyID)),
             pendingAction: policy?.taxRates?.pendingFields?.foreignTaxDefault,
         },
@@ -65,11 +71,11 @@ function WorkspaceTaxesSettingsPage({
                 style={styles.defaultModalContainer}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
+                <HeaderWithBackButtonAndTitle title={translate('common.settings')} />
                 <ScrollView
                     contentContainerStyle={styles.flexGrow1}
                     addBottomSafeAreaPadding
                 >
-                    <HeaderWithBackButton title={translate('common.settings')} />
                     <View style={styles.flex1}>
                         {menuItems.map((item) => (
                             <OfflineWithFeedback
@@ -77,9 +83,11 @@ function WorkspaceTaxesSettingsPage({
                                 pendingAction={item.pendingAction}
                             >
                                 <MenuItemField
+                                    sentryLabel={item.sentryLabel}
                                     value={item.title}
                                     name={item.description}
                                     onPress={item.action}
+                                    linkRoute={item.linkRoute}
                                 />
                             </OfflineWithFeedback>
                         ))}

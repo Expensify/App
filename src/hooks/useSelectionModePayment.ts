@@ -1,11 +1,13 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
+import type {PaymentMethod} from '@components/KYCWall/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import {payInvoice} from '@libs/actions/IOU/PayMoneyRequest';
+import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -23,7 +25,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import truncate from 'lodash/truncate';
@@ -42,11 +43,13 @@ import useOnyx from './useOnyx';
 import useParticipantsInvoiceReport from './useParticipantsInvoiceReport';
 import usePayChatReportActions from './usePayChatReportActions';
 import usePaymentOptions from './usePaymentOptions';
+import usePayViaABA from './usePayViaABA';
 import usePayWithWiseQuote from './usePayWithWiseQuote';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetail} from './usePersonalDetails';
 import usePolicy from './usePolicy';
+import useReportIsArchived from './useReportIsArchived';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 import useVerifyAccountAndResume from './useVerifyAccountAndResume';
@@ -54,6 +57,7 @@ import useVerifyAccountAndResume from './useVerifyAccountAndResume';
 type HoldMenuOpenParams = {
     requestType: ActionHandledType;
     paymentType: PaymentMethodType;
+    paymentMethod?: PaymentMethod;
     methodID?: number;
 };
 
@@ -103,8 +107,8 @@ function useSelectionModePayment({
     const [ownerLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
+    const {payReportsViaABA} = usePayViaABA();
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -123,6 +127,7 @@ function useSelectionModePayment({
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const activePolicy = usePolicy(activePolicyID);
     const chatReportPolicy = usePolicy(chatReport?.policyID);
+    const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
     const existingB2BInvoiceReport = useParticipantsInvoiceReport(activePolicyID, CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, chatReport?.policyID);
     const getChatReportActions = usePayChatReportActions(chatReport, existingB2BInvoiceReport);
 
@@ -185,11 +190,20 @@ function useSelectionModePayment({
         }
 
         if (isAnyTransactionOnHold) {
-            onHoldMenuOpen({
-                requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
-                paymentType: type,
-                methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
-            });
+            const openPayHoldMenu = () =>
+                onHoldMenuOpen({
+                    requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    paymentType: type,
+                    paymentMethod,
+                    methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
+                });
+
+            // Verify before opening the hold menu for Pay via ABA,since it isn't verified before reaching here like other payment methods
+            if (paymentMethod === CONST.PAYMENT_METHODS.ABA && !isUserValidated) {
+                presentBlockingAction(() => verifyAccountAndResume(openPayHoldMenu), true);
+                return;
+            }
+            openPayHoldMenu();
             return;
         }
 
@@ -218,7 +232,12 @@ function useSelectionModePayment({
                 delegateAccountID,
                 isTrackIntentUser,
                 rules,
+                isChatIOUReportArchived: isChatReportArchived,
             });
+        } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+            if (moneyRequestReport?.reportID) {
+                payReportsViaABA([moneyRequestReport], policy, {onPaid});
+            }
         } else {
             payWithWiseQuote({
                 bankAccountList,
@@ -256,6 +275,7 @@ function useSelectionModePayment({
                 isTrackIntentUser,
                 conciergeChat,
                 rules,
+                isChatIOUReportArchived: isChatReportArchived,
             });
         }
 
@@ -265,6 +285,14 @@ function useSelectionModePayment({
     useEffect(() => {
         confirmPaymentRef.current = confirmPayment;
     });
+
+    // The selection menus have no hook for when their pay options open, so the payment methods are loaded when selection mode can pay instead
+    useEffect(() => {
+        if (!hasPayAction) {
+            return;
+        }
+        openPaymentMethods();
+    }, [hasPayAction]);
 
     const paymentButtonOptions = usePaymentOptions({
         currency: moneyRequestReport?.currency,
@@ -300,7 +328,7 @@ function useSelectionModePayment({
 
     const paymentSubMenuItems: PopoverMenuItem[] = (() => {
         if (!workspacePolicyOptions.length) {
-            return [...Object.values(paymentButtonOptions)];
+            return Object.values(paymentButtonOptions);
         }
         const result: PopoverMenuItem[] = [];
         for (const opt of Object.values(paymentButtonOptions)) {
@@ -310,6 +338,7 @@ function useSelectionModePayment({
                     const workspacePolicyItem: WorkspacePolicyPaymentOption = {
                         text: translate('iou.payWithPolicy', truncate(wp.name, {length: CONST.ADDITIONAL_ALLOWED_CHARACTERS}), ''),
                         icon: expensifyIcons.Building,
+                        sentryLabel: CONST.SENTRY_LABEL.PAY_MENU.OPTION.PAY_WITH_WORKSPACE,
                         workspacePolicy: wp,
                     };
                     result.push(workspacePolicyItem);
@@ -334,15 +363,17 @@ function useSelectionModePayment({
             isASAPSubmitBetaEnabled,
             confirmApproval,
             iouReport: moneyRequestReport,
+            iouReportTransactions: transactions,
             rules,
             userBillingGracePeriodEnds,
             amountOwed,
             ownerBillingGracePeriodEnd,
-            delegateEmail,
             expenseReportPolicy: policy,
             isTrackIntentUser,
             ownerLogin,
             delegateAccountID,
+            allTransactionViolations,
+            isChatReportArchived,
         });
     };
 

@@ -1,5 +1,7 @@
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+
 import {importPlaidAccounts} from '@libs/actions/Plaid';
-import {getCompanyCardFeed, getCompanyFeeds, getDefaultCardName, getPlaidCountry, getPlaidInstitutionId, isCSVUploadFeed, isCustomFeed, isSelectedFeedExpired} from '@libs/CardUtils';
+import {getCompanyCardFeed, getCompanyFeeds, getDefaultCardName, getPlaidCountryForFeed, getPlaidInstitutionId, isCSVUploadFeed, isCustomFeed, isSelectedFeedExpired} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDomainNameForPolicy, isDeletedPolicyEmployee} from '@libs/PolicyUtils';
@@ -13,8 +15,6 @@ import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
 import type {AssignCardData, AssignCardStep} from '@src/types/onyx/AssignCard';
 
 import {useRef} from 'react';
-
-import type {CombinedCardFeed} from './useCardFeeds';
 
 import useCardFeedErrors from './useCardFeedErrors';
 import useCardFeeds from './useCardFeeds';
@@ -36,9 +36,11 @@ type UseAssignCardProps = {
 };
 
 function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps) {
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const [cardFeeds] = useCardFeeds(policyID);
     const companyFeeds = getCompanyFeeds(cardFeeds);
-    const currentFeedData = feedName ? companyFeeds?.[feedName] : ({} as CombinedCardFeed);
+    const currentFeedData = feedName ? companyFeeds?.[feedName] : undefined;
 
     const {isOffline} = useNetwork();
 
@@ -50,7 +52,7 @@ function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps
     const isSelectedFeedConnectionBroken = !!feedErrors?.shouldPromptBrokenConnection || !!feedErrors?.hasFeedErrors;
 
     const isAllowedToIssueCompanyCard = useIsAllowedToIssueCompanyCard({policyID});
-    const isAssigningCardDisabled = !currentFeedData || !!currentFeedData?.pending || isSelectedFeedConnectionBroken || !isAllowedToIssueCompanyCard;
+    const isAssigningCardDisabled = (!!feedName && !currentFeedData) || !!currentFeedData?.pending || isSelectedFeedConnectionBroken || !isAllowedToIssueCompanyCard;
     const getInitialAssignCardStep = useInitialAssignCardStep({policyID, selectedFeed: feedName});
 
     /**
@@ -59,6 +61,11 @@ function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps
      * @param cardID - The identifier sent to backend (equals cardName for direct feeds)
      */
     const assignCard = (cardName?: string, cardID?: string) => {
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
         if (isAssigningCardDisabled) {
             return;
         }
@@ -166,7 +173,7 @@ function useInitialAssignCardStep({policyID, selectedFeed}: UseInitialAssignCard
         if (isFeedExpired || !cardID) {
             const institutionId = !!getPlaidInstitutionId(selectedFeed);
             if (institutionId) {
-                const country = getPlaidCountry(policy?.outputCurrency, currencyList, countryByIp);
+                const country = getPlaidCountryForFeed(feedData?.country, policy?.outputCurrency, currencyList, countryByIp);
                 setAddNewCompanyCardStepAndData({
                     data: {
                         selectedCountry: country,

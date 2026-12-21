@@ -5,8 +5,11 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useRecordableAccessibilityLabel from '@hooks/useRecordableAccessibilityLabel';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
 
@@ -15,7 +18,7 @@ import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-type CopyableTextFieldProps = {
+type CopyableTextFieldProps = ForwardedFSClassProps & {
     /** Text to display and to copy */
     value?: string;
 
@@ -31,12 +34,14 @@ type CopyableTextFieldProps = {
     shouldDisplayShowMoreButton?: boolean;
 };
 
-function CopyableTextField({value, isLoading = false, style, textStyle, shouldDisplayShowMoreButton = false}: CopyableTextFieldProps) {
+function CopyableTextField({value, isLoading = false, style, textStyle, shouldDisplayShowMoreButton = false, forwardedFSClass}: CopyableTextFieldProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
 
     const [expanded, setExpanded] = useState(false);
+    // On Android, Text labels itself with its string children, which FullStory records even when the text is masked
+    const valueAccessibilityLabel = useRecordableAccessibilityLabel(value ?? '', forwardedFSClass);
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow', 'UpArrow']);
 
     return (
@@ -49,6 +54,8 @@ function CopyableTextField({value, isLoading = false, style, textStyle, shouldDi
                         <Text
                             style={[styles.copyableTextField, textStyle]}
                             numberOfLines={!shouldDisplayShowMoreButton || expanded ? undefined : 4}
+                            fsClass={forwardedFSClass}
+                            accessibilityLabel={valueAccessibilityLabel}
                         >
                             {value ?? ''}
                         </Text>
@@ -63,6 +70,7 @@ function CopyableTextField({value, isLoading = false, style, textStyle, shouldDi
                     </View>
                     {shouldDisplayShowMoreButton && (
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.DOMAIN.COPYABLE_TEXT_FIELD.SHOW_MORE_TOGGLE}
                             size={CONST.BUTTON_SIZE.SMALL}
                             onPress={() => setExpanded((current) => !current)}
                         >

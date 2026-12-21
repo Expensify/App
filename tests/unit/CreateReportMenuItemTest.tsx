@@ -7,11 +7,13 @@ import CreateReportMenuItem from '@pages/inbox/sidebar/FABPopoverContent/menuIte
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Rule} from '@src/types/onyx';
 
 import React from 'react';
 
-jest.mock('@hooks/useCreateReport', () => jest.fn(() => ({createReport: jest.fn(), isVisible: false})));
+import createMock from '../utils/createMock';
+
+jest.mock('@hooks/useCreateReport', () => jest.fn(() => jest.fn()));
 const mockUseCreateReport = jest.mocked(useCreateReport);
 
 jest.mock('@hooks/useCurrencyList', () => ({
@@ -38,11 +40,6 @@ const mockUseOnyx: jest.Mock = jest.mocked(useOnyx);
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: () => ({isBetaEnabled: jest.fn(() => false), isBetaEnabledOrUnknown: jest.fn(() => false)}),
-}));
-
-jest.mock('@hooks/useResponsiveLayout', () => ({
-    __esModule: true,
-    default: () => ({shouldUseNarrowLayout: false}),
 }));
 
 const mockCreateNewReport = jest.fn<{reportID: string}, unknown[]>(() => ({reportID: 'report-1'}));
@@ -91,7 +88,6 @@ function setupUseOnyx() {
         [ONYXKEYS.SESSION, {accountID: 1, email: 'user@test.com'}],
         [ONYXKEYS.BETAS, []],
         [ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {}],
-        [ONYXKEYS.NVP_INTRO_SELECTED, false],
     ]);
 
     mockUseOnyx.mockImplementation((key: string, options?: {selector?: (value: unknown) => unknown}) => {
@@ -127,10 +123,12 @@ describe('CreateReportMenuItem', () => {
         const policy = makePolicy(policyID, CONST.POLICY.TYPE.TEAM);
 
         // When useCreateReport asks the item to create the report
-        mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport(policy, false);
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule-1`]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID})};
+        mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport(policy, true, rules, false);
 
-        // Then the report is created on exactly that workspace, not on one the item looked up itself
+        // Then the report is created on exactly that workspace, not on one the item looked up itself, with the onboarding choice and rules the hook read
         expect(mockCreateNewReport).toHaveBeenCalledTimes(1);
-        expect(mockCreateNewReport.mock.calls.at(0)?.at(3)).toBe(policy);
+        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({policy, isTrackIntentUser: true, rules}));
+        expect(mockCreateNewReport.mock.calls.at(0)?.at(0)).toHaveProperty('personalDetailsByLogins', expect.any(Object));
     });
 });

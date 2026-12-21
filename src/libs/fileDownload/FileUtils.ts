@@ -5,13 +5,12 @@ import fileURIToPath from '@libs/fileURIToPath';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import saveLastRoute from '@libs/saveLastRoute';
+import {decodeURIComponentSafely} from '@libs/Url';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
 
-import type {ReactNativeBlobUtilReadStream} from 'react-native-blob-util';
-import type {TupleToUnion, ValueOf} from 'type-fest';
+import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
 import mimeDb from 'mime-db';
@@ -27,16 +26,18 @@ import getImageResolution from './getImageResolution';
 /**
  * Show alert on successful attachment download
  * @param successMessage
+ * @param onOpen when given, the alert also offers to open the saved file
  */
-function showSuccessAlert(translate: LocalizedTranslate, successMessage?: string) {
+function showSuccessAlert(translate: LocalizedTranslate, successMessage?: string, onOpen?: () => void) {
     Alert.alert(
         translate('fileDownload.success.title'),
         // successMessage can be an empty string and we want to default to `Localize.translate('fileDownload.success.message')`
         successMessage || translate('fileDownload.success.message'),
         [
+            ...(onOpen ? [{text: translate('fileDownload.success.open'), onPress: onOpen}] : []),
             {
                 text: translate('common.ok'),
-                style: 'cancel',
+                style: 'cancel' as const,
             },
         ],
         {cancelable: false},
@@ -100,11 +101,25 @@ function showCameraPermissionsAlert(translate: LocalizedTranslate) {
 }
 
 /**
+ * Returns the ID that keys the download state of a chat attachment in Onyx, so every place that can download the same
+ * attachment shows the same spinner. The URL names the action the file was uploaded to, and one action can hold several
+ * attachments, so the file name is part of the ID.
+ */
+function getAttachmentDownloadID(url: string | undefined): string | undefined {
+    const [, actionID, fileName] = url?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_DOWNLOAD_ID) ?? [];
+    if (!actionID || !fileName) {
+        return undefined;
+    }
+    return `${actionID}_${fileName}`;
+}
+
+/**
  * Extracts a filename from a given URL and sanitizes it for file system usage.
  *
  * This function takes a URL as input and performs the following operations:
  * 1. Extracts the last segment of the URL.
- * 2. Decodes the extracted segment from URL encoding to a plain string for better readability.
+ * 2. Decodes the extracted segment from URL encoding to a plain string for better readability,
+ *    keeping the raw segment when its percent-encoding is malformed.
  * 3. Replaces any characters in the decoded string that are illegal in file names
  *    with underscores.
  */
@@ -115,7 +130,7 @@ function getFileName(url: string): string {
         Log.warn('[FileUtils] Could not get attachment name', {url});
     }
 
-    return decodeURIComponent(fileName).replaceAll(CONST.REGEX.ILLEGAL_FILENAME_CHARACTERS, '_');
+    return decodeURIComponentSafely(fileName).replaceAll(CONST.REGEX.ILLEGAL_FILENAME_CHARACTERS, '_');
 }
 
 function isImage(fileName: string): boolean {
@@ -165,6 +180,30 @@ function getDownloadFileName(displayName: string, source: string): string {
         return displayName;
     }
     return `${displayName}.${sourceExtension}`;
+}
+
+/**
+ * Whether the response to a file download is an API error instead of the file. The commands that return CSV and PDF
+ * files only respond with JSON when they fail.
+ */
+function isErrorResponseForFileDownload(contentType: string | null, fileName?: string): boolean {
+    return contentType === 'application/json' && ['.csv', '.pdf'].some((extension) => fileName?.endsWith(extension));
+}
+
+/**
+ * Reads a downloaded file as base64, so native code can write it to disk byte for byte. Reading it as text would
+ * corrupt binary files such as PDFs.
+ */
+function readBlobAsBase64(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const dataURL = typeof reader.result === 'string' ? reader.result : '';
+            resolve(dataURL.slice(dataURL.indexOf(',') + 1));
+        };
+        reader.onerror = () => reject(new Error('Failed to read the downloaded file'));
+        reader.readAsDataURL(blob);
+    });
 }
 
 /**
@@ -226,21 +265,25 @@ function appendExtensionFromMimeType(fileName: string, mimeType: string | undefi
     return fileExtension ? `${fileName}.${fileExtension}` : fileName;
 }
 
+let mimeTypeByExtension: Map<string, string> | undefined;
+
 /**
- * Returns the MIME type for a given file extension.
+ * Returns the first MIME type mime-db registers for a file extension, e.g. `mp4` resolves to `video/mp4`.
  * Falls back to 'application/octet-stream' for unrecognized extensions.
+ * The extension map is built on first use because mime-db holds a few thousand entries.
  */
 function getMimeType(fileExtension: string): string {
-    const ext = fileExtension.toLowerCase();
-    const MIME_TYPES: Record<string, string> = {
-        txt: CONST.SHARE_FILE_MIMETYPE.TEXT,
-        csv: CONST.SHARE_FILE_MIMETYPE.CSV,
-        pdf: CONST.SHARE_FILE_MIMETYPE.PDF,
-        html: CONST.SHARE_FILE_MIMETYPE.HTML,
-        xml: CONST.SHARE_FILE_MIMETYPE.XML,
-        zip: CONST.SHARE_FILE_MIMETYPE.ZIP,
-    };
-    return MIME_TYPES[ext] ?? 'application/octet-stream';
+    if (!mimeTypeByExtension) {
+        mimeTypeByExtension = new Map();
+        for (const [mimeType, {extensions}] of Object.entries(mimeDb)) {
+            for (const extension of extensions ?? []) {
+                if (!mimeTypeByExtension.has(extension)) {
+                    mimeTypeByExtension.set(extension, mimeType);
+                }
+            }
+        }
+    }
+    return mimeTypeByExtension.get(fileExtension.toLowerCase()) ?? 'application/octet-stream';
 }
 
 /**
@@ -471,101 +514,25 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
 const MAGIC_BYTES_NEEDED = 16;
 
 /**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of the file at `path` as base64.
- *
- * On iOS the header is sliced into a tiny temp file and that file is read. `readFile` has no length
- * limit, so reading the source directly would pull the whole file into memory as base64, which for a
- * 25-75 MB ProRAW DNG is a 100 MB string per picked photo. `readStream` is avoided on iOS because it
- * crashed there (commit fd00aef11d4, "fix: crash on ios"). Read errors reject so callers can surface them.
+ * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string. `fs.read` reads only that range on
+ * both platforms, unlike a read stream, which keeps reading the whole file after the header arrives.
+ * Resolves to an empty string for an empty file or no URI, and rejects when the read fails.
  */
-function readFileHeaderBase64IOS(path: string): Promise<string> {
-    const headerPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/file-header-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
-    return ReactNativeBlobUtil.fs
-        .slice(path, headerPath, 0, MAGIC_BYTES_NEEDED)
-        .then(() => ReactNativeBlobUtil.fs.readFile(headerPath, 'base64'))
-        .then((data: unknown) => (typeof data === 'string' ? data : ''))
-        .finally(() => ReactNativeBlobUtil.fs.unlink(headerPath).catch(() => {}));
-}
-
-/**
- * Android counterpart of `readFileHeaderBase64IOS`, streaming the file and stopping at the first chunk.
- * Read errors reject, as on iOS, instead of being mistaken for "no signature found", so callers can decide what to do.
- */
-function readFileHeaderBase64Android(path: string): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-        let base64Data = '';
-        let isDone = false;
-
-        const finish = (data: string) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            resolve(data);
-        };
-
-        const fail = (error: unknown) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            reject(error instanceof Error ? error : new Error(String(error)));
-        };
-
-        ReactNativeBlobUtil.fs
-            .readStream(path, 'base64', 64, 0)
-            .then((stream: ReactNativeBlobUtilReadStream) => {
-                stream.onData((chunk: string | number[]) => {
-                    if (isDone) {
-                        return;
-                    }
-
-                    try {
-                        base64Data += Array.isArray(chunk) ? chunk.map((code) => String.fromCharCode(code)).join('') : chunk;
-
-                        const decodedByteCount = Math.floor((base64Data.length * 3) / 4);
-                        if (decodedByteCount >= MAGIC_BYTES_NEEDED) {
-                            finish(base64Data);
-                        }
-                    } catch (e) {
-                        fail(e);
-                    }
-                });
-
-                stream.onError(fail);
-                stream.onEnd(() => finish(base64Data));
-
-                stream.open();
-            })
-            .catch(fail);
-    });
-}
-
-/**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string, so a caller checking several
- * formats reads the file once and matches each signature with `matchesFileSignature`.
- *
- * Resolves to an empty string when there is nothing to read (empty file or no URI). A failed read rejects on both platforms.
- */
-function readFileHeaderHex(fileUri: string): Promise<string> {
+async function readFileHeaderHex(fileUri: string): Promise<string> {
     if (!fileUri) {
-        return Promise.resolve('');
+        return '';
     }
 
-    const cleanUri = fileURIToPath(fileUri);
-    const headerPromise = Platform.OS === 'ios' ? readFileHeaderBase64IOS(cleanUri) : readFileHeaderBase64Android(cleanUri);
+    const base64Data = await ReactNativeBlobUtil.fs.read(fileURIToPath(fileUri), {position: 0, length: MAGIC_BYTES_NEEDED, encoding: 'base64'});
+    if (!base64Data) {
+        return '';
+    }
 
-    return headerPromise.then((base64Data) => {
-        if (!base64Data) {
-            return '';
-        }
-
-        try {
-            return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-        } catch (e) {
-            return '';
-        }
-    });
+    try {
+        return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+        return '';
+    }
 }
 
 /** Whether a file header read by `readFileHeaderHex` carries one of `formatSignatures` at byte `signatureOffset`. */
@@ -575,20 +542,6 @@ function matchesFileSignature(headerHex: string, formatSignatures: readonly stri
     }
     const hexAtOffset = headerHex.slice(signatureOffset * 2);
     return formatSignatures.some((signature) => hexAtOffset.startsWith(signature));
-}
-
-/**
- * Verify file format based on the magic bytes of the file - some formats might be identified by multiple signatures.
- *
- * `signatureOffset` is the byte offset the signatures are expected at (`CONST.HEIC_SIGNATURE_OFFSET`, `CONST.TIFF_SIGNATURE_OFFSET`).
- * To check one file against several formats, use `readFileHeaderHex` once and `matchesFileSignature` per format instead.
- */
-function verifyFileFormat({fileUri, formatSignatures, signatureOffset}: {fileUri: string; formatSignatures: readonly string[]; signatureOffset: number}): Promise<boolean> {
-    if (!fileUri || !formatSignatures || formatSignatures.length === 0) {
-        return Promise.resolve(false);
-    }
-
-    return readFileHeaderHex(fileUri).then((headerHex) => matchesFileSignature(headerHex, formatSignatures, signatureOffset));
 }
 
 function isLocalFile(receiptUri?: string | number): boolean {
@@ -630,7 +583,11 @@ const getImageDimensionsFromFileHeader = (blob: Blob): Promise<{width: number; h
     return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => {
-            const arr = new Uint8Array(reader.result as ArrayBuffer);
+            if (!(reader.result instanceof ArrayBuffer)) {
+                resolve(null);
+                return;
+            }
+            const arr = new Uint8Array(reader.result);
 
             // Check for JPEG (starts with 0xFF 0xD8)
             if (arr[0] === 0xff && arr[1] === 0xd8) {
@@ -734,8 +691,8 @@ const createFile = (file: File & Pick<ImagePickerResponse, 'width' | 'height'>):
     return clonedFile;
 };
 
-const resizeImageIfNeeded = (file: FileObject) => {
-    if (!file || !Str.isImage(file.name ?? '') || (file?.size ?? 0) <= CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
+const resizeImageIfNeeded = (file: FileObject, maxSize: number = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) => {
+    if (!file || !Str.isImage(file.name ?? '') || (file?.size ?? 0) <= maxSize) {
         return Promise.resolve(file);
     }
     return getImageDimensionsAfterResize(file)
@@ -743,41 +700,10 @@ const resizeImageIfNeeded = (file: FileObject) => {
         .then((result) => createFile(result));
 };
 
-const validateReceipt = (file: FileObject, setUploadReceiptError: (isInvalid: boolean, title: TranslationPaths, reason: TranslationPaths) => void) => {
-    return validateImageForCorruption(file)
-        .then(() => {
-            const {fileExtension} = splitExtensionFromFileName(file?.name ?? '');
-            if (
-                !CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS.includes(
-                    fileExtension.toLowerCase() as TupleToUnion<typeof CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS>,
-                )
-            ) {
-                setUploadReceiptError(true, 'attachmentPicker.wrongFileType', 'attachmentPicker.notAllowedExtension');
-                return false;
-            }
-
-            if (!Str.isImage(file.name ?? '') && (file?.size ?? 0) > CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE) {
-                setUploadReceiptError(true, 'attachmentPicker.attachmentTooLarge', 'attachmentPicker.sizeExceededWithLimit');
-                return false;
-            }
-
-            if ((file?.size ?? 0) < CONST.API_ATTACHMENT_VALIDATIONS.MIN_SIZE) {
-                setUploadReceiptError(true, 'attachmentPicker.attachmentTooSmall', 'attachmentPicker.sizeNotMet');
-                return false;
-            }
-            return true;
-        })
-        .catch(() => {
-            setUploadReceiptError(true, 'attachmentPicker.attachmentError', 'attachmentPicker.errorWhileSelectingCorruptedAttachment');
-            return false;
-        });
-};
-
 const isValidReceiptExtension = (file: FileObject) => {
     const {fileExtension} = splitExtensionFromFileName(file?.name ?? '');
-    return CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS.includes(
-        fileExtension.toLowerCase() as TupleToUnion<typeof CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS>,
-    );
+    const normalizedExtension = fileExtension.toLowerCase();
+    return CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS.some((extension) => extension === normalizedExtension);
 };
 
 const hasHeicOrHeifExtension = (file: FileObject) => {
@@ -879,7 +805,7 @@ const getFileValidationErrorText = (
             reason: '',
         };
     }
-    const maxSize = options.isValidatingReceipt ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+    const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
 
     if (validationError.isValidatingMultipleFiles) {
         switch (validationError.error) {
@@ -1008,7 +934,7 @@ const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
 function getFileWithUri(file: File) {
     const newFile = file;
     newFile.uri = URL.createObjectURL(newFile);
-    return newFile as FileObject;
+    return newFile;
 }
 
 function getFilesFromClipboardEvent(event: DragEvent) {
@@ -1020,15 +946,15 @@ function getFilesFromClipboardEvent(event: DragEvent) {
     return Array.from(files).map((file) => getFileWithUri(file));
 }
 
-function cleanFileObject(fileObject: FileObject): FileObject {
+function cleanFileObject(fileObject: FileObject): FileObject | null {
     if ('getAsFile' in fileObject && typeof fileObject.getAsFile === 'function') {
-        return fileObject.getAsFile() as FileObject;
+        return fileObject.getAsFile();
     }
 
     return fileObject;
 }
 
-function cleanFileObjectName(fileObject: FileObject): FileObject {
+function cleanFileObjectName(fileObject: FileObject | null): FileObject | null {
     if (fileObject instanceof File) {
         const cleanName = cleanFileName(fileObject.name);
         if (fileObject.name !== cleanName) {
@@ -1048,6 +974,8 @@ function cleanFileObjectName(fileObject: FileObject): FileObject {
 
 export {
     showGeneralErrorAlert,
+    isErrorResponseForFileDownload,
+    readBlobAsBase64,
     showSuccessAlert,
     showPermissionErrorAlert,
     showCameraPermissionsAlert,
@@ -1057,6 +985,7 @@ export {
     isUnknownMimeType,
     appendExtensionFromMimeType,
     getFileName,
+    getAttachmentDownloadID,
     getDownloadFileName,
     getFileNameWithFallback,
     getFileType,
@@ -1064,22 +993,18 @@ export {
     getExportFileName,
     appendTimeToFileName,
     ANDROID_SAFE_FILE_NAME_LENGTH,
-    truncateFileNameToSafeLengthOnAndroid,
     readFileAsync,
     base64ToFile,
     convertFileObjectOrUriToBase64DataURL,
     isLocalFile,
     validateImageForCorruption,
-    isImage,
     getFileResolution,
     isHighResolutionImage,
-    verifyFileFormat,
     readFileHeaderHex,
     matchesFileSignature,
     getImageDimensionsAfterResize,
     resizeImageIfNeeded,
     createFile,
-    validateReceipt,
     normalizeFileObject,
     getMimeTypeFromUri,
     isValidReceiptExtension,

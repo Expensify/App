@@ -1,37 +1,56 @@
 import {render, screen} from '@testing-library/react-native';
 
-import type BaseModalComponent from '@components/Modal/BaseModal';
-import type ModalContextType from '@components/Modal/ModalContext';
+import BaseModal from '@components/Modal/BaseModal';
+import ModalContext from '@components/Modal/ModalContext';
+import * as ReanimatedModalModule from '@components/Modal/ReanimatedModal';
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
+import * as RHPResizeHandleModule from '@components/RHPResizeHandle';
 
-import type UseResponsiveLayout from '@hooks/useResponsiveLayout';
+import * as useResizableSingleRHPModule from '@hooks/useResizableSingleRHP';
+import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
+import * as useSingleRHPWidthModule from '@hooks/useSingleRHPWidth';
 
-import type * as ModalActions from '@userActions/Modal';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
+import * as isInLandscapeModeModule from '@libs/isInLandscapeMode';
+
+import * as ModalActions from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 
 import React from 'react';
 import {View} from 'react-native';
 
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+function stubReanimatedModal(renderModal: (props: ReanimatedModalProps) => React.ReactNode = () => null) {
+    const modalProps: ReanimatedModalProps[] = [];
+    jest.spyOn(ReanimatedModalModule, 'default').mockImplementation((props: ReanimatedModalProps) => {
+        modalProps.push(props);
+        return <>{renderModal(props)}</>;
+    });
+    return modalProps;
+}
+
+function stubModalActions() {
+    jest.spyOn(ModalActions, 'areAllModalsHidden').mockReturnValue(true);
+    jest.spyOn(ModalActions, 'onModalDidClose').mockImplementation(() => {});
+    jest.spyOn(ModalActions, 'setModalVisibility').mockImplementation(() => {});
+    return {
+        setModalCovering: jest.spyOn(ModalActions, 'setModalCovering').mockImplementation(() => {}),
+        willAlertModalBecomeVisible: jest.spyOn(ModalActions, 'willAlertModalBecomeVisible').mockImplementation(() => {}),
+    };
+}
+
 describe('BaseModal', () => {
     afterEach(() => {
-        jest.resetModules();
+        jest.restoreAllMocks();
     });
 
     it('passes a non-null initialFocus for a bottom-docked modal when the dismiss-button ref is unmounted', () => {
         // focus-trap throws when `initialFocus` resolves to `null` (vs `false`/`undefined`). For a bottom-docked
         // modal, the dismiss-button ref can be `null` by the time focus-trap reads it (the read is deferred), so
-        // the getter must coerce that `null` to `false`. The ReanimatedModal mock is scoped to this test (via
-        // jest.doMock) so it doesn't leak into other BaseModal cases.
-        let captured: ReanimatedModalProps | undefined;
-        jest.doMock('@components/Modal/ReanimatedModal', () => ({
-            __esModule: true,
-            default: (props: ReanimatedModalProps) => {
-                captured = props;
-                return null;
-            },
-        })); // Scope the dependency mock to this test.
-        const BaseModal = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal').default;
+        // the getter must coerce that `null` to `false`.
+        const modalProps = stubReanimatedModal();
 
         render(
             <BaseModal
@@ -43,7 +62,7 @@ describe('BaseModal', () => {
             </BaseModal>,
         );
 
-        const initialFocus = captured?.initialFocus;
+        const initialFocus = modalProps.at(-1)?.initialFocus;
         expect(typeof initialFocus).toBe('function');
         if (typeof initialFocus !== 'function') {
             throw new Error('Expected the bottom-docked modal to provide an initial-focus getter');
@@ -58,27 +77,8 @@ describe('BaseModal', () => {
         [CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED, undefined, true, false],
         [CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED, true, true, true],
     ])('publishes the covering lifecycle for a %s modal with override %s', (type, shouldTreatModalAsCovering, isPopover, isModalCovering) => {
-        const willAlertModalBecomeVisible = jest.fn();
-        const setModalCovering = jest.fn<void, [number, boolean]>();
-        let captured: ReanimatedModalProps | undefined;
-        // Keep the component under test on the same React instance as the renderer after jest.resetModules().
-        jest.doMock('react', () => React);
-        jest.doMock('@userActions/Modal', () => ({
-            ...jest.requireActual<typeof ModalActions>('@userActions/Modal'),
-            areAllModalsHidden: jest.fn(() => true),
-            onModalDidClose: jest.fn(),
-            setModalCovering,
-            setModalVisibility: jest.fn(),
-            willAlertModalBecomeVisible,
-        }));
-        jest.doMock('@components/Modal/ReanimatedModal', () => ({
-            __esModule: true,
-            default: (props: ReanimatedModalProps) => {
-                captured = props;
-                return null;
-            },
-        }));
-        const {default: BaseModal} = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal');
+        const {setModalCovering, willAlertModalBecomeVisible} = stubModalActions();
+        const modalProps = stubReanimatedModal();
 
         const {unmount} = render(
             <BaseModal
@@ -93,7 +93,7 @@ describe('BaseModal', () => {
         expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(true, isPopover);
         expect(setModalCovering).toHaveBeenLastCalledWith(expect.any(Number), isModalCovering);
 
-        captured?.onModalWillHide?.();
+        modalProps.at(-1)?.onModalWillHide?.();
         expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(false);
         expect(setModalCovering).toHaveBeenLastCalledWith(expect.any(Number), isModalCovering);
 
@@ -111,17 +111,8 @@ describe('BaseModal', () => {
         'tells children whether a %s modal in landscape=%s with wrap override %s already scrolls them',
         (type, isInLandscapeMode, shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode, expectedIsContentWrappedInScrollView) => {
             // Given the orientation is forced and the modal renders its children, so a child can read the context BaseModal provides
-            jest.doMock('react', () => React);
-            jest.doMock('@libs/isInLandscapeMode', () => ({
-                __esModule: true,
-                default: () => isInLandscapeMode,
-            }));
-            jest.doMock('@components/Modal/ReanimatedModal', () => ({
-                __esModule: true,
-                default: ({children}: ReanimatedModalProps) => children,
-            }));
-            const {default: BaseModal} = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal');
-            const {default: ModalContext} = jest.requireActual<{default: typeof ModalContextType}>('@components/Modal/ModalContext');
+            jest.spyOn(isInLandscapeModeModule, 'default').mockReturnValue(isInLandscapeMode);
+            stubReanimatedModal(({children}) => children);
             let isContentWrappedInScrollView: boolean | undefined;
             function ContextReader() {
                 isContentWrappedInScrollView = React.useContext(ModalContext).isContentWrappedInScrollView;
@@ -154,33 +145,12 @@ describe('BaseModal', () => {
         'shows the RHP resize handle on a right docked modal when visible=%s, resizable=%s, keeping its backdrop=%s',
         (isVisible, isResizableSingleRHP, shouldKeepRightDockedBackdropInNarrowPane, shouldShowHandle) => {
             // Given a wide window where the modal opens from inside the RHP, so it covers the RHP's card and its handle
-            jest.doMock('react', () => React);
-            jest.doMock('@hooks/useResponsiveLayout', () => {
-                const {default: useResponsiveLayout} = jest.requireActual<{default: typeof UseResponsiveLayout}>('@hooks/useResponsiveLayout');
-                return {
-                    __esModule: true,
-                    default: function useWideResponsiveLayoutInNarrowPaneModal() {
-                        return {...useResponsiveLayout(), isSmallScreenWidth: false, isInNarrowPaneModal: true};
-                    },
-                };
-            });
-            jest.doMock('@hooks/useIsResizableSingleRHP', () => ({
-                __esModule: true,
-                default: () => isResizableSingleRHP,
-            }));
-            jest.doMock('@hooks/useSingleRHPWidth', () => ({
-                __esModule: true,
-                default: () => ({width: 500, min: 380, max: 800}),
-            }));
-            jest.doMock('@components/RHPResizeHandle', () => ({
-                __esModule: true,
-                default: () => <View testID="RHPResizeHandle" />,
-            }));
-            jest.doMock('@components/Modal/ReanimatedModal', () => ({
-                __esModule: true,
-                default: ({children}: ReanimatedModalProps) => children,
-            }));
-            const {default: BaseModal} = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal');
+            const useResponsiveLayout = useResponsiveLayoutModule.default;
+            jest.spyOn(useResponsiveLayoutModule, 'default').mockImplementation(() => ({...useResponsiveLayout(), isSmallScreenWidth: false, isInNarrowPaneModal: true}));
+            jest.spyOn(useResizableSingleRHPModule, 'default').mockReturnValue({isResizable: isResizableSingleRHP, isFloating: isResizableSingleRHP});
+            jest.spyOn(useSingleRHPWidthModule, 'default').mockReturnValue({width: 500, bounds: {min: 380, max: 800}});
+            jest.spyOn(RHPResizeHandleModule, 'default').mockImplementation(() => <View testID="RHPResizeHandle" />);
+            stubReanimatedModal(({children}) => children);
 
             // When the modal renders
             render(
@@ -199,25 +169,8 @@ describe('BaseModal', () => {
     );
 
     it('clears the covering entry when a transient reopen collapses back into the close', () => {
-        const setModalCovering = jest.fn<void, [number, boolean]>();
-        const modalProps: ReanimatedModalProps[] = [];
-        jest.doMock('react', () => React);
-        jest.doMock('@userActions/Modal', () => ({
-            ...jest.requireActual<typeof ModalActions>('@userActions/Modal'),
-            areAllModalsHidden: jest.fn(() => true),
-            onModalDidClose: jest.fn(),
-            setModalCovering,
-            setModalVisibility: jest.fn(),
-            willAlertModalBecomeVisible: jest.fn(),
-        }));
-        jest.doMock('@components/Modal/ReanimatedModal', () => ({
-            __esModule: true,
-            default: (props: ReanimatedModalProps) => {
-                modalProps.push(props);
-                return null;
-            },
-        }));
-        const {default: BaseModal} = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal');
+        const {setModalCovering} = stubModalActions();
+        const modalProps = stubReanimatedModal();
 
         const {rerender, unmount} = render(
             <BaseModal
@@ -269,25 +222,8 @@ describe('BaseModal', () => {
     });
 
     it('keeps the covering entry when the interrupted close completes after a reopen', () => {
-        const setModalCovering = jest.fn<void, [number, boolean]>();
-        const modalProps: ReanimatedModalProps[] = [];
-        jest.doMock('react', () => React);
-        jest.doMock('@userActions/Modal', () => ({
-            ...jest.requireActual<typeof ModalActions>('@userActions/Modal'),
-            areAllModalsHidden: jest.fn(() => true),
-            onModalDidClose: jest.fn(),
-            setModalCovering,
-            setModalVisibility: jest.fn(),
-            willAlertModalBecomeVisible: jest.fn(),
-        }));
-        jest.doMock('@components/Modal/ReanimatedModal', () => ({
-            __esModule: true,
-            default: (props: ReanimatedModalProps) => {
-                modalProps.push(props);
-                return null;
-            },
-        }));
-        const {default: BaseModal} = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal');
+        const {setModalCovering} = stubModalActions();
+        const modalProps = stubReanimatedModal();
 
         const {rerender, unmount} = render(
             <BaseModal
@@ -367,5 +303,76 @@ describe('BaseModal', () => {
 
         unmount();
         expect(setModalCovering).toHaveBeenLastCalledWith(coveringModalID, false);
+    });
+
+    it('resolves its ready-to-focus promise when it is unmounted while still visible', async () => {
+        // Given a shown confirm modal, which makes every delayed composer focus wait until the modal is gone
+        const modalProps = stubReanimatedModal();
+        const {unmount} = render(
+            <BaseModal
+                isVisible
+                type={CONST.MODAL.MODAL_TYPE.CONFIRM}
+            >
+                {null}
+            </BaseModal>,
+        );
+        modalProps.at(-1)?.onModalWillShow?.();
+        let isReadyToFocus = false;
+        ComposerFocusManager.isReadyToFocus().then(() => {
+            isReadyToFocus = true;
+        });
+        await waitForBatchedUpdates();
+        expect(isReadyToFocus).toBe(false);
+
+        // When it is unmounted without its isVisible prop turning false, which is how the global modal stack closes a modal
+        unmount();
+        await waitForBatchedUpdates();
+
+        // Then the wait is over, so a composer that asks for focus afterwards, like the inline edit composer, still gets it
+        expect(isReadyToFocus).toBe(true);
+    });
+
+    it('calls onModalHide once when it is unmounted while still visible', () => {
+        // Given a visible modal with an onModalHide spy
+        stubReanimatedModal();
+        const onModalHide = jest.fn();
+        const {unmount} = render(
+            <BaseModal
+                isVisible
+                type={CONST.MODAL.MODAL_TYPE.CENTERED}
+                onModalHide={onModalHide}
+            >
+                {null}
+            </BaseModal>,
+        );
+        expect(onModalHide).not.toHaveBeenCalled();
+
+        // When it is unmounted without its isVisible prop turning false, which is how the global modal stack or a removed owner closes a modal
+        unmount();
+
+        // Then onModalHide was called exactly once. Callers that hold state until the modal is gone, such as a menu holding a navigation bar's peek,
+        // need the hide even when the modal's owner is removed, and it must not fire twice
+        expect(onModalHide).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not call onModalHide on unmount when it never became visible', () => {
+        // Given a modal that is not visible from the start, so there is nothing to hide
+        stubReanimatedModal();
+        const onModalHide = jest.fn();
+        const {unmount} = render(
+            <BaseModal
+                isVisible={false}
+                type={CONST.MODAL.MODAL_TYPE.CENTERED}
+                onModalHide={onModalHide}
+            >
+                {null}
+            </BaseModal>,
+        );
+
+        // When it is unmounted
+        unmount();
+
+        // Then onModalHide is not called, otherwise owners would release state they never acquired
+        expect(onModalHide).not.toHaveBeenCalled();
     });
 });

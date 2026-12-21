@@ -1,4 +1,5 @@
 import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
+import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
@@ -11,6 +12,7 @@ type UseSelectionListShortcutsParams<TItem extends ListItem> = {
     confirmButtonOptions: ConfirmButtonOptions<TItem> | undefined;
     isActive: boolean;
     focusedIndex: number;
+    isSearchInputTarget?: (event: KeyboardEvent | undefined) => boolean;
     disableKeyboardShortcuts: boolean;
     shouldStopPropagation: boolean | undefined;
     shouldBubble: boolean;
@@ -23,18 +25,22 @@ function useSelectionListShortcuts<TItem extends ListItem>({
     confirmButtonOptions,
     isActive,
     focusedIndex,
+    isSearchInputTarget,
     disableKeyboardShortcuts,
     shouldStopPropagation,
     shouldBubble,
 }: UseSelectionListShortcutsParams<TItem>) {
     const activeElementRole = useActiveElementRole();
-    const disableEnterShortcut = activeElementRole && [CONST.ROLE.BUTTON, CONST.ROLE.CHECKBOX, CONST.ROLE.SWITCH].some((role) => role === activeElementRole);
+    const disableEnterShortcut = isRoleHandlingOwnEnter(activeElementRole);
+    const shouldHandleFocusedRowEnter = focusedIndex >= 0 && !disableEnterShortcut;
+    const shouldHandleEnter = (event: KeyboardEvent | undefined) => !!isSearchInputTarget?.(event) || (shouldHandleFocusedRowEnter && !shouldBubble);
 
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedItem, {
         captureOnInputs: true,
-        shouldBubble,
-        shouldStopPropagation,
-        isActive: !disableKeyboardShortcuts && isActive && focusedIndex >= 0 && !disableEnterShortcut,
+        shouldBubble: isSearchInputTarget ? false : shouldBubble,
+        shouldStopPropagation: !!isSearchInputTarget || shouldStopPropagation,
+        shouldHandleEvent: isSearchInputTarget ? shouldHandleEnter : undefined,
+        isActive: !disableKeyboardShortcuts && isActive && (!!isSearchInputTarget || shouldHandleFocusedRowEnter),
     });
 
     useKeyboardShortcut(

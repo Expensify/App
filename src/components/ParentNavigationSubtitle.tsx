@@ -1,17 +1,20 @@
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHover from '@hooks/useHover';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getReportParamsFromRoute} from '@libs/Navigation/helpers/getFocusedReportParams';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import Navigation from '@libs/Navigation/Navigation';
-import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getReportAction, isReportActionVisible} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction as canUserPerformWriteActionReportUtils, isMoneyRequestReport} from '@libs/ReportUtils';
 
@@ -91,6 +94,8 @@ function ParentNavigationSubtitle({
     // true whenever this component renders inside an RHP, which would always block the super-wide path below.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
@@ -101,6 +106,7 @@ function ParentNavigationSubtitle({
 
     const {workspaceName, reportName} = parentNavigationSubtitleData;
     const {translate} = useLocalize();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [hasParentAccess] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportHasParentAccess});
     const [reportType] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportType});
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(parentReportID)}`);
@@ -138,7 +144,7 @@ function ParentNavigationSubtitle({
             currentFullScreenRoute?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
 
     // Bills have no parent chat, so their subtitle shows only the policy name.
-    const shouldShowPolicyNameOnly = reportType === CONST.REPORT.UNSUPPORTED_TYPE.BILL && !reportName && !!workspaceName;
+    const shouldShowPolicyNameOnly = reportType === CONST.REPORT.TYPE.BILL && !reportName && !!workspaceName;
 
     // We should not display the parent navigation subtitle if the user does not have access to the parent chat (the reportName is empty in this case)
     if (!reportName && !shouldShowPolicyNameOnly) {
@@ -151,7 +157,12 @@ function ParentNavigationSubtitle({
         }
 
         const parentAction = getReportAction(parentReportID, parentReportActionID);
-        const isVisibleAction = isReportActionVisible(parentAction, parentReportID, canUserPerformWriteAction, visibleReportActionsData);
+        const isVisibleAction = isReportActionVisible(parentAction, parentReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID);
+
+        if (isInSidePanel) {
+            openSidePanel({reportID: parentReportID, reportActionID: isVisibleAction ? parentReportActionID : undefined});
+            return;
+        }
 
         const focusedNavigatorState = currentFocusedNavigator?.state;
         const currentReportIndex = focusedNavigatorState?.index;
@@ -163,8 +174,9 @@ function ParentNavigationSubtitle({
                 if (currentFocusedNavigator?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR && currentReportIndex && currentReportIndex > 0) {
                     const previousRoute = focusedNavigatorState.routes[currentReportIndex - 1];
 
-                    if (previousRoute?.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT) {
-                        const moneyRequestReportID = (previousRoute?.params as RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT])?.reportID;
+                    // Spend > Expenses opens a one-expense report as SEARCH_REPORT
+                    if (previousRoute?.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT || previousRoute?.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT) {
+                        const moneyRequestReportID = getReportParamsFromRoute(previousRoute)?.reportID;
                         if (moneyRequestReportID === parentReportID) {
                             Navigation.goBack();
                             return;
@@ -300,6 +312,7 @@ function ParentNavigationSubtitle({
                                 onMouseEnter={onMouseEnter}
                                 onMouseLeave={onMouseLeave}
                                 onPress={onPress}
+                                sentryLabel={CONST.SENTRY_LABEL.PARENT_NAVIGATION_SUBTITLE.PARENT_REPORT_LINK}
                                 accessibilityLabel={translate('threads.parentNavigationSummary', reportName, workspaceName)}
                                 style={[
                                     pressableStyles,

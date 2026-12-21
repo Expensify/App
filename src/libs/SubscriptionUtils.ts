@@ -18,7 +18,7 @@ import {addMonths, differenceInSeconds, fromUnixTime, isAfter, isBefore} from 'd
 import {fromZonedTime} from 'date-fns-tz';
 
 import {convertToShortDisplayString} from './CurrencyUtils';
-import {getOwnedPaidPolicies, isPolicyOwner} from './PolicyUtils';
+import {getOwnedPaidPolicies, isArchivedOrPendingDeletePolicy, isPolicyOwner} from './PolicyUtils';
 
 const PAYMENT_STATUS = {
     POLICY_OWNER_WITH_AMOUNT_OWED: 'policy_owner_with_amount_owed',
@@ -129,18 +129,17 @@ function hasCardExpiringSoon(fundList: OnyxEntry<FundList>, billingStatus: OnyxE
 }
 
 /**
- * @param currentUserAccountID — Session account ID of the current user (used to detect owned paid policies).
+ * @param hasOwnedPaidPolicy Whether the current user owns a paid policy.
  */
 function shouldShowDiscountBanner(
-    currentUserAccountID: number | undefined,
+    hasOwnedPaidPolicy: boolean,
     hasTeam2025Pricing: boolean,
     subscriptionPlan: ValueOf<typeof CONST.POLICY.TYPE> | null,
     firstDayFreeTrial: string | undefined,
     lastDayFreeTrial: string | undefined,
     userBillingFundID: number | undefined,
-    policies: OnyxCollection<Policy>,
 ): boolean {
-    if (!getOwnedPaidPolicies(policies, currentUserAccountID)?.length) {
+    if (!hasOwnedPaidPolicy) {
         return false;
     }
 
@@ -406,20 +405,18 @@ function calculateRemainingFreeTrialDays(lastDayFreeTrial: string | undefined): 
 }
 
 /**
- * @param policies - The policies collection.
+ * @param hasOwnedPaidPolicy - Whether the current user owns a paid workspace. Only owners see the badge.
  * @returns The free trial badge text .
  */
 function getFreeTrialText(
-    currentUserAccountID: number | undefined,
+    hasOwnedPaidPolicy: boolean,
     translate: LocalizedTranslate,
-    policies: OnyxCollection<Policy> | null,
     introSelected: OnyxEntry<IntroSelected>,
     firstDayFreeTrial: string | undefined,
     lastDayFreeTrial: string | undefined,
     privateSubscription: OnyxEntry<PrivateSubscription>,
 ): string | undefined {
-    const ownedPaidPolicies = getOwnedPaidPolicies(policies, currentUserAccountID);
-    if (isEmptyObject(ownedPaidPolicies)) {
+    if (!hasOwnedPaidPolicy) {
         return undefined;
     }
 
@@ -561,10 +558,6 @@ function shouldRestrictUserBillableActions(
     return false;
 }
 
-function shouldCalculateBillNewDot(currentUserAccountID: number, canDowngrade: boolean | undefined, policies: OnyxCollection<Policy>): boolean {
-    return (canDowngrade ?? false) && getOwnedPaidPolicies(policies, currentUserAccountID).length === 1;
-}
-
 function getSubscriptionPrice(
     plan: PersonalPolicyTypeExcludedProps | null,
     preferredCurrency: PreferredCurrency,
@@ -660,7 +653,7 @@ function shouldShowTrialEndedUI(
     isFromInternalDomain: boolean | undefined,
     privateSubscriptionType: SubscriptionType | undefined,
 ): boolean {
-    if (!getOwnedPaidPolicies(policies, currentUserAccountID)?.length) {
+    if (!getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy))) {
         return false;
     }
     if (isGrandfatheredFree || isFromInternalDomain) {
@@ -749,7 +742,6 @@ export {
     shouldShowPreTrialBillingBanner,
     shouldShowDiscountBanner,
     getEarlyDiscountInfo,
-    shouldCalculateBillNewDot,
     getSubscriptionPlanInfo,
     getSubscriptionPrice,
     shouldUseSimplifiedCollectSubscriptionUI,

@@ -192,6 +192,7 @@ const domainIcons = {
 };
 const spendIcons = {
     Basket: mockIcon,
+    Tag: mockIcon,
     CalendarSolid: mockIcon,
     Receipt: mockIcon,
     MoneyBag: mockIcon,
@@ -199,14 +200,19 @@ const spendIcons = {
     MoneyHourglass: mockIcon,
     CreditCardHourglass: mockIcon,
     Bank: mockIcon,
+    ReceiptSlash: mockIcon,
+    Flag: mockIcon,
     User: mockIcon,
     Folder: mockIcon,
     Document: mockIcon,
     Pencil: mockIcon,
     ThumbsUp: mockIcon,
+    ThumbsDown: mockIcon,
+    Stopwatch: mockIcon,
     CheckCircle: mockIcon,
     UserEye: mockIcon,
     Plane: mockIcon,
+    Invoice: mockIcon,
 };
 const workspaceIcons = {
     Building: mockIcon,

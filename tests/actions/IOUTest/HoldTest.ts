@@ -676,6 +676,63 @@ describe('actions/IOU/Hold', () => {
                     return mockFetch.resume();
                 });
         });
+
+        test('should hold each expense in the thread of its first IOU action, and create a thread for an expense without one', async () => {
+            // Given an expense report where expense 1 has two IOU actions pointing at different threads, and expense 2 has no IOU action
+            const iouReport = buildOptimisticIOUReport(1, 2, 300, '1', 'USD', getCurrencyDecimalsLocal);
+            const transaction1 = buildOptimisticTransaction({transactionParams: {amount: 100, currency: 'USD', reportID: iouReport.reportID}});
+            const transaction2 = buildOptimisticTransaction({transactionParams: {amount: 200, currency: 'USD', reportID: iouReport.reportID}});
+            const buildIOUAction = (childReportID: string): ReportAction => ({
+                ...buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    amount: transaction1.amount,
+                    currency: transaction1.currency,
+                    comment: '',
+                    participants: [],
+                    transactionID: transaction1.transactionID,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                }),
+                childReportID,
+            });
+            const firstIOUAction = buildIOUAction('firstThread');
+            const secondIOUAction = buildIOUAction('secondThread');
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`]: {
+                    [firstIOUAction.reportActionID]: firstIOUAction,
+                    [secondIOUAction.reportActionID]: secondIOUAction,
+                },
+            } as ReportActionsCollectionDataSet);
+            const writeSpy = jest.spyOn(jest.requireActual<{write: typeof write}>('@libs/API'), 'write').mockResolvedValue(undefined);
+
+            // When both expenses are put on hold in bulk
+            putTransactionsOnHold({
+                transactionsID: [transaction1.transactionID, transaction2.transactionID],
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`]: iouReport},
+                comment: 'bulk hold reason',
+                reportID: iouReport.reportID,
+                reportActions: undefined,
+                isOffline: false,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: undefined,
+                transactions: [transaction1, transaction2],
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+
+            // Then expense 1 is held in the thread of its first IOU action, like the single-transaction lookup picks
+            const holdWrites = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.HOLD_MONEY_REQUEST);
+            expect(holdWrites).toHaveLength(2);
+            const firstOptimisticKeys = holdWrites.at(0)?.[2]?.optimisticData?.map((update) => update.key);
+            expect(firstOptimisticKeys).toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}firstThread`);
+            expect(firstOptimisticKeys).not.toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}secondThread`);
+            expect(holdWrites.at(0)?.[1]).not.toHaveProperty('transactionThreadReportID');
+
+            // And expense 2, which has no IOU action, gets a new thread
+            expect(holdWrites.at(1)?.[1]).toHaveProperty('transactionThreadReportID');
+            writeSpy.mockRestore();
+        });
     });
 
     describe('putOnHold with isOffline', () => {
@@ -1903,6 +1960,83 @@ describe('actions/IOU/Hold', () => {
                     const transactionUpdate = result.optimisticData.find((entry) => entry.onyxMethod === Onyx.METHOD.MERGE_COLLECTION && entry.key === ONYXKEYS.COLLECTION.TRANSACTION);
                     expect(Object.keys(transactionUpdate?.value ?? {})).not.toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
                 });
+        });
+
+        test('builds a held expense report from the expense report when the policy chat is not loaded', async () => {
+            // Given a submitted expense report whose policy chat was never opened, which is what a vacation delegate has locally
+            const chatReportID = '99';
+            const baseIouReport = buildOptimisticIOUReport(1, 2, -300, chatReportID, 'USD', getCurrencyDecimalsLocal);
+            const iouReport: Report = {
+                ...baseIouReport,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: 'policy-1',
+                total: -300,
+                nonReimbursableTotal: 0,
+                unheldTotal: -200,
+                unheldNonReimbursableTotal: 0,
+                reimbursableTotal: -300,
+                unheldReimbursableTotal: -200,
+            };
+            const heldTransaction = buildHeldTransaction(iouReport.reportID, -100);
+            const heldIouAction = buildOptimisticIOUReportAction({
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                amount: heldTransaction.amount,
+                currency: 'USD',
+                comment: '',
+                participants: [],
+                transactionID: heldTransaction.transactionID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            const reportCollection: ReportCollectionDataSet = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`]: iouReport,
+            };
+            const transactionCollection: TransactionCollectionDataSet = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${heldTransaction.transactionID}`]: heldTransaction,
+            };
+            const actionCollection: ReportActionsCollectionDataSet = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`]: {
+                    [heldIouAction.reportActionID]: heldIouAction,
+                },
+            };
+            await Onyx.multiSet({...reportCollection, ...transactionCollection, ...actionCollection});
+            await waitForBatchedUpdates();
+
+            // When the held expenses are moved onto their own report without a chat report
+            const result = getReportFromHoldRequestsOnyxData({
+                chatReport: undefined,
+                iouReport,
+                recipient: {accountID: 1},
+                policy: undefined,
+                isASAPSubmitBetaEnabled: false,
+                isApprovalFlow: true,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+            });
+
+            // Then the new report is an expense report for only the held amount, still tied to the expense report's chat
+            const newReportUpdate = result.optimisticData.find(
+                (entry) => entry.onyxMethod === Onyx.METHOD.MERGE && entry.key === `${ONYXKEYS.COLLECTION.REPORT}${result.optimisticHoldReportID}`,
+            );
+            expect(newReportUpdate?.value).toEqual(
+                expect.objectContaining({
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    chatReportID,
+                    total: -100,
+                }),
+            );
+
+            // And the report being approved keeps only the unheld total, so returning to it does not show the held amount again
+            const totalsUpdate = result.optimisticData.find((entry) => entry.onyxMethod === Onyx.METHOD.MERGE && entry.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+            expect(totalsUpdate?.value).toEqual({total: -200, nonReimbursableTotal: 0, reimbursableTotal: -200});
+
+            // And nothing is written against the missing chat report
+            const chatReportKey = `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`;
+            const chatReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`;
+            expect(result.optimisticData.some((entry) => entry.key === chatReportKey || entry.key === chatReportActionsKey)).toBe(false);
+            expect(result.successData.some((entry) => entry.key === chatReportActionsKey)).toBe(false);
+            expect(result.failureData.some((entry) => entry.key === chatReportKey || entry.key === chatReportActionsKey)).toBe(false);
+            expect(result.optimisticHoldActionID).toEqual(expect.any(String));
         });
     });
 });

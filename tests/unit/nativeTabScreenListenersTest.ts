@@ -1,7 +1,7 @@
 import navigateToInboxTab from '@components/Navigation/NavigationTabBar/navigateToInboxTab';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
-import tabScreenListeners, {isNativeTabSelectionEnabled} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabScreenListeners';
+import tabScreenListeners, {isNativeTabItemSelectedOverCurrentTabOnPress, isNativeTabSelectionEnabled} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabScreenListeners';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -12,6 +12,10 @@ jest.mock('@libs/telemetry/startTabNavigationSpans');
 jest.mock('@libs/interceptAnonymousUser', () => jest.fn());
 
 describe('tabScreenListeners', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
     it('opens the Inbox chat list only when Inbox is pressed from another tab with a report open', () => {
         // Given Inbox left with a report open, which the native bar does not switch to, so JS opens it at the chat list like InboxTabButton
         const inboxWithReport = {name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, state: {routes: [{name: SCREENS.INBOX}, {name: SCREENS.REPORT}], index: 1}};
@@ -56,5 +60,45 @@ describe('tabScreenListeners', () => {
         expect(isNativeTabSelectionEnabled(NAVIGATORS.WORKSPACE_NAVIGATOR, anonymous)).toBe(false);
         expect(isNativeTabSelectionEnabled(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR, anonymous)).toBe(false);
         expect(isNativeTabSelectionEnabled(SCREENS.HOME, anonymous)).toBe(true);
+    });
+
+    it('switches natively to Expenses and Reports like Spend, and never to More', () => {
+        // Given a signed-in user whose Inbox and Workspaces tabs would not be switched natively, and an anonymous user
+        const unrestored = {isAnonymousUser: false, isInboxAtChatList: false, isWorkspacesTabRestored: false};
+        const anonymous = {isAnonymousUser: true, isInboxAtChatList: true, isWorkspacesTabRestored: true};
+
+        // When the native selection of the flat nav placeholders is decided
+        // Then Expenses and Reports switch natively like the Spend tab they open, so the iOS bar does not slide back,
+        // except for anonymous users, who get the sign-in instead
+        expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.EXPENSES, unrestored)).toBe(true);
+        expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.REPORTS, unrestored)).toBe(true);
+        expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.EXPENSES, anonymous)).toBe(false);
+        expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.REPORTS, anonymous)).toBe(false);
+        // And a tap never switches to More, because it opens a menu rather than a tab
+        expect(isNativeTabSelectionEnabled(SCREENS.NATIVE_TAB_ITEM.MORE, unrestored)).toBe(false);
+    });
+
+    it('has the bar select More over the current screen at the tap only for a signed-in user', () => {
+        // Given a signed-in user, whose More press opens the menu that keeps More selected, and an anonymous user, whose
+        // More press shows the sign-in modal instead
+        const signedIn = {isAnonymousUser: false};
+        const anonymous = {isAnonymousUser: true};
+
+        // When the bar is told which items it selects itself at the tap without switching tabs
+        // Then More is one only for the signed-in user, since nothing would keep it selected for the anonymous one
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.NATIVE_TAB_ITEM.MORE, signedIn)).toBe(true);
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.NATIVE_TAB_ITEM.MORE, anonymous)).toBe(false);
+        // And no other item is, as their taps switch to a tab
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.NATIVE_TAB_ITEM.EXPENSES, signedIn)).toBe(false);
+        expect(isNativeTabItemSelectedOverCurrentTabOnPress(SCREENS.HOME, signedIn)).toBe(false);
+    });
+
+    it('leaves the placeholder presses to their own handlers', () => {
+        // Given the Expenses placeholder, whose press is handled with Onyx data by FlatNavTabPressListeners
+        // When it is pressed
+        tabScreenListeners({route: {name: SCREENS.NATIVE_TAB_ITEM.EXPENSES}, navigation: {isFocused: () => false}, session: undefined}).tabPress();
+
+        // Then the shared handlers do nothing, so the sign-in check and the spans do not run twice
+        expect(interceptAnonymousUser).not.toHaveBeenCalled();
     });
 });

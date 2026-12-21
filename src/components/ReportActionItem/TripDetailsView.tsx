@@ -1,41 +1,66 @@
+import Button from '@components/Button';
 import Icon from '@components/Icon';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import Section from '@components/Section';
 import SpacerView from '@components/SpacerView';
+import StatusBadge from '@components/StatusBadge';
 import Text from '@components/Text';
 
+import useAlertModals from '@hooks/useAlertModals';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTravelApprovalNow from '@hooks/useTravelApprovalNow';
+import useTravelBookingDecision from '@hooks/useTravelBookingDecision';
 
 import DateUtils from '@libs/DateUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import StringUtils from '@libs/StringUtils';
+import {canDecideBooking, getBookingDeadlineText, getBookingStatusBadge, isBookingDeadlinePassed} from '@libs/TravelApprovalUtils';
 
 import variables from '@styles/variables';
 
+import {callIfAuthenticated} from '@userActions/Session';
+import {clearTravelBookingErrors} from '@userActions/Travel';
+
 import CONST from '@src/CONST';
 import type {ReservationData} from '@src/libs/TripReservationUtils';
-import {formatCancelledDescription, formatTransitLocationLabel, getPNRReservationDataFromTripReport, getTripReservationCode, getTripReservationIcon} from '@src/libs/TripReservationUtils';
+import {
+    formatCancelledDescription,
+    formatTransitLocationLabel,
+    getBookingDescription,
+    getBookingTitle,
+    getPNRReservationDataFromTripReport,
+    getTripReservationCode,
+    getTripReservationIcon,
+} from '@src/libs/TripReservationUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
+import type {BookingApproval} from '@src/types/onyx/ReportNameValuePairs';
 import type {Reservation} from '@src/types/onyx/Transaction';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {differenceInCalendarDays} from 'date-fns';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+
+import TripReservationIcon from './TripReservationIcon';
 
 type ReservationViewProps = {
     reservation: Reservation;
@@ -44,13 +69,26 @@ type ReservationViewProps = {
     sequenceIndex: number;
     shouldShowArrowIcon?: boolean;
     shouldCenterIcon?: boolean;
+
+    /** Shows only the route or name with the date under it and no type icon, as on booking cards with an approval */
+    shouldUseSimpleRow?: boolean;
+
     isCancelled?: boolean;
 };
 
-function ReservationView({reservation, transactionID, tripRoomReportID, sequenceIndex, shouldShowArrowIcon = true, shouldCenterIcon = false, isCancelled}: ReservationViewProps) {
+function ReservationView({
+    reservation,
+    transactionID,
+    tripRoomReportID,
+    sequenceIndex,
+    shouldShowArrowIcon = true,
+    shouldCenterIcon = false,
+    shouldUseSimpleRow = false,
+    isCancelled,
+}: ReservationViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
+    const session = useSession();
     const {translate, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -104,7 +142,7 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
     const titleComponent = () => {
         if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT || reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
             return (
-                <View style={[styles.gap1, styles.mt1]}>
+                <View style={styles.gap1}>
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                         {shouldShowArrowIcon ? (
                             <>
@@ -129,7 +167,7 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
         }
 
         return (
-            <View style={[styles.gap1, styles.mt1]}>
+            <View style={styles.gap1}>
                 <Text
                     numberOfLines={1}
                     style={[titleTextStyle, styles.lh20]}
@@ -150,27 +188,219 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
 
     const descriptionWithStatus = formatCancelledDescription(translate('iou.canceled'), formattedDate, isCancelled);
 
+    const getSimpleTitle = () => {
+        if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT || reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
+            return `${formatTransitLocationLabel(reservation.start)} ${translate('common.to').toLowerCase()} ${formatTransitLocationLabel(reservation.end)}`;
+        }
+        return reservation.type === CONST.RESERVATION_TYPE.CAR ? reservation.carInfo?.name : Str.recapitalize(reservation.start.longName ?? '');
+    };
+
+    const simpleTitleComponent = (
+        <View style={styles.gap1}>
+            <Text style={[styles.lh20, isCancelled && styles.textSupporting]}>{getSimpleTitle()}</Text>
+            <Text style={[styles.textLabelSupporting, styles.lh16]}>{descriptionWithStatus}</Text>
+        </View>
+    );
+
     return (
-        <MenuItemWithTopDescription
-            description={descriptionWithStatus}
-            descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
-            titleComponent={titleComponent()}
-            accessibilityLabel={isCancelled ? descriptionWithStatus : undefined}
-            secondaryIcon={reservationIcon}
-            isSecondaryIconHoverable
-            shouldShowRightIcon
-            wrapperStyle={[styles.taskDescriptionMenuItem]}
-            shouldGreyOutWhenDisabled={false}
-            numberOfLinesTitle={0}
-            interactive
-            iconHeight={20}
-            iconWidth={20}
-            iconStyles={[StyleUtils.getTripReservationIconContainer(false), styles.mr3, shouldCenterIcon && styles.alignSelfCenter]}
-            secondaryIconFill={theme.icon}
-            onPress={() =>
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex)))
-            }
-        />
+        <MenuItem.Root
+            sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.RESERVATION}
+            accessibilityLabel={descriptionWithStatus}
+            style={[styles.taskDescriptionMenuItem, shouldUseSimpleRow && [styles.ph4, styles.pv4]]}
+            onPress={callIfAuthenticated(
+                () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex))),
+                session,
+            )}
+        >
+            <MenuItem.Row>
+                {!shouldUseSimpleRow && (
+                    <MenuItem.Leading>
+                        <TripReservationIcon
+                            src={reservationIcon}
+                            style={shouldCenterIcon && styles.alignSelfCenter}
+                        />
+                    </MenuItem.Leading>
+                )}
+                <MenuItem.Content>
+                    {!shouldUseSimpleRow && <MenuItem.FieldName style={styles.lh16}>{descriptionWithStatus}</MenuItem.FieldName>}
+                    {shouldUseSimpleRow ? simpleTitleComponent : titleComponent()}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <MenuItem.Chevron />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
+    );
+}
+
+type BookingSectionProps = {
+    /** The booking's reservations, which make up its card */
+    reservations: ReservationData[];
+
+    pnrID: string;
+
+    /** The booking's total, shown in the subtitle */
+    totalFareAmount: number;
+
+    currency: string;
+
+    /** The trip room the booking is in, which its decisions are sent for */
+    tripRoomReport: Report;
+
+    /** The booking's approval state, which adds the status badge, deadline line and decision buttons when travel approval is on */
+    bookingApproval?: BookingApproval;
+};
+
+function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoomReport, bookingApproval}: BookingSectionProps) {
+    const theme = useTheme();
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
+    const {showOfflineModal} = useAlertModals();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const {approveBookings} = useTravelBookingDecision(tripRoomReport);
+    const tripRoomReportID = tripRoomReport.reportID;
+    const {convertToDisplayString} = useCurrencyListActions();
+    const StyleUtils = useStyleUtils();
+    // Spend opens trips in the wide RHP, which has room for the desktop row, so only mobile and the narrow RHP stack the buttons
+    const {shouldUseNarrowLayout: shouldStackDecisionRow} = useResponsiveLayoutOnWideRHP();
+    const {isBetaEnabled} = usePermissions();
+    const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    // Only soft and hard approvals wait on a deadline, a passive one goes ahead without a decision
+    const isAwaitingDeadline =
+        bookingApproval?.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING &&
+        (bookingApproval.approvalType === CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT || bookingApproval.approvalType === CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD);
+    const now = useTravelApprovalNow(isTravelApprovalEnabled && isAwaitingDeadline);
+
+    const amount = convertToDisplayString(totalFareAmount, currency);
+    let bookingDescription = getBookingDescription(translate, reservations);
+    // Without the beta the card keeps counting legs, and reservation types with no label fall back to the same count
+    if (!isTravelApprovalEnabled || !bookingDescription) {
+        const trips = `${reservations.length} ${reservations.length === 1 ? translate('travel.trip') : translate('travel.trips')}`;
+        bookingDescription = trips.toLowerCase();
+    }
+    const subtitle = `${amount} • ${bookingDescription}`;
+
+    const statusBadge = isTravelApprovalEnabled ? getBookingStatusBadge(translate, theme.reportStatusBadge, bookingApproval) : undefined;
+    let deadlineText: string | undefined;
+    if (isTravelApprovalEnabled) {
+        deadlineText =
+            isAwaitingDeadline && isBookingDeadlinePassed(bookingApproval, now) ? translate('travel.approval.deadline.passed') : getBookingDeadlineText(translate, bookingApproval, now);
+    }
+    const canDecide = isTravelApprovalEnabled && canDecideBooking(bookingApproval, currentUserAccountID, now);
+
+    // A failed decision that puts the booking back to outstanding keeps its error, but when it was decided elsewhere or its deadline passed first, say so instead
+    let errors: Errors | undefined = bookingApproval?.errors;
+    if (errors && !canDecide && !!bookingApproval?.approverAccountIDs?.includes(currentUserAccountID)) {
+        const noLongerNeedsApprovalError = translate('travel.approval.noLongerNeedsApproval');
+        errors = Object.fromEntries(Object.keys(errors).map((errorKey) => [errorKey, noLongerNeedsApprovalError]));
+    }
+
+    const totalRow = (
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, shouldStackDecisionRow ? styles.justifyContentBetween : styles.flexShrink1]}>
+            <Text
+                style={styles.textLabelSupporting}
+                numberOfLines={1}
+            >
+                {translate('common.total')}
+            </Text>
+            <Text style={styles.headerText}>{amount}</Text>
+        </View>
+    );
+
+    const openRejectPage = () => {
+        if (isOffline) {
+            showOfflineModal();
+            return;
+        }
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_BOOKING_REJECT.getRoute(tripRoomReportID, pnrID)));
+    };
+
+    return (
+        <OfflineWithFeedback
+            pendingAction={isTravelApprovalEnabled ? bookingApproval?.pendingAction : undefined}
+            shouldForceOpacity={isTravelApprovalEnabled && !!bookingApproval?.pendingAction}
+            errors={isTravelApprovalEnabled ? errors : undefined}
+            onClose={() => clearTravelBookingErrors(tripRoomReportID, pnrID)}
+            errorRowStyles={[styles.mt2]}
+        >
+            <Section
+                title={getBookingTitle(translate, reservations)}
+                subtitle={statusBadge ? undefined : subtitle}
+                containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE), !!statusBadge && styles.pv4]}
+                titleStyles={[styles.textStrong, styles.textNormal, statusBadge ? styles.ph4 : styles.ph5]}
+                subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
+                subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}
+                subtitleMuted
+            >
+                {!!statusBadge && (
+                    <View style={[!shouldStackDecisionRow && [styles.flexRow, styles.alignItemsCenter], styles.gap1, styles.ph4, styles.pb4, styles.mt1]}>
+                        <StatusBadge
+                            text={statusBadge.text}
+                            backgroundColor={statusBadge.backgroundColor}
+                            textColor={statusBadge.textColor}
+                            badgeStyles={shouldStackDecisionRow && styles.alignSelfStart}
+                        />
+                        {!!deadlineText && <Text style={[styles.textLabelSupporting, styles.lh16, styles.flexShrink1]}>{deadlineText}</Text>}
+                    </View>
+                )}
+                {reservations.map(({reservation, transactionID, sequenceIndex, isCancelled}) => {
+                    return (
+                        <OfflineWithFeedback
+                            key={`${pnrID}-${sequenceIndex}`}
+                            style={!!statusBadge && styles.borderTop}
+                        >
+                            <ReservationView
+                                reservation={reservation}
+                                transactionID={transactionID}
+                                tripRoomReportID={tripRoomReportID}
+                                sequenceIndex={sequenceIndex}
+                                shouldShowArrowIcon={false}
+                                shouldCenterIcon
+                                shouldUseSimpleRow={!!statusBadge}
+                                isCancelled={isCancelled}
+                            />
+                        </OfflineWithFeedback>
+                    );
+                })}
+                {!!statusBadge && (
+                    // Narrow layouts put the total above two half-width buttons, wide ones keep small buttons on the left and the total on the right
+                    <View
+                        style={[
+                            shouldStackDecisionRow ? styles.gap4 : [styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.gap2],
+                            styles.borderTop,
+                            styles.ph4,
+                            styles.pt4,
+                        ]}
+                    >
+                        {shouldStackDecisionRow && totalRow}
+                        {canDecide && (
+                            <View style={[styles.flexRow, styles.gap2]}>
+                                <Button
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    size={shouldStackDecisionRow ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
+                                    onPress={() => approveBookings([pnrID])}
+                                    style={shouldStackDecisionRow && styles.flex1}
+                                    sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.APPROVE_BOOKING}
+                                >
+                                    <Button.Text>{translate('common.approve')}</Button.Text>
+                                </Button>
+                                <Button
+                                    variant={CONST.BUTTON_VARIANT.DANGER}
+                                    size={shouldStackDecisionRow ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
+                                    onPress={openRejectPage}
+                                    style={shouldStackDecisionRow && styles.flex1}
+                                    sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.REJECT_BOOKING}
+                                >
+                                    <Button.Text>{translate('common.reject')}</Button.Text>
+                                </Button>
+                            </View>
+                        )}
+                        {!shouldStackDecisionRow && <View style={[styles.flex1, styles.alignItemsEnd]}>{totalRow}</View>}
+                    </View>
+                )}
+            </Section>
+        </OfflineWithFeedback>
     );
 }
 
@@ -187,64 +417,16 @@ type TripDetailsViewProps = {
 function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransactions}: TripDetailsViewProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
-
-    const getTripDescription = (amount: number, currency: string, reservations: ReservationData[]) => {
-        const trips = `${reservations.length} ${reservations.length === 1 ? translate('travel.trip') : translate('travel.trips')}`;
-        return `${convertToDisplayString(amount, currency)} • ${trips.toLowerCase()}`;
-    };
-
-    const getTripTitle = (reservations: ReservationData[]) => {
-        if (reservations.length === 0) {
-            return '';
-        }
-
-        const firstReservation = reservations.at(0)?.reservation;
-        const lastReservation = reservations.at(reservations.length - 1)?.reservation;
-
-        if (!lastReservation || !firstReservation) {
-            return '';
-        }
-
-        switch (firstReservation?.type) {
-            case CONST.RESERVATION_TYPE.FLIGHT: {
-                const destinationReservation = reservations.findLast((reservation) => reservation.reservation.legId === firstReservation.legId);
-                if (!destinationReservation) {
-                    return '';
-                }
-                return `${translate('travel.flightTo')} ${formatTransitLocationLabel(destinationReservation.reservation.end, true)}`;
-            }
-            case CONST.RESERVATION_TYPE.TRAIN:
-                if (reservations.length === 2 && firstReservation.start.shortName === lastReservation.end.shortName) {
-                    return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.start.longName ?? '')}`;
-                }
-                return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.end.longName ?? '')}`;
-            case CONST.RESERVATION_TYPE.HOTEL: {
-                const nights = differenceInCalendarDays(new Date(lastReservation?.end.date), new Date(firstReservation.start.date));
-                return `${nights} ${nights > 1 ? translate('travel.nightsIn') : translate('travel.nightIn')} ${Str.recapitalize(firstReservation.start.longName ?? '')}`;
-            }
-            case CONST.RESERVATION_TYPE.CAR: {
-                const days = differenceInCalendarDays(new Date(lastReservation.end.date), new Date(firstReservation.start.date));
-
-                if (days > 0) {
-                    return `${days} ${days > 1 ? translate('common.days') : translate('common.day')}${translate('travel.carRental')}`;
-                }
-
-                return `${DateUtils.getFormattedDurationBetweenDates(translate, new Date(firstReservation.start.date), new Date(lastReservation.end.date))}${translate('travel.carRental')}`;
-            }
-            default:
-                return '';
-        }
-    };
+    const {isBetaEnabled} = usePermissions();
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`);
+    const tripData = reportNameValuePairs?.tripData;
 
     if (!tripRoomReport) {
         return null;
     }
 
-    const reservationsData = getPNRReservationDataFromTripReport(tripRoomReport, reportNameValuePairs, tripTransactions);
+    const reservationsData = getPNRReservationDataFromTripReport(tripRoomReport, reportNameValuePairs, tripTransactions, isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL));
 
     return (
         <View style={[styles.flex1, styles.ph5]}>
@@ -260,32 +442,15 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
             </View>
             <View style={[styles.gap5]}>
                 {reservationsData.map(({reservations, pnrID, currency, totalFareAmount}) => (
-                    <Section
+                    <BookingSection
                         key={pnrID}
-                        title={getTripTitle(reservations)}
-                        subtitle={getTripDescription(totalFareAmount, currency, reservations)}
-                        containerStyles={[styles.ph0, styles.mh0, styles.mb0, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}
-                        titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}
-                        subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
-                        subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}
-                        subtitleMuted
-                    >
-                        {reservations.map(({reservation, transactionID, sequenceIndex, isCancelled}) => {
-                            return (
-                                <OfflineWithFeedback key={`${pnrID}-${sequenceIndex}`}>
-                                    <ReservationView
-                                        reservation={reservation}
-                                        transactionID={transactionID}
-                                        tripRoomReportID={tripRoomReport.reportID}
-                                        sequenceIndex={sequenceIndex}
-                                        shouldShowArrowIcon={false}
-                                        shouldCenterIcon
-                                        isCancelled={isCancelled}
-                                    />
-                                </OfflineWithFeedback>
-                            );
-                        })}
-                    </Section>
+                        reservations={reservations}
+                        pnrID={pnrID}
+                        totalFareAmount={totalFareAmount}
+                        currency={currency}
+                        tripRoomReport={tripRoomReport}
+                        bookingApproval={tripData?.bookingApprovalState?.[pnrID]}
+                    />
                 ))}
             </View>
             <SpacerView

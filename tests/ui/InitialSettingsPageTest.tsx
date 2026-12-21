@@ -71,6 +71,16 @@ jest.mock('@hooks/useHasTabBeenShown', () => jest.fn(() => true));
 
 jest.mock('@hooks/useSubscriptionPlan', () => jest.fn(() => null));
 
+const mockOpenClassic = jest.fn();
+jest.mock('@hooks/useOpenClassic', () => jest.fn(() => mockOpenClassic));
+
+// Mocked to check that the shortcut doesn't record another switch
+const mockSwitchToOldDot = jest.fn<void, unknown[]>();
+jest.mock('@libs/actions/ExitSurvey', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/ExitSurvey'),
+    switchToOldDot: (...args: unknown[]) => mockSwitchToOldDot(...args),
+}));
+
 jest.mock('@components/AccountSwitcher', () => {
     function MockAccountSwitcher() {
         return null;
@@ -104,17 +114,19 @@ jest.mock('@components/MenuItem', () => {
         badgeText,
         isBadgeSuccess,
         isBadgeCondensed,
+        onPress,
     }: {
         title: string;
         brickRoadIndicator?: string;
         badgeText?: string;
         isBadgeSuccess?: boolean;
         isBadgeCondensed?: boolean;
+        onPress?: () => void;
     }) =>
         ReactMock.createElement(
             ReactMock.Fragment,
             null,
-            ReactMock.createElement(Text, {testID: `menu-item-${String(title)}`}, title),
+            ReactMock.createElement(Text, {testID: `menu-item-${String(title)}`, onPress}, title),
             brickRoadIndicator ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-rbr`}, brickRoadIndicator) : null,
             badgeText ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge`}, badgeText) : null,
             isBadgeSuccess ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge-success`}) : null,
@@ -149,6 +161,9 @@ function getMenuItemTitles() {
 
 describe('InitialSettingsPage - agent account', () => {
     const accountID = 123;
+    const personalAgentAccountID = 200;
+    const companyAgentAccountID = 201;
+    const workspaceAccountID = 202;
 
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
@@ -227,6 +242,7 @@ describe('InitialSettingsPage - agent account', () => {
                 'Wallet',
                 'Expense rules',
                 'Agents',
+                'Connections',
                 'Preferences',
                 'Copilot',
                 'Security',
@@ -301,6 +317,7 @@ describe('InitialSettingsPage - agent account', () => {
     });
 
     it('preserves dynamic menu decorations and general menu ordering', async () => {
+        // Given an account with several settings errors and an error on a company agent
         mockUseSubscriptionPlan.mockReturnValue(CONST.POLICY.TYPE.CORPORATE);
         await setupUser('user@expensify.com');
 
@@ -325,18 +342,35 @@ describe('InitialSettingsPage - agent account', () => {
                     errorFields: {revoke: {error: 'Unable to revoke device'}},
                 },
             });
-            await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`, {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${companyAgentAccountID}`, {
+                ownerAccountID: workspaceAccountID,
+                prompt: 'Test workspace prompt',
                 nameErrors: {error: 'Agent name error'},
             });
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, policyAccountID: workspaceAccountID});
             await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, formatDate(subDays(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING));
             await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, formatDate(addDays(new Date(), 5), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING));
             await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
         });
 
+        // When the user opens Account settings
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
+        // Then the company agent error does not flag the personal Agents menu.
+        expect(screen.getByTestId('decoration-Agents-badge').children).toEqual(['Beta']);
+        expect(screen.queryByTestId('decoration-Agents-rbr')).toBeNull();
+
+        // When an error occurs on a personal agent
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${personalAgentAccountID}`, {
+                ownerAccountID: accountID,
+                prompt: 'Test personal prompt',
+                nameErrors: {error: 'Agent name error'},
+            });
+        });
+
+        // Then the menu flags that error and preserves the other decorations and order.
         await waitFor(() => {
             expect(screen.getByTestId('decoration-Profile-rbr').children).toEqual([CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR]);
             expect(screen.getByTestId('decoration-Wallet-rbr').children).toEqual([CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR]);
@@ -372,7 +406,7 @@ describe('InitialSettingsPage - agent account', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('menu-item-Agents')).toBeDefined();
-            expect(getMenuItemTitles().slice(0, 5)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Preferences']);
+            expect(getMenuItemTitles().slice(0, 6)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Connections', 'Preferences']);
         });
     });
 });
@@ -409,6 +443,7 @@ describe('InitialSettingsPage - scrolling', () => {
 
         // The account switcher's tooltip is anchored inside this list, so the page has to announce scrolls.
         const scrollView = screen.UNSAFE_getByType(ScrollView);
+        expect(scrollView.props.keyboardShouldPersistTaps).toBe('always');
         fireEvent.scroll(scrollView, {
             nativeEvent: {
                 contentOffset: {y: 120, x: 0},
@@ -419,5 +454,59 @@ describe('InitialSettingsPage - scrolling', () => {
 
         expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.SCROLLING, true);
         emitSpy.mockRestore();
+    });
+});
+
+describe('InitialSettingsPage - Go to Expensify Classic', () => {
+    const accountID = 789;
+
+    beforeAll(async () => {
+        Onyx.init({keys: ONYXKEYS});
+
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, 'en' as const);
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+        await waitForBatchedUpdatesWithAct();
+        jest.clearAllMocks();
+    });
+
+    it('opens Classic without recording another switch when the exit survey was completed within the last month', async () => {
+        // Given a user who dismissed New Expensify yesterday, so the server already keeps them in Classic
+        mockUseSubscriptionPlan.mockImplementation(() => null);
+        await TestHelper.signInWithTestUser(accountID, 'user@expensify.com');
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+            await Onyx.set(ONYXKEYS.NVP_TRY_NEW_DOT, {
+                classicRedirect: {
+                    dismissed: true,
+                    timestamp: subDays(new Date(), 1).toISOString(),
+                },
+                nudgeMigration: {
+                    timestamp: subDays(new Date(), 1).toISOString(),
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        const goToClassicTitle = TestHelper.translateLocal('exitSurvey.goToExpensifyClassic');
+        await waitFor(() => {
+            expect(screen.getByTestId(`menu-item-${goToClassicTitle}`)).toBeDefined();
+        });
+
+        // When they choose to go to Classic
+        fireEvent.press(screen.getByTestId(`menu-item-${goToClassicTitle}`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Classic opens right away, and no SwitchToOldDot adds a duplicate dismissed reason
+        expect(mockOpenClassic).toHaveBeenCalledTimes(1);
+        expect(mockSwitchToOldDot).not.toHaveBeenCalled();
     });
 });

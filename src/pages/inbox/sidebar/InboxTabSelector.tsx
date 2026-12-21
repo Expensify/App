@@ -10,6 +10,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useMarkAllMessagesAsRead from '@hooks/useMarkAllMessagesAsRead';
 import useOnyx from '@hooks/useOnyx';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 import useReportAttributes from '@hooks/useReportAttributes';
@@ -18,7 +19,6 @@ import {useSidebarOrderedReportsActions, useSidebarOrderedReportsState} from '@h
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
 import useIsSidebarRouteActive from '@libs/Navigation/helpers/useIsSidebarRouteActive';
 
 import type {AnchorPosition} from '@styles/index';
@@ -26,6 +26,7 @@ import type {AnchorPosition} from '@styles/index';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
@@ -53,6 +54,7 @@ function InboxTabSelector() {
     const {setActiveTab, getReportIDsForTab} = useSidebarOrderedReportsActions();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: reportNameValuePairsArchivedSelector});
     const reportAttributesDerived = useReportAttributes();
+    const markAllMessagesAsRead = useMarkAllMessagesAsRead();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Feed', 'ChatBubbleUnread', 'Task']);
     const {showConfirmModal} = useConfirmModal();
     // Only show the tooltip if we have unread message > 3 months old.
@@ -62,9 +64,9 @@ function InboxTabSelector() {
     );
 
     // Anchor the popover to the tab it was opened from (not the whole tab row) so it opens at that tab's left edge.
-    const allTabRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
-    const unreadTabRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
-    const todoTabRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
+    const allTabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
+    const unreadTabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
+    const todoTabRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
     const tabRefs = {
         [CONST.INBOX_TAB.ALL]: allTabRef,
         [CONST.INBOX_TAB.UNREAD]: unreadTabRef,
@@ -114,6 +116,7 @@ function InboxTabSelector() {
     const menuItems: PopoverMenuItem[] = [
         {
             text: translate('inboxTabs.markAllAsRead'),
+            sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB_MARK_ALL_AS_READ,
             icon: icons.Checkmark,
             // Wait for the popover to fully hide before showing the confirmation modal so they don't overlap.
             shouldCallAfterModalHide: true,
@@ -125,6 +128,7 @@ function InboxTabSelector() {
         {
             key: CONST.INBOX_TAB.ALL,
             title: translate('inboxTabs.all'),
+            sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB.ALL,
             icon: icons.Feed,
             tabRef: allTabRef,
             // Every tab opens the "Mark all as read" menu on long-press / right-click, so they all wire the secondary
@@ -134,6 +138,7 @@ function InboxTabSelector() {
         {
             key: CONST.INBOX_TAB.UNREAD,
             title: translate('inboxTabs.unread'),
+            sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB.UNREAD,
             icon: icons.ChatBubbleUnread,
             badgeText: getBadgeText(inboxTabCounts[CONST.INBOX_TAB.UNREAD]),
             isBadgeCondensed: true,
@@ -158,6 +163,7 @@ function InboxTabSelector() {
         {
             key: CONST.INBOX_TAB.TODO,
             title: translate('inboxTabs.todo'),
+            sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB.TODO,
             icon: icons.Task,
             badgeText: getBadgeText(inboxTabCounts[CONST.INBOX_TAB.TODO]),
             isBadgeCondensed: true,

@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -10,6 +10,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import useActiveServer from '@hooks/useActiveServer';
 import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -22,7 +23,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getActiveServer} from '@libs/ApiUtils';
+import {isUsingNonProductionAPI} from '@libs/ApiUtils';
 import navigateToCardTransactions from '@libs/CardNavigationUtils';
 import {getCardFeedIcon, getPlaidInstitutionIconUrl, hasCardConnectionIssue, isPersonalCard} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -39,17 +40,16 @@ import variables from '@styles/variables';
 
 import {clearCardErrorField, deletePersonalCard, syncCard, unassignCard} from '@userActions/Card';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CompanyCardFeed} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
+import {cardByIdSelector} from '@selectors/Card';
 import {format} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import CardDetailsActionButtons, {CardDetailsActionButton} from './CardDetailsActionButtons';
 import PersonalCardDetailsHeaderMenu from './PersonalCardDetailsHeaderMenu';
@@ -60,7 +60,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
     const {cardID} = route.params;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.PERSONAL_CARD_DETAILS.path);
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
-    const [activeServer = getActiveServer()] = useOnyx(ONYXKEYS.ACTIVE_SERVER);
+    const {activeServer} = useActiveServer();
     const {translate, formatPhoneNumber, getLocalDateFromDatetime} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -71,12 +71,8 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
 
     const {isOffline} = useNetwork();
 
-    const [cardList, cardListMetadata] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
+    const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: cardByIdSelector(cardID)});
 
-    const card = cardList?.[cardID];
     const cardBank = card?.bank ?? '';
     // Matches the wallet row, so a card the wallet says to fix also offers the fix here.
     const isCardBroken = card ? hasCardConnectionIssue(card) : false;
@@ -145,30 +141,36 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
-            const savedColumnLayout = savedColumnLayouts?.[card.cardID];
             Navigation.goBack(backPath, {
-                afterTransition: () => deletePersonalCard({cardID: card.cardID, card, allTransactions, allReports, savedColumnLayout}),
+                afterTransition: async () => {
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- this settings page never renders inside a SearchScopeProvider, so its old useOnyx already read the live transactions and reports
+                    const [savedColumnLayouts, allTransactions, allReports] = await Onyx.multiGet([
+                        ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.REPORT,
+                    ]);
+                    const savedColumnLayout = savedColumnLayouts?.[card.cardID];
+                    deletePersonalCard({cardID: card.cardID, card, allTransactions, allReports, savedColumnLayout});
+                },
             });
         });
     };
 
     // Show "Break connection" only when Mock Bank requests target non-production APIs.
     const isMockBank = cardBank.includes(CONST.COMPANY_CARDS.BANK_CONNECTIONS.MOCK_BANK);
-    const isUsingNonProductionAPI = activeServer !== CONST.SERVER.PRODUCTION || CONFIG.IS_USING_LOCAL_WEB;
-    const shouldShowBreakConnection = isMockBank && isUsingNonProductionAPI;
+    const shouldShowBreakConnection = isMockBank && isUsingNonProductionAPI(activeServer);
 
     const lastScrape = card?.lastScrape
         ? format(getLocalDateFromDatetime(card.lastScrape), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING)
         : translate('workspace.moreFeatures.companyCards.neverUpdated');
 
     const getCardIconSource = () => {
-        return getCardFeedIcon(cardBank as CompanyCardFeed, illustrations, companyCardFeedIcons);
+        return getCardFeedIcon(card?.bank, illustrations, companyCardFeedIcons);
     };
 
     const navigateToTransactions = () => navigateToCardTransactions(cardID);
 
-    // Don't show NotFoundPage if data is still loading
-    if (!card && !isLoadingOnyxValue(cardListMetadata)) {
+    if (!card) {
         return <NotFoundPage />;
     }
 
@@ -177,14 +179,14 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
         return <NotFoundPage />;
     }
 
-    const plaidUrl = getPlaidInstitutionIconUrl(cardBank as CompanyCardFeed);
+    const plaidUrl = getPlaidInstitutionIconUrl(card?.bank);
 
     return (
         <ScreenWrapper
             enableEdgeToEdgeBottomSafeAreaPadding
             testID="PersonalCardDetailsPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('workspace.moreFeatures.companyCards.cardDetails')}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
@@ -229,6 +231,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
                     <CardDetailsActionButtons style={styles.mb0}>
                         {!isCSVImportedPersonalCard && (
                             <CardDetailsActionButton
+                                sentryLabel={CONST.SENTRY_LABEL.PERSONAL_CARD.UPDATE}
                                 onPress={updateCard}
                                 isDisabled={isOffline || card?.isLoadingLastUpdated}
                                 isLoading={card?.isLoadingLastUpdated}
@@ -239,6 +242,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
                             </CardDetailsActionButton>
                         )}
                         <CardDetailsActionButton
+                            sentryLabel={CONST.SENTRY_LABEL.PERSONAL_CARD.VIEW_TRANSACTIONS}
                             onPress={navigateToTransactions}
                             style={styles.flexShrink0}
                         >
@@ -267,6 +271,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
                                 style={[styles.flex1, styles.mb0]}
                             />
                             <Button
+                                sentryLabel={CONST.SENTRY_LABEL.PERSONAL_CARD.FIX_CONNECTION}
                                 variant={CONST.BUTTON_VARIANT.DANGER}
                                 size={CONST.BUTTON_SIZE.SMALL}
                                 onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PERSONAL_CARD_FIX_CONNECTION.path))}

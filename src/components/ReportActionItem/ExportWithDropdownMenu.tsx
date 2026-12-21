@@ -21,15 +21,16 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportActions} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {StyleSheet} from 'react-native';
+import Onyx from 'react-native-onyx';
 
-type ExportWithDropdownMenuProps = WithSentryLabel & {
+type ExportWithDropdownMenuProps = WithRequiredSentryLabel & {
     report: OnyxEntry<Report>;
 
     reportActions: OnyxEntry<ReportActions>;
@@ -70,8 +71,11 @@ function ExportWithDropdownMenu({
         'RilletSquare',
         'DualEntrySquare',
         'CampfireSquare',
+        'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
+        'CountSquare',
         'GustoSquare',
     ]);
 
@@ -92,6 +96,7 @@ function ExportWithDropdownMenu({
     const dropdownOptions: Array<DropdownOption<ReportExportType>> = [
         {
             value: CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT_PREVIEW.EXPORT_MENU.EXPORT_TO_INTEGRATION,
             text: translate('workspace.common.exportIntegrationSelected', {
                 connectionName,
                 connectionNameFriendly,
@@ -100,6 +105,7 @@ function ExportWithDropdownMenu({
         },
         {
             value: CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT_PREVIEW.EXPORT_MENU.MARK_AS_EXPORTED,
             text: translate('workspace.common.markAsEntered'),
             ...optionTemplate,
         },
@@ -111,14 +117,17 @@ function ExportWithDropdownMenu({
         dropdownOptions.findIndex(({value}) => value === exportMethod),
     );
 
-    const handleExport = (exportType: ReportExportType) => {
+    const handleExport = async (exportType: ReportExportType) => {
         if (!reportID) {
             return;
         }
         if (exportType === CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION) {
             exportToIntegration(reportID, connectionName, policy);
         } else if (exportType === CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED) {
-            markAsManuallyExported([reportID], connectionName, policy);
+            // `report` can come from a Search snapshot, so read the live export state the failure data restores
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+            const liveReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            markAsManuallyExported([{reportID, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectionName, policy);
         }
     };
 

@@ -20,6 +20,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import type {PlaidLinkError} from './PlaidLink/types';
+
 import ActivityIndicator from './ActivityIndicator';
 import FullPageOfflineBlockingView from './BlockingViews/FullPageOfflineBlockingView';
 import FormHelpMessage from './FormHelpMessage';
@@ -169,8 +171,7 @@ function AddPlaidBankAccount({
     }));
     const {icon, iconSize, iconStyles} = getBankIcon({styles});
     const plaidErrors = plaidData?.errors;
-    // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-    const plaidDataErrorMessage = !isEmptyObject(plaidErrors) ? (Object.values(plaidErrors).at(0) as string) : '';
+    const plaidDataErrorMessage = !isEmptyObject(plaidErrors) ? Object.values(plaidErrors).at(0) : '';
     const bankName = plaidData?.bankName;
 
     /**
@@ -184,7 +185,7 @@ function AddPlaidBankAccount({
         onInputChange(plaidAccountID);
     };
 
-    const handlePlaidLinkError = (error: ErrorEvent | null) => {
+    const handlePlaidLinkError = (error: PlaidLinkError | null) => {
         Log.hmmm('[PlaidLink] Error: ', error?.message);
     };
 
@@ -263,9 +264,17 @@ function AddPlaidBankAccount({
                     additionalStyles={iconStyles}
                 />
                 <View>
-                    <Text style={[styles.ml3, styles.textStrong]}>{bankName}</Text>
+                    <Text
+                        fsClass={CONST.FULLSTORY.CLASS.MASK}
+                        style={[styles.ml3, styles.textStrong]}
+                    >
+                        {bankName}
+                    </Text>
                     {selectedPlaidAccountMask.length > 0 && (
-                        <Text style={[styles.ml3, styles.textLabelSupporting]}>{`${translate('bankAccount.accountEnding')} ${selectedPlaidAccountMask}`}</Text>
+                        <Text
+                            fsClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={[styles.ml3, styles.textLabelSupporting]}
+                        >{`${translate('bankAccount.accountEnding')} ${selectedPlaidAccountMask}`}</Text>
                     )}
                 </View>
             </View>
@@ -274,6 +283,7 @@ function AddPlaidBankAccount({
                 items={options}
                 defaultCheckedValue={defaultSelectedPlaidAccountID}
                 onSelect={handleSelectingPlaidAccount}
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
             />
             <FormHelpMessage
                 style={styles.mh5}

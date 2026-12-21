@@ -1,6 +1,8 @@
 import Log from '@libs/Log';
+import {endOperation, startOperation} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONFIG from '@src/CONFIG';
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
@@ -65,7 +67,7 @@ function flushQueue(): Promise<void> {
     rejectFlushPromise = undefined;
 
     if (!currentAccountID && !CONFIG.IS_TEST_ENV) {
-        const preservedKeys = new Set<OnyxKey>([
+        const preservedKeys = new Set<string>([
             ONYXKEYS.NVP_TRY_NEW_DOT,
             ONYXKEYS.NVP_TRY_FOCUS_MODE,
             ONYXKEYS.PREFERRED_THEME,
@@ -83,11 +85,14 @@ function flushQueue(): Promise<void> {
             ONYXKEYS.PRESERVED_USER_SESSION,
         ]);
 
-        copyUpdates = copyUpdates.filter((update) => preservedKeys.has(update.key as OnyxKey));
+        copyUpdates = copyUpdates.filter((update) => typeof update.key === 'string' && preservedKeys.has(update.key));
     }
+    // Each request's operation (see Request.ts) ended when its response was queued, and applying the queued updates is separate work that can cause frame drops, so it needs its own operation.
+    const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
     return Onyx.update(copyUpdates)
+        .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
             Log.alert('[OnyxUpdateManagerError] Deferred WRITE Onyx update failed to apply, not advancing lastUpdateID so the client can recover on the next reconnect', {
@@ -102,4 +107,8 @@ function isEmpty() {
     return queuedOnyxUpdates.length === 0;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, isEmpty};
+function getCurrentAccountID() {
+    return currentAccountID;
+}
+
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty};

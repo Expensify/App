@@ -1,22 +1,27 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import type {PerDiemExpenseTransactionParams} from '@libs/actions/IOU/PerDiem';
 import {
     addSubrate,
     clearSubrates,
+    commitPerDiemExpense,
     computePerDiemExpenseAmount,
     getPerDiemExpenseInformation,
     getPerDiemExpensePolicyID,
     hasCompletePerDiemCustomUnit,
+    planPerDiemExpense,
     removeSubrate,
-    submitPerDiemExpense,
     submitPerDiemExpenseForSelfDM,
     updateSubrate,
 } from '@libs/actions/IOU/PerDiem';
 import type RequestMoneyParticipantParams from '@libs/actions/IOU/types/RequestMoneyParticipantParams';
+import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
+import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, PolicyTagLists, RecentlyUsedTags, Report} from '@src/types/onyx';
+import type {PersonalDetailsList, Policy, PolicyTagLists, RecentlyUsedTags, Report} from '@src/types/onyx';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
@@ -60,7 +65,31 @@ jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => jest.f
 
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
+const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+};
 const TRANSACTION_ID = 'test-txn-1';
+
+type PerDiemExpenseInformation = Parameters<typeof planPerDiemExpense>[0];
+
+function planAndCommitPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation) {
+    const plan = planPerDiemExpense(perDiemExpenseInformation);
+    if (!plan) {
+        throw new Error('Expected the per diem expense to be planned');
+    }
+    commitPerDiemExpense(plan);
+}
+
+// These watchers live at module scope because no-multiple-api-calls counts API tokens in every enclosing function.
+// Neither replaces the method, so a committed write still applies its optimistic data to Onyx.
+
+function watchWrite() {
+    return jest.spyOn(API, 'write');
+}
+
+function watchWriteWhenReady() {
+    return jest.spyOn(API, 'writeWhenReady');
+}
 
 describe('PerDiem', () => {
     const currentUserPersonalDetails: CurrentUserPersonalDetails = {
@@ -77,7 +106,6 @@ describe('PerDiem', () => {
             keys: ONYXKEYS,
             initialKeyStates: {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
             },
         });
         return waitForBatchedUpdates();
@@ -375,6 +403,56 @@ describe('PerDiem', () => {
     });
 
     describe('getPerDiemExpenseInformation', () => {
+        it.each([
+            {name: 'a trip over two days', start: '2026-01-22T12:00:00Z', end: '2026-01-23T12:00:00Z', expected: 'Berlin, Germany, January 22, 2026 to January 23, 2026'},
+            {name: 'a trip within one day', start: '2026-01-05T00:00:00Z', end: '2026-01-05T12:00:00Z', expected: 'Berlin, Germany, January 05, 2026 to January 05, 2026'},
+        ])('builds the same merchant the server saves for $name', ({start, end, expected}) => {
+            // Given a per-diem expense to a destination whose name has a comma
+            const params = createMock<Parameters<typeof getPerDiemExpenseInformation>[0]>({
+                parentChatReport: {},
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionParams: {
+                    comment: '',
+                    currency: CONST.CURRENCY.USD,
+                    created: '2026-01-22',
+                    customUnit: {
+                        customUnitID: 'per-diem',
+                        customUnitRateID: 'berlin',
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        attributes: {dates: {start, end}},
+                        subRates: [{id: 'day', name: 'Day', quantity: 1, rate: 1000}],
+                        quantity: 1,
+                    },
+                    attendees: [],
+                    reimbursable: true,
+                },
+                participantParams: {payeeAccountID: RORY_ACCOUNT_ID, payeeEmail: RORY_EMAIL, participant: {accountID: 123, login: 'test@example.com'}},
+                policyParams: {
+                    policy: {
+                        ...createRandomPolicy(1),
+                        customUnits: {perDiem: {name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL, rates: {berlin: {name: 'Berlin, Germany'}}}},
+                    },
+                },
+                recentlyUsedParams: {},
+                policyTags: {},
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                policyRecentlyUsedCurrencies: [],
+                isASAPSubmitBetaEnabled: true,
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                formatPhoneNumber,
+            });
+
+            // When the action builder prepares the optimistic transaction shown until the server responds
+            const result = getPerDiemExpenseInformation(params);
+
+            // Then its merchant matches the one the server builds and saves, in English and with the full month name, for
+            // every user. The request does not send a merchant, so any other form would visibly change once the expense
+            // is saved.
+            expect(result.transaction.merchant).toBe(expected);
+            expect(result.transaction.created).toBe('2026-01-22');
+        });
+
         it('should include policyRecentlyUsedCurrencies when provided', () => {
             const testCurrency = CONST.CURRENCY.GBP;
             const initialCurrencies = [CONST.CURRENCY.USD, CONST.CURRENCY.EUR];
@@ -426,7 +504,7 @@ describe('PerDiem', () => {
 
             const result = getPerDiemExpenseInformation({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 parentChatReport,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionParams: mockTransactionParams,
@@ -533,7 +611,7 @@ describe('PerDiem', () => {
 
             const result = getPerDiemExpenseInformation({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 parentChatReport,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionParams: mockTransactionParams,
@@ -640,7 +718,7 @@ describe('PerDiem', () => {
 
             const result = getPerDiemExpenseInformation({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 parentChatReport: undefined,
                 transactionParams: mockTransactionParams,
@@ -760,7 +838,7 @@ describe('PerDiem', () => {
 
             const result = getPerDiemExpenseInformation({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 parentChatReport,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionParams: mockTransactionParams,
@@ -867,7 +945,7 @@ describe('PerDiem', () => {
 
             const result = getPerDiemExpenseInformation({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 parentChatReport,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionParams: mockTransactionParams,
@@ -908,6 +986,10 @@ describe('PerDiem', () => {
             const SUBMITTED_REPORT_ID = 'per-diem-report-awaiting-approval';
             const APPROVER_ACCOUNT_ID = 888;
             const APPROVER_EMAIL = 'approver@example.com';
+            const PERSONAL_DETAILS_BY_LOGINS_WITH_APPROVER: PersonalDetailsByLogin = {
+                ...RORY_PERSONAL_DETAILS_BY_LOGINS,
+                [APPROVER_EMAIL]: {accountID: APPROVER_ACCOUNT_ID, login: APPROVER_EMAIL},
+            };
 
             // The chat deliberately has no `iouReportID`, which is the state left behind when the report it pointed at is deleted.
             const perDiemChatReport: Report = {
@@ -934,9 +1016,8 @@ describe('PerDiem', () => {
                 };
             }
 
-            function getPerDiemInformation(parentChatReport: Report) {
+            function getPerDiemInformation(parentChatReport: Report, policy?: Policy, personalDetailsByLogins: PersonalDetailsByLogin = RORY_PERSONAL_DETAILS_BY_LOGINS) {
                 return getPerDiemExpenseInformation({
-                    dateFnsLocale: undefined,
                     parentChatReport,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionParams: createMock<PerDiemExpenseTransactionParams>({
@@ -963,11 +1044,12 @@ describe('PerDiem', () => {
                             reportID: PER_DIEM_CHAT_REPORT_ID,
                         },
                     }),
-                    policyParams: {},
+                    policyParams: policy ? {policy} : {},
                     recentlyUsedParams: {},
                     policyTags: {},
                     isASAPSubmitBetaEnabled: false,
                     isVendorMatchingBetaEnabled: false,
+                    personalDetailsByLogins,
                     currentUserAccountIDParam: RORY_ACCOUNT_ID,
                     currentUserEmailParam: RORY_EMAIL,
                     hasViolations: false,
@@ -1030,10 +1112,6 @@ describe('PerDiem', () => {
             it('creates a new report when the submitter only has a report that is awaiting approval', async () => {
                 // Submitting a report clears the chat's `iouReportID`, so this fallback runs right after a submit too.
                 // The submitted report must never be reused — the next expense belongs on a fresh report.
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
-                    [APPROVER_ACCOUNT_ID]: {accountID: APPROVER_ACCOUNT_ID, login: APPROVER_EMAIL},
-                });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${PER_DIEM_POLICY_ID}`, {
                     approver: APPROVER_EMAIL,
                     owner: APPROVER_EMAIL,
@@ -1048,12 +1126,48 @@ describe('PerDiem', () => {
                 });
                 await waitForBatchedUpdates();
 
-                expect(getPerDiemInformation(perDiemChatReport).iouReport.reportID).not.toBe(SUBMITTED_REPORT_ID);
+                expect(getPerDiemInformation(perDiemChatReport, undefined, PERSONAL_DETAILS_BY_LOGINS_WITH_APPROVER).iouReport.reportID).not.toBe(SUBMITTED_REPORT_ID);
+            });
+
+            it('sets the next step to wait on the approver when the per diem lands on an instantly submitted report', async () => {
+                // Given an Instant submit workspace with Basic approval, so the new report is created already submitted and waiting on the approver
+                const policy: Policy = {
+                    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                    id: PER_DIEM_POLICY_ID,
+                    role: CONST.POLICY.ROLE.USER,
+                    approver: APPROVER_EMAIL,
+                    owner: APPROVER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    autoReporting: true,
+                    autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                    harvesting: {enabled: false},
+                    preventSelfApproval: false,
+                    pendingAction: undefined,
+                    employeeList: {},
+                };
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PER_DIEM_POLICY_ID}`, policy);
+                await waitForBatchedUpdates();
+
+                // When the per diem expense information is built
+                const {iouReport, onyxData} = getPerDiemInformation(perDiemChatReport, policy, PERSONAL_DETAILS_BY_LOGINS_WITH_APPROVER);
+
+                // Then the report is submitted and its optimistic next step waits on the approver's account
+                expect(iouReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+                const reportUpdate = onyxData.optimisticData?.find(
+                    (update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}` && !!update.value && typeof update.value === 'object' && 'nextStep' in update.value,
+                );
+                expect(reportUpdate?.value).toMatchObject({
+                    nextStep: {
+                        actorAccountID: APPROVER_ACCOUNT_ID,
+                        icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                        messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE,
+                    },
+                });
             });
         });
     });
 
-    describe('submitPerDiemExpense', () => {
+    describe('planPerDiemExpense and commitPerDiemExpense', () => {
         it('should update policyRecentlyUsedTags when tag is provided', async () => {
             // Given a transaction with a tag
             const iouReportID = '2';
@@ -1103,9 +1217,9 @@ describe('PerDiem', () => {
             });
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
-            submitPerDiemExpense({
+            planAndCommitPerDiemExpense({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.login ?? '',
@@ -1155,7 +1269,109 @@ describe('PerDiem', () => {
             expect(newPolicyRecentlyUsedTags[tagName].at(0)).toBe(transactionTag);
         });
 
+        function buildPerDiemExpenseInformation(overrides: Partial<PerDiemExpenseInformation> = {}): PerDiemExpenseInformation {
+            return {
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+                currentUserEmailParam: currentUserPersonalDetails.login ?? '',
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: true,
+                participantParams: {
+                    payeeEmail: currentUserPersonalDetails.login,
+                    payeeAccountID: currentUserPersonalDetails.accountID,
+                    participant: {},
+                },
+                report: {reportID: '1'},
+                transactionParams: {
+                    created: DateUtils.getDBTime(),
+                    currency: CONST.CURRENCY.USD,
+                    customUnit: {
+                        customUnitID: 'A',
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitRateID: 'B',
+                        subRates: [{id: '1', name: 'rate_a', quantity: 1, rate: 2}],
+                        attributes: {dates: {end: '', start: ''}},
+                    },
+                },
+                policyRecentlyUsedCurrencies: [],
+                policyParams: {policy: createRandomPolicy(1)},
+                quickAction: undefined,
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                policyTags: {},
+                formatPhoneNumber,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+                ...overrides,
+            };
+        }
+
+        it('writes nothing while planning, and writes the expense at the planned transaction ID once the plan is committed', async () => {
+            // Given a complete per diem expense
+            const writeSpy = watchWrite();
+            const writeWhenReadySpy = watchWriteWhenReady();
+            const onyxWriteSpies = [
+                jest.spyOn(Onyx, 'merge'),
+                jest.spyOn(Onyx, 'set'),
+                jest.spyOn(Onyx, 'update'),
+                jest.spyOn(Onyx, 'multiSet'),
+                jest.spyOn(Onyx, 'mergeCollection'),
+                jest.spyOn(Onyx, 'setCollection'),
+            ];
+
+            try {
+                // When it is only planned
+                const plan = planPerDiemExpense(buildPerDiemExpenseInformation());
+                await waitForBatchedUpdates();
+                if (!plan) {
+                    throw new Error('Expected the per diem expense to be planned');
+                }
+
+                // Then no request is queued and nothing is in Onyx yet, so planning has no effect a caller could depend on
+                expect(writeSpy).not.toHaveBeenCalled();
+                expect(writeWhenReadySpy).not.toHaveBeenCalled();
+                for (const onyxWriteSpy of onyxWriteSpies) {
+                    expect(onyxWriteSpy).not.toHaveBeenCalled();
+                }
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`)).toBeUndefined();
+
+                // When the plan is committed
+                commitPerDiemExpense(plan);
+                await waitForBatchedUpdates();
+
+                // Then exactly one request goes out with the planned parameters, and the optimistic transaction lands at the planned ID
+                expect(writeWhenReadySpy).toHaveBeenCalledTimes(1);
+                expect(writeWhenReadySpy.mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST);
+                expect(writeWhenReadySpy.mock.calls.at(0)?.at(1)).toBe(plan.parameters);
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`))?.transactionID).toBe(plan.transactionID);
+            } finally {
+                writeSpy.mockRestore();
+                writeWhenReadySpy.mockRestore();
+                for (const onyxWriteSpy of onyxWriteSpies) {
+                    onyxWriteSpy.mockRestore();
+                }
+            }
+        });
+
+        it('returns no plan when the workspace is missing or the custom unit is incomplete', () => {
+            // Given one per diem expense without a workspace, and one whose custom unit has no sub-rates
+            const withoutWorkspace = buildPerDiemExpenseInformation({policyParams: {policy: undefined}});
+            const complete = buildPerDiemExpenseInformation();
+            const withoutSubRates = buildPerDiemExpenseInformation({
+                transactionParams: {...complete.transactionParams, customUnit: {...complete.transactionParams.customUnit, subRates: []}},
+            });
+
+            // When each is planned
+            const plans = [withoutWorkspace, withoutSubRates].map((perDiemExpenseInformation) => planPerDiemExpense(perDiemExpenseInformation));
+
+            // Then neither has a plan, so the caller can tell there is nothing to write and keep the draft
+            expect(plans).toEqual([undefined, undefined]);
+        });
+
         it('should use the UI-provided optimisticTransactionID as the created transaction reportID', async () => {
+            // Given a transaction ID the UI picked before submitting
             const iouReportID = '3';
             const policyID = 'B';
             const optimisticTransactionID = 'ui-provided-per-diem-99';
@@ -1193,41 +1409,10 @@ describe('PerDiem', () => {
             });
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
-            submitPerDiemExpense({
-                isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
-                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
-                currentUserEmailParam: currentUserPersonalDetails.login ?? '',
-                hasViolations: false,
-                isASAPSubmitBetaEnabled: true,
-                participantParams,
-                report,
-                transactionParams: {
-                    created: DateUtils.getDBTime(),
-                    currency: CONST.CURRENCY.USD,
-                    customUnit: {
-                        customUnitID: 'A',
-                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
-                        customUnitRateID: 'B',
-                        subRates: [{id: '1', name: 'rate_a', quantity: 1, rate: 2}],
-                        attributes: {dates: {end: '', start: ''}},
-                    },
-                },
-                policyRecentlyUsedCurrencies: [],
-                policyParams: {
-                    policy: {...createRandomPolicy(1)},
-                },
-                quickAction: undefined,
-                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
-                policyTags,
-                optimisticTransactionID,
-                formatPhoneNumber,
-                delegateAccountID: undefined,
-                isTrackIntentUser: false,
-                rules: undefined,
-            });
+            // When the per diem expense is planned with that ID and committed
+            planAndCommitPerDiemExpense(buildPerDiemExpenseInformation({participantParams, report, policyTags, optimisticTransactionID}));
 
+            // Then the expense is saved at that ID, so whatever the UI already points at it keeps working
             await waitForBatchedUpdates();
             const transactions = await new Promise<OnyxCollection<Transaction>>((resolve) => {
                 const connection = Onyx.connectWithoutView({
@@ -1300,7 +1485,7 @@ describe('PerDiem', () => {
 
             const result = getPerDiemExpenseInformation({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 parentChatReport,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionParams: mockTransactionParams,
@@ -1328,7 +1513,7 @@ describe('PerDiem', () => {
         });
     });
 
-    describe('submitPerDiemExpense with personalDetails', () => {
+    describe('planPerDiemExpense and commitPerDiemExpense with personalDetails', () => {
         it('should correctly submit per diem expense with personalDetails', async () => {
             // Given a valid per diem expense setup with personalDetails
             const iouReportID = '2';
@@ -1370,9 +1555,9 @@ describe('PerDiem', () => {
             });
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
-            submitPerDiemExpense({
+            planAndCommitPerDiemExpense({
                 isVendorMatchingBetaEnabled: false,
-                dateFnsLocale: undefined,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.login ?? '',
@@ -1421,6 +1606,91 @@ describe('PerDiem', () => {
             const perDiemTransactions = Object.values(transactions ?? {}).filter((tx) => tx?.iouRequestType === CONST.IOU.REQUEST_TYPE.PER_DIEM);
             expect(perDiemTransactions.length).toBeGreaterThan(0);
         });
+
+        it('finalizes a deferred batch report state when the per diem expense is the last item', async () => {
+            // Given an Instant Submit workspace (ASAP beta off) and an open report created by an earlier deferred batch item
+            const policyID = 'per-diem-batch-policy';
+            const chatReportID = 'per-diem-batch-chat';
+            const existingReportID = 'per-diem-batch-iou';
+            const instantPolicy: Policy = {
+                ...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            const chatReport: Report = {
+                reportID: chatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                policyID,
+                ownerAccountID: currentUserPersonalDetails.accountID,
+                iouReportID: existingReportID,
+            };
+            const existingIOUReport: Report = {
+                reportID: existingReportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID,
+                chatReportID,
+                ownerAccountID: currentUserPersonalDetails.accountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                currency: CONST.CURRENCY.USD,
+                total: -500,
+                unheldTotal: -500,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, instantPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${existingReportID}`, existingIOUReport);
+            await waitForBatchedUpdates();
+
+            // When the final per diem expense in the batch runs with shouldDeferAutoSubmit set to false
+            planAndCommitPerDiemExpense({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+                currentUserEmailParam: currentUserPersonalDetails.login ?? '',
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                participantParams: {
+                    payeeEmail: currentUserPersonalDetails.login,
+                    payeeAccountID: currentUserPersonalDetails.accountID,
+                    participant: {reportID: chatReportID, isPolicyExpenseChat: true, policyID},
+                },
+                report: chatReport,
+                existingIOUReport,
+                shouldDeferAutoSubmit: false,
+                transactionParams: {
+                    created: DateUtils.getDBTime(),
+                    currency: CONST.CURRENCY.USD,
+                    customUnit: {
+                        customUnitID: 'A',
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitRateID: 'B',
+                        subRates: [{id: '1', name: 'rate_a', quantity: 1, rate: 200}],
+                        attributes: {dates: {end: '2026-11-26', start: '2026-11-26'}},
+                    },
+                },
+                policyRecentlyUsedCurrencies: [],
+                policyParams: {
+                    policy: instantPolicy,
+                },
+                quickAction: undefined,
+                personalDetails: {[currentUserPersonalDetails.accountID]: currentUserPersonalDetails},
+                policyTags: {},
+                formatPhoneNumber,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic report state transitions from OPEN to SUBMITTED
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${existingReportID}`);
+            expect(updatedReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+        });
     });
 
     describe('submitPerDiemExpenseForSelfDM', () => {
@@ -1433,7 +1703,6 @@ describe('PerDiem', () => {
 
         const submitToSelfDM = (isFromGlobalCreate: boolean) =>
             submitPerDiemExpenseForSelfDM({
-                dateFnsLocale: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 selfDMReport: undefined,
                 policy: {...createRandomPolicy(1)},

@@ -1,5 +1,7 @@
 import OpacityView from '@components/OpacityView';
 
+import castToSentryLabel from '@libs/castToSentryLabel';
+
 import type {Color} from '@styles/theme/types';
 import variables from '@styles/variables';
 
@@ -71,9 +73,10 @@ function PressableWithFeedback({
     const slot = usePressResponderProps({
         onPress: rest.onPress,
         accessibilityState: rest.accessibilityState,
-        accessibilityHasPopup: rest.accessibilityHasPopup,
+        ariaHasPopup: rest['aria-haspopup'],
         nativeID: rest.nativeID,
-        accessibilityControls: rest.accessibilityControls,
+        ariaControls: rest['aria-controls'],
+        sentryLabel: rest.sentryLabel,
     });
 
     return (
@@ -88,11 +91,13 @@ function PressableWithFeedback({
             <GenericPressable
                 {...rest}
                 ref={mergedRef}
+                // A press responder can add a handler and its label, so both come from the slot.
+                sentryLabel={castToSentryLabel(slot.sentryLabel)}
                 onPress={slot.onPress}
                 accessibilityState={slot.accessibilityState}
-                accessibilityHasPopup={slot.accessibilityHasPopup}
+                aria-haspopup={slot.ariaHasPopup}
                 nativeID={slot.nativeID}
-                accessibilityControls={slot.accessibilityControls}
+                aria-controls={slot.ariaControls}
                 disabled={rest.disabled}
                 onHoverIn={(event) => {
                     setIsHovered(true);

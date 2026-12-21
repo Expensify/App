@@ -1,33 +1,31 @@
 import useAppState from '@hooks/useAppState';
 
 import type {AppStateStatus} from 'react-native';
-import type {PermissionStatus} from 'react-native-permissions';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {useCallback} from 'react';
 import {RESULTS} from 'react-native-permissions';
 
+import type UseContactPermissions from './useContactPermissions.types';
+
 import {getContactPermission} from './index';
 
-type UseContactPermissionsProps = {
-    importAndSaveContacts: () => void;
-    setContacts: (contacts: never[]) => void;
-    contactPermissionState: PermissionStatus;
-    setContactPermissionState: (status: PermissionStatus) => void;
-};
-
-function useContactPermissions({importAndSaveContacts, setContacts, contactPermissionState, setContactPermissionState}: UseContactPermissionsProps): void {
+const useContactPermissions: UseContactPermissions = ({importAndSaveContacts, setContacts, setContactPermissionState, shouldImportContacts}) => {
     const checkPermissionAndUpdateContacts = () => {
-        return getContactPermission()
+        if (!shouldImportContacts) {
+            return;
+        }
+
+        getContactPermission()
             .then((newStatus) => {
                 const isNewStatusGranted = newStatus === RESULTS.GRANTED || newStatus === RESULTS.LIMITED; // Permission is enabled, or just became enabled
 
                 if (isNewStatusGranted) {
                     importAndSaveContacts();
                 } else {
-                    if (newStatus !== contactPermissionState) {
-                        setContactPermissionState(newStatus);
-                    }
+                    // Don't read the current status here: the focus effect below would then run again each time the status
+                    // changes, and the first import changes it, so every focus would import the contacts twice
+                    setContactPermissionState(newStatus);
                     setContacts([]);
                 }
             })
@@ -51,6 +49,6 @@ function useContactPermissions({importAndSaveContacts, setContacts, contactPermi
             checkPermissionAndUpdateContacts();
         }, [checkPermissionAndUpdateContacts]),
     );
-}
+};
 
 export default useContactPermissions;

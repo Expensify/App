@@ -100,7 +100,7 @@ jest.mock('@shopify/flash-list', () => {
     return {FlashList};
 });
 
-const WebEmojiPickerMenu = jest.requireActual<typeof WebEmojiMenuModule>('../../src/components/EmojiPicker/EmojiPickerMenu/index.tsx').default;
+const WebEmojiPickerMenu = jest.requireActual<typeof WebEmojiMenuModule>('../../src/components/EmojiPicker/EmojiPickerMenu/index.web.tsx').default;
 const NativeEmojiPickerMenu = jest.requireActual<typeof NativeEmojiMenuModule>('../../src/components/EmojiPicker/EmojiPickerMenu/index.native.tsx').default;
 const platformCases = [
     {platform: 'web', Menu: WebEmojiPickerMenu},
@@ -118,6 +118,10 @@ function renderEmojiMenu(Menu: typeof WebEmojiPickerMenu, onEmojiSelected: Emoji
             </PortalProvider>
         </ComposeProviders>,
     );
+}
+
+function isViewInstance(instance: unknown): instance is ComponentRef<typeof View> {
+    return instance instanceof View;
 }
 
 // The renderer erases instance. Constructor identity narrows only that actual host, without relabeling its props.
@@ -138,7 +142,7 @@ function getEmojiHeaderHost(index: number, platform: string) {
     }
     const instance: unknown = heading.instance;
     expect(instance).toBeInstanceOf(View);
-    if (!(instance instanceof View)) {
+    if (!isViewInstance(instance)) {
         throw new Error('Expected the rendered native View instance');
     }
     return {heading, host: instance};

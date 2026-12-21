@@ -4,6 +4,7 @@ import InlineIcon from '@components/Icon/InlineIcon';
 import PopoverMenu from '@components/PopoverMenu';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
+import Tooltip from '@components/Tooltip';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -17,9 +18,10 @@ import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, StyleProp, TextStyle} from 'react-native';
+import type {StyleProp, TextStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -65,6 +67,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         pressOnEnter = false,
         shouldAlwaysShowDropdownMenu = false,
         menuHeaderText = '',
+        forwardedFSClass,
         customText,
         style,
         buttonStyle,
@@ -145,7 +148,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         calculatePopoverPosition(dropdownAnchor, anchorAlignment).then(setPopoverAnchorPosition);
     }, [isMenuVisible, calculatePopoverPosition, anchorAlignment]);
 
-    const handleSingleOptionPress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleSingleOptionPress = (event: PressEvent | undefined) => {
         const option = options.at(0);
         if (!option) {
             return;
@@ -193,7 +196,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const nonSplitButtonStyle = buttonStyle ? [styles.w100, buttonStyle] : defaultStyle;
     const isTextTooLong = customText && customText?.length > 6;
 
-    const handlePress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const handlePress = (event?: PressEvent) => {
         if (!isSplitButton) {
             setIsMenuVisible(!isMenuVisible);
         } else if (selectedItem?.value) {
@@ -329,6 +332,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
             )}
             {(shouldAlwaysShowDropdownMenu || options.length > 1) && !!popoverAnchorPosition && (
                 <PopoverMenu
+                    forwardedFSClass={forwardedFSClass}
                     isVisible={isMenuVisible}
                     onClose={() => {
                         setIsMenuVisible(false);
@@ -355,8 +359,9 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                     containerStyles={containerStyles}
                     menuItems={options.map((item, index) => {
                         const isSwitchDisabled = item.disabled ?? item.switchProps?.disabled;
+                        const {switchTooltipText, ...menuItem} = item;
                         return {
-                            ...item,
+                            ...menuItem,
                             ...(item.switchProps
                                 ? {
                                       shouldShowRightComponent: true,
@@ -369,29 +374,34 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                                       shouldRemoveHoverBackground: !!isSwitchDisabled,
                                       // Decorative Switch: isNested lets it animate without double-toggling, focusable={false} keeps the row the only tab stop, and the wrapper is aria-hidden.
                                       rightComponent: (
-                                          <View
-                                              style={styles.justifyContentCenter}
-                                              aria-hidden
-                                              accessibilityElementsHidden
-                                              importantForAccessibility="no-hide-descendants"
+                                          <Tooltip
+                                              text={switchTooltipText}
+                                              shouldRender={!!switchTooltipText}
                                           >
-                                              <Switch
-                                                  {...item.switchProps}
-                                                  isNested
-                                                  shouldAnimateOnExternalChange
-                                                  focusable={false}
-                                              />
-                                          </View>
+                                              <View
+                                                  style={styles.justifyContentCenter}
+                                                  aria-hidden
+                                                  accessibilityElementsHidden
+                                                  importantForAccessibility="no-hide-descendants"
+                                              >
+                                                  <Switch
+                                                      {...item.switchProps}
+                                                      isNested
+                                                      shouldAnimateOnExternalChange
+                                                      focusable={false}
+                                                  />
+                                              </View>
+                                          </Tooltip>
                                       ),
                                   }
                                 : {}),
                             onSelected: item.onSelected
-                                ? () => {
+                                ? (menuHidden?: Promise<void>) => {
                                       // Enter routes here directly, bypassing the row's disabled press-guard, so block a disabled toggle.
                                       if (item.switchProps?.disabled) {
                                           return;
                                       }
-                                      item.onSelected?.();
+                                      item.onSelected?.(menuHidden);
                                       if (item.shouldUpdateSelectedIndex) {
                                           setSelectedItemIndex(index);
                                       }

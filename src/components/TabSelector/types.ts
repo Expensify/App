@@ -5,7 +5,8 @@ import type {ThemeColors} from '@styles/theme/types';
 import type CONST from '@src/CONST';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {MaterialTopTabBarProps} from '@react-navigation/material-top-tabs';
 import type {ComponentRef, Ref} from 'react';
@@ -27,7 +28,7 @@ type TabSelectorProps = MaterialTopTabBarProps & {
     equalWidth?: boolean;
 };
 
-type TabSelectorBaseItem<K extends string = string> = WithSentryLabel & {
+type TabSelectorBaseItem<K extends string = string> = WithRequiredSentryLabel & {
     /** Stable key for the tab. */
     key: K;
 
@@ -51,6 +52,9 @@ type TabSelectorBaseItem<K extends string = string> = WithSentryLabel & {
     /** Whether the tab's badge should render in the error (red) style instead of success (green). */
     isBadgeError?: boolean;
 
+    /** Renders a standalone error dot, independent of the badge styled by `isBadgeError`. */
+    shouldShowRedDotIndicator?: boolean;
+
     /** Whether this tab is disabled */
     isDisabled?: boolean;
 
@@ -60,7 +64,7 @@ type TabSelectorBaseItem<K extends string = string> = WithSentryLabel & {
     pendingAction?: PendingAction;
 
     /** Optional ref forwarded to this tab's pressable element, e.g. to anchor a popover to this specific tab. */
-    tabRef?: Ref<ComponentRef<typeof View> | HTMLDivElement>;
+    tabRef?: Ref<ComponentRef<typeof View> | WebElement<HTMLDivElement>>;
 
     /**
      * Whether this tab should respond to a long-press (touch) / right-click (web) via `onLongTabPress`.
@@ -80,7 +84,7 @@ type TabSelectorBaseItem<K extends string = string> = WithSentryLabel & {
 type TabSelectorBaseProps<K extends string = string> = {
     tabs: Array<TabSelectorBaseItem<K>>;
     activeTabKey: K | undefined;
-    onTabPress?: (key: K) => void;
+    onTabPress?: (key: K) => void | Promise<void>;
     onLongTabPress?: (key: K) => void;
     onActiveTabPress?: (key: K) => void;
 
@@ -108,7 +112,8 @@ type TabSelectorBaseProps<K extends string = string> = {
     itemGroupAccessibilityLabel?: string;
 };
 
-type TabSelectorItemProps = WithSentryLabel & {
+// A tab is always pressable, so it always needs a label.
+type TabSelectorItemProps = WithRequiredSentryLabel & {
     tabKey: string;
 
     /** Function to call when onPress */
@@ -160,6 +165,9 @@ type TabSelectorItemProps = WithSentryLabel & {
     /** Whether the tab's badge should render in the error (red) style instead of success (green). */
     isBadgeError?: boolean;
 
+    /** Renders a standalone error dot, independent of the badge styled by `isBadgeError`. */
+    shouldShowRedDotIndicator?: boolean;
+
     /** Whether this tab is disabled */
     isDisabled?: boolean;
 
@@ -169,7 +177,7 @@ type TabSelectorItemProps = WithSentryLabel & {
     pendingAction?: PendingAction;
 
     /** Optional ref forwarded to the tab's pressable element. */
-    tabRef?: Ref<ComponentRef<typeof View> | HTMLDivElement>;
+    tabRef?: Ref<ComponentRef<typeof View> | WebElement<HTMLDivElement>>;
 
     /** Props for an educational tooltip wrapped around this tab's badge. */
     badgeEducationalTooltipProps?: Omit<EducationalTooltipProps, 'children'>;

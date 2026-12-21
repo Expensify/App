@@ -6,6 +6,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as UpdateRequired from '../../src/libs/actions/UpdateRequired/index';
 
 import pkg from '../../package.json';
+import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // Factory mocks share these functions across the isolated module registries each test loads.
@@ -32,7 +33,7 @@ type UpdateRequiredModule = typeof UpdateRequired;
 function loadWebUpdateRequired(): UpdateRequiredModule {
     let updateRequired: UpdateRequiredModule | undefined;
     jest.isolateModules(() => {
-        updateRequired = jest.requireActual<UpdateRequiredModule>('../../src/libs/actions/UpdateRequired/index.ts');
+        updateRequired = jest.requireActual<UpdateRequiredModule>('../../src/libs/actions/UpdateRequired/index.web.ts');
     });
     if (!updateRequired) {
         throw new Error('Failed to load UpdateRequired');
@@ -43,20 +44,17 @@ function loadWebUpdateRequired(): UpdateRequiredModule {
 describe('UpdateRequired (web)', () => {
     const replaceMock = jest.fn();
     const currentURL = 'https://new.expensify.com/r/123?existing=value#details';
-    const originalLocation = window.location;
+    const originalURL = window.location.href;
+    let restoreNavigation: () => void;
 
     beforeAll(() => {
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: {href: currentURL, replace: replaceMock},
-        });
+        setDocumentURL(currentURL);
+        restoreNavigation = interceptWindowNavigation({replace: replaceMock});
     });
 
     afterAll(() => {
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: originalLocation,
-        });
+        restoreNavigation();
+        setDocumentURL(originalURL);
     });
 
     beforeEach(() => {
@@ -157,7 +155,7 @@ describe('UpdateRequired (web)', () => {
 
     it('reloads immediately when the user presses Refresh, without clearing offline assets', () => {
         // Given the web upgrade action and service worker cleanup that would never settle
-        const {default: updateApp} = jest.requireActual<{default: (isProduction: boolean) => void}>('../../src/libs/actions/AppUpdate/updateApp/index.ts');
+        const {default: updateApp} = jest.requireActual<{default: (isProduction: boolean) => void}>('../../src/libs/actions/AppUpdate/updateApp/index.web.ts');
 
         // When the user presses Refresh
         updateApp(true);

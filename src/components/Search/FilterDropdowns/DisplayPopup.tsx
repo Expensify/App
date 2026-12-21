@@ -17,20 +17,22 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {close} from '@libs/actions/Modal';
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildQueryStringWithResetDisplay, getChangedDisplayOptionsCount} from '@libs/SearchQueryUtils';
-import {getGroupBySections, getSearchColumnTranslationKey, getValidGroupBy, getViewOptions} from '@libs/SearchUIUtils';
+import {getChangedDisplayOptions, getGroupCurrencyValue} from '@libs/SearchDisplayUtils';
+import {buildQueryStringWithResetDisplay, getDisplayDefaultQueryJSON, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {canEditSearchColumns, getGroupBySections, getHasOptionAvailability, getSearchColumnLabel, getViewOptions} from '@libs/SearchUIUtils';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
-import type {SearchResults} from '@src/types/onyx';
+import type {Policy, SearchResults} from '@src/types/onyx';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {reportFieldColumnNamesSelector} from '@selectors/Policy';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -48,6 +50,8 @@ type DisplayPopupProps = {
     closeOverlay: () => void;
     onSort: () => void;
 };
+
+const hasViolationSearchPolicySelector = (policies: OnyxCollection<Policy>) => getHasOptionAvailability(policies).shouldShowViolations;
 
 function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayPopupProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -68,15 +72,20 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
         | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER
         | null
     >(null);
+    const [selectedSortBy, setSelectedSortBy] = useState(queryJSON.sortBy);
 
-    const groupBySections = getGroupBySections(translate);
+    const [hasViolationSearchPolicy = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasViolationSearchPolicySelector});
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
+
+    // Keep Violation in the list while it's selected, so the current grouping still shows its label
+    const groupBySections = getGroupBySections(translate, hasViolationSearchPolicy || queryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION);
     const groupBy = groupBySections.flatMap((section) => section.options).find((option) => option.value === queryJSON.groupBy) ?? null;
     const viewOptions = getViewOptions(translate);
     const view = viewOptions.find((option) => option.value === queryJSON.view) ?? viewOptions.at(0);
-    const shouldShowColumnsButton =
-        isLargeScreenWidth && (queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE || queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || shouldReturnTripRooms);
+    const shouldShowColumnsButton = isLargeScreenWidth && canEditSearchColumns(queryJSON.type, shouldReturnTripRooms);
 
     const limitValue = searchAdvancedFilters[CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT];
+    const changedDisplayOptions = getChangedDisplayOptions(queryJSON, currentDefaultSearchQueryJSON);
 
     if (!selectedDisplayFilter) {
         const openSearchColumns = () => {
@@ -92,7 +101,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
         const validGroupByValue = getValidGroupBy(groupByValue);
         const groupCurrencyValue = searchAdvancedFilters[CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY];
         const viewValue = searchAdvancedFilters[CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW];
-        const canResetDisplay = getChangedDisplayOptionsCount(queryJSON, currentDefaultSearchQueryJSON) > 0;
+        const canResetDisplay = Object.values(changedDisplayOptions ?? {}).some(Boolean);
 
         const resetDisplayOptions = () => {
             const queryString = buildQueryStringWithResetDisplay(queryJSON, currentDefaultSearchQueryJSON);
@@ -105,9 +114,12 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
             <ScrollView contentContainerStyle={[styles.pv4]}>
                 <MenuItemField
                     name={translate('search.display.sortBy')}
-                    onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY)}
+                    onPress={() => {
+                        setSelectedSortBy(queryJSON.sortBy);
+                        setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY);
+                    }}
                     sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
-                    value={`${translate(getSearchColumnTranslationKey(sortByValue, queryJSON.type, shouldReturnTripRooms))} ${CONST.DOT_SEPARATOR} ${translate(`search.filters.sortOrder.${sortOrderValue}`)}`}
+                    value={`${getSearchColumnLabel(sortByValue, translate, reportFieldColumnNames, queryJSON.type, shouldReturnTripRooms)} ${CONST.DOT_SEPARATOR} ${translate(`search.filters.sortOrder.${sortOrderValue}`)}`}
                 />
                 {(isExpenseType || isTripType) && (
                     <MenuItemField
@@ -117,7 +129,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                         value={validGroupByValue ? translate(`search.filters.groupBy.${validGroupByValue}`) : undefined}
                     />
                 )}
-                {!!groupBy && !shouldReturnTripRooms && (
+                {(!!groupBy || !!groupCurrencyValue) && !shouldReturnTripRooms && (
                     <MenuItemField
                         name={translate('common.groupCurrency')}
                         onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY)}
@@ -144,14 +156,10 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 {shouldShowColumnsButton && (
                     <CompactMenuContext.Provider value>
                         <MenuItem.Root
-                            onPress={callFunctionIfActionIsAllowed(
-                                () => {
-                                    closeOverlay();
-                                    openSearchColumns();
-                                },
-                                false,
-                                session,
-                            )}
+                            onPress={callIfAuthenticated(() => {
+                                closeOverlay();
+                                openSearchColumns();
+                            }, session)}
                             accessibilityLabel={translate('search.editColumns')}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.COLUMNS_BUTTON}
                         >
@@ -181,6 +189,8 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
         );
     }
 
+    const defaultQueryJSON = getDisplayDefaultQueryJSON(queryJSON, currentDefaultSearchQueryJSON);
+
     const updateFilterForm = (values: Partial<SearchAdvancedFiltersForm>) => {
         close(() => updateFilterQueryParams(values));
     };
@@ -200,19 +210,24 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                     searchResults={searchResults}
                     queryJSON={queryJSON}
                     groupBy={groupBy}
+                    selectedSortBy={selectedSortBy}
+                    setSelectedSortBy={setSelectedSortBy}
                     onSort={onSort}
                     onSortOrderPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER)}
                     onBackButtonPress={goBack}
                     closeOverlay={closeOverlay}
+                    shouldShowResetButton={!!changedDisplayOptions?.sort}
                 />
             );
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER:
             return (
                 <SortOrderPopup
                     queryJSON={queryJSON}
+                    selectedSortBy={selectedSortBy}
                     onSort={onSort}
                     onBackButtonPress={goBack}
                     closeOverlay={closeOverlay}
+                    shouldShowResetButton={!!changedDisplayOptions?.sortOrder}
                 />
             );
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY:
@@ -220,10 +235,11 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 <GroupByPopup
                     sections={groupBySections}
                     value={groupBy}
+                    defaultValue={defaultQueryJSON?.groupBy}
+                    shouldShowResetButton={!!changedDisplayOptions?.groupBy}
                     closeOverlay={closeOverlay}
                     onBackButtonPress={goBack}
-                    onChange={(item) => {
-                        const newValue = item?.value;
+                    onChange={(newValue) => {
                         if (newValue !== queryJSON.groupBy) {
                             clearSelectedText();
                         }
@@ -239,11 +255,14 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
             return (
                 <CurrencyPopup
                     value={searchAdvancedFilters[CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY]}
+                    defaultValue={defaultQueryJSON ? getGroupCurrencyValue(defaultQueryJSON) : undefined}
+                    shouldShowResetButton={!!changedDisplayOptions?.groupCurrency}
                     onChange={(item) => updateFilterForm({groupCurrency: item?.value})}
                     label={translate('common.groupCurrency')}
                     onBackButtonPress={goBack}
                     closeOverlay={closeOverlay}
                     searchPlaceholder={translate('common.groupCurrency')}
+                    allowDeselect
                     applySentryLabel={CONST.SENTRY_LABEL.SEARCH.DISPLAY_POPUP_APPLY.GROUP_CURRENCY}
                     resetSentryLabel={CONST.SENTRY_LABEL.SEARCH.DISPLAY_POPUP_RESET.GROUP_CURRENCY}
                 />
@@ -253,6 +272,8 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                 <SingleSelectPopup
                     items={viewOptions}
                     value={view}
+                    defaultValue={defaultQueryJSON?.view}
+                    shouldShowResetButton={!!changedDisplayOptions?.view}
                     label={translate('search.view.label')}
                     onBackButtonPress={goBack}
                     closeOverlay={closeOverlay}
@@ -265,7 +286,9 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
             return (
                 <TextInputPopup
                     placeholder={translate('search.filters.limit')}
-                    defaultValue={limitValue}
+                    initialValue={limitValue}
+                    defaultValue={defaultQueryJSON?.limit?.toString()}
+                    shouldShowResetButton={!!changedDisplayOptions?.limit}
                     label={translate('search.display.limitResults')}
                     onBackButtonPress={goBack}
                     closeOverlay={closeOverlay}

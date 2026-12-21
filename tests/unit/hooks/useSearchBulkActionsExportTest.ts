@@ -1,6 +1,7 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {getTemplateGroupExportQuery} from '@components/Search/selectionBuilders';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
@@ -14,7 +15,9 @@ import {
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
 } from '@libs/actions/Search';
+import type * as SearchActions from '@libs/actions/Search';
 import type * as ReportSecondaryActionUtilsModule from '@libs/ReportSecondaryActionUtils';
+import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSelectedGroupFilterEntry} from '@libs/SearchUIUtils';
 import type * as SearchUIUtilsModule from '@libs/SearchUIUtils';
 
@@ -29,10 +32,16 @@ import Onyx from 'react-native-onyx';
 import type * as MockUsePaymentContextUtil from '../../utils/mockUsePaymentContext';
 
 import {createRandomReport} from '../../utils/collections/reports';
+import createRandomTransaction from '../../utils/collections/transaction';
 
 // ---------------------------------------------------------------------------
 // Module mocks
 // ---------------------------------------------------------------------------
+
+jest.mock('@libs/actions/PaymentMethods', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
+    openPaymentMethods: jest.fn(),
+}));
 
 jest.mock('@libs/actions/Report', () => ({
     deleteAppReport: jest.fn(),
@@ -57,6 +66,7 @@ jest.mock('@libs/actions/SplitExpenses.ts', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
     openSearchCardFiltersPage: jest.fn(),
     getExportTemplates: jest.fn(() => ({
         customTemplates: [{name: 'Custom template', templateName: 'customTemplate', type: 'in-app', policyID: undefined, description: ''}],
@@ -127,12 +137,15 @@ jest.mock('@hooks/useLocalize', () => {
     return {
         __esModule: true,
         default: () => ({
-            translate: (key: string) => {
+            translate: (key: string, name?: string) => {
                 if (key === 'workspace.accounting.qbo') {
                     return actualCONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.quickbooksOnline;
                 }
                 if (key === 'workspace.accounting.intuitEnterpriseSuite') {
                     return actualCONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
+                }
+                if (key === 'workspace.companyCards.feedName') {
+                    return `Cards: ${name}`;
                 }
                 return key;
             },
@@ -217,17 +230,31 @@ jest.mock('@hooks/useUndeleteTransactions', () => ({
 }));
 
 jest.mock('@libs/SearchUIUtils', () => {
-    const {getColumnsToShow, getTransactionsByReportID} = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
+    const {
+        canChangeWorkspaceOfSearchReport,
+        canPolicyAdminChangeApprover,
+        getAllMatchingExpenseActionQuery,
+        getAllMatchingExportQueryAndExclusions,
+        getColumnsToShow,
+        getExportCurrencyColumn,
+        getTransactionsByReportID,
+        replaceIncludedFilterValues,
+    } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
     const actualCONSTForSearchUIUtils = jest.requireActual<{default: typeof CONSTType}>('@src/CONST').default;
     return {
+        getAllMatchingExpenseActionQuery,
+        getAllMatchingExportQueryAndExclusions,
         shouldShowDeleteOption: () => false,
+        canDeleteAnyLoadedItem: () => false,
         getSelectedGroupFilterEntry: jest.fn(),
         isGroupEntry: (key: string) => key.startsWith(actualCONSTForSearchUIUtils.SEARCH.GROUP_PREFIX),
         navigateToSearchRHP: jest.fn(),
-        // The real validator, so the `groupBy === GROUP_BY.CARD` comparison is exercised against it rather than an identity stub.
-        getValidGroupBy: jest.fn(jest.requireActual<{getValidGroupBy: (groupBy?: string) => string | undefined}>('@libs/SearchUIUtils').getValidGroupBy),
-        getSearchColumnTranslationKey: jest.fn((column: string) => column),
+        getSearchColumnLabel: jest.fn((column: string) => column),
+        getExportCurrencyColumn,
+        canChangeWorkspaceOfSearchReport,
+        canPolicyAdminChangeApprover,
         getColumnsToShow,
+        replaceIncludedFilterValues,
         // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
         getTransactionsByReportID,
         insertColumnBeforeTotalAmount: (columns: string[], columnId: string) => {
@@ -313,6 +340,7 @@ const POLICY_ID_2 = 'policy2';
 const NETSUITE_FRIENDLY_NAME = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
 const QBO_FRIENDLY_NAME = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[CONST.POLICY.CONNECTIONS.NAME.QBO];
 const IES_FRIENDLY_NAME = CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
+const DIGITS_FRIENDLY_NAME = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[CONST.POLICY.CONNECTIONS.NAME.DIGITS];
 
 const expenseReportQueryJSON: SearchQueryJSON = {
     inputQuery: 'type:expense-report status:all',
@@ -380,6 +408,7 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: undefined,
@@ -396,7 +425,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -569,6 +597,31 @@ describe('useSearchBulkActions - export options', () => {
 
     afterEach(async () => {
         await Onyx.clear();
+    });
+
+    it.each([
+        {selectAll: false, exportAction: exportSearchItemsToCSV},
+        {selectAll: true, exportAction: queueExportSearchItemsToCSV},
+    ])('sends feed label translations for Current view (select all: $selectAll)', async ({selectAll, exportAction}) => {
+        // Given an Expenses selection with Feed visible.
+        const queryJSON = buildSearchQueryJSON('type:expense');
+        await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.FEED]});
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        mockAreAllMatchingItemsSelected = selectAll;
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user exports Current view.
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+        });
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+        // Then the direct and queued exports both send the label format used by the table.
+        const mockExportAction = jest.mocked(exportAction);
+        await waitFor(() => expect(mockExportAction).toHaveBeenCalled());
+        const query: unknown = JSON.parse(mockExportAction.mock.calls.at(-1)?.[0]?.jsonQuery ?? '{}');
+        expect(query).toHaveProperty('columns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.FEED]));
+        expect(query).toHaveProperty('feedLabelTranslations.default', 'Cards: {feedName}');
     });
 
     it('offers the integration export options when the report is only in the search snapshot (fresh load)', async () => {
@@ -756,7 +809,48 @@ describe('useSearchBulkActions - export options', () => {
         markAsExportedIESOption?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.QBO, expect.objectContaining({id: POLICY_ID_2}));
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.QBO,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
+        });
+    });
+
+    it('offers the Digits export option with the Digits icon and marks reports as exported to Digits', async () => {
+        // Given a selected report on a workspace connected to Digits
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID_2}`, {
+            id: POLICY_ID_2,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {}},
+        });
+        mockCurrentSearchResults = makeSearchResults([makeSnapshotReport(REPORT_ID_2, POLICY_ID_2)]);
+        mockSelectedReports = [makeSelectedReport({reportID: REPORT_ID_2, policyID: POLICY_ID_2})];
+        mockSelectedTransactions = {tx2: makeSelectedTransaction({reportID: REPORT_ID_2, policyID: POLICY_ID_2})};
+
+        // When the export bulk-action menu is built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            const subMenuItems = getExportSubMenuItems(result.current.headerButtonsOptions);
+            expect(subMenuItems?.some((item) => item.text === DIGITS_FRIENDLY_NAME)).toBe(true);
+        });
+
+        // Then the Digits option shows the Digits icon like the other integrations, which needs the icon loaded by the hook
+        const subMenuItems = getExportSubMenuItems(result.current.headerButtonsOptions) ?? [];
+        expect(subMenuItems.find((item) => item.text === DIGITS_FRIENDLY_NAME)?.icon).toBe('DigitsSquare');
+
+        // When the admin picks the Digits "Mark as exported" option
+        const markAsExportedDigitsOption = subMenuItems.find(
+            (item) => item.text === 'workspace.common.markAsExported' && item.accessibilityLabel === `workspace.common.markAsExported, ${DIGITS_FRIENDLY_NAME}`,
+        );
+        markAsExportedDigitsOption?.onSelected?.();
+
+        // Then the report is marked as exported to Digits
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
         });
     });
 
@@ -895,10 +989,52 @@ describe('useSearchBulkActions - export options', () => {
 
         // No blocking modal, and both reports (from different companies) are marked together in one call.
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID, REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID}), expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
         });
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(exportToIntegrationOnSearch).not.toHaveBeenCalled();
+    });
+
+    it('passes each report\'s live export state to "Mark as exported", so a failed request rolls back to it', async () => {
+        // Given two approved NetSuite reports: one never exported in live Onyx while its stale snapshot says it was,
+        // and one that exists only in the search snapshot
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            id: POLICY_ID,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {accountID: 'company-A'}},
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...makeSnapshotReport(), isExportedToIntegration: false});
+        mockCurrentSearchResults = makeSearchResults([{...makeSnapshotReport(), isExportedToIntegration: true}, makeSnapshotReport(REPORT_ID_2)]);
+        mockSelectedReports = [makeSelectedReport(), makeSelectedReport({reportID: REPORT_ID_2})];
+        mockSelectedTransactions = {
+            tx1: makeSelectedTransaction(),
+            tx2: makeSelectedTransaction({reportID: REPORT_ID_2}),
+        };
+
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getExportSubMenuItems(result.current.headerButtonsOptions)?.some((item) => item.text === 'workspace.common.markAsExported')).toBe(true);
+        });
+
+        // When the user picks "Mark as exported"
+        getExportSubMenuItems(result.current.headerButtonsOptions)
+            ?.find((item) => item.text === 'workspace.common.markAsExported')
+            ?.onSelected?.();
+
+        // Then each report carries its live export state, never the snapshot's, so a failed request restores what is really stored
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [
+                    {reportID: REPORT_ID, isExportedToIntegration: false},
+                    {reportID: REPORT_ID_2, isExportedToIntegration: undefined},
+                ],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
+        });
     });
 
     it('shows the partial-export modal for a multi-integration selection, then exports only the chosen integration subset', async () => {
@@ -1211,7 +1347,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
 
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
@@ -1249,7 +1385,11 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID, REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID}), expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
         });
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1280,7 +1420,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1467,7 +1607,7 @@ describe('useSearchBulkActions - export options', () => {
         // Then: the existing per-report flow runs (markAsManuallyExported with the loaded report IDs), and the
         // select-all backend command is never called.
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
         expect(queueBulkMarkAsExported).not.toHaveBeenCalled();
     });
@@ -1528,6 +1668,25 @@ describe('useSearchBulkActions - export options', () => {
         });
     });
 
+    it('keeps only the exports that can leave expenses out when a collapsed group has expenses unchecked out of it', async () => {
+        // Given a group checked while collapsed with one expense unchecked out of it, which a template export has no way to leave out
+        mockSelectedTransactions = {
+            [`${CONST.SEARCH.GROUP_PREFIX}category`]: makeSelectedTransaction({
+                uncheckedRows: {X: makeSelectedTransaction({transaction: createRandomTransaction(1)})},
+            }),
+        };
+
+        // When the export options are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then the templates are hidden, as they are under Select all with unchecked expenses, so no export includes the unchecked expense
+        await waitFor(() => {
+            expect(getExportOptionTexts(result.current.headerButtonsOptions)).toContain('export.currentView');
+        });
+        expect(getExportOptionTexts(result.current.headerButtonsOptions)).not.toEqual(expect.arrayContaining(['Custom template']));
+        expect(getExportOptionTexts(result.current.headerButtonsOptions)).not.toEqual(expect.arrayContaining(['export.expenseLevelExport']));
+    });
+
     it('exports an expanded group through the group query when a template is picked', async () => {
         // Given an expanded group selected through its header, stored as one entry per loaded child rather than a `group_` stub
         mockSelectedTransactions = {
@@ -1541,7 +1700,7 @@ describe('useSearchBulkActions - export options', () => {
         const searchResults = makeSearchResults([]);
         Object.assign(searchResults.data, {[`${CONST.SEARCH.GROUP_PREFIX}category`]: {category: 'Travel'}});
         mockCurrentSearchResults = searchResults;
-        jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Travel'});
+        jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Travel'});
 
         const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
 
@@ -1583,7 +1742,7 @@ describe('useSearchBulkActions - export options', () => {
     });
 
     it('keeps only current-view exports for a group selection on a time-based grouping', async () => {
-        // Given a group selected on a search grouped by month, which has no filter a selected group can be turned into
+        // Given a group selected on a search grouped by month, whose groups are scoped only through the `filters` AST, which a template export would drop
         mockSelectedTransactions = {
             [`${CONST.SEARCH.GROUP_PREFIX}2026-10`]: makeSelectedTransaction(),
         };
@@ -1599,6 +1758,420 @@ describe('useSearchBulkActions - export options', () => {
         // Then no template is offered, because the template export could not scope the group and would only show the download error
         await waitFor(() => {
             expect(getExportOptionTexts(result.current.headerButtonsOptions)).toEqual(['export.currentView', 'export.currentViewGroupsOnly']);
+        });
+    });
+
+    it('exports the selected group when the search is already filtered to that group', async () => {
+        // Given a search filtered to Food and grouped by category, built from a normalized query like the filter bar does,
+        // so adding the group's filter rebuilds the same string and the query cache returns the same object
+        const queryJSON = buildSearchQueryJSON(buildSearchQueryString(buildSearchQueryJSON('type:expense category:Food groupBy:category')));
+        if (!queryJSON) {
+            throw new Error('Expected the category query to parse');
+        }
+
+        // Given the Food group ticked through its header
+        const FOOD_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}Food`;
+        mockSelectedTransactions = {[FOOD_GROUP_KEY]: makeSelectedTransaction()};
+        const searchResults = makeSearchResults([]);
+        Object.assign(searchResults.data, {[FOOD_GROUP_KEY]: {category: 'Food'}});
+        mockCurrentSearchResults = searchResults;
+        jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Food'});
+
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+        });
+
+        // When the user exports the current view
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+        // Then the Food group is exported instead of showing the download error, because the query is already scoped to it
+        await waitFor(() => {
+            expect(exportSearchItemsToCSV).toHaveBeenCalled();
+        });
+        const {isGroupExport, transactionIDList, query} = getLastCSVExportParameters();
+        expect(isGroupExport).toBe(true);
+        expect(transactionIDList).toEqual([]);
+        expect(JSON.stringify(query)).toContain('Food');
+        expect(mockShowDecisionModal).not.toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle'}));
+    });
+
+    // Regression tests for https://github.com/Expensify/App/issues/104843: a selected date group added no filter to the
+    // Current view export while its row IDs were dropped, so the export fell back to the whole search and included unselected groups.
+    describe('Current view on a time-based grouping', () => {
+        const AUGUST_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}2026_8`;
+        const SEPTEMBER_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}2026_9`;
+        const OCTOBER_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}2026_10`;
+
+        const monthGroupedExpenseQueryJSON: SearchQueryJSON = {
+            ...groupedExpenseQueryJSON,
+            inputQuery: `type:expense groupBy:${CONST.SEARCH.GROUP_BY.MONTH}`,
+            groupBy: CONST.SEARCH.GROUP_BY.MONTH,
+        };
+
+        /** The month group rows as they arrive in the search snapshot, which the selected groups' date ranges are derived from. */
+        function mockMonthGroupsInSnapshot() {
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [AUGUST_GROUP_KEY]: {year: 2026, month: 8},
+                [SEPTEMBER_GROUP_KEY]: {year: 2026, month: 9},
+                [OCTOBER_GROUP_KEY]: {year: 2026, month: 10},
+            });
+            mockCurrentSearchResults = searchResults;
+        }
+
+        function getDateRangeNode(start: string, end: string) {
+            return {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: {operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, right: start},
+                right: {operator: CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, right: end},
+            };
+        }
+
+        function getOutsideDateRangeNode(start: string, end: string) {
+            return {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.OR,
+                left: {operator: CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, right: start},
+                right: {operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, right: end},
+            };
+        }
+
+        async function runCurrentViewExport() {
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: monthGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+        }
+
+        beforeEach(() => {
+            // The real filter entry, so the group-to-date-range mapping is exercised rather than stubbed
+            jest.mocked(getSelectedGroupFilterEntry).mockImplementation(jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getSelectedGroupFilterEntry);
+        });
+
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        it('exports only the selected month instead of every month in the search', async () => {
+            // Given September ticked on a search grouped by month, with August and October left unselected
+            mockMonthGroupsInSnapshot();
+            mockSelectedTransactions = {[SEPTEMBER_GROUP_KEY]: makeSelectedTransaction()};
+
+            // When the user exports the current view
+            await runCurrentViewExport();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            const {isGroupExport, transactionIDList, query} = getLastCSVExportParameters();
+
+            // Then the group is scoped by September's dates ANDed with the search's own filters, because no row IDs are sent
+            // for it and an unscoped query would export every month
+            expect(isGroupExport).toBe(true);
+            expect(transactionIDList).toEqual([]);
+            expect(query).toHaveProperty('filters', {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: monthGroupedExpenseQueryJSON.filters,
+                right: getDateRangeNode('2026-09-01', '2026-09-30'),
+            });
+        });
+
+        it('exports two months with an unselected month between them, which the query text cannot express', async () => {
+            // Given August and October ticked with September between them left unselected, so no single date range covers the selection
+            mockMonthGroupsInSnapshot();
+            mockSelectedTransactions = {
+                [AUGUST_GROUP_KEY]: makeSelectedTransaction(),
+                [OCTOBER_GROUP_KEY]: makeSelectedTransaction(),
+            };
+
+            // When the user exports the current view
+            await runCurrentViewExport();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            const {query} = getLastCSVExportParameters();
+
+            // Then the two months are ORed in the filters AST, because the query text can only AND date bounds and the
+            // export backend filters on the AST, so September stays out of the export
+            expect(query).toHaveProperty('filters', {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: monthGroupedExpenseQueryJSON.filters,
+                right: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.OR,
+                    left: getDateRangeNode('2026-08-01', '2026-08-31'),
+                    right: getDateRangeNode('2026-10-01', '2026-10-31'),
+                },
+            });
+        });
+
+        it('shows the download error instead of exporting every month when the selected month is missing from the snapshot', async () => {
+            // Given September ticked while the snapshot has no row for it, so no date range can be built for the group
+            mockCurrentSearchResults = makeSearchResults([]);
+            mockSelectedTransactions = {[SEPTEMBER_GROUP_KEY]: makeSelectedTransaction()};
+
+            // When the user exports the current view
+            await runCurrentViewExport();
+
+            // Then nothing is exported, because the unscoped query would export every month in the search
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedDescription'}));
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+        });
+
+        it('shows the download error instead of dropping a selected month that is missing from the snapshot', async () => {
+            // Given August and September ticked while the snapshot only has a row for August
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {[AUGUST_GROUP_KEY]: {year: 2026, month: 8}});
+            mockCurrentSearchResults = searchResults;
+            mockSelectedTransactions = {
+                [AUGUST_GROUP_KEY]: makeSelectedTransaction(),
+                [SEPTEMBER_GROUP_KEY]: makeSelectedTransaction(),
+            };
+
+            // When the user exports the current view
+            await runCurrentViewExport();
+
+            // Then nothing is exported, because exporting only August would leave September out without telling the user
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedDescription'}));
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+        });
+
+        it('leaves a deselected month out when all matching items are selected', async () => {
+            // Given every matching item selected with September deselected afterwards, so September is an excluded group
+            mockMonthGroupsInSnapshot();
+            mockAreAllMatchingItemsSelected = true;
+            mockSelectedTransactions = {
+                [AUGUST_GROUP_KEY]: makeSelectedTransaction(),
+                [OCTOBER_GROUP_KEY]: makeSelectedTransaction(),
+            };
+            mockExcludedTransactions = {[SEPTEMBER_GROUP_KEY]: makeSelectedTransaction()};
+
+            // When the user exports the current view
+            await runCurrentViewExport();
+
+            // Then the queued query keeps only dates outside September, ANDed in the filters AST because flatFilters can't express the OR
+            await waitFor(() => {
+                expect(queueExportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            const query: unknown = JSON.parse(jest.mocked(queueExportSearchItemsToCSV).mock.calls.at(-1)?.at(0)?.jsonQuery ?? '{}');
+            expect(query).toHaveProperty('filters', {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: monthGroupedExpenseQueryJSON.filters,
+                right: getOutsideDateRangeNode('2026-09-01', '2026-09-30'),
+            });
+        });
+
+        it('leaves every deselected month out when all matching items are selected', async () => {
+            // Given every matching item selected with August and October deselected afterwards
+            mockMonthGroupsInSnapshot();
+            mockAreAllMatchingItemsSelected = true;
+            mockSelectedTransactions = {[SEPTEMBER_GROUP_KEY]: makeSelectedTransaction()};
+            mockExcludedTransactions = {
+                [AUGUST_GROUP_KEY]: makeSelectedTransaction(),
+                [OCTOBER_GROUP_KEY]: makeSelectedTransaction(),
+            };
+
+            // When the user exports the current view
+            await runCurrentViewExport();
+
+            // Then each deselected month adds its own exclusion, so an expense has to be outside both to be exported
+            await waitFor(() => {
+                expect(queueExportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            const query: unknown = JSON.parse(jest.mocked(queueExportSearchItemsToCSV).mock.calls.at(-1)?.at(0)?.jsonQuery ?? '{}');
+            expect(query).toHaveProperty('filters', {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                    left: monthGroupedExpenseQueryJSON.filters,
+                    right: getOutsideDateRangeNode('2026-08-01', '2026-08-31'),
+                },
+                right: getOutsideDateRangeNode('2026-10-01', '2026-10-31'),
+            });
+        });
+
+        it('builds no template export query for a selected month, so the template export cannot widen to every month', () => {
+            // Given September ticked on a search grouped by month, with its row in the snapshot so a date range can be built for it
+            mockMonthGroupsInSnapshot();
+            const selectedTransactions = {[SEPTEMBER_GROUP_KEY]: makeSelectedTransaction()};
+
+            // When the template export query is built, bypassing the menu check that hides templates for time-based groupings
+            const templateQuery = getTemplateGroupExportQuery(monthGroupedExpenseQueryJSON, selectedTransactions, mockCurrentSearchResults?.data);
+
+            // Then there is no query, so the export shows the download error, because the template export rebuilds the query
+            // from its text and would drop September's date scope
+            expect(templateQuery).toBeUndefined();
+        });
+    });
+
+    describe('Template export on a violation grouping', () => {
+        beforeEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockImplementation(jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getSelectedGroupFilterEntry);
+        });
+
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        it('scopes the selected violation groups with one violation filter on the ungrouped query', () => {
+            // Given two violation groups ticked on a search grouped by violation. One expense can be in both, so the
+            // export has to ask for the union rather than add up the groups
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const missingCategoryKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+            const overLimitKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`;
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 1, currency: 'USD', total: 100},
+                [overLimitKey]: {violation: CONST.VIOLATIONS.OVER_LIMIT, count: 1, currency: 'USD', total: 100},
+            });
+            const selectedTransactions = {[missingCategoryKey]: makeSelectedTransaction(), [overLimitKey]: makeSelectedTransaction()};
+
+            // When the template export query is built
+            const templateQuery = getTemplateGroupExportQuery(queryJSON, selectedTransactions, searchResults.data);
+
+            // Then the export is ungrouped and filtered to both violations, so the server returns each expense once
+            expect(templateQuery?.groupBy).toBeUndefined();
+            expect(templateQuery?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY},
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.OVER_LIMIT},
+                ],
+            });
+        });
+
+        it('keeps a violation exclusion from the parent query', () => {
+            // Given a violation grouping that hides Missing category, with the Over limit group ticked. An expense can
+            // have both violations, so the exclusion still matters inside the Over limit group
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} -violation:${CONST.VIOLATIONS.MISSING_CATEGORY}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const overLimitKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`;
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [overLimitKey]: {violation: CONST.VIOLATIONS.OVER_LIMIT, count: 1, currency: 'USD', total: 100},
+            });
+
+            // When the template export query is built
+            const templateQuery = getTemplateGroupExportQuery(queryJSON, {[overLimitKey]: makeSelectedTransaction()}, searchResults.data);
+
+            // Then the export asks for Over limit and still leaves out expenses with Missing category
+            expect(templateQuery?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY}],
+            });
+            expect(templateQuery?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.OVER_LIMIT}],
+            });
+        });
+    });
+
+    describe('Current view on a violation grouping', () => {
+        const MISSING_CATEGORY_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+
+        beforeEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockImplementation(jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getSelectedGroupFilterEntry);
+        });
+
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        async function runCurrentViewExport(inputQuery: string) {
+            const queryJSON = buildSearchQueryJSON(inputQuery);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [MISSING_CATEGORY_GROUP_KEY]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 1, currency: 'USD', total: 100},
+            });
+            mockCurrentSearchResults = searchResults;
+            mockSelectedTransactions = {[MISSING_CATEGORY_GROUP_KEY]: makeSelectedTransaction(), tx2: makeSelectedTransaction()};
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            return getLastCSVExportParameters();
+        }
+
+        it("sends the search's violation names alongside the selected group's filter", async () => {
+            // Given the Missing category group and an expense from another group ticked on a search limited to two violations
+
+            // When the user exports the current view
+            const {searchViolationNameList, transactionIDList, query} = await runCurrentViewExport(
+                `type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} violation:${CONST.VIOLATIONS.OVER_LIMIT},${CONST.VIOLATIONS.MISSING_CATEGORY}`,
+            );
+
+            // Then the query only names the selected group, so the search's two violations are sent on their own and the
+            // expense ticked on its own is exported only under the violations the search shows
+            expect(transactionIDList).toEqual(['tx2']);
+            expect(query).toMatchObject({
+                flatFilters: expect.arrayContaining([
+                    {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY}]},
+                ]),
+            });
+            expect(searchViolationNameList).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_CATEGORY]);
+        });
+
+        it('leaves out by ID the expenses unchecked out of a group checked while collapsed', async () => {
+            // Given Missing category checked while collapsed, with X then unchecked out of it under another group
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [MISSING_CATEGORY_GROUP_KEY]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 3, currency: 'USD', total: 300},
+            });
+            mockCurrentSearchResults = searchResults;
+            const uncheckedTransaction = {...createRandomTransaction(1), transactionID: 'X'};
+            mockSelectedTransactions = {
+                [MISSING_CATEGORY_GROUP_KEY]: makeSelectedTransaction({uncheckedRows: {X: makeSelectedTransaction({transaction: uncheckedTransaction})}}),
+            };
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // When the user exports the current view
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // Then the group's filter is sent with X left out, since the filter still matches X
+            expect(getLastCSVExportParameters()).toEqual(expect.objectContaining({isGroupExport: true, excludedTransactionIDList: ['X']}));
+        });
+
+        it('sends no violation names when the search has no violation filter', async () => {
+            // Given the Missing category group and an expense from another group ticked on a search with every violation
+
+            // When the user exports the current view
+            const {searchViolationNameList} = await runCurrentViewExport(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+
+            // Then no names are sent, so the expense ticked on its own is exported under every violation it has, as Search shows it
+            expect(searchViolationNameList).toEqual([]);
         });
     });
 
@@ -1730,7 +2303,7 @@ describe('useSearchBulkActions - export options', () => {
             // Given the card group row as it arrives in the search snapshot, which the group's filter entry is derived from
             Object.assign(searchResults.data, {[CARD_GROUP_KEY]: {cardID: 1234}});
             mockCurrentSearchResults = searchResults;
-            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
+            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
 
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
 
@@ -1770,7 +2343,7 @@ describe('useSearchBulkActions - export options', () => {
             const searchResults = makeSearchResults([]);
             Object.assign(searchResults.data, {[CARD_GROUP_KEY]: {cardID: 1234}});
             mockCurrentSearchResults = searchResults;
-            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
+            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
 
             // Given a limit on the grouped search, because it caps the number of card groups and would cap the exported expenses once groupBy is gone
             const limitedCardGroupedQueryJSON: SearchQueryJSON = {...cardGroupedExpenseQueryJSON, inputQuery: `${cardGroupedExpenseQueryJSON.inputQuery} limit:1`, limit: 1};
@@ -1881,7 +2454,7 @@ describe('useSearchBulkActions - export options', () => {
             const searchResults = makeSearchResults([]);
             Object.assign(searchResults.data, {[CARD_GROUP_KEY]: {cardID: 1234}});
             mockCurrentSearchResults = searchResults;
-            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
+            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
 
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
 
@@ -1906,6 +2479,94 @@ describe('useSearchBulkActions - export options', () => {
 
             // Then the selected card groups reach the backend as a `cardID:` filter on the query rather than as IDs
             expect(JSON.stringify(query)).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID);
+        });
+
+        // Without the flag the backend drops reported rows whose policy record is missing, so a card group exports incompletely.
+        it('attaches isCardGroupedExport:true to the Reconciliation query for a scoped card-group export', async () => {
+            // Given a ticked card group whose row is in the snapshot so a cardID filter can be built for it.
+            mockTemplatesIncludingReconciliation();
+            selectCardGroup();
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {[CARD_GROUP_KEY]: {cardID: 1234}});
+            mockCurrentSearchResults = searchResults;
+            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: 1234});
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.reconciliationAllExpenses')).toBeDefined();
+            });
+
+            // When the Reconciliation export runs on that selection.
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.reconciliationAllExpenses')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(queueExportSearchWithTemplate).toHaveBeenCalled();
+            });
+
+            const [parameters] = jest.mocked(queueExportSearchWithTemplate).mock.calls.at(-1) ?? [];
+            const query: unknown = JSON.parse(parameters?.jsonQuery ?? '{}');
+
+            // Then the flag is attached and the query stays ungrouped and card-scoped.
+            expect(query).toHaveProperty('isCardGroupedExport', true);
+            expect(query).not.toHaveProperty('groupBy');
+            expect(JSON.stringify(query)).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID);
+        });
+
+        // Select-all on a card-grouped search must carry the flag too, otherwise the whole-search export loses the same rows.
+        it('attaches isCardGroupedExport:true to the Reconciliation query for a select-all export on a card-grouped search', async () => {
+            // Given every matching item selected on the Reconciliation search.
+            mockTemplatesIncludingReconciliation();
+            selectCardGroup();
+            mockAreAllMatchingItemsSelected = true;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.reconciliationAllExpenses')).toBeDefined();
+            });
+
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.reconciliationAllExpenses')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(queueExportSearchWithTemplate).toHaveBeenCalled();
+            });
+
+            const [parameters] = jest.mocked(queueExportSearchWithTemplate).mock.calls.at(-1) ?? [];
+            const query: unknown = JSON.parse(parameters?.jsonQuery ?? '{}');
+
+            // Then the flag is attached and groupBy has been removed.
+            expect(query).toHaveProperty('isCardGroupedExport', true);
+            expect(query).not.toHaveProperty('groupBy');
+        });
+
+        // The flag is specific to card-group eligibility and must not leak to other groupings.
+        it('does not attach isCardGroupedExport for a non-card grouped export (e.g. groupBy:category)', async () => {
+            // Given select-all on a category-grouped search.
+            mockTemplatesIncludingReconciliation();
+            mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+            mockAreAllMatchingItemsSelected = true;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.reconciliationAllExpenses')).toBeDefined();
+            });
+
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.reconciliationAllExpenses')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(queueExportSearchWithTemplate).toHaveBeenCalled();
+            });
+
+            const [parameters] = jest.mocked(queueExportSearchWithTemplate).mock.calls.at(-1) ?? [];
+            const query: unknown = JSON.parse(parameters?.jsonQuery ?? '{}');
+
+            // Then the flag is absent.
+            expect(query).not.toHaveProperty('isCardGroupedExport');
+            expect(query).not.toHaveProperty('groupBy');
         });
     });
 
@@ -1968,6 +2629,30 @@ describe('useSearchBulkActions - export options', () => {
         });
         const parameters = jest.mocked(queueExportSearchItemsToCSV).mock.calls.at(-1)?.at(0);
         expect(JSON.parse(parameters?.jsonQuery ?? '{}')).toHaveProperty('groupBy', CONST.SEARCH.GROUP_BY.CATEGORY);
+    });
+
+    it('sends feed label translations when only card groups show Feed', async () => {
+        // Given a card group selection with Feed visible only on the group rows.
+        await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]});
+        mockAreAllMatchingItemsSelected = true;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentViewGroupsOnly')).toBeDefined();
+        });
+
+        // When the user exports just the group summaries.
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentViewGroupsOnly')?.onSelected?.();
+
+        // Then Auth gets the label format even without an expense Feed column.
+        await waitFor(() => {
+            expect(queueExportSearchItemsToCSV).toHaveBeenCalledWith(expect.objectContaining({isGroupsOnly: true}));
+        });
+        const parameters = jest.mocked(queueExportSearchItemsToCSV).mock.calls.at(-1)?.at(0);
+        const query: unknown = JSON.parse(parameters?.jsonQuery ?? '{}');
+        expect(query).toHaveProperty('groupColumns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED]));
+        expect(query).not.toHaveProperty('columns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.FEED]));
+        expect(query).toHaveProperty('feedLabelTranslations.default', 'Cards: {feedName}');
     });
 
     it('keeps the Export entry as a submenu for grouped exports alongside other actions', async () => {
@@ -2053,9 +2738,14 @@ describe('useSearchBulkActions - export options', () => {
         expect(expectedColumns).toContain(CONST.SEARCH.TABLE_COLUMNS.FROM);
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
 
-        // translate and the column translation key are both mocked as the identity here, so every column
-        // carries a label of its own name - what matters is that a label is sent for each one.
-        expect(columnLabels).toEqual(Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])));
+        // translate and the column label are both mocked as the identity here, so every column
+        // carries a label of its own name - what matters is that a label is sent for each one. The amount and the
+        // group total are exported as plain numbers, so the currency columns that follow them get labels too.
+        expect(columnLabels).toEqual({
+            ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'common.groupCurrency',
+        });
     });
 
     it('exports Violations on a grouped search that filters by submitted-violation even without saved columns', async () => {
@@ -2081,7 +2771,11 @@ describe('useSearchBulkActions - export options', () => {
         const {isBasicExport, query, columnLabels} = getLastCSVExportParameters();
         expect(isBasicExport).toBe(false);
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
-        expect(columnLabels).toEqual(Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])));
+        expect(columnLabels).toEqual({
+            ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'common.groupCurrency',
+        });
     });
 
     it('exports Violations on a grouped submitted-violation search even when saved columns omit it', async () => {
@@ -2542,6 +3236,324 @@ describe('useSearchBulkActions - export options', () => {
             await waitFor(() => {
                 expect(getIncludeReconciliationAllExpensesArgument()).toBe(true);
             });
+        });
+    });
+
+    describe('Expensify Card Settlements CSV export', () => {
+        const SETTLEMENT_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}1`;
+
+        // A Bank reconciliation search narrowed to Expensify Card withdrawals, the only surface that offers the settlement CSV.
+        const expensifyCardSettlementsQueryJSON: SearchQueryJSON = {
+            ...groupedWithdrawalQueryJSON,
+            inputQuery: `type:expense withdrawal-type:expensify-card groupBy:${CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID}`,
+            flatFilters: [
+                {
+                    key: CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_TYPE,
+                    filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.SEARCH.WITHDRAWAL_TYPE.EXPENSIFY_CARD}],
+                },
+            ],
+        };
+
+        /** A settlement grouped search result the backend marks as exportable, so the whole selection is a single eligible feed. */
+        function makeExportableSettlementResults(group: Partial<SearchWithdrawalIDGroup> = {}): SearchResults {
+            return makeWithdrawalGroupSearchResults({entryID: 1, fundID: 1, feedCountry: 'US', canExportStatement: true, ...group});
+        }
+
+        function getLastSettlementCSVParameters() {
+            return jest.mocked(exportSearchItemsToCSV).mock.calls.at(-1)?.[0];
+        }
+
+        it('forwards the entry IDs and feed scope for an explicit, eligible selection', async () => {
+            // Given a settlement selected directly by its row on a Bank reconciliation search.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // Then the strict settlement lookup is requested with the explicit entry IDs and whole-settlement scope.
+            expect(getLastSettlementCSVParameters()).toEqual(
+                expect.objectContaining({
+                    exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                    entryIDs: [1],
+                    feedCountry: 'US',
+                    policyID: undefined,
+                }),
+            );
+        });
+
+        it('scopes the settlement export to the workspace when a single policyID filter is applied', async () => {
+            // Given the search is filtered to one workspace.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+            const scopedQueryJSON: SearchQueryJSON = {
+                ...expensifyCardSettlementsQueryJSON,
+                flatFilters: [
+                    ...expensifyCardSettlementsQueryJSON.flatFilters,
+                    {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: POLICY_ID}]},
+                ],
+            };
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: scopedQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // Then the workspace scope is forwarded so the backend scopes the settlement to it.
+            expect(getLastSettlementCSVParameters()).toEqual(expect.objectContaining({entryIDs: [1], feedCountry: 'US', policyID: POLICY_ID}));
+        });
+
+        it('exports a cash back only selection with the credit entry ID', async () => {
+            // Given only a cash back credit is selected.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults({count: 0, total: -2500, isCashBack: true, fundID: undefined, domainAccountID: 1});
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // Then the credit exports even though it has no expense children.
+            expect(getLastSettlementCSVParameters()).toEqual(expect.objectContaining({exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS, entryIDs: [1]}));
+        });
+
+        it('builds the settlement export independently of the visible columns', async () => {
+            // Given custom visible columns are configured.
+            await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TAG]});
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // Then no column labels are generated and the settlement entry IDs do not depend on the visible columns.
+            const parameters = getLastSettlementCSVParameters();
+            expect(parameters?.exportColumnLabels).toBe('{}');
+            expect(parameters?.entryIDs).toEqual([1]);
+        });
+
+        it('does not offer the settlement CSV under "select all matching"', async () => {
+            // Given everything matching is selected, which only loads the visible settlements.
+            mockAreAllMatchingItemsSelected = true;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            // When the export menu is built
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // Then the strict whole-settlement export is hidden, since an all-matching selection has no explicit entry IDs.
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeUndefined();
+        });
+
+        it('does not offer the settlement CSV when a settlement is only partially selected', async () => {
+            // Given one settlement of two line items has a single transaction selected.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults({count: 2});
+            mockSelectedTransactions = {[`${SETTLEMENT_GROUP_KEY}_txn0`]: makeSelectedTransaction({groupKey: SETTLEMENT_GROUP_KEY, reportID: undefined})};
+
+            // When the export menu is built
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // Then the whole-settlement export is hidden rather than exporting more than what is selected.
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeUndefined();
+        });
+
+        it('reads the latest selection when the menu item runs after the selection changed', async () => {
+            // Given an eligible settlement selection that builds the menu item.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result, rerender} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            const staleOnSelected = getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected;
+
+            // The selection is cleared before the snapshotted menu item runs.
+            mockSelectedTransactions = {};
+            rerender({queryJSON: expensifyCardSettlementsQueryJSON});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeUndefined();
+            });
+
+            // When the snapshotted menu item runs after the selection was cleared
+            staleOnSelected?.();
+
+            // Then nothing is exported, because the handler re-reads the latest (now empty) selection.
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+        });
+
+        it('does not export the settlement CSV when offline', async () => {
+            // Given an eligible settlement selection while the user is offline.
+            mockIsOffline = true;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the offline modal opens, nothing is exported, and the selection is kept.
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.youAppearToBeOffline', prompt: 'common.offlinePrompt'}));
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        });
+
+        it('warns instead of exporting when the selection spans multiple feeds', async () => {
+            // Given two selected settlements from different Expensify Card feeds, which cannot share one export.
+            const secondGroupKey = `${CONST.SEARCH.GROUP_PREFIX}2`;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            const twoFeedResults = makeExportableSettlementResults();
+            const secondFeedGroup: SearchWithdrawalIDGroup = {
+                entryID: 2,
+                accountNumber: '5678',
+                bankName: CONST.BANK_NAMES.CHASE,
+                debitPosted: '2026-02-01',
+                state: 8,
+                count: 1,
+                total: 200,
+                currency: 'USD',
+                fundID: 2,
+                feedCountry: 'US',
+                canExportStatement: true,
+            };
+            const twoFeedData: SearchResults['data'] = {...twoFeedResults.data, [secondGroupKey]: secondFeedGroup};
+            twoFeedResults.data = twoFeedData;
+            mockCurrentSearchResults = twoFeedResults;
+            mockSelectedTransactions = {
+                [SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined}),
+                [secondGroupKey]: makeSelectedTransaction({reportID: undefined}),
+            };
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the multi-feed alert opens with the settlement title (not the PDF statement title) and nothing is exported.
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(
+                    expect.objectContaining({title: 'export.expensifyCardSettlements', prompt: 'search.expensifyCardStatementPDF.oneFeedAtATime'}),
+                );
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        });
+
+        it('clears the selection after a successful settlement CSV export', async () => {
+            // Given an eligible settlement selection and a CSV export that succeeds.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the export runs and the selection is cleared once it finishes without failing.
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            await waitFor(() => {
+                expect(mockClearSelectedTransactions).toHaveBeenCalled();
+            });
+            expect(mockShowDecisionModal).not.toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle'}));
+        });
+
+        it('shows the download error and keeps the selection when the settlement CSV export fails', async () => {
+            // Given a settlement CSV export that invokes its failure callback.
+            jest.mocked(exportSearchItemsToCSV).mockImplementationOnce((_parameters, onDownloadFailed) => {
+                onDownloadFailed();
+                return Promise.resolve();
+            });
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the download error modal opens and the selection is kept so the user can retry.
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedDescription'}));
+            });
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
         });
     });
 });

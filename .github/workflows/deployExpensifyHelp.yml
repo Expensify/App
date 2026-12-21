@@ -33,15 +33,15 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
-          fetch-depth: 0
-
-      - name: Install pcregrep
-        run: sudo apt-get install -y pcregrep
+          # The PR preview is built from the merge commit, so we need its first parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Setup NodeJS
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
+        with:
+          WORKSPACES: '["web/cloudflare-worker"]'
 
       - name: Create docs routes file
         run: ./.github/scripts/createDocsRoutes.sh
@@ -49,18 +49,47 @@ jobs:
       - name: Check for duplicates and cycles in redirects.csv
         run: ./.github/scripts/verifyRedirect.sh
 
+      - name: Resolve base for docs validation
+        id: docs_base
+        # A manual run on main redeploys the selected commit without a PR or push to compare.
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              BASE_SHA=$(git rev-parse --verify HEAD^1)
+              ;;
+            push)
+              # A push can contain several commits, so compare against the tip before the push.
+              git fetch --depth=1 --no-tags origin "$BEFORE_SHA"
+              BASE_SHA=$(git rev-parse --verify FETCH_HEAD)
+              ;;
+            workflow_dispatch)
+              git fetch --depth=1 --no-tags origin refs/heads/main
+              BASE_SHA=$(git rev-parse --verify FETCH_HEAD)
+              ;;
+          esac
+          echo "sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
       - name: Enforce that a redirect link has been created
-        run: ./.github/scripts/enforceRedirect.sh
+        if: steps.docs_base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ steps.docs_base.outputs.sha }}
+        run: ./.github/scripts/enforceRedirect.sh "$BASE_SHA"
 
       - name: Enforce iframe and Cloudflare CDN usage
-        run: ./.github/scripts/enforceVideoFormats.sh
+        if: steps.docs_base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ steps.docs_base.outputs.sha }}
+        run: ./.github/scripts/enforceVideoFormats.sh "$BASE_SHA"
 
       - name: Generate allowed URLs whitelist for AI search
         run: npx bun .github/scripts/generateAllowedUrls.ts
 
       - name: Set up Ruby
-        # v1.306.0
-        uses: ruby/setup-ruby@c4e5b1316158f92e3d49443a9d58b31d25ac0f8f
+        uses: ruby/setup-ruby@v1.306.0
         with:
           bundler-cache: true
           working-directory: ./docs
@@ -72,7 +101,7 @@ jobs:
           JEKYLL_ENV: production
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0 # v4.0.0
+        uses: cloudflare/wrangler-action@v4.0.0
         id: deploy
         if: env.IS_PR_FROM_FORK != 'true'
         with:
@@ -93,7 +122,7 @@ jobs:
       - name: Check if only articles are updated
         if: ${{ github.event_name == 'pull_request' }}
         id: verify_articles_only_updated
-        uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
+        uses: dorny/paths-filter@v4.0.1
         with:
           filters: |
             articles:
@@ -117,14 +146,14 @@ jobs:
       - name: Generate ExpensifyHelp preview comment
         id: preview_comment
         if: ${{ github.event_name == 'pull_request' && env.IS_PR_FROM_FORK != 'true' }}
-        uses: ./.github/actions/javascript/generateHelpPreviewComment
+        uses: $/.github/actions/javascript/generateHelpPreviewComment
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ROOT_URL: ${{ steps.deploy.outputs.deployment-url }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
 
       - name: Leave a comment on the PR
-        uses: ./.github/actions/javascript/postOrReplaceComment
+        uses: $/.github/actions/javascript/postOrReplaceComment
         if: ${{ github.event_name == 'pull_request' && env.IS_PR_FROM_FORK != 'true' }}
         with:
           REPO: App
@@ -135,12 +164,12 @@ jobs:
 
   notifyFailure:
     name: Warn deployers if Expensify Help deploy failed
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     needs: build
     if: ${{ failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     steps:
       - name: Warn deployers if Expensify Help deploy failed
-        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c # v3.0.3
+        uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK }}
           webhook-type: incoming-webhook

@@ -5,6 +5,7 @@ import type PolicyData from '@hooks/usePolicyData/types';
 import {getImportFailedFinalModal, getImportFinalModalID, getImportFinalModalOnyxData, waitForImportFinalModal} from '@libs/actions/ImportSpreadsheet';
 import * as API from '@libs/API';
 import type {
+    CreatePolicyTagsParams,
     EnablePolicyTagsParams,
     ImportMultiLevelTagsParams,
     OpenPolicyTagsPageParams,
@@ -17,6 +18,7 @@ import type {
     SetPolicyShowTagGLCodesParams,
     UpdatePolicyTagGLCodeParams,
     SetPolicyRequiresTag,
+    SetPolicyMemberTagVisibilityParams,
 } from '@libs/API/parameters';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ApiUtils from '@libs/ApiUtils';
@@ -38,16 +40,19 @@ import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} fr
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ImportedSpreadsheet, Policy, PolicyTag, PolicyTagLists, PolicyTags, RecentlyUsedTags, Report, ReportAction} from '@src/types/onyx';
+import type {ImportedSpreadsheet, Policy, PolicyTag, PolicyTagLists, RecentlyUsedTags, Report, ReportAction} from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import lodashCloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
+
+import buildMemberVisibilityOnyxData from './MemberVisibility';
+import {buildPolicyDataLoadingStateOnyxData} from './PolicyDataLoadingState';
 
 type CreatePolicyTagParams = {
     policyData: PolicyData;
@@ -66,6 +71,7 @@ type CreatePolicyTagParams = {
     policyHasCustomCategories: boolean;
     pendingRequiresTagRestore?: boolean;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
 function getEnabledPolicyTagsCount(policyTagList: PolicyTagList) {
@@ -82,46 +88,7 @@ function openPolicyTagsPage(policyID: string) {
         policyID,
     };
 
-    type TagsLoadingKey = typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE;
-    const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${policyID}` as const;
-
-    const optimisticData: Array<OnyxUpdate<TagsLoadingKey>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: loadingStateKey,
-            value: {isLoading: true},
-        },
-    ];
-
-    // `hasOnceLoaded` is only ever written here, so a read that never landed leaves the policy eligible for a retry.
-    // The collection existing in Onyx cannot stand in for this: it may hold only the tag already on the expense.
-    const successData: Array<OnyxUpdate<TagsLoadingKey>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: loadingStateKey,
-            value: {isLoading: false, hasOnceLoaded: true},
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<TagsLoadingKey>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: loadingStateKey,
-            value: {isLoading: false},
-        },
-    ];
-
-    API.read(READ_COMMANDS.OPEN_POLICY_TAGS_PAGE, params, {optimisticData, successData, failureData});
-}
-
-/**
- * Clears the in-flight flag for a policy's tags read.
- *
- * A read cut off by a disconnect never gets a response, so its `failureData` never applies and `isLoading` would stay
- * true for the rest of the session, blocking every retry. Callers clear it on reconnect.
- */
-function clearPolicyTagsLoadingState(policyID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${policyID}`, {isLoading: false});
+    API.read(READ_COMMANDS.OPEN_POLICY_TAGS_PAGE, params, buildPolicyDataLoadingStateOnyxData(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE, policyID));
 }
 
 type BuildOptimisticPolicyRecentlyUsedTagsProps = {
@@ -185,16 +152,19 @@ function createPolicyTag({
     policyHasCustomCategories,
     pendingRequiresTagRestore,
     isVendorMatchingBetaEnabled,
+    reviewWorkspaceSettingsTaskData = {},
 }: CreatePolicyTagParams) {
     const {policy, tags: policyTags} = policyData;
     const policyID = policy?.id;
-    const policyTag = PolicyUtils.getTagLists(policyTags)?.at(0) ?? ({} as PolicyTagList);
+    const policyTag = PolicyUtils.getTagLists(policyTags)?.at(0);
+    // With no tag list yet, the tag is still written under the key "undefined", as before
+    const policyTagListName = String(policyTag?.name);
     const newTagName = PolicyUtils.escapeTagName(tagName);
     // Restore the required toggle only for the first tag created after the switch-level cleanup.
-    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && getEnabledPolicyTagsCount(policyTag) === 0;
+    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && (!policyTag || getEnabledPolicyTagsCount(policyTag) === 0);
     const policyRequiresTagOptimisticData: Partial<Policy> = shouldRestoreRequiresTag ? {requiresTag: true} : {};
     const tagListsOptimisticData = {
-        [policyTag.name]: {
+        [policyTagListName]: {
             ...(shouldRestoreRequiresTag ? {required: true} : {}),
             tags: {
                 [newTagName]: {
@@ -220,7 +190,7 @@ function createPolicyTag({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
-                    [policyTag.name]: {
+                    [policyTagListName]: {
                         ...(shouldRestoreRequiresTag ? {required: true} : {}),
                         tags: {
                             [newTagName]: {
@@ -237,8 +207,8 @@ function createPolicyTag({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
-                    [policyTag.name]: {
-                        ...(shouldRestoreRequiresTag ? {required: policyTag.required} : {}),
+                    [policyTagListName]: {
+                        ...(shouldRestoreRequiresTag ? {required: policyTag?.required} : {}),
                         tags: {
                             [newTagName]: {
                                 errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
@@ -271,12 +241,13 @@ function createPolicyTag({
     }
 
     pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, policyRequiresTagOptimisticData, {}, tagListsOptimisticData);
-    const parameters = {
+    const parameters: CreatePolicyTagsParams = {
         policyID,
         tags: JSON.stringify([{name: newTagName}]),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.CREATE_POLICY_TAG, parameters, onyxData);
+    API.write(WRITE_COMMANDS.CREATE_POLICY_TAG, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 
     const isTaskForCurrentWorkspace = (taskReport: OnyxEntry<Report>) => !taskReport?.policyID || taskReport.policyID === policyID;
 
@@ -331,11 +302,20 @@ async function importPolicyTags(policyID: string, tags: PolicyTag[]): Promise<Im
     }
 }
 
+function buildTagUpdates<T>(keys: readonly string[], getUpdate: (key: string) => T): Record<string, T> {
+    const updates: Record<string, T> = {};
+    for (const key of keys) {
+        updates[key] = getUpdate(key);
+    }
+    return updates;
+}
+
 function setWorkspaceTagEnabled(
     policyData: PolicyData,
     tagsToUpdate: Record<string, {name: string; enabled: boolean}>,
     tagListIndex: number,
     isVendorMatchingBetaEnabled: boolean | undefined,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyTagListEntry = PolicyUtils.getTagListEntryByOrderWeight(policyData.tags, tagListIndex);
 
@@ -343,24 +323,17 @@ function setWorkspaceTagEnabled(
         return;
     }
 
-    const [policyTagListKey, policyTag] = policyTagListEntry;
+    const [policyTagListKey] = policyTagListEntry;
     const policyID = policyData.policy?.id;
-    const policyTagsOptimisticData = {
-        ...Object.keys(tagsToUpdate).reduce<PolicyTags>((acc, key) => {
-            acc[key] = {
-                ...policyTag.tags[key],
-                ...tagsToUpdate[key],
-                errors: null,
-                pendingFields: {
-                    ...policyTag.tags[key]?.pendingFields,
-                    enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            };
-
-            return acc;
-        }, {}),
-    };
+    const tagKeys = Object.keys(tagsToUpdate);
+    const policyTagsOptimisticData = buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
+        ...tagsToUpdate[key],
+        errors: null,
+        pendingFields: {
+            enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        },
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+    }));
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_TAGS> = {
         optimisticData: [
             {
@@ -379,22 +352,14 @@ function setWorkspaceTagEnabled(
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTagListKey]: {
-                        tags: {
-                            ...Object.keys(tagsToUpdate).reduce<PolicyTags>((acc, key) => {
-                                acc[key] = {
-                                    ...policyTag.tags[key],
-                                    ...tagsToUpdate[key],
-                                    errors: null,
-                                    pendingFields: {
-                                        ...policyTag.tags[key].pendingFields,
-                                        enabled: null,
-                                    },
-                                    pendingAction: null,
-                                };
-
-                                return acc;
-                            }, {}),
-                        },
+                        tags: buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
+                            ...tagsToUpdate[key],
+                            errors: null,
+                            pendingFields: {
+                                enabled: null,
+                            },
+                            pendingAction: null,
+                        })),
                     },
                 },
             },
@@ -405,22 +370,14 @@ function setWorkspaceTagEnabled(
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTagListKey]: {
-                        tags: {
-                            ...Object.keys(tagsToUpdate).reduce<PolicyTags>((acc, key) => {
-                                acc[key] = {
-                                    ...policyTag.tags[key],
-                                    ...tagsToUpdate[key],
-                                    errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
-                                    pendingFields: {
-                                        ...policyTag.tags[key].pendingFields,
-                                        enabled: null,
-                                    },
-                                    pendingAction: null,
-                                };
-
-                                return acc;
-                            }, {}),
-                        },
+                        tags: buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
+                            ...tagsToUpdate[key],
+                            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
+                            pendingFields: {
+                                enabled: null,
+                            },
+                            pendingAction: null,
+                        })),
                     },
                 },
             },
@@ -454,14 +411,20 @@ function setWorkspaceTagEnabled(
 
     const parameters: SetPolicyTagsEnabled = {
         policyID,
-        tags: JSON.stringify(Object.keys(tagsToUpdate).map((key) => tagsToUpdate[key])),
+        tags: JSON.stringify(tagKeys.map((key) => tagsToUpdate[key])),
         tagListIndex,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_TAGS_ENABLED, parameters, onyxData);
+    API.write(WRITE_COMMANDS.SET_POLICY_TAGS_ENABLED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
-function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVendorMatchingBetaEnabled: boolean | undefined) {
+function deletePolicyTags(
+    policyData: PolicyData,
+    tagsToDelete: string[],
+    isVendorMatchingBetaEnabled: boolean | undefined,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const policyID = policyData.policy?.id;
     const policyTag = PolicyUtils.getTagLists(policyData.tags)?.at(0);
 
@@ -469,14 +432,12 @@ function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVend
         return;
     }
 
-    const policyTagsOptimisticData: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
+    const policyTagsOptimisticData: Record<string, Record<string, NullishDeep<PolicyTag>>> = {
         [policyTag.name]: {
-            tags: {
-                ...tagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, tagName) => {
-                    acc[tagName] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, enabled: false};
-                    return acc;
-                }, {}),
-            },
+            tags: buildTagUpdates<Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>(tagsToDelete, () => ({
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                enabled: false,
+            })),
         },
     };
 
@@ -494,12 +455,7 @@ function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVend
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTag.name]: {
-                        tags: {
-                            ...tagsToDelete.reduce<Record<string, null | Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, tagName) => {
-                                acc[tagName] = null;
-                                return acc;
-                            }, {}),
-                        },
+                        tags: buildTagUpdates(tagsToDelete, () => null),
                     },
                 },
             },
@@ -510,16 +466,11 @@ function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVend
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
                     [policyTag.name]: {
-                        tags: {
-                            ...tagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, tagName) => {
-                                acc[tagName] = {
-                                    pendingAction: null,
-                                    errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.deleteFailureMessage'),
-                                    enabled: !!policyTag?.tags[tagName]?.enabled,
-                                };
-                                return acc;
-                            }, {}),
-                        },
+                        tags: buildTagUpdates(tagsToDelete, (tagName) => ({
+                            pendingAction: null,
+                            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.deleteFailureMessage'),
+                            enabled: !!policyTag.tags[tagName]?.enabled,
+                        })),
                     },
                 },
             },
@@ -532,9 +483,10 @@ function deletePolicyTags(policyData: PolicyData, tagsToDelete: string[], isVend
     const parameters = {
         policyID,
         tags: JSON.stringify(tagsToDelete),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.DELETE_POLICY_TAGS, parameters, onyxData);
+    API.write(WRITE_COMMANDS.DELETE_POLICY_TAGS, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 type ClearPolicyTagErrorsProps = {
@@ -622,7 +574,13 @@ function clearPolicyTagListErrors({policyID, tagListIndex, policyTags}: ClearPol
     });
 }
 
-function renamePolicyTag(policyData: PolicyData, policyTag: {oldName: string; newName: string}, tagListIndex: number, isVendorMatchingBetaEnabled: boolean | undefined) {
+function renamePolicyTag(
+    policyData: PolicyData,
+    policyTag: {oldName: string; newName: string},
+    tagListIndex: number,
+    isVendorMatchingBetaEnabled: boolean | undefined,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const policyID = policyData.policy?.id;
     const tagListEntry = PolicyUtils.getTagListEntryByOrderWeight(policyData.tags, tagListIndex);
     if (!tagListEntry) {
@@ -658,7 +616,7 @@ function renamePolicyTag(policyData: PolicyData, policyTag: {oldName: string; ne
         },
     };
 
-    const policyTagsOptimisticData: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
+    const policyTagsOptimisticData: Record<string, Record<string, NullishDeep<PolicyTag>>> = {
         [tagListKey]: {
             tags: {
                 [oldTagName]: null,
@@ -740,9 +698,10 @@ function renamePolicyTag(policyData: PolicyData, policyTag: {oldName: string; ne
         oldName: oldTagName,
         newName: newTagName,
         tagListIndex,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.RENAME_POLICY_TAG, parameters, onyxData);
+    API.write(WRITE_COMMANDS.RENAME_POLICY_TAG, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 // Builds a POLICY_TAGS update that sets every tag in the given lists to `enabled`.
@@ -750,7 +709,7 @@ function buildPolicyTagsEnabledData(policyTags: PolicyTagLists, enabled: boolean
     return Object.fromEntries(
         Object.entries(policyTags).map(([listName, tagList]): [string, Partial<PolicyTagList>] => [
             listName,
-            {tags: Object.fromEntries(Object.entries(tagList.tags).map(([tagName, tag]): [string, PolicyTag] => [tagName, {...tag, enabled}]))},
+            {tags: Object.fromEntries(Object.entries(tagList.tags ?? {}).map(([tagName, tag]): [string, PolicyTag] => [tagName, {...tag, enabled}]))},
         ]),
     );
 }
@@ -853,7 +812,7 @@ function enablePolicyTags(policyData: PolicyData, enabled: boolean, isVendorMatc
         const autoSelections = pushTransactionAutoSelectionsOnyxData(onyxData, policyData, {...policyOptimisticData, requiresTag: false}, {}, policyTagsOptimisticData);
 
         pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {...policyOptimisticData, requiresTag: false}, {}, policyTagsOptimisticData, autoSelections);
-    } else if (firstTagList && Object.keys(firstTagList.tags).length > 0) {
+    } else if (firstTagList && Object.keys(firstTagList.tags ?? {}).length > 0) {
         const policyTagsOptimisticData = buildPolicyTagsEnabledData(firstTagListData, true);
 
         onyxData.optimisticData?.push({
@@ -977,7 +936,13 @@ function importMultiLevelTags(policyID: string, spreadsheet: ImportedSpreadsheet
     });
 }
 
-function renamePolicyTagList(policyID: string, policyTagListName: {oldName: string; newName: string}, policyTags: OnyxEntry<PolicyTagLists>, tagListIndex: number) {
+function renamePolicyTagList(
+    policyID: string,
+    policyTagListName: {oldName: string; newName: string},
+    policyTags: OnyxEntry<PolicyTagLists>,
+    tagListIndex: number,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const newName = policyTagListName.newName;
     const oldName = policyTagListName.oldName;
     // Tag list names can repeat, so find the list being renamed by its orderWeight and use its Onyx key, which can differ from its name
@@ -1027,9 +992,10 @@ function renamePolicyTagList(policyID: string, policyTagListName: {oldName: stri
         oldName,
         newName,
         tagListIndex,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.RENAME_POLICY_TAG_LIST, parameters, onyxData);
+    API.write(WRITE_COMMANDS.RENAME_POLICY_TAG_LIST, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 /** extraPolicyUpdate folds a caller's same-save requiresCategory change into this action's single violation recompute. */
@@ -1090,20 +1056,13 @@ function setPolicyRequiresTag(
         ],
     };
 
-    const getUpdatedTagsData = (required: boolean): PolicyTagLists => ({
-        ...Object.keys(policyData.tags).reduce<PolicyTagLists>((acc, key) => {
-            acc[key] = {
-                ...acc[key],
-                required,
-            };
-            return acc;
-        }, {}),
-    });
+    const tagListKeys = Object.keys(policyData.tags);
+    const getUpdatedTagsData = (required: boolean) => buildTagUpdates(tagListKeys, () => ({required}));
 
     const getUpdatedTagsOnyxData = (required: boolean): OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_TAGS> => ({
         key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
         onyxMethod: Onyx.METHOD.MERGE,
-        value: {...getUpdatedTagsData(required)},
+        value: getUpdatedTagsData(required),
     });
 
     onyxData.optimisticData?.push(getUpdatedTagsOnyxData(requiresTag));
@@ -1504,6 +1463,60 @@ function setPolicyTagApprover(policy: OnyxEntry<Policy>, tag: string, approver: 
     API.write(WRITE_COMMANDS.SET_POLICY_TAG_APPROVER, parameters, onyxData);
 }
 
+/**
+ * Sets which of one tag list's tags the given members can use. Saving replaces the members' allowed tags in that list
+ * with the given ones. The API takes the list's name, while Onyx keys the list by its entry key, which can differ.
+ *
+ * The pending state and any error go on the members, under the list's own field, so each list's row on member details
+ * shows its own state and the Tags page doesn't get red dots.
+ */
+function setPolicyMemberTagVisibility(
+    policyID: string,
+    accountIDs: number[],
+    tagListOrderWeight: number,
+    tags: string[],
+    policyTags: OnyxEntry<PolicyTagLists>,
+    policyMemberAccountIDs: number[],
+    memberLogins: string[],
+) {
+    const tagListEntry = PolicyUtils.getTagListEntryByOrderWeight(policyTags, tagListOrderWeight);
+    if (!tagListEntry) {
+        return;
+    }
+    const [tagListKey, tagList] = tagListEntry;
+    const onyxData = buildMemberVisibilityOnyxData({
+        policyID,
+        items: tagList.tags,
+        accountIDs,
+        selectedNames: tags,
+        policyMemberAccountIDs,
+        memberLogins,
+        fieldKey: PolicyUtils.getTagVisibilityFieldKey(tagList.orderWeight),
+        buildItemsUpdate: (tagUpdates) => ({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+            value: {[tagListKey]: {tags: tagUpdates}},
+        }),
+    });
+
+    const parameters: SetPolicyMemberTagVisibilityParams = {
+        policyID,
+        accountIDList: JSON.stringify(accountIDs),
+        tagListName: tagList.name,
+        tags: JSON.stringify(tags),
+    };
+
+    API.write(WRITE_COMMANDS.SET_POLICY_MEMBER_TAG_VISIBILITY, parameters, onyxData);
+}
+
+function clearPolicyMemberTagVisibilityError(policyID: string, memberLogin: string, tagListOrderWeight: number) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {
+            [memberLogin]: {errorFields: {[PolicyUtils.getTagVisibilityFieldKey(tagListOrderWeight)]: null}},
+        },
+    });
+}
+
 function downloadTagsCSV(policyID: string, onDownloadFailed: () => void, translate: LocalizedTranslate) {
     const finalParameters = enhanceParameters(WRITE_COMMANDS.EXPORT_TAGS_CSV, {
         policyID,
@@ -1547,12 +1560,13 @@ export {
     deletePolicyTags,
     enablePolicyTags,
     openPolicyTagsPage,
-    clearPolicyTagsLoadingState,
     renamePolicyTag,
     renamePolicyTagList,
     setWorkspaceTagEnabled,
     setPolicyTagGLCode,
     setPolicyTagApprover,
+    setPolicyMemberTagVisibility,
+    clearPolicyMemberTagVisibilityError,
     importPolicyTags,
     downloadTagsCSV,
     downloadMultiLevelTagsCSV,

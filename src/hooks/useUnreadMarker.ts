@@ -1,4 +1,4 @@
-import {isReportActionFromCurrentUser, wasMessageReceivedWhileOffline} from '@libs/ReportActionsUtils';
+import {canReportActionTriggerUnreadMarker, isReportActionFromCurrentUser, wasMessageReceivedWhileOffline} from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
 
 import {getUnreadMarkerReportAction} from '@pages/inbox/report/shouldDisplayNewMarkerOnReportAction';
@@ -38,10 +38,6 @@ type UseUnreadMarkerParams = {
 
     /** Whether report actions have loaded at least once; once true, the pagination anchor is ignored in favor of the scan */
     hasOnceLoadedReportActions: boolean;
-
-    /** Concierge hidden-history boundary: actions created before this were revealed/loaded from history,
-     * not received live, so they are never treated as read-on-arrival */
-    newMessageBoundaryTime?: string | null;
 };
 
 type UseUnreadMarkerResult = {
@@ -63,7 +59,6 @@ function useUnreadMarker({
     oldestUnreadReportActionID,
     isScrolledOverThreshold,
     hasOnceLoadedReportActions,
-    newMessageBoundaryTime,
 }: UseUnreadMarkerParams): UseUnreadMarkerResult {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const isAnonymousUser = useIsAnonymousUser();
@@ -80,6 +75,8 @@ function useUnreadMarker({
     });
 
     const [unreadMarkerTime, setUnreadMarkerTime] = useState(reportLastReadTime);
+    // Messages up to this time were read by "Mark all as read", so they no longer get the offline "New" line.
+    const [markedAllAsReadUpToTime, setMarkedAllAsReadUpToTime] = useState('');
 
     useEffect(() => {
         if (isAnonymousUser) {
@@ -92,10 +89,20 @@ function useUnreadMarker({
         const readNewestActionSubscription = DeviceEventEmitter.addListener(`readNewestAction_${reportID}`, (newLastReadTime: string) => {
             setUnreadMarkerTime(newLastReadTime);
         });
+        // "Mark all as read" only moves the marker forward, so a message that arrives later still shows the "New" line.
+        const markAllAsReadSubscription = DeviceEventEmitter.addListener(CONST.EVENTS.MARK_ALL_AS_READ, (readUpToTimes: Record<string, string>) => {
+            const readUpToTime = readUpToTimes[reportID];
+            if (!readUpToTime) {
+                return;
+            }
+            setUnreadMarkerTime((currentTime) => (readUpToTime > currentTime ? readUpToTime : currentTime));
+            setMarkedAllAsReadUpToTime(readUpToTime);
+        });
 
         return () => {
             unreadActionSubscription.remove();
             readNewestActionSubscription.remove();
+            markAllAsReadSubscription.remove();
         };
     }, [reportID, isAnonymousUser]);
 
@@ -114,7 +121,12 @@ function useUnreadMarker({
     const offlineScanStep = isReversed ? 1 : -1;
     for (let i = offlineScanStartIndex; i >= 0 && i < offlineBoundaryActions.length; i += offlineScanStep) {
         const message = offlineBoundaryActions.at(i);
-        if (message && wasMessageReceivedWhileOffline(message, isOffline, lastOfflineAt.current, lastOnlineAt.current, getLocalDateFromDatetime, currentUserAccountID)) {
+        if (
+            message &&
+            message.created > markedAllAsReadUpToTime &&
+            canReportActionTriggerUnreadMarker(message, currentUserAccountID) &&
+            wasMessageReceivedWhileOffline(message, isOffline, lastOfflineAt.current, lastOnlineAt.current, getLocalDateFromDatetime, currentUserAccountID)
+        ) {
             earliestReceivedOfflineMessageIndex = i;
             break;
         }
@@ -124,9 +136,16 @@ function useUnreadMarker({
     let oldestUnreadReportActionMarker: [string, number] | undefined;
     if (oldestUnreadReportActionID && !hasOnceLoadedReportActions) {
         const visibleIndex = sortedVisibleReportActions.findIndex((action) => action.reportActionID === oldestUnreadReportActionID);
-        // A stale lastReadTime can make a message sent by the current user on another device the pagination anchor.
-        // Use the scan result instead when the current user authored that action.
-        if (visibleIndex >= 0 && !isReportActionFromCurrentUser(sortedVisibleReportActions.at(visibleIndex), currentUserAccountID)) {
+        const visibleAction = visibleIndex >= 0 ? sortedVisibleReportActions.at(visibleIndex) : undefined;
+        // Pagination must not bypass the current-user or informational-message checks, and a message that
+        // "Mark all as read" covered no longer gets the "New" line from this stale anchor.
+        if (
+            visibleIndex >= 0 &&
+            visibleAction &&
+            visibleAction.created > markedAllAsReadUpToTime &&
+            !isReportActionFromCurrentUser(visibleAction, currentUserAccountID) &&
+            canReportActionTriggerUnreadMarker(visibleAction, currentUserAccountID)
+        ) {
             oldestUnreadReportActionMarker = [oldestUnreadReportActionID, visibleIndex];
         }
     }
@@ -144,7 +163,6 @@ function useUnreadMarker({
         prevUnreadMarkerReportActionID,
         manuallyMarkedUnreadReportActionID,
         hasWindowFocus: Visibility.hasFocus(),
-        newMessageBoundaryTime,
     });
     // Pagination is anchored to the oldest unread on first open; that anchor does not change when the user
     // marks read or unread, or when messages are deleted. Prefer the scan when it does not match that stale id.
@@ -157,16 +175,12 @@ function useUnreadMarker({
 
     // When the user reads a new message as it arrives, advance the watermark so that only actions
     // arriving after it count as unread. Only push when the newest visible `created` has advanced:
-    // a bulk history reveal (Concierge "Show history") also scans to a null marker, and pushing then
-    // would move the watermark past the unread message and permanently hide the New divider. The
-    // synthetic greeting is not a valid push target either, because its `created` tracks
-    // report.lastReadTime and would drag the watermark to "now".
-    const isRealAction = (action: OnyxTypes.ReportAction) => action.reportActionID !== CONST.CONCIERGE_GREETING_ACTION_ID;
+    // a bulk history reveal (Concierge "View chat history") also scans to a null marker, and pushing then
+    // would move the watermark past the unread message and permanently hide the New divider.
     const newestVisibleReportActionCreated = sortedVisibleReportActions.at(isReversed ? -1 : 0)?.created ?? '';
     const prevNewestVisibleReportActionCreated = usePrevious(newestVisibleReportActionCreated);
-    const mostRecentReportActionCreated = (isReversed ? sortedVisibleReportActions.findLast(isRealAction) : sortedVisibleReportActions.find(isRealAction))?.created ?? '';
-    if (!isAnonymousUser && !unreadMarkerReportActionID && mostRecentReportActionCreated > unreadMarkerTime && newestVisibleReportActionCreated > prevNewestVisibleReportActionCreated) {
-        setUnreadMarkerTime(mostRecentReportActionCreated);
+    if (!isAnonymousUser && !unreadMarkerReportActionID && newestVisibleReportActionCreated > unreadMarkerTime && newestVisibleReportActionCreated > prevNewestVisibleReportActionCreated) {
+        setUnreadMarkerTime(newestVisibleReportActionCreated);
     }
 
     return {

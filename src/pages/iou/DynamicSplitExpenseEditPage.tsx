@@ -1,8 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import HighlightableMenuItemWithTopDescription from '@components/HighlightableMenuItemWithTopDescription';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
@@ -13,6 +12,7 @@ import {useSearchResultsContext} from '@components/Search/SearchContext';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -26,9 +26,10 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePrevious from '@hooks/usePrevious';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import type {ViolationField} from '@hooks/useViolations';
 
@@ -66,6 +67,7 @@ import {
     getTag,
     getTagForDisplay,
     getTaxName,
+    isCardTransactionReimbursableEditable,
     isDistanceRequest,
     isManagedCardTransaction,
     isManualDistanceRequest,
@@ -74,7 +76,7 @@ import {
     isTimeRequest,
 } from '@libs/TransactionUtils';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -127,6 +129,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
 
     const [splitExpenseDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const [originalTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${splitExpenseDraftTransaction?.comment?.originalTransactionID}`);
+    const accountIDToName = useMentionedAccountIDToNameMap(splitExpenseDraftTransaction?.comment?.comment ?? '');
 
     const allTransactions = useAllTransactions();
 
@@ -139,6 +142,8 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
     const [currentReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.ownerAccountID));
+    const [currentReportManagerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.managerID));
+    const currentReportSubmittedAndForwardedActions = useSubmittedAndForwardedReportActions(currentReport?.reportID);
 
     const personalPolicy = usePersonalPolicy();
     const effectivePolicy = useSplitEffectivePolicy(currentReport, splitExpenseDraftTransaction, transaction);
@@ -201,14 +206,15 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const otherSplitExpenses = splitExpensesList?.filter((item) => item.transactionID !== splitExpenseTransactionID) ?? [];
     const canRemoveSplit = !requiresExactSum || otherSplitExpenses.some((item) => !frozenSplitTransactionIDs.has(item.transactionID));
 
-    const draftTransactionReport = getReportOrDraftReport({reportID: splitExpenseDraftTransaction?.reportID});
+    // The draft here is the unsaved split transaction, not a REPORT_DRAFT entry: its report is the expense report being split.
+    const draftTransactionReport = getReportOrDraftReport({reportID: splitExpenseDraftTransaction?.reportID, reportDraft: {}});
     const isSelfDMSplit = isSelfDM(draftTransactionReport);
     const isExpenseUnreported = isSelfDMSplit;
     const [draftTransactionPolicyType] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${draftTransactionReport?.policyID}`, {
         selector: policyTypeSelector,
     });
     const isPolicyExpenseChat = isGroupPolicyByType(draftTransactionPolicyType);
-    const derivedCurrentReportName = useDerivedReportNameByReportID(currentReport?.reportID);
+    const derivedCurrentReportName = useReportName(currentReport?.reportID);
 
     const originalTransactionCategory = transaction?.category ?? '';
     const originalTransactionTag = transaction?.tag ?? '';
@@ -230,7 +236,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const previousTagVisibility = usePrevious(tagVisibility);
 
     const splitExpenseDraftTransactionDetails: Partial<TransactionDetails> = getTransactionDetails(splitExpenseDraftTransaction) ?? {};
-    const currentDescription = getParsedComment(Parser.htmlToMarkdown(splitExpenseDraftTransactionDetails?.comment ?? ''));
+    const currentDescription = getParsedComment(Parser.htmlToMarkdown(splitExpenseDraftTransactionDetails?.comment ?? '', {accountIDToName}));
 
     const transactionCategory = splitExpenseDraftTransactionDetails?.category ?? '';
     const categoryForDisplay = isCategoryMissing(transactionCategory) ? '' : transactionCategory;
@@ -243,7 +249,19 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(currentReport, [transaction], originalTransaction, login ?? '', currentUserAccountID, rules, currentReportOwnerLogin, effectivePolicy, parentReport);
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
+            originalTransaction,
+            currentUserLogin: login ?? '',
+            currentUserAccountID,
+            rules,
+            reportOwnerLogin: currentReportOwnerLogin,
+            reportManagerLogin: currentReportManagerLogin,
+            policy: effectivePolicy,
+            parentReport,
+            reportActions: currentReportSubmittedAndForwardedActions,
+        });
 
     const isCategoryRequired = !!effectivePolicy?.requiresCategory && !isSelfDMSplit;
     const categoryValue = getDecodedLeafCategoryName(splitExpenseDraftTransactionDetails?.category ?? '');
@@ -258,7 +276,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const shouldShowTaxDisabledAlert = !isTaxEnabled && !!splitExpenseDraftTransaction?.taxCode && !isSplitPerDiemRequest && !isSplitTimeRequest;
     const shouldShowTax = isTaxEnabled || shouldShowTaxDisabledAlert;
     const taxRatesDescription = effectivePolicy?.taxRates?.name;
-    const taxRateTitle = getTaxName(effectivePolicy, splitExpenseDraftTransaction);
+    const taxRateTitle = getTaxName(translate, effectivePolicy, splitExpenseDraftTransaction);
 
     const showTaxDisabledAlert = () => {
         showConfirmModal({
@@ -276,10 +294,11 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
 
     const shouldShowBillable = (isPolicyExpenseChat || isExpenseUnreported) && (!!splitExpenseDraftTransactionDetails?.billable || isBillableEnabledOnPolicy(effectivePolicy));
     const currentReimbursable = splitExpenseDraftTransaction?.reimbursable ?? transaction?.reimbursable;
+    // The workspace cash expense rules don't apply to card expenses, which follow their card feed's reimbursable setting instead
     const shouldShowReimbursable =
         (isPolicyExpenseChat || (isExpenseUnreported && !!effectivePolicy)) &&
-        canShowReimbursableToggleForPolicy(effectivePolicy, currentReimbursable) &&
-        !isManagedCardTransaction(transaction);
+        (isManagedCardTransaction(transaction) || canShowReimbursableToggleForPolicy(effectivePolicy, currentReimbursable)) &&
+        isCardTransactionReimbursableEditable(transaction);
 
     const isDistance = isDistanceRequest(splitExpenseDraftTransaction);
     const isManualDistance = isManualDistanceRequest(splitExpenseDraftTransaction);
@@ -294,8 +313,14 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
     });
     const distance = getDistanceInMeters(splitExpenseDraftTransaction, unit);
+    // A $0 rate's distance * rate is always 0, which would clobber a manually-edited nonzero amount on a split
+    // whose distance and rate haven't actually changed in this editing session
+    const isUneditedZeroRateSplit =
+        rate === 0 &&
+        getRateID(splitExpenseDraftTransaction) === splitExpenseItem?.customUnit?.customUnitRateID &&
+        splitExpenseDraftTransaction?.comment?.customUnit?.quantity === splitExpenseItem?.customUnit?.quantity;
     const currentAmount =
-        isDistance && distance && rate
+        isDistance && distance && rate !== undefined && !isUneditedZeroRateSplit
             ? DistanceRequestUtils.getDistanceRequestAmount(distance, unit, rate) * originalSign
             : Math.abs(Number(splitExpenseDraftTransaction?.amount)) * originalSign;
     const distanceToDisplay = DistanceRequestUtils.getDistanceForDisplay(true, distance, unit, translate, false, isManualDistance);
@@ -308,21 +333,23 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     // so that a stale stored merchant (e.g. "Pending..." set before the MAP route was calculated)
     // does not appear in the title. Falls back to the stored merchant otherwise.
     const merchantToDisplay =
-        isDistance && distance && rate && unit
+        isDistance && distance && rate !== undefined && unit
             ? DistanceRequestUtils.getDistanceMerchant(true, distance, unit, rate, currency, translate, toLocaleDigit, getCurrencySymbol, true)
             : (splitExpenseDraftTransactionDetails?.merchant ?? '');
 
     const isP2PRate = currentRateID === CONST.CUSTOM_UNITS.FAKE_P2P_ID;
     const rawPolicyRate = !isP2PRate && currentRateID && effectivePolicy ? getDistanceRateCustomUnitRate(effectivePolicy, currentRateID) : undefined;
     const isRateBroken =
-        isDistance && !isP2PRate && (!rates[currentRateID] || !rate || rawPolicyRate?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || rawPolicyRate?.enabled === false);
+        isDistance &&
+        !isP2PRate &&
+        (!rates[currentRateID] || rate === undefined || rawPolicyRate?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || rawPolicyRate?.enabled === false);
     const policyWithAvailableRates = effectivePolicy ?? policyForMovingExpenses;
     const hasAvailableEnabledRates = Object.keys(DistanceRequestUtils.getMileageRates(policyWithAvailableRates)).length > 0;
 
     // `shouldSelectPolicy` means rates exist across workspaces but none is resolved yet — keep it flagged out-of-policy.
     const isCustomUnitOutOfPolicy = isSelfDMSplit
         ? isRateBroken || (isDistance && isP2PRate && (hasAvailableEnabledRates || shouldSelectPolicy))
-        : !rates[currentRateID] || (isDistance && !rate);
+        : !rates[currentRateID] || (isDistance && rate === undefined);
     const rateToDisplay = DistanceRequestUtils.getRateForExpenseDisplay(rateName, isCustomUnitOutOfPolicy, unit, rate, currency, translate, toLocaleDigit, getCurrencySymbol, isOffline);
 
     const getErrorForField = (field: ViolationField) => {
@@ -339,6 +366,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const distanceRequestFields = isDistance ? (
         <>
             <MenuItemField
+                sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_DISTANCE_FIELD}
                 name={translate('common.distance')}
                 value={distanceToDisplay}
                 onPress={() => {
@@ -377,52 +405,49 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                 }}
             />
             <MenuItem.Root
+                sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_RATE_FIELD}
                 onPress={
                     isRateInteractive
-                        ? callFunctionIfActionIsAllowed(
-                              () => {
-                                  const rateRoute = createDynamicRoute(
-                                      DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.getRoute(
-                                          CONST.IOU.ACTION.EDIT,
-                                          CONST.IOU.TYPE.SPLIT_EXPENSE,
-                                          CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                                          reportID,
+                        ? callIfAuthenticated(() => {
+                              const rateRoute = createDynamicRoute(
+                                  DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.getRoute(
+                                      CONST.IOU.ACTION.EDIT,
+                                      CONST.IOU.TYPE.SPLIT_EXPENSE,
+                                      CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                                      reportID,
+                                  ),
+                              );
+
+                              // SelfDM split whose source workspace is gone and user has no other paid workspace:
+                              // mirror the selfDM track-expense Rate flow (MoneyRequestView) and route through the
+                              // IOU-level upgrade screen so the user can create a workspace, then a distance rate.
+                              // Use OPTIMISTIC_TRANSACTION_ID so the post-upgrade hop back into the rate step picks
+                              // up the same SPLIT_TRANSACTION_DRAFT this screen reads from (see line 57 above).
+                              if (isSelfDMSplit && !effectivePolicy && !hasAnyPaidWorkspace && reportID) {
+                                  Navigation.navigate(
+                                      createDynamicRoute(
+                                          DYNAMIC_ROUTES.MONEY_REQUEST_UPGRADE.getRoute({
+                                              action: CONST.IOU.ACTION.EDIT,
+                                              iouType: CONST.IOU.TYPE.SPLIT_EXPENSE,
+                                              transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                                              reportID,
+                                              upgradePath: CONST.UPGRADE_PATHS.DISTANCE_RATES,
+                                          }),
                                       ),
                                   );
+                                  return;
+                              }
 
-                                  // SelfDM split whose source workspace is gone and user has no other paid workspace:
-                                  // mirror the selfDM track-expense Rate flow (MoneyRequestView) and route through the
-                                  // IOU-level upgrade screen so the user can create a workspace, then a distance rate.
-                                  // Use OPTIMISTIC_TRANSACTION_ID so the post-upgrade hop back into the rate step picks
-                                  // up the same SPLIT_TRANSACTION_DRAFT this screen reads from (see line 57 above).
-                                  if (isSelfDMSplit && !effectivePolicy && !hasAnyPaidWorkspace && reportID) {
-                                      Navigation.navigate(
-                                          createDynamicRoute(
-                                              DYNAMIC_ROUTES.MONEY_REQUEST_UPGRADE.getRoute({
-                                                  action: CONST.IOU.ACTION.EDIT,
-                                                  iouType: CONST.IOU.TYPE.SPLIT_EXPENSE,
-                                                  transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                                                  reportID,
-                                                  upgradePath: CONST.UPGRADE_PATHS.DISTANCE_RATES,
-                                              }),
-                                          ),
-                                      );
-                                      return;
-                                  }
+                              // SelfDM split with paid workspaces but none is default/active paid (e.g. personal
+                              // is the active policy): open the workspace selector first — same UX as the parent
+                              // self-DM expense's Rate field in MoneyRequestView and the Category branch below.
+                              if (!effectivePolicy && shouldSelectPolicy) {
+                                  Navigation.navigate(ROUTES.SET_DEFAULT_WORKSPACE.getRoute(rateRoute));
+                                  return;
+                              }
 
-                                  // SelfDM split with paid workspaces but none is default/active paid (e.g. personal
-                                  // is the active policy): open the workspace selector first — same UX as the parent
-                                  // self-DM expense's Rate field in MoneyRequestView and the Category branch below.
-                                  if (!effectivePolicy && shouldSelectPolicy) {
-                                      Navigation.navigate(ROUTES.SET_DEFAULT_WORKSPACE.getRoute(rateRoute));
-                                      return;
-                                  }
-
-                                  Navigation.navigate(rateRoute);
-                              },
-                              false,
-                              session,
-                          )
+                              Navigation.navigate(rateRoute);
+                          }, session)
                         : undefined
                 }
             >
@@ -447,12 +472,13 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         <ScreenWrapper testID="DynamicSplitExpenseEditPage">
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(splitExpenseDraftTransaction) || !isSplitAvailable}>
                 <View style={[styles.flex1]}>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('iou.splitExpenseEditTitle', convertToDisplayString(currentAmount, splitExpenseDraftTransactionDetails?.currency), merchantToDisplay)}
                         onBackButtonPress={() => Navigation.goBack(backTo)}
                     />
                     <ScrollView>
                         <MenuItemFieldHTML
+                            sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_DESCRIPTION_FIELD}
                             key={translate('common.description')}
                             name={translate('common.description')}
                             value={currentDescription}
@@ -474,6 +500,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                         {distanceRequestFields}
                         {shouldShowCategory && (
                             <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_CATEGORY_FIELD}
                                 key={translate('common.category')}
                                 name={translate('common.category')}
                                 value={categoryValue}
@@ -524,36 +551,39 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                     return null;
                                 }
 
+                                const tagForDisplay = getTagForDisplay(splitExpenseDraftTransaction, index);
+
                                 return (
-                                    <HighlightableMenuItemWithTopDescription
-                                        shouldShowRightIcon
+                                    <MenuItem.Highlight
                                         key={name}
-                                        highlighted={!getTagForDisplay(splitExpenseDraftTransaction, index) && !prevShouldShow}
-                                        title={getTagForDisplay(splitExpenseDraftTransaction, index)}
-                                        description={name}
-                                        shouldShowBasicTitle
-                                        shouldShowDescriptionOnTop
-                                        numberOfLinesTitle={2}
-                                        rightLabel={isTagRequired ? translate('common.required') : ''}
-                                        onPress={() => {
-                                            Navigation.navigate(
-                                                createDynamicRoute(
-                                                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
-                                                        CONST.IOU.ACTION.EDIT,
-                                                        CONST.IOU.TYPE.SPLIT_EXPENSE,
-                                                        index,
-                                                        CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                                                        reportID,
+                                        isHighlighted={!tagForDisplay && !prevShouldShow}
+                                    >
+                                        <MenuItemField
+                                            sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
+                                            name={name}
+                                            value={tagForDisplay}
+                                            numberOfLinesValue={2}
+                                            onPress={() => {
+                                                Navigation.navigate(
+                                                    createDynamicRoute(
+                                                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
+                                                            CONST.IOU.ACTION.EDIT,
+                                                            CONST.IOU.TYPE.SPLIT_EXPENSE,
+                                                            index,
+                                                            CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                                                            reportID,
+                                                        ),
                                                     ),
-                                                ),
-                                            );
-                                        }}
-                                        style={[styles.moneyRequestMenuItem]}
-                                        titleStyle={styles.flex1}
-                                    />
+                                                );
+                                            }}
+                                        >
+                                            {isTagRequired && !tagForDisplay && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+                                        </MenuItemField>
+                                    </MenuItem.Highlight>
                                 );
                             })}
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_DATE_FIELD}
                             key={translate('common.date')}
                             name={translate('common.date')}
                             value={splitExpenseDraftTransactionDetails?.created}
@@ -568,6 +598,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                         />
                         {shouldShowTax && (
                             <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAX_FIELD}
                                 key={translate('common.tax')}
                                 name={taxRatesDescription ?? translate('common.tax')}
                                 value={taxRateTitle}

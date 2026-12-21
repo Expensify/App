@@ -35,7 +35,7 @@ let mockValuesByFilter: Record<string, Partial<SearchAdvancedFiltersForm> | unde
 let mockOnHoverIn: ((filterKey: string) => void) | undefined;
 let mockOnFocus: ((filterKey: string) => void) | undefined;
 let mockOnPointerMove: ((event: {clientX: number; clientY: number}) => void) | undefined;
-let mockOnPointerLeave: ((event: {clientX: number}) => void) | undefined;
+let mockOnPointerLeave: ((event: {nativeEvent: {clientX: number}}) => void) | undefined;
 let mockSelectedFilter: string | undefined;
 let mockOnSearchValueChange: ((searchValue: string) => void) | undefined;
 
@@ -52,7 +52,7 @@ jest.mock('@components/Search/FilterComponents/AdvancedFilters/FilterList', () =
         onHoverIn: (filterKey: string) => void;
         onFocus: (filterKey: string) => void;
         onPointerMove: (event: {clientX: number; clientY: number}) => void;
-        onPointerLeave: (event: {clientX: number}) => void;
+        onPointerLeave: (event: {nativeEvent: {clientX: number}}) => void;
         selectedFilter: string;
         onSearchValueChange: (searchValue: string) => void;
         headerContent: ReactNode;
@@ -120,7 +120,7 @@ jest.mock('@hooks/useOnyx', () => ({
 // The popover exists on web only, and jest-expo's resolver prefers the native variant, which renders nothing.
 const SearchAdvancedFiltersPopup = require<{
     default: React.ComponentType<{queryJSON: SearchQueryJSON | undefined}>;
-}>('../../../src/components/Search/FilterDropdowns/SearchAdvancedFiltersPopup/index.tsx').default;
+}>('../../../src/components/Search/FilterDropdowns/SearchAdvancedFiltersPopup/index.web.tsx').default;
 
 /** Renders the popup again, which carries a reassigned form into it while the shown filter stays put. */
 let rerenderPopup: () => void;
@@ -153,7 +153,7 @@ function movePointer(clientX: number, clientY: number) {
 /** Takes the cursor off the filter list at a point, which is to the right of the rows unless a test says otherwise. */
 function leaveList(clientX = Number.MAX_SAFE_INTEGER) {
     act(() => {
-        mockOnPointerLeave?.({clientX});
+        mockOnPointerLeave?.({nativeEvent: {clientX}});
     });
 }
 

@@ -1,9 +1,9 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithFeedback} from '@components/Pressable';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {ListItemProps} from '@components/SelectionList/ListItem/types';
 import type {ListItem} from '@components/SelectionList/types';
 import TransactionItemRow from '@components/TransactionItemRow';
+import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
@@ -24,12 +24,13 @@ import type {View} from 'react-native';
 
 import React, {useRef} from 'react';
 
-type UnreportedExpenseListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
+type UnreportedExpenseListItemProps<TItem extends ListItem & TransactionWithOptionalSearchFields> = ListItemProps<TItem> & {
     readOnly?: boolean;
     violations?: Record<string, TransactionViolation[]>;
+    policyID: string;
 };
 
-function UnreportedExpenseListItem<TItem extends ListItem>({
+function UnreportedExpenseListItem<TItem extends ListItem & TransactionWithOptionalSearchFields>({
     item,
     isFocused,
     showTooltip,
@@ -39,21 +40,21 @@ function UnreportedExpenseListItem<TItem extends ListItem>({
     shouldSyncFocus,
     onSelectRow,
     violations,
+    policyID,
 }: UnreportedExpenseListItemProps<TItem>) {
     const styles = useThemeStyles();
-    const transactionItem = item as unknown as TransactionListItemType;
     const isSelected = !!item.isSelected;
     const theme = useTheme();
 
     const pressableStyle = [styles.transactionListItemStyle, isSelected && styles.activeComponentBG];
 
-    const animatedHighlightStyle = useRowHighlightAnimation({shouldHighlight: item?.shouldAnimateInHighlight ?? false});
+    const animatedHighlightStyle = useRowHighlightAnimation({shouldHighlight: item?.shouldAnimateInHighlight ?? false, highlightKey: item?.keyForList});
     const StyleUtils = useStyleUtils();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
 
-    const transactionReportID = getNonEmptyStringOnyxID(transactionItem.reportID);
+    const transactionReportID = getNonEmptyStringOnyxID(item.reportID);
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionReportID}`);
-    const transactionPolicy = usePolicy(transactionReport?.policyID ?? transactionItem.policyID);
+    const transactionPolicy = usePolicy(policyID);
 
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
@@ -81,10 +82,10 @@ function UnreportedExpenseListItem<TItem extends ListItem>({
             >
                 {({hovered}) => (
                     <TransactionItemRow
-                        transactionItem={transactionItem}
+                        transactionItem={item}
                         report={transactionReport}
                         policy={transactionPolicy}
-                        violations={violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionItem.transactionID}`]}
+                        violations={violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${item.transactionID}`]}
                         shouldUseNarrowLayout
                         isSelected={isSelected}
                         shouldShowTooltip={showTooltip}
@@ -96,6 +97,7 @@ function UnreportedExpenseListItem<TItem extends ListItem>({
                         }}
                         isDisabled={isItemDisabled}
                         shouldShowCheckbox={!readOnly}
+                        checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.UNREPORTED_EXPENSE_LIST_ITEM_CHECKBOX}
                         style={styles.p3}
                         isHover={hovered}
                     />

@@ -1,39 +1,40 @@
-import createDownloadLink from '@libs/fileDownload/createDownloadLink';
+import createDownloadLink from '@libs/fileDownload/createDownloadLink.web';
 
+import type * as CopyInsightsChartImageModule from '@pages/Insights/copyInsightsChartImage/index.web';
 import exportInsightsDashboardNative from '@pages/Insights/exportInsightsDashboard/index.native';
 import type ExportInsightsDashboard from '@pages/Insights/exportInsightsDashboard/types';
-import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
+import type {InsightsCaptureRef, InsightsChartImageSource} from '@pages/Insights/exportInsightsDashboard/types';
 
 import type {Options} from 'modern-screenshot';
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
-import {Skia} from '@shopify/react-native-skia';
 import {domToCanvas} from 'modern-screenshot';
 import {PixelRatio, Platform} from 'react-native';
 import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
+import {Skia} from 'react-native-skia';
 import {captureRef, releaseCapture} from 'react-native-view-shot';
 
 import createMock from '../utils/createMock';
 
 const mockDrawImage = jest.fn();
-const mockDrawImageRect = jest.fn();
 const mockClear = jest.fn();
 const mockImageDispose = jest.fn();
 const mockSurfaceDispose = jest.fn();
 const mockPaintDispose = jest.fn();
 const mockEncode = jest.fn(() => 'png-base64');
 
-jest.mock('@libs/fileDownload/createDownloadLink', () => jest.fn());
+jest.mock('@libs/fileDownload/createDownloadLink.web', () => jest.fn());
 jest.mock('modern-screenshot', () => ({domToCanvas: jest.fn()}));
 jest.mock('react-native-view-shot', () => ({captureRef: jest.fn(), releaseCapture: jest.fn()}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
 jest.mock('react-native-fs', () => ({CachesDirectoryPath: '/cache', writeFile: jest.fn(), unlink: jest.fn()}));
-jest.mock('@shopify/react-native-skia', () => ({
+jest.mock('react-native-skia', () => ({
     Skia: {
         Surface: {
             MakeOffscreen: jest.fn(() => ({
-                getCanvas: () => ({clear: mockClear, drawImage: mockDrawImage, drawImageRect: mockDrawImageRect}),
+                getCanvas: () => ({clear: mockClear, drawImage: mockDrawImage}),
                 flush: jest.fn(),
                 makeImageSnapshot: () => ({encodeToBase64: mockEncode, dispose: mockImageDispose}),
                 dispose: mockSurfaceDispose,
@@ -43,14 +44,40 @@ jest.mock('@shopify/react-native-skia', () => ({
         Image: {MakeImageFromEncoded: jest.fn(() => ({dispose: mockImageDispose}))},
         Paint: () => ({dispose: mockPaintDispose}),
         Color: (color: string) => color,
-        XYWHRect: (x: number, y: number, width: number, height: number) => ({x, y, width, height}),
     },
 }));
 
 const fileName = 'Insights - Spend - This year - 2026-10-16.png';
 const backgroundColor = '#101010';
 const captureNode = jest.mocked<(node: Node, options?: Options) => Promise<HTMLCanvasElement>>(domToCanvas);
-const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.ts').default;
+const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.web.ts').default;
+const {default: copyInsightsChartImage} = jest.requireActual<typeof CopyInsightsChartImageModule>('@pages/Insights/copyInsightsChartImage/index.web.ts');
+
+type MockClipboardItems = Array<{data: Record<string, Promise<Blob>>}>;
+
+function mockImageClipboard(write: (items: MockClipboardItems) => Promise<void>) {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const clipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {write}});
+    Object.defineProperty(globalThis, 'ClipboardItem', {
+        configurable: true,
+        value: class ClipboardItem {
+            constructor(readonly data: Record<string, Promise<Blob>>) {}
+        },
+    });
+    return () => {
+        if (clipboard) {
+            Object.defineProperty(navigator, 'clipboard', clipboard);
+        } else {
+            Reflect.deleteProperty(navigator, 'clipboard');
+        }
+        if (clipboardItem) {
+            Object.defineProperty(globalThis, 'ClipboardItem', clipboardItem);
+        } else {
+            Reflect.deleteProperty(globalThis, 'ClipboardItem');
+        }
+    };
+}
 
 describe('exportInsightsDashboard on web', () => {
     const fillRect = jest.fn();
@@ -104,37 +131,9 @@ describe('exportInsightsDashboard on web', () => {
         expect(domToCanvas).toHaveBeenNthCalledWith(3, content, expect.objectContaining({scale: 2, backgroundColor}));
         expect(fillRect).toHaveBeenCalledWith(0, 0, 1000, 2708);
         expect(drawImage).toHaveBeenCalledWith(headerImage, 0, 0);
-        expect(drawImage).toHaveBeenCalledWith(controlsImage, 200, 168, 400, 60);
+        expect(drawImage).toHaveBeenCalledWith(controlsImage, 200, 168);
         expect(drawImage).toHaveBeenCalledWith(contentImage, 40, 268);
         expect(createDownloadLink).toHaveBeenCalledWith('blob:insights', fileName);
-    });
-
-    it.each([20, -200])('fits the full narrow controls row within the page when its left edge is %s', async (controlsLeft) => {
-        // Given a filter row wider than the page, before or after horizontal scrolling
-        const header = document.createElement('div');
-        const controls = document.createElement('div');
-        const content = document.createElement('div');
-        jest.spyOn(header, 'getBoundingClientRect').mockReturnValue(createMock<DOMRect>({left: 0}));
-        jest.spyOn(controls, 'getBoundingClientRect').mockReturnValue(createMock<DOMRect>({left: controlsLeft}));
-        jest.spyOn(content, 'getBoundingClientRect').mockReturnValue(createMock<DOMRect>({left: 20}));
-        const headerImage = document.createElement('canvas');
-        headerImage.width = 800;
-        headerImage.height = 128;
-        const controlsImage = document.createElement('canvas');
-        controlsImage.width = 1440;
-        controlsImage.height = 72;
-        const contentImage = document.createElement('canvas');
-        contentImage.width = 720;
-        contentImage.height = 2400;
-        captureNode.mockResolvedValueOnce(headerImage).mockResolvedValueOnce(controlsImage).mockResolvedValueOnce(contentImage);
-
-        // When the dashboard is exported at the page's width
-        await exportInsightsDashboard({headerRef: {current: header}, controlsRef: {current: controls}, contentRef: {current: content}, fileName, backgroundColor});
-
-        // Then every filter fits between the page margins without stretching or overlapping the content
-        expect(fillRect).toHaveBeenCalledWith(0, 0, 800, 2684);
-        expect(drawImage).toHaveBeenCalledWith(controlsImage, 40, 168, 720, 36);
-        expect(drawImage).toHaveBeenCalledWith(contentImage, 40, 244);
     });
 
     it('propagates a PNG encoding failure instead of downloading an empty file', async () => {
@@ -149,6 +148,69 @@ describe('exportInsightsDashboard on web', () => {
         // Then the caller can restore the button and show its retry error
         await expect(capture).rejects.toThrow('Could not encode Insights image');
         expect(createDownloadLink).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {cardType: 'chart', requiresCanvas: true},
+        {cardType: 'table', requiresCanvas: false},
+    ])('starts the clipboard write before capturing only the selected $cardType', async ({requiresCanvas}) => {
+        // Given a dashboard with multiple cards and a selected card waiting to render in light mode
+        const dashboard = document.body.appendChild(document.createElement('div'));
+        const chart = dashboard.appendChild(document.createElement('div'));
+        if (requiresCanvas) {
+            const plot = chart.appendChild(document.createElement('canvas'));
+            jest.spyOn(plot, 'toDataURL').mockReturnValue('data:image/png;base64,plot');
+        } else {
+            chart.appendChild(document.createElement('table'));
+        }
+        dashboard.appendChild(document.createElement('div'));
+        const captureReady = Promise.withResolvers<InsightsChartImageSource>();
+        const write = jest.fn(async ([item]: MockClipboardItems) => {
+            await expect(item.data['image/png']).resolves.toMatchObject({type: 'image/png'});
+        });
+        const restoreClipboard = mockImageClipboard(write);
+        captureNode.mockResolvedValueOnce(document.createElement('canvas'));
+
+        try {
+            // When the menu click requests a copy, the browser receives the write before any async capture work
+            const copy = copyInsightsChartImage(captureReady.promise);
+            expect(write).toHaveBeenCalledTimes(1);
+            expect(captureNode).not.toHaveBeenCalled();
+            captureReady.resolve({element: chart, backgroundColor, requiresCanvas});
+            await copy;
+
+            // Then only the selected card is rendered into the clipboard PNG
+            expect(captureNode).toHaveBeenCalledTimes(1);
+            expect(captureNode).toHaveBeenCalledWith(chart, expect.objectContaining({scale: 2, backgroundColor}));
+            expect(createDownloadLink).not.toHaveBeenCalled();
+        } finally {
+            dashboard.remove();
+            restoreClipboard();
+        }
+    });
+
+    it('handles a failed capture while the browser is still checking clipboard permission', async () => {
+        // Given a browser that waits for permission before reading the clipboard item
+        const permissionCheck = Promise.withResolvers<void>();
+        const restoreClipboard = mockImageClipboard(async ([item]) => {
+            await permissionCheck.promise;
+            await item.data['image/png'];
+        });
+        const captureReady = Promise.withResolvers<InsightsChartImageSource>();
+        try {
+            // When the chart fails before the browser reads the image
+            const copy = copyInsightsChartImage(captureReady.promise);
+            captureReady.reject(new Error('Chart did not render'));
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 0);
+            });
+            permissionCheck.resolve();
+
+            // Then the failure reaches the caller without an unhandled rejection
+            await expect(copy).rejects.toThrow('Chart did not render');
+        } finally {
+            restoreClipboard();
+        }
     });
 
     it('copies WebGL buffers after redraw and preserves each canvas CSS size in the clone', async () => {
@@ -203,7 +265,7 @@ describe('exportInsightsDashboard on web', () => {
 
 describe('exportInsightsDashboard on native', () => {
     function makeRef(height: number, x = 0, width = 400): InsightsCaptureRef {
-        return {current: createMock<View>({measureInWindow: (callback) => callback(x, 0, width, height)})};
+        return {current: createMock<ComponentRef<typeof View>>({measureInWindow: (callback) => callback(x, 0, width, height)})};
     }
 
     beforeEach(() => {
@@ -243,8 +305,8 @@ describe('exportInsightsDashboard on native', () => {
         );
         expect(Skia.Surface.MakeOffscreen).toHaveBeenCalledWith(1000, 2708);
         expect(mockClear).toHaveBeenCalledWith(backgroundColor);
-        expect(mockDrawImageRect).toHaveBeenCalledWith(expect.anything(), {x: 0, y: 0, width: 560, height: 60}, {x: 200, y: 168, width: 560, height: 60}, expect.anything());
-        expect(mockDrawImage).toHaveBeenNthCalledWith(2, expect.anything(), 40, 268, expect.anything());
+        expect(mockDrawImage).toHaveBeenNthCalledWith(2, expect.anything(), 200, 168, expect.anything());
+        expect(mockDrawImage).toHaveBeenNthCalledWith(3, expect.anything(), 40, 268, expect.anything());
         expect(RNFS.writeFile).toHaveBeenCalledWith(`/cache/${fileName}`, 'png-base64', 'base64');
         expect(Share.open).toHaveBeenCalledWith({url: `file:///cache/${fileName}`, type: 'image/png', failOnCancel: false});
         expect(RNFS.unlink).toHaveBeenCalledWith(`/cache/${fileName}`);
@@ -253,21 +315,6 @@ describe('exportInsightsDashboard on native', () => {
         expect(releaseCapture).toHaveBeenNthCalledWith(2, `${prefix}/controls.png`);
         expect(releaseCapture).toHaveBeenNthCalledWith(3, `${prefix}/content.png`);
         expect(mockSurfaceDispose).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([20, -200])('fits the full narrow controls row within the page when its left edge is %s', async (controlsLeft) => {
-        // Given a filter row wider than the page, before or after horizontal scrolling
-        const headerRef = makeRef(64, 0, 400);
-        const controlsRef = makeRef(36, controlsLeft, 720);
-        const contentRef = makeRef(1200, 20, 360);
-
-        // When the dashboard is exported at the page's width
-        await exportInsightsDashboardNative({headerRef, controlsRef, contentRef, fileName, backgroundColor});
-
-        // Then the full row is scaled into the margins and the content starts below its fitted height
-        expect(Skia.Surface.MakeOffscreen).toHaveBeenCalledWith(800, 2684);
-        expect(mockDrawImageRect).toHaveBeenCalledWith(expect.anything(), {x: 0, y: 0, width: 1440, height: 72}, {x: 40, y: 168, width: 720, height: 36}, expect.anything());
-        expect(mockDrawImage).toHaveBeenNthCalledWith(2, expect.anything(), 40, 244, expect.anything());
     });
 
     it('releases a partial capture when the next section fails', async () => {

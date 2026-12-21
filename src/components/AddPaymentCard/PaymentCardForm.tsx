@@ -22,7 +22,6 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/AddPaymentCardForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ReactNode} from 'react';
 import type {ValueOf} from 'type-fest';
@@ -128,7 +127,7 @@ function PaymentCardForm({
     headerContent,
 }: PaymentCardFormProps) {
     const styles = useThemeStyles();
-    const [data, metadata] = useOnyx(ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM);
+    const [data] = useOnyx(ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM);
     const preferredCurrency = usePreferredCurrency();
     const {isBetaEnabled} = usePermissions();
     // EUR is only a selectable billing currency behind CONST.BETAS.EUR_BILLING; without it, default to a currency the
@@ -253,7 +252,7 @@ function PaymentCardForm({
         setCardNumber(validCardNumber);
     };
 
-    if (!shouldShowPaymentCardForm || isLoadingOnyxValue(metadata) || !hasClearedDraftCurrency) {
+    if (!shouldShowPaymentCardForm || !hasClearedDraftCurrency) {
         return null;
     }
 
@@ -360,6 +359,7 @@ function PaymentCardForm({
                         <InputWrapper
                             InputComponent={StateSelector}
                             inputID={INPUT_IDS.ADDRESS_STATE}
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                         />
                     </View>
                 )}

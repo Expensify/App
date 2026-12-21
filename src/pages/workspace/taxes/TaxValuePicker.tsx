@@ -8,13 +8,12 @@ import usePrevious from '@hooks/usePrevious';
 import {getTaxValueWithPercentage} from '@libs/actions/TaxRate';
 import Navigation from '@libs/Navigation/Navigation';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
@@ -35,7 +34,7 @@ type TaxValuePickerProps = {
     /** Callback to call when the input changes. */
     onInputChange?: (value: string | undefined) => void;
 
-    onPress?: (event: GestureResponderEvent | KeyboardEvent) => void;
+    onPress?: (event: PressEvent) => void;
 };
 
 function TaxValuePicker({policyID, value, errorText, rightLabel, onInputChange, onPress}: TaxValuePickerProps) {
@@ -50,13 +49,16 @@ function TaxValuePicker({policyID, value, errorText, rightLabel, onInputChange, 
         onInputChange?.(value);
     }, [previousValue, value, onInputChange]);
 
-    const handlePress = (event: GestureResponderEvent | KeyboardEvent) => {
+    const handlePress = (event: PressEvent) => {
         onPress?.(event);
         Navigation.navigate(ROUTES.WORKSPACE_TAX_CREATE_VALUE.getRoute(policyID));
     };
 
     return (
-        <MenuItem.Root onPress={callFunctionIfActionIsAllowed(handlePress, false, session)}>
+        <MenuItem.Root
+            onPress={callIfAuthenticated(handlePress, session)}
+            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAXES.CREATE_VALUE}
+        >
             <MenuItemField.Row
                 name={translate('workspace.taxes.value')}
                 value={value ? getTaxValueWithPercentage(value) : ''}

@@ -81,6 +81,7 @@ function RulesAgentsTab({policyID, canWriteRules, showReadOnlyModal, headerCompo
                             {
                                 buttonText: translate('workspace.rules.agentRulesEmptyState.cta'),
                                 buttonAction: handleAddAgentRule,
+                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENTS_EMPTY_STATE_ADD_RULE,
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                                 icon: icons.Plus,
                                 isDisabled: !canWriteRules,
@@ -117,6 +118,7 @@ function RulesAgentsTab({policyID, canWriteRules, showReadOnlyModal, headerCompo
                     <View style={[styles.mt2, styles.mbn3, !canWriteRules && styles.buttonOpacityDisabled]}>
                         <MenuItemSectionRoot
                             onPress={handleAddAgentRule}
+                            linkRoute={canWriteRules ? ROUTES.RULES_AGENT_NEW.getRoute(policyID) : undefined}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.ADD_AGENT_RULE}
                         >
                             <MenuItem.Row>

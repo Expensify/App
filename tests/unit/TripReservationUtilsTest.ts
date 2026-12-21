@@ -1,9 +1,20 @@
 /* cspell:disable */
 import DateUtils from '@libs/DateUtils';
-import {formatTransitLocationLabel, getAirReservations, getPNRReservationDataFromTripReport, getReservationsFromTripReport, isPnrCancelled} from '@libs/TripReservationUtils';
+import {
+    formatTransitLocationLabel,
+    getAirReservations,
+    getBookingDescription,
+    getPNRReservationDataFromTripReport,
+    getReservationDetailsFromSequence,
+    getReservationsFromTripReport,
+    isPnrCancelled,
+} from '@libs/TripReservationUtils';
+import type {ReservationData} from '@libs/TripReservationUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {ReportNameValuePairs} from '@src/types/onyx';
+import type {Reservation} from '@src/types/onyx/Transaction';
 import type {HotelPnr, Pnr, RailPnr, TripData} from '@src/types/onyx/TripData';
 
 import cloneDeep from 'lodash/cloneDeep';
@@ -11,6 +22,7 @@ import unset from 'lodash/unset';
 
 import {airReservationPnrData, airReservationTravelers} from '../data/TripAirReservationData';
 import {createRandomReport} from '../utils/collections/reports';
+import {translateLocal} from '../utils/TestHelper';
 
 const basicTripData: TripData = {
     pnrs: [],
@@ -2309,6 +2321,36 @@ describe('TripReservationUtils', () => {
             expect(result.at(1)?.reservation.legId).toBe(1);
         });
 
+        it('should build the flights from the booked legs when the booking is not ticketed yet', () => {
+            // Given a flight waiting for approval, which Spotnana books without tickets
+            const pnr = cloneDeep(airReservationPnrData);
+            for (const traveler of asDefined(pnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+
+            // When the reservations are extracted for a booking that waits for approval
+            const result = getAirReservations(pnr, airReservationTravelers, true);
+
+            // Then each leg still gets its flight, the same as once the booking is ticketed
+            expect(result).toEqual(getAirReservations(airReservationPnrData, airReservationTravelers));
+        });
+
+        it('should not build flights from the legs when the booking without tickets is not waiting for approval', () => {
+            // Given a flight with no tickets that isn't waiting for approval, like one whose payment was declined
+            const pnr = cloneDeep(airReservationPnrData);
+            for (const traveler of asDefined(pnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+
+            // When the reservations are extracted
+            const result = getAirReservations(pnr, airReservationTravelers);
+
+            // Then it gets no flight card, since it will never be ticketed
+            expect(result).toHaveLength(0);
+        });
+
         it('should correctly extract the seat number from the seats array', () => {
             const result = getAirReservations(airReservationPnrData, airReservationTravelers);
 
@@ -2476,6 +2518,38 @@ describe('TripReservationUtils', () => {
             const reportNameValuePairs: ReportNameValuePairs = {};
             const result = getReservationsFromTripReport(report, reportNameValuePairs, []);
             expect(result).toEqual([]);
+        });
+
+        it.each([
+            {case: 'travel approval is on and the flight waits for approval', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 1},
+            {case: 'travel approval is on and the flight was just approved', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, flightCount: 1},
+            {case: 'travel approval is on and the flight was rejected', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED, flightCount: 1},
+            {case: 'travel approval is on and the flight never went through approval', isTravelApprovalEnabled: true, status: undefined, flightCount: 0},
+            {case: 'travel approval is off', isTravelApprovalEnabled: false, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 0},
+        ])('should list a flight without tickets when $case', ({isTravelApprovalEnabled, status, flightCount}) => {
+            // Given a direct flight that has no tickets yet
+            const flightPnr = cloneDeep(airPnrDirect);
+            for (const traveler of asDefined(flightPnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+            const report = createRandomReport(1, undefined);
+            const reportNameValuePairs: ReportNameValuePairs = {
+                tripData: {
+                    tripID: 'trip123',
+                    payload: {...basicTripData, pnrs: [flightPnr]},
+                    bookingApprovalState: status
+                        ? {[flightPnr.pnrId]: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT, approvalID: 'approval', approverAccountIDs: [1]}}
+                        : undefined,
+                },
+            };
+
+            // When the trip's reservations are read
+            const result = getReservationsFromTripReport(report, reportNameValuePairs, [], isTravelApprovalEnabled);
+
+            // Then with the beta on, a flight that went through approval is built from its legs, so its card stays while the decision is pending and until it's ticketed,
+            // while a flight with no approval, like one whose payment was declined, stays hidden
+            expect(result).toHaveLength(flightCount);
         });
 
         it('should return reservations from tripPayload', () => {
@@ -2832,6 +2906,29 @@ describe('TripReservationUtils', () => {
 
             // Then the last known flight remains available without changing its details
             expect(result).toEqual(getReservationsFromTripReport(report, {tripData: {tripID: 'trip123', payload: {...basicTripData, pnrs: [airPnrDirect]}}}));
+        });
+    });
+
+    describe('getBookingDescription', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        const toReservationData = (reservations: ReturnType<typeof getAirReservations>): ReservationData[] =>
+            reservations.map(({reservation, reservationIndex}, sequenceIndex) => ({reservation, transactionID: '0', reportID: undefined, reservationIndex, sequenceIndex}));
+
+        it('labels a flight that flies back to where it started as a round trip, counting the booking once', () => {
+            // Given a booking flying DEN → SFO and back
+            const reservations = toReservationData(getAirReservations(airReservationPnrData, airReservationTravelers));
+
+            // When the card describes it, Then it's one round trip rather than two trips
+            expect(getBookingDescription(translateLocal, reservations)).toBe('Round trip');
+        });
+
+        it('labels a single-leg flight as one way', () => {
+            // Given a booking with only the outbound leg
+            const reservations = toReservationData(getAirReservations(airReservationPnrData, airReservationTravelers)).filter(({reservation}) => reservation.legId === 0);
+
+            // When the card describes it, Then it's one way
+            expect(getBookingDescription(translateLocal, reservations)).toBe('One way');
         });
     });
 
@@ -3313,6 +3410,116 @@ describe('TripReservationUtils', () => {
                 },
             };
             expect(isPnrCancelled(cancelledOneWayRail)).toBe(true);
+        });
+    });
+
+    describe('getReservationDetailsFromSequence', () => {
+        // Icons don't affect the layover logic under test, so each one is a placeholder image source.
+        const icons: Parameters<typeof getReservationDetailsFromSequence>[0] = {
+            Plane: 1,
+            PlaneCircleSlash: 1,
+            Bed: 1,
+            BedCircleSlash: 1,
+            CarWithKey: 1,
+            CarCircleSlash: 1,
+            Train: 1,
+            TrainCircleSlash: 1,
+            Luggage: 1,
+        };
+
+        const buildFlight = (reservationID: string, legId: number, startDate: string, endDate: string): Reservation => ({
+            type: CONST.RESERVATION_TYPE.FLIGHT,
+            reservationID,
+            legId,
+            start: {date: startDate},
+            end: {date: endDate},
+        });
+
+        // Mirrors a round trip with a hotel stay in between: outbound flight, hotel, then a direct return flight.
+        const outboundFlight = buildFlight('2333585128', 0, '2026-11-17T14:10:00', '2026-11-17T17:25:00');
+        const hotel: Reservation = {
+            type: CONST.RESERVATION_TYPE.HOTEL,
+            reservationID: '5453124981',
+            start: {date: '2026-11-17T15:00:00'},
+            end: {date: '2026-11-20T12:00:00'},
+        };
+        const returnFlight = buildFlight('2333585128', 1, '2026-11-20T18:10:00', '2026-11-20T19:55:00');
+
+        const toReservationData = (reservations: Reservation[]): ReservationData[] =>
+            reservations.map((reservation, index) => ({
+                reservation,
+                transactionID: '1',
+                reportID: '1',
+                reservationIndex: index,
+                sequenceIndex: index,
+            }));
+
+        it('does not treat a hotel stay before a flight as a layover', () => {
+            // Given a round trip where the reservation right before the return flight is a hotel stay, not a flight
+            const tripReservations = toReservationData([outboundFlight, hotel, returnFlight]);
+
+            // When the details of the return flight are computed
+            const {reservation, previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 2);
+
+            // Then no layover is shown, because a hotel stay is not a connecting flight
+            expect(reservation).toBe(returnFlight);
+            expect(previousConnectingFlight).toBeUndefined();
+        });
+
+        it('does not treat the flight from a previous leg as a layover', () => {
+            // Given the outbound (leg 0) and return (leg 1) flights of the same booking placed next to each other
+            const tripReservations = toReservationData([outboundFlight, returnFlight]);
+
+            // When the details of the return flight are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 1);
+
+            // Then no layover is shown, because the time between two legs is a stay at the destination, not a connection
+            expect(previousConnectingFlight).toBeUndefined();
+        });
+
+        it('does not treat a flight from a different PNR with the same leg index as a layover', () => {
+            // Given a flight from another booking that shares leg index 0 and departs just before the outbound flight
+            const otherBookingFlight = buildFlight('9999999999', 0, '2026-11-17T08:00:00', '2026-11-17T10:00:00');
+            const tripReservations = toReservationData([otherBookingFlight, outboundFlight]);
+
+            // When the details of the outbound flight are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 1);
+
+            // Then no layover is shown, because flights from separate bookings are not connections of the same leg
+            expect(previousConnectingFlight).toBeUndefined();
+        });
+
+        it('returns the previous flight when it is a connection in the same leg', () => {
+            // Given two segments of the same booking and the same leg, with a two-hour gap between them
+            const firstSegment = buildFlight('2333585128', 0, '2026-11-17T08:00:00', '2026-11-17T10:00:00');
+            const connectingSegment = buildFlight('2333585128', 0, '2026-11-17T12:00:00', '2026-11-17T14:00:00');
+            const tripReservations = toReservationData([firstSegment, connectingSegment]);
+
+            // When the details of the second segment are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 1);
+
+            // Then the first segment is returned so the layover between them can be shown
+            expect(previousConnectingFlight).toBe(firstSegment);
+        });
+
+        it('returns the closest earlier flight of the same leg when other reservations sit in between', () => {
+            // Given three segments of the same leg, with an overnight hotel between the second and third segments
+            const firstSegment = buildFlight('2333585128', 0, '2026-11-17T08:00:00', '2026-11-17T10:00:00');
+            const secondSegment = buildFlight('2333585128', 0, '2026-11-17T12:00:00', '2026-11-17T20:00:00');
+            const overnightHotel: Reservation = {
+                type: CONST.RESERVATION_TYPE.HOTEL,
+                reservationID: '5453124981',
+                start: {date: '2026-11-17T21:00:00'},
+                end: {date: '2026-11-18T06:00:00'},
+            };
+            const thirdSegment = buildFlight('2333585128', 0, '2026-11-18T09:00:00', '2026-11-18T11:00:00');
+            const tripReservations = toReservationData([firstSegment, secondSegment, overnightHotel, thirdSegment]);
+
+            // When the details of the third segment are computed
+            const {previousConnectingFlight} = getReservationDetailsFromSequence(icons, tripReservations, 3);
+
+            // Then the second segment is returned, because it is the closest earlier flight in the same leg, even with the hotel in between
+            expect(previousConnectingFlight).toBe(secondSegment);
         });
     });
 });

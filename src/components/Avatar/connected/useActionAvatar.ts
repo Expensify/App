@@ -3,14 +3,13 @@
  */
 import getAvatarLayout from '@components/Avatar/layouts/getAvatarLayout';
 import type {AvatarIcon} from '@components/Avatar/types';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
-import useReportPreviewSenderID from '@components/ReportActionAvatars/useReportPreviewSenderID';
 
 import useDefaultAvatars from '@hooks/useDefaultAvatars';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import useReportActionPersonalDetails from '@hooks/useReportActionPersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
 import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -134,17 +133,13 @@ type UseActionAvatarParams = {
 
 /**
  * Resolves a report action's avatar and the details its header shows, once, for both.
- * IOU and invoice report previews come from their report's avatar hooks. Every other action follows the rules of `useReportActionAvatars`,
+ * IOU and invoice report previews come from their report's avatar hooks. Every other action is resolved here,
  * subscribing only to what its kind of action reads.
  */
 function useActionAvatar({action: passedAction, report, shouldUseRealActor}: UseActionAvatarParams): ActionAvatarData {
     const defaultAvatars = useDefaultAvatars();
     const {formatPhoneNumber, translate} = useLocalize();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const livePersonalDetails = usePersonalDetails();
-    const [personalDetailsFromSnapshot] = useAllPersonalDetails();
-    // On Search, the snapshot can hold an account missing from the live list. Fall back to the live list while the snapshot loads.
-    const personalDetails = personalDetailsFromSnapshot ?? livePersonalDetails;
 
     const isReportAChatReport = report?.type === CONST.REPORT.TYPE.CHAT && report?.chatType !== CONST.REPORT.CHAT_TYPE.TRIP_ROOM;
     const [reportChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`, {selector: getStableReportSelector});
@@ -176,8 +171,6 @@ function useActionAvatar({action: passedAction, report, shouldUseRealActor}: Use
     });
     const reportPreviewSenderID = isIOUReportPreview ? iouReportIcons.senderAccountID : senderAccountIDFromLookup;
 
-    const delegateAccountIDFromAction = getDelegateAccountIDFromReportAction(action);
-    const delegatePersonalDetails = delegateAccountIDFromAction ? personalDetails?.[delegateAccountIDFromAction] : undefined;
     const [isInvoiceLinkedToBill = false] = useOnyx(
         `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isOtherAction && isInvoiceReport(iouReport) ? iouReport?.reportID : undefined)}`,
         {selector: isLinkedToBillSelector},
@@ -186,15 +179,22 @@ function useActionAvatar({action: passedAction, report, shouldUseRealActor}: Use
     const [billProcessorAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isBillPayHistory ? iouReport?.reportID : undefined)}`, {
         selector: getBillProcessorAccountIDSelector,
     });
+    const [personalDetails] = useReportActionPersonalDetails({action, chatReport, iouReport, reportChatReport, billProcessorAccountID, reportPreviewSenderID});
+    const delegateAccountIDFromAction = getDelegateAccountIDFromReportAction(action);
+    const delegatePersonalDetails = delegateAccountIDFromAction ? personalDetails?.[delegateAccountIDFromAction] : undefined;
     const actorAccountID = getReportActionActorAccountID(action, iouReport, chatReport, delegatePersonalDetails, shouldUseRealActor, {
         isInvoiceLinkedToBill,
         processorAccountID: billProcessorAccountID,
     });
     const accountID = reportPreviewSenderID || (actorAccountID ?? CONST.DEFAULT_NUMBER_ID);
     const actorPersonalDetails = personalDetails?.[accountID] ?? undefined;
-    const {avatar, fallbackIcon, login} = personalDetails?.[delegatePersonalDetails ? delegatePersonalDetails.accountID : accountID] ?? {};
+    const {avatar, fallbackIcon} = personalDetails?.[delegatePersonalDetails ? delegatePersonalDetails.accountID : accountID] ?? {};
     const defaultDisplayName = getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation: translate('common.hidden')}) ?? '';
-    const personActorHint = String(login || defaultDisplayName).replaceAll(CONST.REGEX.MERGED_ACCOUNT_PREFIX, '');
+    // Screen readers speak the pictured person's name, which is the copilot's when one acted.
+    const hintDisplayName = delegatePersonalDetails
+        ? getDisplayNameForParticipant({accountID: delegatePersonalDetails.accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation: translate('common.hidden')})
+        : defaultDisplayName;
+    const personActorHint = hintDisplayName.replaceAll(CONST.REGEX.MERGED_ACCOUNT_PREFIX, '');
 
     // An action's child report can sit on another workspace, e.g. a report preview moved there, so its icons follow the policyID that report now has.
     const [actionChildReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(isOtherAction ? action?.childReportID : undefined)}`, {
@@ -275,16 +275,14 @@ function useActionAvatar({action: passedAction, report, shouldUseRealActor}: Use
             actedForAccountID: undefined,
             isWorkspaceActor: true,
             shouldDisplayAllActors: !reportPreviewSenderID,
-            // Without a workspace, the label names the person by login rather than reading out their account ID.
-            actorHint: workspaceAvatar.id ? String(workspaceAvatar.id).replaceAll(CONST.REGEX.MERGED_ACCOUNT_PREFIX, '') : personActorHint,
+            // Name the workspace rather than its policy ID, or the person when there is no workspace.
+            actorHint: workspaceAvatar.id && workspaceAvatar.name ? workspaceAvatar.name : personActorHint,
             reportPreviewSenderID,
             chatReportID,
             iouReportID,
         };
     }
 
-    // Every other action follows `useReportActionAvatars` with an action passed in. That hook still renders other surfaces until
-    // https://github.com/Expensify/App/issues/94591 deletes it, so a fix to these rules belongs in both places until then.
     const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(action);
     const isAInvoiceReport = isInvoiceReport(iouReport ?? null);
     // Actions inside an invoice report picture their actor, named by display name.
@@ -463,7 +461,7 @@ function useActionAvatar({action: passedAction, report, shouldUseRealActor}: Use
         actedForAccountID,
         isWorkspaceActor,
         shouldDisplayAllActors: displayAllActors,
-        actorHint: String(isWorkspaceActor && !!resolvedPrimaryAvatar.id ? resolvedPrimaryAvatar.id : login || defaultDisplayName).replaceAll(CONST.REGEX.MERGED_ACCOUNT_PREFIX, ''),
+        actorHint: isWorkspaceActor && resolvedPrimaryAvatar.name ? resolvedPrimaryAvatar.name : personActorHint,
         reportPreviewSenderID,
         chatReportID,
         iouReportID,

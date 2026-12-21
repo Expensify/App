@@ -1,94 +1,74 @@
-import ActivityIndicator from '@components/ActivityIndicator';
-import Button from '@components/Button';
 import ScrollView from '@components/ScrollView';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
-import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
-import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 
-import variables from '@styles/variables';
+import type {InsightsFilterControlsProps} from './insightsControls';
 
-import CONST from '@src/CONST';
-import viewRef from '@src/types/utils/viewRef';
-
-import React from 'react';
-import {View} from 'react-native';
-
+import InsightsCaptureControlsView from './InsightsCaptureControlsView';
 import InsightsCompareControl from './InsightsCompareControl';
+import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
 import InsightsDateControl from './InsightsDateControl';
+import InsightsExportButton from './InsightsExportButton';
 import InsightsGroupCurrencyControl from './InsightsGroupCurrencyControl';
 import InsightsWorkspaceControl from './InsightsWorkspaceControl';
 
-type InsightsPageControlsProps = {
-    /** Page-level filters every chart on the dashboard is narrowed by */
-    filters: InsightsFilters;
+type InsightsPageControlsProps = InsightsFilterControlsProps & {
+    /** Whether there is more than one workspace to pick from */
+    shouldShowWorkspaceControl: boolean;
 
-    /** Filters the dashboard starts from, which a control's Reset returns to */
-    defaultFilters: InsightsFilters;
-
-    onChange: (update: Partial<InsightsFilters>) => void;
     onExport: () => Promise<void>;
     isExportDisabled?: boolean;
     isExporting?: boolean;
     captureRef?: InsightsCaptureRef;
 };
 
-function InsightsPageControls({filters, defaultFilters, onChange, onExport, isExportDisabled = false, isExporting = false, captureRef}: InsightsPageControlsProps) {
+function InsightsPageControls({
+    filters,
+    defaultFilters,
+    onChange,
+    isPolicyAvailable,
+    shouldShowWorkspaceControl,
+    onExport,
+    isExportDisabled = false,
+    isExporting = false,
+    captureRef,
+}: InsightsPageControlsProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const {pageGutter} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Export']);
 
     const controls = (
         <>
             <InsightsDateControl
                 value={filters.date}
                 onChange={(date) => onChange({date})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
             <InsightsCompareControl
                 value={filters.compare}
+                defaultValue={defaultFilters.compare}
                 onChange={(compare) => onChange({compare})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
-            <InsightsWorkspaceControl
-                value={filters.policyIDs}
-                onChange={(policyIDs) => onChange({policyIDs})}
-            />
+            {shouldShowWorkspaceControl && (
+                <InsightsWorkspaceControl
+                    value={filters.policyIDs}
+                    onChange={(policyIDs) => onChange({policyIDs})}
+                    isPolicyAvailable={isPolicyAvailable}
+                    popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+                />
+            )}
             <InsightsGroupCurrencyControl
                 value={filters.groupCurrency}
                 defaultValue={defaultFilters.groupCurrency}
                 onChange={(groupCurrency) => onChange({groupCurrency})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
         </>
-    );
-
-    // Keep the label visible during export so the captured button does not become an empty loading state.
-    const exportButton = (
-        <Button
-            size={CONST.BUTTON_SIZE.SMALL}
-            onPress={onExport}
-            isDisabled={isExportDisabled || isExporting}
-            stayNormalOnDisable={isExporting}
-            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_EXPORT}
-            testID="InsightsExportButton"
-        >
-            {isExporting ? (
-                <ActivityIndicator
-                    size={variables.iconSizeSmall}
-                    color={theme.text}
-                />
-            ) : (
-                <Button.Icon src={icons.Export} />
-            )}
-            <Button.Text style={styles.textMicroBold}>{translate('common.export')}</Button.Text>
-        </Button>
     );
 
     if (shouldUseNarrowLayout) {
@@ -100,29 +80,23 @@ function InsightsPageControls({filters, defaultFilters, onChange, onExport, isEx
                 style={[styles.flexGrow0, styles.flexShrink0, styles.pb5]}
                 contentContainerStyle={[styles.flexRow, styles.alignItemsCenter, styles.gap2, pageGutter]}
             >
-                <View
-                    ref={captureRef ? viewRef(captureRef) : undefined}
-                    collapsable={false}
-                    testID="InsightsCaptureControls"
-                    style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}
-                >
-                    {controls}
-                    {exportButton}
-                </View>
+                {controls}
             </ScrollView>
         );
     }
 
     return (
-        <View
-            ref={captureRef ? viewRef(captureRef) : undefined}
-            collapsable={false}
-            testID="InsightsCaptureControls"
-            style={[styles.flex1, styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.justifyContentEnd, styles.gap2]}
+        <InsightsCaptureControlsView
+            captureRef={captureRef}
+            style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter, styles.gap2]}
         >
             {controls}
-            {exportButton}
-        </View>
+            <InsightsExportButton
+                onExport={onExport}
+                isExportDisabled={isExportDisabled}
+                isExporting={isExporting}
+            />
+        </InsightsCaptureControlsView>
     );
 }
 

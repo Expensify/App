@@ -1,4 +1,3 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import type {FormOnyxValues} from '@components/Form/types';
 import AddressStep from '@components/SubStepForms/AddressStep';
 
@@ -6,17 +5,13 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccountStepFormSubmit';
 import type {SubPageProps} from '@hooks/useSubPage/types';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
-import {View} from 'react-native';
 
 const COMPANY_BUSINESS_INFO_KEY = INPUT_IDS.BUSINESS_INFO_STEP;
 
@@ -36,10 +31,8 @@ type AddressBusinessProps = SubPageProps & {
 
 function AddressBusiness({onNext, onMove, isEditing, onAddressSubmit}: AddressBusinessProps) {
     const {translate} = useLocalize();
-    const styles = useThemeStyles();
 
-    const [reimbursementAccount, reimbursementAccountResult] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
-    const isLoadingReimbursementAccount = isLoadingOnyxValue(reimbursementAccountResult);
+    const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
 
     const defaultValues = {
         street: reimbursementAccount?.achData?.addressStreet ?? '',
@@ -57,14 +50,6 @@ function AddressBusiness({onNext, onMove, isEditing, onAddressSubmit}: AddressBu
     const handleSubmit = onAddressSubmit ?? handleStepSubmit;
     const isSavingAddress = !!onAddressSubmit && (reimbursementAccount?.isLoading ?? false);
     const addressSaveError = onAddressSubmit ? getLatestErrorMessage(reimbursementAccount ?? {}) || undefined : undefined;
-
-    if (isLoadingReimbursementAccount) {
-        return (
-            <View style={[styles.flex1, styles.fullScreenLoading]}>
-                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-            </View>
-        );
-    }
 
     return (
         <AddressStep<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>

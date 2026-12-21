@@ -1,6 +1,13 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {ExpenseReportListItemType, SearchListItem, TransactionListItemType, TransactionWithdrawalIDGroupListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {
+    ExpenseReportListItemType,
+    SearchListItem,
+    TransactionListItemType,
+    TransactionWithdrawalIDGroupListItemType,
+    TripListItemType,
+} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType} from '@components/Search/types';
+import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
 import {textVariants} from '@styles/typography';
 import variables from '@styles/variables';
@@ -14,24 +21,29 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import type {MeasurableFont} from './measureTextWidth/types';
 
-import {getCompanyCardDescription} from './CardUtils';
+import {formatSearchFeedLabel, getCompanyCardDescription} from './CardUtils';
 import {getCategoryGLCode, getDecodedLeafCategoryName, isCategoryMissing} from './CategoryUtils';
 import getBase62ReportID from './getBase62ReportID';
+import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTextWidth';
 import {getTagGLCode, getVendorDisplayName} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {getPolicyName, getReportStatusTranslation} from './ReportUtils';
+import {isReportFieldColumn} from './SearchColumnsUtils';
 import {
+    getTransactionPolicyID,
     isTransactionCategoryGroupListItemType,
     isTransactionDayGroupListItemType,
     isTransactionListItemType,
     isTransactionMerchantGroupListItemType,
     isTransactionMonthGroupListItemType,
     isTransactionQuarterGroupListItemType,
+    isTransactionViolationGroupListItemType,
     isTransactionReportGroupListItemType,
     isTransactionTagGroupListItemType,
     isTransactionWeekGroupListItemType,
     isTransactionWithdrawalIDGroupListItemType,
     isTransactionYearGroupListItemType,
+    isTripListItemType,
 } from './SearchUIUtils';
 import {getDecodedTagName} from './TagUtils';
 import {getDescription, getExchangeRate, getMerchantName, getTagForDisplay, getTaxName, isDeletedTransaction, isPerDiemRequest, isTimeRequest} from './TransactionUtils';
@@ -49,12 +61,13 @@ type SearchColumnMeasurementContext = {
 
     /** Every policy's tag lists, so a transaction's tag GL code can be looked up by its policy. */
     policyTags?: OnyxCollection<PolicyTagLists>;
+
+    /** The policy unreported expenses fall back to, since they have no report policy of their own. */
+    fallbackPolicyID?: string;
 };
 
-/** The policy a transaction belongs to, which is where its category and tag GL codes are defined. */
-function getTransactionPolicyID(item: TransactionListItemType): string | undefined {
-    return [item.policyID, item.report?.policyID, item.policy?.id].find((policyID): policyID is string => !!policyID);
-}
+/** A transaction row, as the Search table and the report's expense table both render it. */
+type MeasurableTransaction = TransactionWithOptionalSearchFields & Partial<Pick<TransactionListItemType, 'report' | 'policy'>>;
 
 /** A run of text rendered in a Search table cell, described well enough to measure how wide it renders. */
 type SearchColumnContent = {
@@ -77,10 +90,6 @@ const EDITABLE_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAG,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.DATE,
-    CONST.SEARCH.TABLE_COLUMNS.SUBMITTED,
-    CONST.SEARCH.TABLE_COLUMNS.APPROVED,
-    CONST.SEARCH.TABLE_COLUMNS.POSTED,
-    CONST.SEARCH.TABLE_COLUMNS.EXPORTED,
 ]);
 
 /**
@@ -104,6 +113,7 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TITLE,
     CONST.SEARCH.TABLE_COLUMNS.REPORT_ID,
     CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID,
+    CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID,
     CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID,
     CONST.SEARCH.TABLE_COLUMNS.GROUP_BANK_ACCOUNT,
     CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_ID,
@@ -115,6 +125,7 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK,
     CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR,
     CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER,
+    CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION,
     CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID,
     CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID,
     CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS,
@@ -122,9 +133,17 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
     CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE,
     CONST.SEARCH.TABLE_COLUMNS.CARD,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
+    CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
+    CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
 ]);
+
+/** Whether a column is sized from its content. Report field columns hold free text too, but each is named after its field, so they can't be listed above. */
+function isDynamicallySizedSearchColumn(column: SearchColumnType): boolean {
+    return DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column) || isReportFieldColumn(column);
+}
 
 /**
  * Columns sized to fit their content exactly rather than sharing the row's spare space. Their content is a fixed-size
@@ -147,6 +166,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TITLE]: 'common.title',
     [CONST.SEARCH.TABLE_COLUMNS.REPORT_ID]: 'common.longReportID',
     [CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID]: 'common.reportID',
+    [CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID]: 'common.transactionID',
     [CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID]: 'common.withdrawalID',
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_BANK_ACCOUNT]: 'common.bankAccount',
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_ID]: 'common.withdrawalID',
@@ -158,6 +178,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK]: 'common.week',
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR]: 'common.year',
     [CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER]: 'common.quarter',
+    [CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION]: 'search.filters.groupBy.violation',
     [CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID]: 'workspace.common.customField1',
     [CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID]: 'workspace.common.customField2',
     [CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS]: 'common.internationalReimbursementIDs',
@@ -165,8 +186,11 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TAX_RATE]: 'iou.taxRate',
     [CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE]: 'common.exchangeRate',
     [CONST.SEARCH.TABLE_COLUMNS.CARD]: 'common.card',
+    [CONST.SEARCH.TABLE_COLUMNS.FEED]: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
     [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE]: 'common.categoryGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
+    [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',
+    [CONST.SEARCH.TABLE_COLUMNS.TRAVELER]: 'search.trip.traveler',
 };
 
 /**
@@ -194,6 +218,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
         case CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVER:
         case CONST.SEARCH.TABLE_COLUMNS.PAID_BY:
         case CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME:
+        case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return editableCellWidth + USER_INFO_CELL_AVATAR_WIDTH;
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             return editableCellWidth + variables.statusBadgeChromeWidth;
@@ -210,7 +235,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
  */
 function getTransactionColumnContentToMeasure(
     column: SearchColumnType,
-    item: TransactionListItemType,
+    item: MeasurableTransaction,
     translate: LocalizedTranslate,
     context: SearchColumnMeasurementContext = {},
 ): SearchColumnContent[] {
@@ -243,6 +268,8 @@ function getTransactionColumnContentToMeasure(
             return [{text: item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : item.reportID}];
         case CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID:
             return [{text: item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : getBase62ReportID(Number(item.reportID))}];
+        case CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID:
+            return [{text: item.transactionID}];
         case CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID:
             return [{text: item.withdrawalID}];
         case CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID:
@@ -256,15 +283,19 @@ function getTransactionColumnContentToMeasure(
             // width of the fallback it actually shows rather than at nothing.
             return [{text: getPolicyName({report: item.report, unavailableTranslation: translate('workspace.common.unavailable')})}];
         case CONST.SEARCH.TABLE_COLUMNS.TAX_RATE:
-            return [{text: isTimeRequest(item) || isPerDiemRequest(item) ? '' : (getTaxName(item.policy, item) ?? item.taxValue ?? '')}];
+            return [{text: isTimeRequest(item) || isPerDiemRequest(item) ? '' : (getTaxName(translate, item.policy, item) ?? item.taxValue ?? '')}];
         case CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE:
             return [{text: getExchangeRate(item, item.report?.currency ?? item.policy?.outputCurrency, true)}];
         case CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE:
-            return [{text: getCategoryGLCode(context.policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getTransactionPolicyID(item)}`], item.category)}];
+            return [
+                {text: getCategoryGLCode(context.policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getTransactionPolicyID(item, context.fallbackPolicyID)}`], item.category)},
+            ];
         case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
-            return [{text: getTagGLCode(context.policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getTransactionPolicyID(item)}`], item.tag)}];
+            return [{text: getTagGLCode(context.policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getTransactionPolicyID(item, context.fallbackPolicyID)}`], item.tag)}];
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
             return [{text: getCompanyCardDescription(translate, item.cardName, item.cardID, context.nonPersonalAndWorkspaceCards, item.feedCountry)}];
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
+            return [{text: formatSearchFeedLabel(translate, item.feedLabel, item.feedName)}];
         default:
             return [];
     }
@@ -277,6 +308,9 @@ function getTransactionColumnContentToMeasure(
  * title, and the formatted display names the row was built with for the people columns.
  */
 function getExpenseReportColumnContentToMeasure(column: SearchColumnType, item: ExpenseReportListItemType, translate: LocalizedTranslate): SearchColumnContent[] {
+    if (isReportFieldColumn(column)) {
+        return [{text: item.reportFieldValues?.[column] ?? undefined}];
+    }
     switch (column) {
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             // The status renders in a badge rather than the row's own text style, so it is measured in the badge's font.
@@ -309,6 +343,23 @@ function getExpenseReportColumnContentToMeasure(column: SearchColumnType, item: 
 }
 
 /**
+ * Returns the text a trip row renders for one column.
+ */
+function getTripColumnContentToMeasure(column: SearchColumnType, item: TripListItemType, translate: LocalizedTranslate): SearchColumnContent[] {
+    switch (column) {
+        case CONST.SEARCH.TABLE_COLUMNS.STATUS:
+            // The status renders in a badge rather than the row's own text style, so it is measured in the badge's font.
+            return [{text: item.status ? translate(`search.trip.status.${item.status}`) : '', font: {fontSize: textVariants.finePrint.fontSize}}];
+        case CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME:
+            return [{text: item.tripName}];
+        case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
+            return [{text: item.formattedTraveler}];
+        default:
+            return [];
+    }
+}
+
+/**
  * Returns the text a withdrawal-ID group row renders for one column, which is the Bank reconciliation table's row.
  */
 function getWithdrawalIDGroupColumnContentToMeasure(column: SearchColumnType, item: TransactionWithdrawalIDGroupListItemType): SearchColumnContent[] {
@@ -327,7 +378,7 @@ function getWithdrawalIDGroupColumnContentToMeasure(column: SearchColumnType, it
 
 /**
  * Returns the name a group row renders in the column it is grouped by, for the groupings whose row is nothing more than
- * that name: a category, a tag, a merchant, or a period.
+ * that name: a category, a tag, a merchant, a period, or a violation.
  *
  * Returns `null` for a row that isn't one of those, so the caller can go on looking rather than treat it as empty.
  */
@@ -367,6 +418,10 @@ function getGroupNameColumnContentToMeasure(column: SearchColumnType, item: Sear
         return column === CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER ? [{text: item.formattedQuarter}] : [];
     }
 
+    if (isTransactionViolationGroupListItemType(item)) {
+        return column === CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION ? [{text: item.formattedViolation}] : [];
+    }
+
     return null;
 }
 
@@ -377,6 +432,10 @@ function getGroupNameColumnContentToMeasure(column: SearchColumnType, item: Sear
  * `from` is the person who spent, while a report's is the person who submitted, and they are stored differently.
  */
 function getSearchColumnContentToMeasure(column: SearchColumnType, item: SearchListItem, translate: LocalizedTranslate, context: SearchColumnMeasurementContext = {}): SearchColumnContent[] {
+    if (isTripListItemType(item)) {
+        return getTripColumnContentToMeasure(column, item, translate);
+    }
+
     if (isTransactionListItemType(item)) {
         return getTransactionColumnContentToMeasure(column, item, translate, context);
     }
@@ -392,6 +451,25 @@ function getSearchColumnContentToMeasure(column: SearchColumnType, item: SearchL
     return getGroupNameColumnContentToMeasure(column, item, translate) ?? [];
 }
 
+/**
+ * How wide a heading's label renders, or `null` when the platform can't measure text. `labelGap` is the gap between the
+ * label's text and its sort arrow.
+ *
+ * Uses the bold weight and reserves the sort arrow even when unsorted, so sorting a column never changes the result.
+ */
+function measureSearchHeaderLabelWidth(text: string, labelGap: number): number | null {
+    const textWidth = measureMicroStrongTextWidth(text);
+    return textWidth === null ? null : textWidth + labelGap + variables.iconSizeExtraSmall;
+}
+
 export default getSearchColumnContentToMeasure;
-export {DYNAMICALLY_SIZED_SEARCH_COLUMNS, HUGGED_SEARCH_COLUMNS, SEARCH_COLUMN_HEADER_TRANSLATION_KEYS, getSearchColumnEditButtonReserve, getSearchColumnExtraWidth};
-export type {SearchColumnMeasurementContext};
+export {
+    getTransactionColumnContentToMeasure,
+    isDynamicallySizedSearchColumn,
+    HUGGED_SEARCH_COLUMNS,
+    SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
+    getSearchColumnEditButtonReserve,
+    getSearchColumnExtraWidth,
+    measureSearchHeaderLabelWidth,
+};
+export type {MeasurableTransaction, SearchColumnContent, SearchColumnMeasurementContext};

@@ -11,11 +11,12 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWaitForNavigation from '@hooks/useWaitForNavigation';
 
+import {updateManyPolicyConnectionConfigs} from '@libs/actions/connections';
 import {updateQuickbooksOnlineAutoCreateVendor, updateQuickbooksOnlineSyncPeople, updateQuickbooksOnlineSyncReimbursedReports} from '@libs/actions/connections/QuickbooksOnline';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, isQBOVendorMatchingActive, settingsPendingAction} from '@libs/PolicyUtils';
 
 import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -70,6 +71,7 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const AccordionMenuItems = [
         {
             key: 'qboBillPaymentAccount',
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.ADVANCED_ROW.BILL_PAYMENT_ACCOUNT,
             title: selectedQboAccountName,
             description: translate('workspace.qbo.advancedConfig.qboBillPaymentAccount', integrationName),
             onPress: waitForNavigate(() => Navigation.navigate(ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_ONLINE_ACCOUNT_SELECTOR.getRoute(policyID))),
@@ -79,6 +81,7 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
         },
         {
             key: 'qboInvoiceCollectionAccount',
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.ADVANCED_ROW.INVOICE_COLLECTION_ACCOUNT,
             title: selectedInvoiceCollectionAccountName,
             description: translate('workspace.qbo.advancedConfig.qboInvoiceCollectionAccount', integrationName),
             onPress: waitForNavigate(() => Navigation.navigate(ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_ONLINE_INVOICE_ACCOUNT_SELECTOR.getRoute(policyID))),
@@ -90,6 +93,7 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
             ? [
                   {
                       key: 'qboFxExpenseAccount',
+                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.ADVANCED_ROW.FX_EXPENSE_ACCOUNT,
                       title: selectedFxExpenseAccountName,
                       description: translate('workspace.qbo.advancedConfig.qboFxExpenseAccount', integrationName),
                       onPress: waitForNavigate(() => Navigation.navigate(ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_ONLINE_FX_EXPENSE_ACCOUNT_SELECTOR.getRoute(policyID))),
@@ -108,7 +112,10 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     key={item.key}
                     pendingAction={item.pendingAction}
                 >
-                    <MenuItemSectionRoot onPress={item.onPress}>
+                    <MenuItemSectionRoot
+                        onPress={item.onPress}
+                        sentryLabel={item.sentryLabel}
+                    >
                         <MenuItemField.Row
                             name={item.description}
                             value={item.title}
@@ -159,6 +166,31 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
             errors: getLatestErrorField(qboConfig, CONST.QUICKBOOKS_CONFIG.AUTO_CREATE_VENDOR),
             pendingAction: settingsPendingAction([CONST.QUICKBOOKS_CONFIG.AUTO_CREATE_VENDOR], qboConfig?.pendingFields),
         },
+        ...(isQBOVendorMatchingActive(policy)
+            ? [
+                  {
+                      title: translate('workspace.qbo.advancedConfig.createVendors', integrationName),
+                      subtitle: translate('workspace.qbo.advancedConfig.createVendorsDescription', integrationName),
+                      switchAccessibilityLabel: translate('workspace.qbo.advancedConfig.createVendorsDescription', integrationName),
+                      switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.CAN_CREATE_VENDORS_SWITCH,
+                      isActive: !!qboConfig?.canCreateVendors,
+                      onToggle: (isOn: boolean) => {
+                          if (!policyID) {
+                              return;
+                          }
+                          updateManyPolicyConnectionConfigs(
+                              policyID,
+                              CONST.POLICY.CONNECTIONS.NAME.QBO,
+                              {[CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS]: isOn},
+                              {[CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS]: !!qboConfig?.canCreateVendors},
+                          );
+                      },
+                      subscribedSetting: CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS,
+                      errors: getLatestErrorField(qboConfig, CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS),
+                      pendingAction: settingsPendingAction([CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS], qboConfig?.pendingFields),
+                  },
+              ]
+            : []),
         {
             title: translate('workspace.accounting.reimbursedReports'),
             subtitle: translate('workspace.qbo.advancedConfig.reimbursedReportsDescription', integrationName),
@@ -191,7 +223,10 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}
         >
             <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.QUICKBOOKS_CONFIG.AUTO_SYNC, CONST.QUICKBOOKS_CONFIG.ACCOUNTING_METHOD], qboConfig?.pendingFields)}>
-                <MenuItemSectionRoot onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_ONLINE_AUTO_SYNC.path))}>
+                <MenuItemSectionRoot
+                    onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_ONLINE_AUTO_SYNC.path))}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.AUTO_SYNC}
+                >
                     <MenuItemField.Row
                         name={translate('workspace.accounting.autoSync')}
                         value={qboConfig?.autoSync?.enabled ? translate('common.enabled') : translate('common.disabled')}

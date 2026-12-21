@@ -1,5 +1,5 @@
 ---
-title: Global Reimbursement - Add a Deposit Account
+title: Add a Non-U.S. Bank Account for Global Reimbursement
 description: Learn how to add a deposit account to receive global reimbursements.
 keywords: [New Expensify, global reimbursement, deposit account, non-US bank account, SWIFT code, BIC code, SWIFT BIC format error]
 internalScope: Audience is members receiving reimbursements. Covers adding a non-U.S. personal deposit account and the SWIFT/BIC format requirement. Does not cover U.S. bank accounts, business bank accounts, or workspace payment settings.
@@ -7,9 +7,15 @@ internalScope: Audience is members receiving reimbursements. Covers adding a non
 
 <div id="new-expensify" markdown="1">
 
-You can add a personal bank account to receive reimbursements in over **190 countries**. All personal accounts are managed under **Account > Wallet > Bank accounts**. The steps differ depending on whether you're connecting a **US** or **non-US** account.
+# Add a Non-U.S. Bank Account for Global Reimbursement
 
-# Add a Non-U.S. Bank Account
+You can add a personal bank account to receive reimbursements through Expensify in over **190 countries**. Manage personal accounts under **Account > Wallet > Bank accounts**.
+
+If your default workspace has **Collect bank account details** enabled, you use a different form to provide details for payment outside Expensify. Required details depend on country, currency, and whether your workspaces can reimburse locally in your bank's country. You may need international wire details. A collection-only account cannot be used for direct reimbursement through Expensify; the Global Reimbursement coverage described here does not define collection-only availability.
+
+Learn how to [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account#how-to-provide-bank-details-for-reimbursement-outside-expensify).
+
+## How to add a non-U.S. bank account for Global Reimbursement
 
 You can add a non-U.S. bank account by manually entering your bank details. The fields vary depending on your country and currency.
 
