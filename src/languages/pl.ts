@@ -179,7 +179,6 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Usuń',
         archived: 'zarchiwizowano',
         contacts: 'Kontakty',
-        external: 'Zewnętrzni',
         recents: 'Ostatnie',
         close: 'Zamknij',
         comment: 'Komentarz',
