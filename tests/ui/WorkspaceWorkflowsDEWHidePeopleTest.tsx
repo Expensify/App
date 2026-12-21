@@ -33,18 +33,19 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
-// RenderHTML is only used by the DEW info banner here, so render its source as a plain View and assert on the banner
-// through the surrounding Info icon instead.
-jest.mock('@native-html/render', () => {
+// RenderHTML is only used by the DEW info banner here. Render its html as plain text, and press its Account Manager link
+// through the banner itself, so the tests can check the copy and which account manager the link opens.
+jest.mock('@components/RenderHTML', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const {View: MockView} = require('react-native');
-    return {
-        RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
-        RenderHTMLSource: () => <MockView testID="DEWInfoBanner" />,
-        // The banner's Account Manager link goes through RenderHTML's config provider, which reads these
-        useSharedProps: () => ({defaultTextProps: {}}),
-        useRendererProps: () => undefined,
-    };
+    const {Pressable: MockPressable, Text: MockText} = require('react-native');
+    return ({html, onAccountManagerLinkPress}: {html: string; onAccountManagerLinkPress?: () => void}) => (
+        <MockPressable
+            testID="DEWInfoBanner"
+            onPress={onAccountManagerLinkPress}
+        >
+            <MockText>{html}</MockText>
+        </MockPressable>
+    );
 });
 
 TestHelper.setupGlobalFetchMock();
