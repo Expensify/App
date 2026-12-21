@@ -58,7 +58,7 @@ import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import {getImportFailedFinalModal, getImportFinalModalID, getImportFinalModalOnyxData, waitForImportFinalModal} from './ImportSpreadsheet';
-import invalidateSearchCardFeeds from './invalidateSearchCardFeeds';
+import markSearchPageDataStale from './markSearchPageDataStale';
 
 type AddNewCompanyCardFlowData = {
     /** Step to be set in Onyx */
@@ -565,7 +565,7 @@ function assignWorkspaceCompanyCard(
             },
         ],
         successData: [
-            invalidateSearchCardFeeds,
+            markSearchPageDataStale,
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${policyExpenseChat?.reportID}`,
@@ -640,7 +640,7 @@ function unassignWorkspaceCompanyCard(domainOrWorkspaceAccountID: number, bankNa
         ],
 
         successData: [
-            invalidateSearchCardFeeds,
+            markSearchPageDataStale,
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainOrWorkspaceAccountID}_${bankName}`,

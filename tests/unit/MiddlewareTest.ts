@@ -1,4 +1,4 @@
-import invalidateSearchCardFeeds from '@libs/actions/invalidateSearchCardFeeds';
+import markSearchPageDataStale from '@libs/actions/markSearchPageDataStale';
 import {prepareRequest, processRequest} from '@libs/API/makeRequest';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import discardStaleReadUpdates from '@libs/Middleware/DiscardStaleReadUpdates';
@@ -379,7 +379,7 @@ describe('Middleware', () => {
             processRequest(readRequest, CONST.API_REQUEST_TYPE.READ);
 
             // When the deactivation is queued while the original refresh is in flight
-            prepareRequest(WRITE_COMMANDS.CARD_DEACTIVATE, CONST.API_REQUEST_TYPE.WRITE, {cardID: 1}, {successData: [invalidateSearchCardFeeds]});
+            prepareRequest(WRITE_COMMANDS.CARD_DEACTIVATE, CONST.API_REQUEST_TYPE.WRITE, {cardID: 1}, {successData: [markSearchPageDataStale]});
             await waitForBatchedUpdates();
             await waitForNetworkPromises();
 

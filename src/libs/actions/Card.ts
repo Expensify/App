@@ -61,7 +61,7 @@ import type {PartialDeep, ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
-import invalidateSearchCardFeeds from './invalidateSearchCardFeeds';
+import markSearchPageDataStale from './markSearchPageDataStale';
 
 type ReplacementReason = 'damaged' | 'stolen';
 
@@ -237,7 +237,7 @@ function activatePhysicalExpensifyCard(cardLastFourDigits: string, cardID: numbe
     };
 
     const {optimisticData, successData, failureData} = buildCardLoadingOnyxData(cardID);
-    API.write(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD, parameters, {optimisticData, successData: [...successData, invalidateSearchCardFeeds], failureData});
+    API.write(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD, parameters, {optimisticData, successData: [...successData, markSearchPageDataStale], failureData});
 }
 
 /**
@@ -253,7 +253,7 @@ function setPersonalDetailsAndActivateExpensifyCard(cardLastFourDigits: string, 
 
     // The server sends the error for a wrong magic code or wrong digits, so a failure doesn't add a generic error
     const {optimisticData, successData} = buildCardLoadingOnyxData(cardID);
-    API.write(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD, parameters, {optimisticData, successData: [invalidateSearchCardFeeds], finallyData: successData});
+    API.write(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD, parameters, {optimisticData, successData: [markSearchPageDataStale], finallyData: successData});
 }
 
 /**
@@ -968,7 +968,7 @@ function freezeCard(workspaceAccountID: number, card: Card, currentUserAccountID
 
     API.write(WRITE_COMMANDS.FREEZE_CARD, parameters, {
         optimisticData,
-        successData: [...successData, invalidateSearchCardFeeds],
+        successData: [...successData, markSearchPageDataStale],
         failureData,
     });
 }
@@ -1056,7 +1056,7 @@ function unfreezeCard(workspaceAccountID: number, card: Card, currentUserAccount
 
     API.write(WRITE_COMMANDS.UNFREEZE_CARD, parameters, {
         optimisticData,
-        successData: [...successData, invalidateSearchCardFeeds],
+        successData: [...successData, markSearchPageDataStale],
         failureData,
     });
 }
@@ -1319,7 +1319,7 @@ function updateExpensifyCardLimitType({
 
     API.write(WRITE_COMMANDS.UPDATE_EXPENSIFY_CARD_LIMIT_TYPE, parameters, {
         optimisticData,
-        successData: shouldSkipValidityDateUpdate ? successData : [...successData, invalidateSearchCardFeeds],
+        successData: shouldSkipValidityDateUpdate ? successData : [...successData, markSearchPageDataStale],
         failureData,
     });
 }
@@ -1371,7 +1371,7 @@ function deactivateCard(workspaceAccountID: number, card?: Card) {
         cardID,
     };
 
-    API.write(WRITE_COMMANDS.CARD_DEACTIVATE, parameters, {optimisticData, successData: [invalidateSearchCardFeeds], failureData});
+    API.write(WRITE_COMMANDS.CARD_DEACTIVATE, parameters, {optimisticData, successData: [markSearchPageDataStale], failureData});
 }
 
 type DeletePersonalCardData = {
@@ -1685,7 +1685,7 @@ function issueExpensifyCard(domainAccountID: number, policyID: string | undefine
         },
         {
             optimisticData,
-            successData: [...successData, invalidateSearchCardFeeds],
+            successData: [...successData, markSearchPageDataStale],
             failureData,
         },
     );
