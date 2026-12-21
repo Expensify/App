@@ -1,13 +1,18 @@
+import Icon from '@components/Icon';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {useProductTrainingContext} from '@components/ProductTrainingContext';
 import Text from '@components/Text';
 
 import useBeforeRemove from '@hooks/useBeforeRemove';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {dismissProductTraining} from '@libs/actions/Welcome';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -23,6 +28,7 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close']);
     const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip} = useProductTrainingContext(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, shouldShow);
     const shownOnRouteRef = useRef<string | undefined>(undefined);
 
@@ -57,15 +63,42 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
         hideProductTrainingTooltip();
     };
 
-    const renderTooltipContent = () => (
+    const dismissTooltip = () => {
+        shownOnRouteRef.current = undefined;
+        dismissProductTraining(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, true);
+    };
+
+    const renderTooltipContent = (onPress: () => void) => (
         <View
             fsClass={CONST.FULLSTORY.CLASS.UNMASK}
-            style={[styles.pv2, styles.ph2]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pv2, styles.ph2]}
         >
-            <Text style={styles.productTrainingTooltipText}>
-                <Text style={[styles.productTrainingTooltipText, styles.strong, StyleUtils.getColorStyle(theme.tooltipHighlightText)]}>{translate('common.new')}</Text>{' '}
-                {translate('productTrainingTooltip.connectionsMoved')}
-            </Text>
+            <PressableWithoutFeedback
+                sentryLabel={CONST.SENTRY_LABEL.TOOLTIP.EDUCATION_TOOLTIP}
+                onPress={onPress}
+                role={CONST.ROLE.BUTTON}
+                accessibilityLabel={`${translate('common.new')} ${translate('productTrainingTooltip.connectionsMoved')}`}
+                style={styles.flexShrink1}
+            >
+                <Text style={styles.productTrainingTooltipText}>
+                    <Text style={[styles.productTrainingTooltipText, styles.strong, StyleUtils.getColorStyle(theme.tooltipHighlightText)]}>{translate('common.new')}</Text>{' '}
+                    {translate('productTrainingTooltip.connectionsMoved')}
+                </Text>
+            </PressableWithoutFeedback>
+            <PressableWithoutFeedback
+                sentryLabel={CONST.SENTRY_LABEL.PRODUCT_TRAINING.TOOLTIP}
+                shouldUseAutoHitSlop
+                accessibilityLabel={translate('common.close')}
+                role={CONST.ROLE.BUTTON}
+                onPress={dismissTooltip}
+            >
+                <Icon
+                    src={expensifyIcons.Close}
+                    fill={theme.icon}
+                    width={variables.iconSizeSemiSmall}
+                    height={variables.iconSizeSemiSmall}
+                />
+            </PressableWithoutFeedback>
         </View>
     );
 

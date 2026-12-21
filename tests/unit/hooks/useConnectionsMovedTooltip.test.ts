@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import {dismissProductTraining} from '@libs/actions/Welcome';
 
@@ -6,6 +6,8 @@ import useConnectionsMovedTooltip from '@pages/workspace/connections/useConnecti
 
 import CONST from '@src/CONST';
 import SCREENS from '@src/SCREENS';
+
+import React from 'react';
 
 jest.mock('@components/ProductTrainingContext', () => ({
     useProductTrainingContext: (_tooltipName: string, shouldShow: boolean) => ({
@@ -15,6 +17,15 @@ jest.mock('@components/ProductTrainingContext', () => ({
 }));
 jest.mock('@libs/actions/Welcome', () => ({dismissProductTraining: jest.fn()}));
 jest.mock('@hooks/useBeforeRemove', () => jest.fn());
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
+
+function ConnectionsTooltip({navigateToConnections}: {navigateToConnections: () => void}) {
+    const {renderTooltipContent, hideTooltip} = useConnectionsMovedTooltip(true, SCREENS.WORKSPACE.CATEGORIES, false, true);
+    return renderTooltipContent(() => {
+        hideTooltip();
+        navigateToConnections();
+    });
+}
 
 describe('useConnectionsMovedTooltip', () => {
     beforeEach(() => {
@@ -38,6 +49,32 @@ describe('useConnectionsMovedTooltip', () => {
 
         // Then it shows and is not dismissed, since the user has not found Connections yet
         expect(result.current.shouldShowTooltip).toBe(true);
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+    });
+
+    it('should dismiss using the close button without navigating to Connections', () => {
+        // Given the Connections tooltip is shown while Categories is open
+        const navigateToConnections = jest.fn();
+        render(React.createElement(ConnectionsTooltip, {navigateToConnections}));
+
+        // When the user closes the tooltip rather than following its navigation shortcut
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'common.close'}));
+
+        // Then the dismissal is persisted as an explicit close and the current page is preserved
+        expect(dismissProductTraining).toHaveBeenCalledWith(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, true);
+        expect(navigateToConnections).not.toHaveBeenCalled();
+    });
+
+    it('should still navigate to Connections when pressing the tooltip text', () => {
+        // Given the tooltip offers a separate shortcut to Connections
+        const navigateToConnections = jest.fn();
+        render(React.createElement(ConnectionsTooltip, {navigateToConnections}));
+
+        // When the user presses the explanatory text instead of the close button
+        fireEvent.press(screen.getByText(/productTrainingTooltip.connectionsMoved/));
+
+        // Then the existing navigation shortcut is preserved without recording a close-button dismissal
+        expect(navigateToConnections).toHaveBeenCalledTimes(1);
         expect(dismissProductTraining).not.toHaveBeenCalled();
     });
 });
