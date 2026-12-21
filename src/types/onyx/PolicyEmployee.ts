@@ -5,6 +5,9 @@ import type * as OnyxCommon from './OnyxCommon';
 /** Workspace member custom field key types */
 type CustomFieldType = keyof typeof CONST.CUSTOM_FIELD_KEYS;
 
+/** The member field that holds the pending state and errors of their visibility for one tag list, keyed by the list's orderWeight */
+type TagVisibilityFieldKey = `tagVisibility_${number}`;
+
 /** Model of policy employee */
 type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
@@ -53,13 +56,13 @@ type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
         errors?: OnyxCommon.Errors;
 
         /** Errors from api calls that changed a specific setting of the member, such as which categories they can use */
-        errorFields?: Partial<OnyxCommon.ErrorFields<'categoryVisibility' | 'submitsTo'>>;
+        errorFields?: Partial<OnyxCommon.ErrorFields<'categoryVisibility' | TagVisibilityFieldKey | 'submitsTo'>>;
     },
-    'categoryVisibility'
+    'categoryVisibility' | TagVisibilityFieldKey
 >;
 
 /** Record of policy employees, indexed by their email */
 type PolicyEmployeeList = Record<string, PolicyEmployee>;
 
 export default PolicyEmployee;
-export type {PolicyEmployeeList, CustomFieldType};
+export type {PolicyEmployeeList, CustomFieldType, TagVisibilityFieldKey};

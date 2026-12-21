@@ -452,6 +452,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 },
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                rankedItems: CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
                 detailsSections: COMPLIANCE_RANKING_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
