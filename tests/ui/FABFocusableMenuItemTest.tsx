@@ -94,7 +94,7 @@ function renderItem(itemId: string, context: FABMenuContextType, props: {isVisib
 /** The closest host view around a node, which is where a wrapper's style lands */
 function getParentView(node: ReturnType<typeof screen.getByText>) {
     let parent = node.parent;
-    while (parent && parent.type !== 'View') {
+    while (parent && String(parent.type) !== 'View') {
         parent = parent.parent;
     }
     return parent;
