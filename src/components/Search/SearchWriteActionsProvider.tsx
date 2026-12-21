@@ -57,7 +57,9 @@ import {
     getRemainingSearchGroupCount,
     getSelectableRows,
     getSelectedRowKeysByGroupKey,
+    getUncheckedRowKeysInOnyx,
     getUncheckedRowsOfGroupEntries,
+    hasUncheckedRowLeftGroup,
     isGroupSelected,
     isRowChecked,
     mapEmptyReportToSelectedEntry,
@@ -211,6 +213,7 @@ function useReconcileSelectionWithData({
     const {selectedTransactions, excludedTransactions = getEmptyObject<SelectedTransactions>(), areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {applySelection} = useSearchSelectionActions();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const uncheckedRowKeysInOnyx = getUncheckedRowKeysInOnyx(selectedTransactions, transactions);
 
     useEffect(() => {
         const shouldReconcileMovedExcludedTransaction =
@@ -284,8 +287,10 @@ function useReconcileSelectionWithData({
             }
             const getUncheckedRowsStillInGroup = (groupKey: string) => {
                 const uncheckedRows = selectedTransactions[groupKey]?.uncheckedRows;
+                const groupCount = resolveGroupCount(groupsByKey.get(groupKey), searchResultsData, groupKey);
+                // An unchecked expense with no loaded row can't show whether it's still in the group, unless it was deleted or merged and the group's count fell below its count at the uncheck
                 const rowsStillInGroup = Object.entries(uncheckedRows ?? {}).filter(
-                    ([rowKey]) => loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? true,
+                    ([rowKey, row]) => loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? !hasUncheckedRowLeftGroup(row, transactions, groupCount),
                 );
                 return rowsStillInGroup.length > 0 ? Object.fromEntries(rowsStillInGroup) : undefined;
             };
@@ -564,7 +569,8 @@ function useReconcileSelectionWithData({
                         ...mapEmptyReportToSelectedEntry(transactionGroup)[1],
                         isSelected: previousGroupEntry?.isSelected,
                         claimedGroupCount: getLowerCount(previousGroupEntry?.claimedGroupCount, groupByCount),
-                        uncheckedRows: uncheckedRowsOfGroup,
+                        // Written only when the entry had the list, so an entry without one compares equal to the one it replaces
+                        ...(previousGroupEntry?.uncheckedRows ? {uncheckedRows: uncheckedRowsOfGroup} : {}),
                     };
                 }
             }
@@ -723,9 +729,9 @@ function useReconcileSelectionWithData({
         });
         // `selectedTransactions` and `excludedTransactions` are intentionally omitted from the deps and read from
         // closure instead (see the hook doc above): including them would re-run this reconcile on every checkbox
-        // press. We only want it to run when the underlying data, focus, or select-all state changes.
+        // press. We only want it to run when the underlying data, focus, or select-all state changes, or an expense unchecked out of a group is deleted or merged.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [filteredData, applySelection, areAllMatchingItemsSelected, isFocused, isExpenseReportType, getSharedGroupKeys, shouldReconcileExcludedTransactions]);
+    }, [filteredData, applySelection, areAllMatchingItemsSelected, isFocused, isExpenseReportType, getSharedGroupKeys, shouldReconcileExcludedTransactions, uncheckedRowKeysInOnyx]);
 }
 
 /** Turn mobile selection mode off once nothing is selected and the selection asked to exit the mode. */

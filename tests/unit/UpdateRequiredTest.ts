@@ -33,7 +33,7 @@ type UpdateRequiredModule = typeof UpdateRequired;
 function loadWebUpdateRequired(): UpdateRequiredModule {
     let updateRequired: UpdateRequiredModule | undefined;
     jest.isolateModules(() => {
-        updateRequired = jest.requireActual<UpdateRequiredModule>('../../src/libs/actions/UpdateRequired/index.ts');
+        updateRequired = jest.requireActual<UpdateRequiredModule>('../../src/libs/actions/UpdateRequired/index.web.ts');
     });
     if (!updateRequired) {
         throw new Error('Failed to load UpdateRequired');
@@ -155,7 +155,7 @@ describe('UpdateRequired (web)', () => {
 
     it('reloads immediately when the user presses Refresh, without clearing offline assets', () => {
         // Given the web upgrade action and service worker cleanup that would never settle
-        const {default: updateApp} = jest.requireActual<{default: (isProduction: boolean) => void}>('../../src/libs/actions/AppUpdate/updateApp/index.ts');
+        const {default: updateApp} = jest.requireActual<{default: (isProduction: boolean) => void}>('../../src/libs/actions/AppUpdate/updateApp/index.web.ts');
 
         // When the user presses Refresh
         updateApp(true);
