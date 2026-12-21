@@ -2,6 +2,8 @@ import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import type {TNode} from '@native-html/render';
 
 import {TNodeChildrenRenderer} from '@native-html/render';
@@ -14,7 +16,10 @@ function NumberedItemRenderer({tnode, index}: NumberedItemRendererProps) {
     const styles = useThemeStyles();
 
     return (
-        <View style={[styles.flexRow, styles.w100]}>
+        <View
+            style={[styles.flexRow, styles.w100]}
+            dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT]: true}}
+        >
             <Text style={styles.numberedListItemMarker}>{`${index}.`}</Text>
             <View style={styles.flex1}>
                 <TNodeChildrenRenderer tnode={tnode} />

@@ -30,6 +30,7 @@ import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import {scrollToRight} from '@libs/InputUtils';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -56,9 +57,6 @@ function BaseTextInput({
     placeholder = '',
     errorText = '',
     icon = null,
-    onIconPress,
-    iconAccessibilityLabel,
-    iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     iconLeft = null,
     includeIconPadding = true,
     textInputContainerStyles,
@@ -352,8 +350,6 @@ function BaseTextInput({
 
     const shouldAddPaddingBottom = isMultiline || (autoGrowHeight && !isAutoGrowHeightMarkdown && textInputHeight > variables.componentSizeLarge);
     const hasLabel = !!label?.length;
-    // A date part way through being entered reads as no date at all, so its digits are clearable without a value
-    const hasContentToClear = !!value || !!inputProps.dateSegmentsConfig?.hasTypedDigits;
     const isReadOnly = inputProps.readOnly ?? inputProps.disabled;
     // Disabling this line for safeness as nullish coalescing works only if the value is undefined or null, and errorText can be an empty string
 
@@ -384,13 +380,6 @@ function BaseTextInput({
 
     const verticalPaddingDiff = StyleUtils.getVerticalPaddingDiffFromStyle(newTextInputContainerStyles);
     const autoGrowVerticalInset = StyleUtils.getAutoGrowHeightInputVerticalInset(newTextInputContainerStyles, isMultiline && hasLabel);
-    const isIconPressable = !!onIconPress && !isReadOnly;
-    const iconContainerStyles = [
-        StyleUtils.getTextInputIconContainerStyles(hasLabel, includeIconPadding, verticalPaddingDiff),
-        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
-        iconContainerStyle,
-    ];
-
     const inputPaddingLeft = !!prefixCharacter && StyleUtils.getPaddingLeft(prefixCharacterPadding + styles.pl1.paddingLeft);
     const inputPaddingRight = !!suffixCharacter && StyleUtils.getPaddingRight(StyleUtils.getCharacterPadding(suffixCharacter) + styles.pr1.paddingRight);
     // This is workaround for https://github.com/Expensify/App/issues/47939: in case when user is using Chrome on Android we set inputMode to 'search' to disable autocomplete bar above the keyboard.
@@ -604,7 +593,7 @@ function BaseTextInput({
                                         </Text>
                                     </View>
                                 )}
-                                {((isFocused && !isReadOnly && shouldShowClearButton) || !shouldHideClearButton) && hasContentToClear && !inputProps.isLoading && (
+                                {((isFocused && !isReadOnly && shouldShowClearButton) || !shouldHideClearButton) && !!value && !inputProps.isLoading && (
                                     <View
                                         onLayout={() => {
                                             if (didScrollToEndRef.current || !input.current) {
@@ -653,33 +642,19 @@ function BaseTextInput({
                                         />
                                     </Checkbox>
                                 )}
-                                {!inputProps.secureTextEntry && !!icon && !isIconPressable && (
-                                    <View style={iconContainerStyles}>
-                                        <Icon
-                                            src={icon}
-                                            fill={theme.icon}
-                                        />
-                                    </View>
-                                )}
-                                {!inputProps.secureTextEntry && !!icon && isIconPressable && (
-                                    <PressableWithoutFeedback
-                                        style={iconContainerStyles}
-                                        role={CONST.ROLE.BUTTON}
-                                        accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
-                                        // The field around it answers a press by focusing the input, which is the opposite of what a
-                                        // button in the field is for, so the press is kept from reaching it.
-                                        onMouseDown={(event) => {
-                                            event.preventDefault();
-                                            event.stopPropagation();
-                                        }}
-                                        onPress={onIconPress}
-                                        sentryLabel={iconSentryLabel}
+                                {!inputProps.secureTextEntry && !!icon && (
+                                    <View
+                                        style={[
+                                            StyleUtils.getTextInputIconContainerStyles(hasLabel, includeIconPadding, verticalPaddingDiff),
+                                            !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
+                                            iconContainerStyle,
+                                        ]}
                                     >
                                         <Icon
                                             src={icon}
                                             fill={theme.icon}
                                         />
-                                    </PressableWithoutFeedback>
+                                    </View>
                                 )}
                             </View>
                         </View>
@@ -691,6 +666,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
+                        style={formSpacingStyles.fieldMessage}
                     />
                 )}
             </View>

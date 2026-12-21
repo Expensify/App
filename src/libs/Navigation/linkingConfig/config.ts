@@ -1256,6 +1256,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.WORKSPACE_CUSTOM_FIELDS.route,
                         },
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_CREATE]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_CREATE.path,
+                        [SCREENS.WORKSPACE.VENDOR_CREATE]: ROUTES.WORKSPACE_VENDOR_CREATE.route,
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_EDIT]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_EDIT.path,
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_PAYROLL_CODE]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path,
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_GL_CODE]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path,
@@ -2049,6 +2050,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                 },
                 [SCREENS.RIGHT_MODAL.MONEY_REQUEST]: {
                     screens: {
+                        [SCREENS.MONEY_REQUEST.CREATE_BILL]: ROUTES.CREATE_BILL,
                         [SCREENS.MONEY_REQUEST.START]: ROUTES.MONEY_REQUEST_START.route,
                         [SCREENS.MONEY_REQUEST.CREATE]: {
                             path: ROUTES.MONEY_REQUEST_CREATE.route,

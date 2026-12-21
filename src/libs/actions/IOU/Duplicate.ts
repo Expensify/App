@@ -9,7 +9,7 @@ import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 import * as API from '@libs/API';
 import type {MergeDuplicatesParams, ResolveDuplicatesParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {convertAttendeesToArray} from '@libs/AttendeeUtils';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
@@ -81,7 +81,7 @@ import type {CreateTrackExpenseParams} from './TrackExpense';
 import {getAllReports, getIOUAndChatReportForIOUAction} from '.';
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
-import {computePerDiemExpenseAmount, submitPerDiemExpense} from './PerDiem';
+import {commitPerDiemExpense, computePerDiemExpenseAmount, planPerDiemExpense} from './PerDiem';
 import signalExpenseAddedGrowl from './signalExpenseAddedGrowl';
 import {commitDistanceRequest, planDistanceRequest} from './Split';
 import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
@@ -145,6 +145,13 @@ function getIOUActionForTransactions(
 type DuplicateRequestMoneyInformation = RequestMoneyInformation & {
     personalDetailsByLogins: PersonalDetailsByLogin;
 };
+
+/** A copy of an expense that is planned but not written yet, with the command its plan is written with. */
+type DuplicateExpensePlan =
+    | {command: typeof WRITE_COMMANDS.CREATE_DISTANCE_REQUEST; plan: ReturnType<typeof planDistanceRequest>}
+    | {command: typeof WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST; plan: NonNullable<ReturnType<typeof planPerDiemExpense>>}
+    | {command: typeof WRITE_COMMANDS.REQUEST_MONEY; plan: NonNullable<ReturnType<typeof planRequestMoney>>}
+    | {command: typeof WRITE_COMMANDS.TRACK_EXPENSE; plan: NonNullable<ReturnType<typeof planTrackExpense>>};
 
 type DiscardedSource = {
     amount: number;
@@ -715,6 +722,7 @@ function buildDuplicateTransactionParams(
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
     const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
+    const attendees = normalizeAttendeesForAPI(transactionDetails?.attendees);
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
@@ -724,7 +732,7 @@ function buildDuplicateTransactionParams(
         convertedAmount: undefined,
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
-        attendees: convertAttendeesToArray(transactionDetails?.attendees),
+        attendees,
         // A vendor is an accounting-system value tied to a workspace, so it is only carried over for
         // workspace duplicates, not self-DM/unreported ones. wasManuallySet is set to true here so that the
         // backend auto-matcher treats the duplicate's vendor as a deliberate selection and won't overwrite it.
@@ -787,10 +795,10 @@ function getDuplicateRequestType(transaction: OnyxTypes.Transaction, shouldDupli
 }
 
 /**
- * Routes a duplicate expense to the correct creation function based on transaction type.
- * Shared between duplicateExpenseTransaction and duplicateReport.
+ * Plans a duplicate expense with the planner for its transaction type, or returns undefined when that planner has nothing to send.
+ * Shared between planDuplicateExpense and duplicateReport.
  */
-function createExpenseByType({
+function planExpenseByType({
     transactionType,
     params,
     transaction,
@@ -833,7 +841,7 @@ function createExpenseByType({
     policyDraft: OnyxEntry<OnyxTypes.Policy>;
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan */
     optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
-}) {
+}): DuplicateExpensePlan | undefined {
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
             const duplicateRequestType = getDuplicateRequestType(transaction);
@@ -876,9 +884,7 @@ function createExpenseByType({
                 policyDraft,
                 existingTransactionDraft: optimisticTransactionDraft,
             };
-            const distanceRequestPlan = planDistanceRequest(distanceParams);
-            commitDistanceRequest(distanceRequestPlan);
-            return {iouReport: distanceRequestPlan.iouReport, transactionID: distanceRequestPlan.transactionID};
+            return {command: WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, plan: planDistanceRequest(distanceParams)};
         }
         case CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM: {
             const perDiemParams: PerDiemExpenseInformation = {
@@ -895,16 +901,34 @@ function createExpenseByType({
                 policyTags,
                 rules,
             };
-            return submitPerDiemExpense(perDiemParams);
+            const perDiemExpensePlan = planPerDiemExpense(perDiemParams);
+            return perDiemExpensePlan && {command: WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, plan: perDiemExpensePlan};
         }
         default: {
             const requestMoneyPlan = planRequestMoney(params);
-            if (!requestMoneyPlan) {
-                return undefined;
-            }
-            commitRequestMoney(requestMoneyPlan);
-            return {iouReport: requestMoneyPlan.iouReport, transactionID: requestMoneyPlan.transactionID};
+            return requestMoneyPlan && {command: WRITE_COMMANDS.REQUEST_MONEY, plan: requestMoneyPlan};
         }
+    }
+}
+
+/** Sends a copy planned by planExpenseByType or planDuplicateExpense, using the commit function that matches its command. */
+function commitDuplicateExpense(duplicate: DuplicateExpensePlan) {
+    switch (duplicate.command) {
+        case WRITE_COMMANDS.CREATE_DISTANCE_REQUEST:
+            commitDistanceRequest(duplicate.plan);
+            break;
+        case WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST:
+            commitPerDiemExpense(duplicate.plan);
+            break;
+        case WRITE_COMMANDS.TRACK_EXPENSE:
+            commitTrackExpense(duplicate.plan);
+            break;
+        case WRITE_COMMANDS.REQUEST_MONEY:
+            commitRequestMoney(duplicate.plan);
+            break;
+        default:
+            // TypeScript fails here when a command in DuplicateExpensePlan has no case above.
+            duplicate satisfies never;
     }
 }
 
@@ -950,7 +974,11 @@ type DuplicateExpenseTransactionParams = {
     policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
-function duplicateExpenseTransaction({
+/**
+ * Plans a copy of one expense, or returns undefined when there is nothing to copy. A copy of an unreported expense is tracked, and any other copy goes to the target report.
+ * The plan captures report state as it is now, so pass it to commitDuplicateExpense before planning the next copy.
+ */
+function planDuplicateExpense({
     transaction,
     optimisticChatReportID,
     optimisticIOUReportID,
@@ -987,9 +1015,9 @@ function duplicateExpenseTransaction({
     personalDetailsByLogins,
     accountIDToName,
     policyDraft,
-}: DuplicateExpenseTransactionParams) {
+}: DuplicateExpenseTransactionParams): DuplicateExpensePlan | undefined {
     if (!transaction) {
-        return;
+        return undefined;
     }
     const {accountID: currentUserAccountID, email: currentUserLogin = ''} = currentUser;
     const participants = getMoneyRequestParticipantsFromReport(targetReport, currentUserAccountID);
@@ -1100,11 +1128,7 @@ function duplicateExpenseTransaction({
             rules,
         };
         const trackExpensePlan = planTrackExpense(trackExpenseParams);
-        if (!trackExpensePlan) {
-            return undefined;
-        }
-        commitTrackExpense(trackExpensePlan);
-        return {iouReport: trackExpensePlan.iouReport, transactionID: trackExpensePlan.transactionID};
+        return trackExpensePlan && {command: WRITE_COMMANDS.TRACK_EXPENSE, plan: trackExpensePlan};
     }
 
     params.policyParams = {
@@ -1113,7 +1137,7 @@ function duplicateExpenseTransaction({
         policyCategories: targetPolicyCategories ?? {},
     };
 
-    return createExpenseByType({
+    return planExpenseByType({
         transactionType: getTransactionType(transaction),
         params,
         transaction,
@@ -1134,6 +1158,14 @@ function duplicateExpenseTransaction({
         policyDraft,
         optimisticTransactionDraft,
     });
+}
+
+function duplicateExpenseTransaction(params: DuplicateExpenseTransactionParams) {
+    const duplicate = planDuplicateExpense(params);
+    if (!duplicate) {
+        return;
+    }
+    commitDuplicateExpense(duplicate);
 }
 
 type DuplicateReportParams = {
@@ -1410,7 +1442,7 @@ function duplicateReport({
             getCurrencyDecimals,
         };
 
-        const result = createExpenseByType({
+        const duplicate = planExpenseByType({
             transactionType: getTransactionType(transaction),
             params,
             transaction,
@@ -1432,8 +1464,9 @@ function duplicateReport({
             optimisticTransactionDraft,
         });
 
-        if (result?.iouReport) {
-            currentIOUReport = result.iouReport;
+        if (duplicate) {
+            commitDuplicateExpense(duplicate);
+            currentIOUReport = duplicate.plan.iouReport ?? currentIOUReport;
         }
     }
 
@@ -1592,7 +1625,7 @@ function bulkDuplicateExpenses({
         // them should defer.
         const shouldDeferAutoSubmit = i < lastReportBoundIndex && !reportWasSplit && !policyWillSplitReport;
 
-        const result = duplicateExpenseTransaction({
+        const duplicate = planDuplicateExpense({
             isVendorMatchingBetaEnabled,
             personalDetailsByLogins,
             transaction: item,
@@ -1631,11 +1664,10 @@ function bulkDuplicateExpenses({
             policyDraft,
         });
 
-        if (result?.iouReport) {
-            optimisticIOUReport = result.iouReport;
-        }
-        if (result?.transactionID) {
-            lastDuplicateTransactionID = result.transactionID;
+        if (duplicate) {
+            commitDuplicateExpense(duplicate);
+            optimisticIOUReport = duplicate.plan.iouReport ?? optimisticIOUReport;
+            lastDuplicateTransactionID = duplicate.plan.transactionID;
         }
 
         if (currentTargetReport && !isTargetExpenseReport && !currentTargetReport.iouReportID) {
@@ -1833,5 +1865,15 @@ async function bulkDuplicateReports({
     playSound(SOUNDS.DONE);
 }
 
-export {getIOUActionForTransactions, mergeDuplicates, resolveDuplicates, duplicateExpenseTransaction, bulkDuplicateExpenses, duplicateReport, bulkDuplicateReports, createExpenseByType};
+export {
+    getIOUActionForTransactions,
+    mergeDuplicates,
+    resolveDuplicates,
+    duplicateExpenseTransaction,
+    bulkDuplicateExpenses,
+    duplicateReport,
+    bulkDuplicateReports,
+    planExpenseByType,
+    commitDuplicateExpense,
+};
 export type {DuplicateReportParams, BulkDuplicateReportsParams};

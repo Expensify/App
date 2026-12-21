@@ -369,6 +369,7 @@ const SCREENS = {
 
     MONEY_REQUEST: {
         CREATE: 'Money_Request_Create',
+        CREATE_BILL: 'Money_Request_Create_Bill',
         DYNAMIC_HOLD_REASON: 'Dynamic_Money_Request_Hold_Reason',
         REJECT: 'Money_Request_Reject_Reason',
         REPORT_REJECT: 'Money_Request_Report_Reject',
@@ -967,6 +968,7 @@ const SCREENS = {
         INVITE_MESSAGE_APPROVER: 'Workspace_Invite_Message_Approver',
         CATEGORIES: 'Workspace_Categories',
         VENDORS: 'Workspace_Vendors',
+        VENDOR_CREATE: 'Workspace_Vendor_Create',
         VENDOR_DETAILS: 'Workspace_Vendor_Details',
         TAGS: 'Workspace_Tags',
         DYNAMIC_TAGS_EDIT: 'Dynamic_Tags_Edit',

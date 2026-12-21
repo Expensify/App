@@ -43,6 +43,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnchorPosition} from '@src/styles';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
@@ -130,7 +131,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
     const [isFocused, setIsFocused] = useState(false);
     const [longPlaceholderHeight, setLongPlaceholderHeight] = useState<number | null>(null);
     const [popoverAnchorPosition, setPopoverAnchorPosition] = useState<AnchorPosition | null>(null);
-    const actionButtonRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const actionButtonRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>(null);
     const animatedRef = useAnimatedRef<ComposerRef>();
 
     const containerRef = useRef<ComponentRef<typeof View>>(null);
