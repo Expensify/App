@@ -59,6 +59,7 @@ function ShareTab() {
     const reportAttributesDerived = useReportAttributes();
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
+    const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;
     const lastActions = sortedReportActionsData?.lastActions;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -107,6 +108,7 @@ function ShareTab() {
               policyCollection: allPolicies,
               personalDetails,
               sortedActions,
+              transactionThreadIDs,
               lastActions,
               conciergeReportID,
               isTrackIntentUser,

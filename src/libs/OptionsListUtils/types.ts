@@ -300,7 +300,7 @@ type GetOptionsConfig = {
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     sortedActions?: Record<string, ReportAction[]>;
-    transactionThreadIDs?: Record<string, string | undefined>;
+    transactionThreadIDs: Record<string, string | undefined> | undefined;
     lastActions: Record<string, ReportAction> | undefined;
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];

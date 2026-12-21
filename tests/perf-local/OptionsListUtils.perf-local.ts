@@ -124,6 +124,7 @@ const getReportByID = (reportID: string | undefined): OnyxEntry<Report> => (mock
 
 const ValidOptionsConfig = {
     lastActions: undefined,
+    transactionThreadIDs: undefined,
     dateFnsLocale: undefined,
     getReportByID,
     convertToDisplayString,
@@ -167,6 +168,7 @@ describe('OptionsListUtils', () => {
         await measureFunction(() =>
             getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
@@ -274,6 +276,7 @@ describe('OptionsListUtils', () => {
                 undefined,
                 {
                     lastActions: undefined,
+                    transactionThreadIDs: undefined,
                     dateFnsLocale: undefined,
                     getReportByID,
                     convertToDisplayString,
@@ -500,6 +503,7 @@ describe('OptionsListUtils', () => {
             undefined,
             {
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -514,6 +518,7 @@ describe('OptionsListUtils', () => {
         await measureFunction(() =>
             getSearchOptions({
                 lastActions: undefined,
+                transactionThreadIDs: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,

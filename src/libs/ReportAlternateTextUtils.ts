@@ -1353,7 +1353,9 @@ type GetReportAlternateTextParams = {
     reportAttributesDerived?: ReportNamesDerivedValue;
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     sortedActions?: Record<string, ReportAction[]>;
-    oneTransactionThreadReportID?: string;
+
+    /** The report's one-transaction thread, whose actions the preview reads together with the report's own. Undefined when the report has no such thread. */
+    oneTransactionThreadReportID: string | undefined;
     lastOriginalAction: OnyxEntry<ReportAction>;
     currentUserAccountID: number;
     currentUserLogin: string;
@@ -1422,8 +1424,6 @@ function getReportAlternateText({
     const isAllowedToComment = canUserPerformWriteAction(report, isReportArchived);
     const isExpense = isExpenseOrBillReport(report);
     const reportMetadata = reportMetadataParam ?? getReportMetadata(report.reportID);
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    const resolvedOneTransactionThreadReportID = oneTransactionThreadReportID ?? deprecatedCachedOneTransactionThreadReportIDs[report.reportID];
     // Built only by the branches that convert the last action's HTML or show the welcome message, because most rows take neither
     const getLastActionReportIDToName = () => buildMentionedReportIDToNameMapFromReportNames(reportAttributesDerived, [lastAction]);
     const getDescriptionsReportIDToName = () => buildReportIDToNameMapFromReportNames(reportAttributesDerived, getMentionedReportIDsInDescriptions(report, policy));
@@ -1463,7 +1463,7 @@ function getReportAlternateText({
             isTrackIntentUser,
             currentUserAccountID,
             sortedActions,
-            oneTransactionThreadReportID: resolvedOneTransactionThreadReportID,
+            oneTransactionThreadReportID,
             lastOriginalAction,
             rules,
             bankAccountList,
@@ -1484,7 +1484,7 @@ function getReportAlternateText({
                 formatPhoneNumber,
                 visibleReportActionsData,
                 lastAction,
-                resolvedOneTransactionThreadReportID,
+                oneTransactionThreadReportID,
             )) ||
         lastActorDisplayName;
 
