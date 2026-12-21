@@ -234,10 +234,10 @@ function simulate(seed: number, violations: Violations) {
 
         const pinnedKeys = getPinnedKeys();
         const resizablePinnedKeys = pinnedKeys.filter((key) => layout.resizableColumnKeys.includes(key));
-        const {heldColumnKey, cappedColumnWidths, cappedSlackWidth} = nextStored;
+        const {heldColumnKey, narrowedColumnWidths, slackWidth} = nextStored.cappedGroup ?? {};
         const problems: string[] = [];
 
-        if (pinnedKeys.length === 0 && (heldColumnKey !== undefined || cappedColumnWidths !== undefined || cappedSlackWidth !== undefined)) {
+        if (pinnedKeys.length === 0 && nextStored.cappedGroup !== undefined) {
             problems.push('group state saved without pins');
         }
         if (heldColumnKey && !pinnedKeys.includes(heldColumnKey)) {
@@ -246,16 +246,16 @@ function simulate(seed: number, violations: Violations) {
         if (heldColumnKey && pinnedKeys.includes(columnKey) && !isResized) {
             problems.push(`held ${heldColumnKey} kept after ${columnKey} was reset`);
         }
-        if (cappedColumnWidths && !heldColumnKey) {
-            problems.push('narrowed widths saved without a held column');
+        if (nextStored.cappedGroup && !heldColumnKey) {
+            problems.push('group state saved without a held column');
         }
-        for (const [key, width] of Object.entries(cappedColumnWidths ?? {})) {
+        for (const [key, width] of Object.entries(narrowedColumnWidths ?? {})) {
             if (key === heldColumnKey || !resizablePinnedKeys.includes(key) || width >= (nextStored.columnWidths[key] ?? 0) || !Number.isInteger(width)) {
                 problems.push(`narrowed width ${key} ${width}px next to ${nextStored.columnWidths[key]}px`);
             }
         }
-        if (cappedSlackWidth !== undefined && (!cappedColumnWidths || cappedSlackWidth <= 0)) {
-            problems.push(`slack ${cappedSlackWidth}px`);
+        if (slackWidth !== undefined && (!narrowedColumnWidths || slackWidth <= 0)) {
+            problems.push(`slack ${slackWidth}px`);
         }
 
         // A client without the cap paints the saved widths as they are, so no pinned column is saved narrower than it shows.
@@ -408,14 +408,14 @@ function simulate(seed: number, violations: Violations) {
         }
 
         // A group saved narrower than its cap asked stays that much narrower, so only a group saved without that slack is checked.
-        if (stored?.cappedSlackWidth === undefined) {
+        if (stored?.cappedGroup?.slackWidth === undefined) {
             const {uncappedGroupWidth, neededWidth} = getNeededNarrowingWidth(width);
             if (uncappedGroupWidth - groupWidth > neededWidth) {
                 report('narrowsGroupOnlyToCap', `at ${width}px the pinned columns narrowed ${uncappedGroupWidth - groupWidth}px where ${neededWidth}px was needed`);
             }
         }
 
-        const heldColumnKey = stored?.heldColumnKey;
+        const heldColumnKey = stored?.cappedGroup?.heldColumnKey;
         if (heldColumnKey && resizablePinnedKeys.includes(heldColumnKey) && (widths[heldColumnKey] ?? 0) < (stored?.columnWidths[heldColumnKey] ?? 0)) {
             const widerKeys = resizablePinnedKeys.filter((key) => key !== heldColumnKey && (widths[key] ?? 0) > MIN_WIDTH);
             if (widerKeys.length > 0) {

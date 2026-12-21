@@ -45,12 +45,7 @@ function getPersistedColumnLayout({
     const availableColumnsWidth = getAvailableColumnsWidth(tableWidth, rowChromeWidths);
 
     const resizedColumnKeys = storedTableColumnWidths?.resizedColumnKeys ?? [];
-    const cappedGroup = cappedColumnGroup && {
-        cappedColumnGroup,
-        heldColumnKey: storedTableColumnWidths?.heldColumnKey,
-        cappedColumnWidths: storedTableColumnWidths?.cappedColumnWidths,
-        cappedSlackWidth: storedTableColumnWidths?.cappedSlackWidth,
-    };
+    const cappedGroup = cappedColumnGroup && {cappedColumnGroup, ...storedTableColumnWidths?.cappedGroup};
 
     // After the first drag, only room changes move the columns, so new content never shifts them. The capped group's
     // columns don't move with the room either, because only their cap narrows them.

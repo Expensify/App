@@ -105,7 +105,7 @@ describe('getCappedColumnGroupWidths', () => {
                 cappedColumnGroup: {columnKeys: ['a', 'b', 'c'], maxWidth},
                 availableColumnsWidth: 600,
                 heldColumnKey: 'b',
-                cappedColumnWidths: {a: 100, c: 70},
+                narrowedColumnWidths: {a: 100, c: 70},
             });
 
         // When the cap is 130px under the group's width, then 180px, and then the 230px it was under at that save
@@ -129,8 +129,8 @@ describe('getCappedColumnGroupWidths', () => {
                 cappedColumnGroup: {columnKeys: ['a', 'b', 'c'], maxWidth},
                 availableColumnsWidth: 600,
                 heldColumnKey: 'c',
-                cappedColumnWidths: {a: 100, b: 100},
-                cappedSlackWidth: 30,
+                narrowedColumnWidths: {a: 100, b: 100},
+                slackWidth: 30,
             });
 
         // When the group is capped where it was saved, and again under a cap 50px wider
@@ -172,7 +172,7 @@ describe('getCappedGroupLayout', () => {
         const cappedGroupLayout = getCappedGroupLayout({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth: 600, heldColumnKey: 'b'});
 
         // Then it holds the widths the two narrowed columns show, without slack because the group is exactly at its cap
-        expect(cappedGroupLayout).toEqual({cappedColumnWidths: {a: 100, c: 70}});
+        expect(cappedGroupLayout).toEqual({narrowedColumnWidths: {a: 100, c: 70}});
     });
 
     it('saves how much narrower than its cap asked the group is painted, after the held column is dragged narrower', () => {
@@ -184,7 +184,7 @@ describe('getCappedGroupLayout', () => {
         const cappedGroupLayout = getCappedGroupLayout({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth: 600, heldColumnKey: 'c'});
 
         // Then those 30px are saved next to the painted widths, so the first two don't widen when the save is painted
-        expect(cappedGroupLayout).toEqual({cappedColumnWidths: {a: 100, b: 100}, cappedSlackWidth: 30});
+        expect(cappedGroupLayout).toEqual({narrowedColumnWidths: {a: 100, b: 100}, slackWidth: 30});
     });
 
     it('saves nothing when no other column of the group is painted narrower', () => {
