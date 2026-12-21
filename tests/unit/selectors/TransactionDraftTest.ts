@@ -1,7 +1,7 @@
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 
-import {iouRequestStartDraftSelector, scanStepDraftSelector} from '@selectors/TransactionDraft';
+import {iouRequestStartDraftSelector, navigateGlobalCreateDraftSelector, scanStepDraftSelector} from '@selectors/TransactionDraft';
 
 // A minimal draft with the fields a scan writes, so the tests can tell which of them reach the selector output
 const draft = {
@@ -91,5 +91,39 @@ describe('iouRequestStartDraftSelector', () => {
 
         // Then the output changes, because the stale draft check and the clean-up on focus compare the draft's reportID with the URL's
         expect(afterAssign).not.toEqual(beforeAssign);
+    });
+});
+
+describe('navigateGlobalCreateDraftSelector', () => {
+    it('picks only the fields the navigation after a capture reads', () => {
+        // Given a scan draft with participants picked
+
+        // When the navigation subscriber selects from it
+        const selected = navigateGlobalCreateDraftSelector({...draft, participants});
+
+        // Then it gets the global-create flag, the participants and the report, and nothing else
+        expect(selected).toEqual({isFromGlobalCreate: true, participants, reportID: '10'});
+    });
+
+    it('gives the same output when only the receipt changes', () => {
+        // Given what the subscriber selected before a multi-scan capture
+        const beforeCapture = navigateGlobalCreateDraftSelector({...draft, participants});
+
+        // When a capture writes only the receipt to the draft
+        const afterCapture = navigateGlobalCreateDraftSelector({...draft, participants, receipt});
+
+        // Then the output is deep equal, so useOnyx doesn't re-render the subscriber while the confirmation page mounts
+        expect(afterCapture).toEqual(beforeCapture);
+    });
+
+    it('changes when the participants change', () => {
+        // Given what the subscriber selected before participants were picked on the confirmation page
+        const beforePick = navigateGlobalCreateDraftSelector(draft);
+
+        // When participants are picked
+        const afterPick = navigateGlobalCreateDraftSelector({...draft, participants});
+
+        // Then the output changes, so the next capture keeps the participants the user picked
+        expect(afterPick).not.toEqual(beforePick);
     });
 });

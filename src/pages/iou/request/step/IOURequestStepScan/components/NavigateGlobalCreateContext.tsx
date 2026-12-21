@@ -23,6 +23,7 @@ import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {navigateGlobalCreateDraftSelector} from '@src/selectors/TransactionDraft';
 import type Report from '@src/types/onyx/Report';
 
 import type {RefObject} from 'react';
@@ -44,8 +45,6 @@ type ProviderProps = WithCurrentUserPersonalDetailsProps & {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-
-    /** Onyx key of the expense. The subscriber reads all of it, so the camera does not re-render when it changes */
     transactionKey: ScanTransactionKey;
     backToReport: string | undefined;
     children: React.ReactNode;
@@ -91,7 +90,7 @@ function NavigateGlobalCreateProvider({children, ...rest}: ProviderProps) {
 }
 
 function NavigateGlobalCreateSubscriber({fnRef, iouType, reportID, transactionID, transactionKey, backToReport, currentUserPersonalDetails}: SubscriberProps) {
-    const [transaction] = useOnyx(transactionKey);
+    const [transaction] = useOnyx(transactionKey, {selector: navigateGlobalCreateDraftSelector});
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const selfDMReport = useSelfDMReport();

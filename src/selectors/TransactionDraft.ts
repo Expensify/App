@@ -60,6 +60,20 @@ const iouRequestStartDraftSelector = (draft: OnyxEntry<Transaction>): IOURequest
     };
 };
 
+/** The draft fields the navigation after a capture reads. */
+type NavigateGlobalCreateDraft = Pick<Transaction, 'isFromGlobalCreate' | 'participants' | 'reportID'>;
+
+const navigateGlobalCreateDraftSelector = (draft: OnyxEntry<Transaction>): NavigateGlobalCreateDraft | undefined => {
+    if (!draft) {
+        return undefined;
+    }
+    return {
+        isFromGlobalCreate: draft.isFromGlobalCreate,
+        participants: draft.participants,
+        reportID: draft.reportID,
+    };
+};
+
 export {
     validTransactionDraftsSelector,
     validTransactionDraftIDsSelector,
@@ -67,5 +81,6 @@ export {
     transactionDraftReceiptSelector,
     scanStepDraftSelector,
     iouRequestStartDraftSelector,
+    navigateGlobalCreateDraftSelector,
 };
 export type {ScanStepDraft, IOURequestStartDraft};
