@@ -369,6 +369,7 @@ const SCREENS = {
 
     MONEY_REQUEST: {
         CREATE: 'Money_Request_Create',
+        CREATE_BILL: 'Money_Request_Create_Bill',
         DYNAMIC_HOLD_REASON: 'Dynamic_Money_Request_Hold_Reason',
         REJECT: 'Money_Request_Reject_Reason',
         REPORT_REJECT: 'Money_Request_Report_Reject',
@@ -922,6 +923,7 @@ const SCREENS = {
         DYNAMIC_COMPANY_CARD_EXPORT: 'Dynamic_Workspace_CompanyCard_Export',
         EXPENSIFY_CARD: 'Workspace_ExpensifyCard',
         DYNAMIC_EXPENSIFY_CARD_DETAILS: 'Dynamic_Workspace_ExpensifyCard_Details',
+        DYNAMIC_EXPENSIFY_CARD_DEACTIVATED: 'Dynamic_Workspace_ExpensifyCard_Deactivated',
         EXPENSIFY_CARD_ADD_WORK_EMAIL: 'Workspace_ExpensifyCard_Add_Work_Email',
         DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW: 'Dynamic_Workspace_ExpensifyCard_New',
         DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW_CONFIRM_VALIDATE_CODE: 'Dynamic_Workspace_ExpensifyCard_IssueNew_ConfirmValidateCode',
@@ -966,6 +968,7 @@ const SCREENS = {
         INVITE_MESSAGE_APPROVER: 'Workspace_Invite_Message_Approver',
         CATEGORIES: 'Workspace_Categories',
         VENDORS: 'Workspace_Vendors',
+        VENDOR_CREATE: 'Workspace_Vendor_Create',
         VENDOR_DETAILS: 'Workspace_Vendor_Details',
         TAGS: 'Workspace_Tags',
         DYNAMIC_TAGS_EDIT: 'Dynamic_Tags_Edit',
@@ -1065,6 +1068,7 @@ const SCREENS = {
         DYNAMIC_MEMBER_DISPLAY_NAME: 'Dynamic_Workspace_Member_Display_Name',
         MEMBER_DETAILS_ROLE: 'Workspace_Member_Details_Role',
         MEMBER_DETAILS_CATEGORY_VISIBILITY: 'Workspace_Member_Details_Category_Visibility',
+        MEMBER_DETAILS_TAG_VISIBILITY: 'Workspace_Member_Details_Tag_Visibility',
         MEMBERS_ROLE: 'Workspace_Members_Role',
         MEMBER_WORK_ARRANGEMENT: 'Workspace_Member_Work_Arrangement',
         MEMBER_OFFICE_LOCATION: 'Workspace_Member_Office_Location',
