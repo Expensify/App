@@ -58,11 +58,12 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const isTopViolations = graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS;
 
     const {
-        groupBy: biggestChangesGroupBy,
+        option: biggestChangesGroupByOption,
         requestedGroupBy: requestedBiggestChangesGroupBy,
         options: biggestChangesGroupByOptions,
         setGroupBy: setBiggestChangesGroupBy,
     } = useBiggestChangesGroupBy(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND, filters.policyIDs);
+    const biggestChangesGroupBy = biggestChangesGroupByOption.groupBy;
 
     // The panel's requests, which can only be built once the item resolves
     const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery, isComplianceScopeEmpty} = useInsightsDetailsQueries({
@@ -205,7 +206,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                             dashboardID={dashboardID}
                                             changes={details?.biggestChanges?.[biggestChangesGroupBy]}
                                             summary={details?.summary}
-                                            groupBy={biggestChangesGroupBy}
+                                            groupByOption={biggestChangesGroupByOption}
                                             groupByOptions={biggestChangesGroupByOptions}
                                             onGroupByChange={setBiggestChangesGroupBy}
                                             state={sectionStates.biggestChanges}

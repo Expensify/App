@@ -31,3 +31,4 @@ function getInsightsBiggestChangesGroupByOptions(dashboardID: InsightsDashboardI
 }
 
 export default getInsightsBiggestChangesGroupByOptions;
+export type {InsightsBiggestChangesGroupByOption};

@@ -44,7 +44,7 @@ describe('useBiggestChangesGroupBy', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then Spenders is offered after Categories and Merchants
-        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]);
+        expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]);
     });
 
     it('falls back to Categories when the saved Spenders grouping is not offered', async () => {
@@ -58,8 +58,8 @@ describe('useBiggestChangesGroupBy', () => {
 
         // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown,
         // while requests still ask for Spenders so the backend doesn't save Categories over it
-        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
+        expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
+        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
         expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.FROM);
     });
 
@@ -72,8 +72,8 @@ describe('useBiggestChangesGroupBy', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then Categories isn't offered and the panel opens on Merchants, the first grouping offered
-        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]);
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]);
+        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 
     it('keeps the grouping it opened with when another session saves a different one', async () => {
@@ -88,7 +88,7 @@ describe('useBiggestChangesGroupBy', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the open panel stays on Merchants, so its section doesn't switch under the user
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 
     it('offers violation types, submitters and approvers on Compliance', async () => {
@@ -100,8 +100,8 @@ describe('useBiggestChangesGroupBy', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then all three groupings are offered, starting with violation types
-        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.VIOLATION, CONST.SEARCH.GROUP_BY.FROM, CONST.SEARCH.GROUP_BY.APPROVER]);
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+        expect(result.current.options.map((option) => option.groupBy)).toEqual([CONST.SEARCH.GROUP_BY.VIOLATION, CONST.SEARCH.GROUP_BY.FROM, CONST.SEARCH.GROUP_BY.APPROVER]);
+        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
     });
 
     it('opens Compliance with its own saved grouping', async () => {
@@ -115,7 +115,7 @@ describe('useBiggestChangesGroupBy', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it shows and asks for Approvers, ignoring Spend's grouping
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
+        expect(result.current.option.groupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
         expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.APPROVER);
     });
 });

@@ -23,32 +23,35 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsDetailsBiggestChange} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsDetailsBiggestChange} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
 
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
+
 import formatBiggestChangePercentage from './formatBiggestChangePercentage';
-import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChangesGroupByOptions';
 import {getBiggestChangeItemKey, resolveInsightsDetailsItem} from './insightsDetailsItem';
 
 type InsightsBiggestChangeRowProps = {
     dashboardID: InsightsDashboardID;
     change: InsightsDetailsBiggestChange;
-    groupBy: InsightsBiggestChangesGroupBy;
+    groupByOption: InsightsBiggestChangesGroupByOption;
     asOfDate: string | undefined;
     period: ChartPeriod;
     periodGroupBy: InsightsTimeGroupBy;
     violationStage: InsightsViolationStage | undefined;
 };
 
-function InsightsBiggestChangeRow({dashboardID, change, groupBy, asOfDate, period, periodGroupBy, violationStage}: InsightsBiggestChangeRowProps) {
+function InsightsBiggestChangeRow({dashboardID, change, groupByOption, asOfDate, period, periodGroupBy, violationStage}: InsightsBiggestChangeRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const {translate, numberFormat, preferredLocale, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong', 'Folder', 'Basket']);
+
+    const {groupBy, graphKey} = groupByOption;
 
     // The item's name, and for a spender the avatar
     const accountID = 'accountID' in change ? change.accountID : undefined;
@@ -70,11 +73,7 @@ function InsightsBiggestChangeRow({dashboardID, change, groupBy, asOfDate, perio
     }
 
     // Opens the item's own panel for the same period
-    const graphKey = getInsightsBiggestChangesGroupByOptions(dashboardID).find((option) => option.groupBy === groupBy)?.graphKey;
     const openItem = () => {
-        if (!graphKey) {
-            return;
-        }
         Navigation.navigate(
             ROUTES.INSIGHTS_DETAILS.getRoute({
                 dashboardID,

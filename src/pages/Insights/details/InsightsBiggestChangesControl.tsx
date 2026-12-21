@@ -11,32 +11,26 @@ import InsightsGroupByPopup from '@pages/Insights/controls/InsightsGroupByPopup'
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type {InsightsBiggestChangesGroupBy, InsightsDashboardID} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
 
 import React from 'react';
 
-import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChangesGroupByOptions';
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
 
 type InsightsBiggestChangesControlProps = {
-    dashboardID: InsightsDashboardID;
-    groupBy: InsightsBiggestChangesGroupBy;
-    options: InsightsBiggestChangesGroupBy[];
+    option: InsightsBiggestChangesGroupByOption;
+    options: InsightsBiggestChangesGroupByOption[];
     onChange: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 
-function InsightsBiggestChangesControl({dashboardID, groupBy, options, onChange}: InsightsBiggestChangesControlProps) {
+function InsightsBiggestChangesControl({option, options, onChange}: InsightsBiggestChangesControlProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const groupByOptions = getInsightsBiggestChangesGroupByOptions(dashboardID);
-    const defaultGroupBy = options.at(0) ?? groupBy;
-    const getLabel = (value: InsightsBiggestChangesGroupBy) => {
-        const labelKey = groupByOptions.find((option) => option.groupBy === value)?.labelKey;
-        return labelKey ? translate(labelKey) : '';
-    };
+    const defaultGroupBy = options.at(0)?.groupBy ?? option.groupBy;
     const popover = ({closeOverlay}: PopoverComponentProps) => (
         <InsightsGroupByPopup
-            optionGroups={[options.map((value) => ({value, label: getLabel(value)}))]}
-            selectedValue={groupBy}
+            optionGroups={[options.map(({groupBy, labelKey}) => ({value: groupBy, label: translate(labelKey)}))]}
+            selectedValue={option.groupBy}
             defaultValue={defaultGroupBy}
             label={translate('insightsPage.biggestChanges')}
             resetSentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_RESET.BIGGEST_CHANGES}
@@ -48,7 +42,7 @@ function InsightsBiggestChangesControl({dashboardID, groupBy, options, onChange}
 
     return (
         <DropdownButton
-            label={getLabel(groupBy)}
+            label={translate(option.labelKey)}
             value={null}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGES_GROUP_BY}
             wrapperStyle={[styles.getWidgetHeaderButtonOverflowStyle(variables.componentSizeSmall), styles.flexShrink1]}

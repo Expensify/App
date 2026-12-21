@@ -16,6 +16,7 @@ import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsDetails
 import React from 'react';
 import {View} from 'react-native';
 
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
 import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getInsightsAverageComparison';
@@ -35,8 +36,8 @@ type InsightsBiggestChangesProps = {
     /** The panel's Summary, which tells whether there's enough history to compare against */
     summary: InsightsDetailsSummary | undefined;
 
-    groupBy: InsightsBiggestChangesGroupBy;
-    groupByOptions: InsightsBiggestChangesGroupBy[];
+    groupByOption: InsightsBiggestChangesGroupByOption;
+    groupByOptions: InsightsBiggestChangesGroupByOption[];
     onGroupByChange: (groupBy: InsightsBiggestChangesGroupBy) => void;
     state: InsightsDetailsSectionState;
     onRetry: () => void;
@@ -54,7 +55,7 @@ function InsightsBiggestChanges({
     dashboardID,
     changes,
     summary,
-    groupBy,
+    groupByOption,
     groupByOptions,
     onGroupByChange,
     state,
@@ -80,8 +81,7 @@ function InsightsBiggestChanges({
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
             <InsightsDetailsSectionHeader title={translate('insightsPage.biggestChanges')}>
                 <InsightsBiggestChangesControl
-                    dashboardID={dashboardID}
-                    groupBy={groupBy}
+                    option={groupByOption}
                     options={groupByOptions}
                     onChange={onGroupByChange}
                 />
@@ -114,7 +114,7 @@ function InsightsBiggestChanges({
                             <InsightsBiggestChangeRow
                                 dashboardID={dashboardID}
                                 change={change}
-                                groupBy={groupBy}
+                                groupByOption={groupByOption}
                                 asOfDate={asOfDate}
                                 period={period}
                                 periodGroupBy={periodGroupBy}

@@ -14,15 +14,17 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useState} from 'react';
 
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
+
 import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChangesGroupByOptions';
 
 type BiggestChangesGroupBy = {
-    groupBy: InsightsBiggestChangesGroupBy;
+    option: InsightsBiggestChangesGroupByOption;
 
     /** The user's pick, sent even when it isn't offered, so the backend falls back on its own instead of saving the fallback */
     requestedGroupBy: InsightsBiggestChangesGroupBy;
 
-    options: InsightsBiggestChangesGroupBy[];
+    options: InsightsBiggestChangesGroupByOption[];
 
     /** Also writes the grouping to the dashboard's NVP, which panels opened later start with */
     setGroupBy: (groupBy: InsightsBiggestChangesGroupBy) => void;
@@ -45,16 +47,16 @@ function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: s
             return getVisibleCharts(optionCharts, getPoliciesInScope(policies, policyIDs), login, isPolicyEligible).map(({graphKey}) => graphKey);
         },
     });
-    const options = groupByOptions.filter((option) => visibleGraphKeys.includes(option.graphKey)).map((option) => option.groupBy);
-    const defaultGroupBy = options.at(0) ?? groupByOptions[0].groupBy;
+    const options = groupByOptions.filter((option) => visibleGraphKeys.includes(option.graphKey));
+    const defaultOption = options.at(0) ?? groupByOptions[0];
 
-    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy ?? defaultGroupBy;
-    const groupBy = options.includes(pickedOrSavedGroupBy) ? pickedOrSavedGroupBy : defaultGroupBy;
+    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy ?? defaultOption.groupBy;
+    const option = options.find((visibleOption) => visibleOption.groupBy === pickedOrSavedGroupBy) ?? defaultOption;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
         setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
     };
-    return {groupBy, requestedGroupBy: pickedOrSavedGroupBy, options, setGroupBy};
+    return {option, requestedGroupBy: pickedOrSavedGroupBy, options, setGroupBy};
 }
 
 export default useBiggestChangesGroupBy;
