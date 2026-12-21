@@ -48,6 +48,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: '创建账单',
         vendorEmail: '供应商邮箱',
         createFailed: '无法创建此账单。请重试。',
+        payBills: ({count}) => ({one: '支付 1 笔账单', other: `支付 ${count} 笔账单`}),
+        approveBills: ({count}) => ({one: '批准 1 笔账单', other: `批准 ${count} 笔账单`}),
     },
     common: {
         durationDays: ({count}: {count: number}) => ({

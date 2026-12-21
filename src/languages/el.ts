@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: 'Δημιουργία λογαριασμού',
         vendorEmail: 'Email προμηθευτή',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
+        payBills: ({count}) => ({one: 'Πληρωμή 1 λογαριασμού', other: `Πληρωμή ${count} λογαριασμών`}),
+        approveBills: ({count}) => ({one: 'Έγκριση 1 λογαριασμού', other: `Έγκριση ${count} λογαριασμών`}),
     },
     common: {
         durationDays: ({count}: {count: number}) => ({

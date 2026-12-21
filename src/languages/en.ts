@@ -56,6 +56,8 @@ const translations = {
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
         createFailed: 'We couldn’t create this bill. Please try again.',
+        payBills: ({count}: {count: number}) => ({one: 'Pay 1 bill', other: `Pay ${count} bills`}),
+        approveBills: ({count}: {count: number}) => ({one: 'Approve 1 bill', other: `Approve ${count} bills`}),
     },
     bulkActionBar: {
         label: 'Bulk actions',

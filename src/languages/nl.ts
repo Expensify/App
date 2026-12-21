@@ -48,6 +48,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: 'Te betalen factuur maken',
         vendorEmail: 'E-mailadres leverancier',
         createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
+        payBills: ({count}) => ({one: '1 factuur betalen', other: `${count} facturen betalen`}),
+        approveBills: ({count}) => ({one: '1 factuur goedkeuren', other: `${count} facturen goedkeuren`}),
     },
     common: {
         durationDays: ({count}: {count: number}) => ({

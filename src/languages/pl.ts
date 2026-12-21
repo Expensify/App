@@ -48,6 +48,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: 'Utwórz rachunek',
         vendorEmail: 'E-mail dostawcy',
         createFailed: 'Nie udało się utworzyć tego rachunku. Spróbuj ponownie.',
+        payBills: ({count}) => ({one: 'Opłać 1 rachunek', few: `Opłać ${count} rachunki`, many: `Opłać ${count} rachunków`, other: `Opłać ${count} rachunku`}),
+        approveBills: ({count}) => ({one: 'Zatwierdź 1 rachunek', few: `Zatwierdź ${count} rachunki`, many: `Zatwierdź ${count} rachunków`, other: `Zatwierdź ${count} rachunku`}),
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
