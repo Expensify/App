@@ -7,15 +7,15 @@ import '@libs/actions/IOU/MoneyRequest';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import * as SearchSuggestionUtils from '@libs/SearchSuggestionUtils';
-import {isTransactionMatchWithGroupItem} from '@libs/SearchUIUtils';
+import {buildSpecificGroupQuery, isTransactionMatchWithGroupItem} from '@libs/SearchUIUtils';
 import {hasMissingSmartscanFields} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
-import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON} from '@src/libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@src/libs/SearchQueryUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {CardList, Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -95,9 +95,73 @@ jest.mock('@libs/PolicyUtils', () => ({
 
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
+const CARD_ID = 999;
 
 OnyxUpdateManager();
 describe('actions/IOU', () => {
+    it.each([
+        ['from:3', true],
+        ['from:200', false],
+        ['from:3,200', true],
+        ['from!=3', false],
+        ['from:200 from!=200', false],
+    ])('does not let the Submit shortcut bypass %s', (from, expected) => {
+        // Given a draft owned by the acting user and a Submit search with its own From clauses.
+        const query = buildSearchQueryJSON(`type:expense-report action:submit ${from}`);
+        if (!query) {
+            throw new Error('Expected a valid Submit query');
+        }
+        const report: Report = {
+            ...createRandomReport(2),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: RORY_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+
+        // When shortcut eligibility is evaluated, its shared shape cannot replace the actual From values.
+        const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+        // Then only the owner's matching searches receive the draft.
+        expect(matches).toBe(expected);
+    });
+
+    it.each([
+        {cards: createMock<CardList>({[CARD_ID]: {cardID: CARD_ID, accountID: 200, bank: CONST.EXPENSIFY_CARD.BANK}}), expectedOwner: 200},
+        {cards: {}, expectedOwner: 400},
+        {cards: undefined, expectedOwner: 300},
+    ])('uses explicit cards before the subscription, with owner $expectedOwner', async ({cards, expectedOwner}) => {
+        // Given the subscription has a different holder, while the caller may have newer cards or an explicitly empty list.
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, accountID: 300, bank: CONST.EXPENSIFY_CARD.BANK}});
+        await waitForBatchedUpdates();
+        const query = buildSearchQueryJSON(`type:expense from:${expectedOwner}`);
+        if (!query) {
+            throw new Error('Expected a valid cardholder query');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
+        jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+
+        // When Search updates a moved card expense whose actor and report owner also differ.
+        const result = getSearchOnyxUpdate({
+            transaction: {...createRandomTransaction(1), cardID: CARD_ID},
+            participant: {accountID: RORY_ACCOUNT_ID},
+            currentUserPersonalDetails: createMock({accountID: RORY_ACCOUNT_ID}),
+            iouReport: {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 500,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            },
+            iouAction: createMock<ReportAction>({actorAccountID: 400}),
+            cardList: cards,
+            transactionThreadReportID: undefined,
+        });
+
+        // Then provided data is authoritative; only callers without cards use the established subscription fallback.
+        expect(result?.optimisticData.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`)).toBe(true);
+    });
+
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,
@@ -320,6 +384,21 @@ describe('actions/IOU', () => {
             expect(shouldUpdate).toBe(expected);
         });
 
+        it('inserts an expense on a Submitted and Closed report into the Done search', () => {
+            // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+            const queryJSON = buildSearchQueryJSON('type:expense status:done');
+            if (!queryJSON) {
+                throw new Error('Expected a valid status query');
+            }
+            const iouReport = {...createRandomReport(1, undefined), stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When deciding whether to insert an expense on that report without waiting for the server
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(queryJSON, iouReport, false, RORY_ACCOUNT_ID);
+
+            // Then it is inserted, because the server returns Submitted and Closed reports for status:done
+            expect(shouldUpdate).toBe(true);
+        });
+
         it('matches the edited merchant and requires a transaction to evaluate merchant filters', () => {
             // Given a transaction whose merchant was edited to match the active filter
             const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
@@ -433,6 +512,7 @@ describe('actions/IOU', () => {
             });
             const iouReport: Report = {
                 ...createRandomReport(2, undefined),
+                ownerAccountID: 20671314,
                 type: CONST.REPORT.TYPE.EXPENSE,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
@@ -937,6 +1017,8 @@ describe('actions/IOU', () => {
                     actualSearchQueryUtils.buildSearchQueryString({
                         ...groupedQueryJSON,
                         groupBy: undefined,
+                        sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                         limit: keepLimit ? groupedQueryJSON.limit : undefined,
                         flatFilters: drillDownFlatFilters,
                     }),
@@ -1543,14 +1625,7 @@ describe('actions/IOU', () => {
                     if (!query) {
                         throw new Error('Expected valid group and member queries');
                     }
-                    const memberQuery = buildSearchQueryJSON(
-                        buildSearchQueryString({
-                            ...query,
-                            groupBy: undefined,
-                            limit: undefined,
-                            flatFilters: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: expectedFromAccountID}]}],
-                        }),
-                    );
+                    const memberQuery = buildSpecificGroupQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, expectedFromAccountID);
                     if (!memberQuery) {
                         throw new Error('Expected a valid member query');
                     }
@@ -1839,19 +1914,7 @@ describe('actions/IOU', () => {
             if (!groupedQueryJSON) {
                 throw new Error('Failed to build grouped query');
             }
-            const childQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(
-                actualSearchQueryUtils.buildSearchQueryString({
-                    ...groupedQueryJSON,
-                    groupBy: undefined,
-                    limit: undefined,
-                    flatFilters: [
-                        {
-                            key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
-                            filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: RORY_ACCOUNT_ID}],
-                        },
-                    ],
-                }),
-            );
+            const childQueryJSON = buildSpecificGroupQuery(groupedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, RORY_ACCOUNT_ID);
             if (!childQueryJSON) {
                 throw new Error('Failed to build grouped child query');
             }

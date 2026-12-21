@@ -71,9 +71,9 @@ describe('Created date scoped labels (#98148)', () => {
     });
 
     describe('getTableMinWidth (horizontal-scroll budget)', () => {
-        // 20 = leading checkbox; 80/62 = Created/Date column width
-        const CREATED_DATE_MIN_WIDTH = 20 + 80;
-        const DATE_MIN_WIDTH = 20 + 62;
+        // 16 = leading checkbox; 80/62 = Created/Date column width
+        const CREATED_DATE_MIN_WIDTH = 16 + 80;
+        const DATE_MIN_WIDTH = 16 + 62;
 
         it('gives the DATE column the wider "Created" budget in expense-report and task search', () => {
             expect(getTableMinWidth([DATE], EXPENSE_REPORT)).toBe(CREATED_DATE_MIN_WIDTH);

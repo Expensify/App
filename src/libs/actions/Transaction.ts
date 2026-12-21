@@ -1233,7 +1233,8 @@ function getChangeTransactionsReportOnyxData({
             actionName: oldIOUAction?.actionName ?? CONST.REPORT.ACTIONS.TYPE.IOU,
             created: oldIOUAction?.created ?? DateUtils.getDBTime(),
             ...(!oldIOUAction && {
-                actorAccountID: accountID,
+                // The admin performing the move is not necessarily the uncached expense's owner.
+                actorAccountID: oldReport?.ownerAccountID ?? newReport?.ownerAccountID ?? accountID,
                 message: getIOUReportActionMessage(reportID, actionType, Math.abs(transaction.amount), transaction.comment?.comment ?? '', transaction.currency, getCurrencyDecimals),
             }),
         };
@@ -1978,6 +1979,7 @@ function getChangeTransactionsReportOnyxData({
         }
         const searchUpdate = getSearchOnyxUpdate({
             transaction: searchTransaction,
+            cardList,
             participant: {
                 accountID,
                 login: email,

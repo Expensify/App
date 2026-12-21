@@ -1,10 +1,10 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
-import type * as ChartTooltipAnchorWebModule from '@components/Charts/components/ChartTooltipAnchor/index.tsx';
+import type * as ChartTooltipAnchorWebModule from '@components/Charts/components/ChartTooltipAnchor/index.web.tsx';
 import ChartTooltipPortalNative from '@components/Charts/components/ChartTooltipPortal/index.native';
-import type * as ChartTooltipPortalWebModule from '@components/Charts/components/ChartTooltipPortal/index.tsx';
+import type * as ChartTooltipPortalWebModule from '@components/Charts/components/ChartTooltipPortal/index.web.tsx';
 import ChartTooltipPortalHostNative from '@components/Charts/components/ChartTooltipPortalHost/index.native';
-import type * as ChartTooltipPortalHostWebModule from '@components/Charts/components/ChartTooltipPortalHost/index.tsx';
+import type * as ChartTooltipPortalHostWebModule from '@components/Charts/components/ChartTooltipPortalHost/index.web.tsx';
 import {ChartTooltipPortalContext, useChartTooltipPortal} from '@components/Charts/context/ChartTooltipPortalContext';
 import type {ChartTooltipPortalContextValue} from '@components/Charts/context/ChartTooltipPortalContext';
 import Text from '@components/Text';
@@ -48,9 +48,9 @@ jest.mock('@react-ng/bounds-observer', () => ({
 }));
 
 // The React Native Jest preset resolves index.native.tsx first, so the web variants are loaded explicitly by file name
-const ChartTooltipPortalHostWeb = jest.requireActual<typeof ChartTooltipPortalHostWebModule>('@components/Charts/components/ChartTooltipPortalHost/index.tsx').default;
-const ChartTooltipPortalWeb = jest.requireActual<typeof ChartTooltipPortalWebModule>('@components/Charts/components/ChartTooltipPortal/index.tsx').default;
-const ChartTooltipAnchorWeb = jest.requireActual<typeof ChartTooltipAnchorWebModule>('@components/Charts/components/ChartTooltipAnchor/index.tsx').default;
+const ChartTooltipPortalHostWeb = jest.requireActual<typeof ChartTooltipPortalHostWebModule>('@components/Charts/components/ChartTooltipPortalHost/index.web.tsx').default;
+const ChartTooltipPortalWeb = jest.requireActual<typeof ChartTooltipPortalWebModule>('@components/Charts/components/ChartTooltipPortal/index.web.tsx').default;
+const ChartTooltipAnchorWeb = jest.requireActual<typeof ChartTooltipAnchorWebModule>('@components/Charts/components/ChartTooltipAnchor/index.web.tsx').default;
 
 function PortalContextConsumer({onValue}: {onValue: (value: ChartTooltipPortalContextValue | null) => void}) {
     const contextValue = useChartTooltipPortal();

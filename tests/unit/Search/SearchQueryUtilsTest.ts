@@ -92,6 +92,65 @@ import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/Test
 
 const mockGetRootState = jest.fn();
 
+describe('repeated workspace and status snapshot filters', () => {
+    it('builds repeated filter hashes without Array.toSorted support', () => {
+        // Given a native runtime without the newer non-mutating array method
+        const toSortedMock = jest.spyOn(Array.prototype, 'toSorted').mockImplementation(() => {
+            throw new TypeError('Array.toSorted is unavailable in the native runtime');
+        });
+        try {
+            // When previously unseen repeated workspace clauses are parsed
+            const first = buildSearchQueryJSON('type:expense-report policyID!=100001 merchant:compatibility');
+            const second = buildSearchQueryJSON('type:expense-report policyID!=100001 policyID!=100002 merchant:compatibility');
+
+            // Then both queries remain usable and retain distinct snapshot keys
+            expect(first).toBeDefined();
+            expect(second).toBeDefined();
+            expect(first?.hash).not.toBe(second?.hash);
+        } finally {
+            toSortedMock.mockRestore();
+        }
+    });
+
+    it.each([
+        ['policyID!=1111', 'policyID!=1111 policyID!=2222'],
+        ['policyID:1111,2222', 'policyID:1111,2222 policyID!=2222'],
+        ['status!=approved', 'status!=approved status!=drafts'],
+        ['status:drafts,outstanding', 'status:drafts,outstanding status!=drafts'],
+    ])('does not share snapshots between %s and %s', (first, second) => {
+        // Given two searches whose repeated clauses select different reports
+        const firstQuery = buildSearchQueryJSON(`type:expense-report ${first}`);
+        const secondQuery = buildSearchQueryJSON(`type:expense-report ${second}`);
+
+        // When each search gets its snapshot and recent-search keys
+        const hashes = [firstQuery?.hash, secondQuery?.hash];
+        const recentHashes = [firstQuery?.recentSearchHash, secondQuery?.recentSearchHash];
+
+        // Then an optimistic update cannot leak between the distinct searches
+        expect(hashes[0]).not.toBe(hashes[1]);
+        expect(recentHashes[0]).not.toBe(recentHashes[1]);
+    });
+
+    it.each([
+        ['policyID!=1111 policyID!=2222', 'policyID!=2222 policyID!=1111'],
+        ['policyID:2222,1111 policyID!=3333', 'policyID!=3333 policyID:1111,2222'],
+        ['status!=approved status!=drafts', 'status!=drafts status!=approved'],
+        ['status:drafts,outstanding status!=approved', 'status!=approved status:outstanding,drafts'],
+    ])('keeps reordered equivalent clauses on the same snapshot: %s', (first, second) => {
+        // Given the same filter clauses and values in a different order
+        const firstQuery = buildSearchQueryJSON(`type:expense-report ${first}`);
+        const secondQuery = buildSearchQueryJSON(`type:expense-report ${second}`);
+
+        // When query normalization builds the two cache keys
+        const hashes = [firstQuery?.hash, secondQuery?.hash];
+
+        // Then query order alone does not split the cached search
+        expect(firstQuery).toBeDefined();
+        expect(secondQuery).toBeDefined();
+        expect(hashes[0]).toBe(hashes[1]);
+    });
+});
+
 describe('matchesSearchFilterClauses', () => {
     it.each<[string, boolean]>([
         ['policyID:5678', true],
