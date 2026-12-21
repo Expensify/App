@@ -42,6 +42,8 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
     const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
     const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = policy?.employeeList?.[memberLogin];
+    // The route's last segment matches any member subpage, such as a tag visibility link with its orderWeight removed
+    const isCustomFieldType = customFieldType in CONST.CUSTOM_FIELD_KEYS;
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
     const [customField, setCustomField] = useState(member?.[customFieldKey ?? ''] ?? '');
     const customFieldText = translate(`workspace.common.${customFieldType}`);
@@ -56,7 +58,7 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyFeature={CONST.POLICY.POLICY_FEATURE.MEMBERS}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
-            shouldBeBlocked={!member}
+            shouldBeBlocked={!member || !isCustomFieldType}
         >
             <ScreenWrapper
                 testID="WorkspaceMemberCustomFieldPage"
