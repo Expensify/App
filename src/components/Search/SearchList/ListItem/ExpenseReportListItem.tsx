@@ -9,10 +9,10 @@ import {
     useSearchSubmitPopoverGuard,
 } from '@components/ReportSubmitToPopoverAnchor';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
-import useSearchListItemBackgroundColor from '@components/Search/hooks/useSearchListItemBackgroundColor';
 import {PinnedGroupBackgroundContext, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
+import {useListItemBackgroundColor} from '@components/SelectionList/ListItemContext';
 import Text from '@components/Text';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
@@ -90,15 +90,9 @@ function ExpenseReportListItem({item, ...props}: ExpenseReportListItemProps<Sear
     );
 }
 
-type ExpenseReportPinnedGroupBackgroundProps = React.PropsWithChildren<{
-    isSelected: boolean;
-
-    isDisabled: boolean;
-}>;
-
 /** Gives the pinned group and avatar ring the row's background, read inside the row, where its hover and focus are known. */
-function ExpenseReportPinnedGroupBackground({isSelected, isDisabled, children}: ExpenseReportPinnedGroupBackgroundProps) {
-    const backgroundColor = useSearchListItemBackgroundColor(isSelected, isDisabled);
+function ExpenseReportPinnedGroupBackground({children}: React.PropsWithChildren) {
+    const backgroundColor = useListItemBackgroundColor();
 
     return <PinnedGroupBackgroundContext.Provider value={backgroundColor}>{children}</PinnedGroupBackgroundContext.Provider>;
 }
@@ -478,10 +472,7 @@ function ExpenseReportListItemInner({
             isDisabled={isPendingDelete}
             shouldDisableHoverStyle={isPendingDelete}
         >
-            <ExpenseReportPinnedGroupBackground
-                isSelected={isSelected}
-                isDisabled={!!item.isDisabled}
-            >
+            <ExpenseReportPinnedGroupBackground>
                 <View style={[styles.flex1, styles.userSelectNone, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!isLargeScreenWidth && (
                         <UserInfoAndActionButtonRow

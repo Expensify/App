@@ -2305,8 +2305,8 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     }),
 
     /**
-     * The color a Search table row shows in its current state, never transparent. Parts that cover the row, like the pinned group
-     * or the avatar ring, read it so they stay the same shade as the row.
+     * The color a Search group header shows in its current state, never transparent. Headers that aren't a `ListItemPressable` read it
+     * for their avatar ring, so the ring stays the same shade as the header.
      *
      * @param isActive Row is hovered or has keyboard focus.
      */

@@ -1,9 +1,13 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import {ListItemOptionRoleContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
+import {ListItemOptionRoleContext, useListItemBackgroundColor, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useHover from '@hooks/useHover';
+
+// The expected colors come straight from the default theme, which is what the row's styles resolve to outside a ThemeProvider.
+// eslint-disable-next-line no-restricted-imports
+import {defaultTheme} from '@styles/theme';
 
 import CONST from '@src/CONST';
 
@@ -16,6 +20,42 @@ const mockedUseHover = jest.mocked(useHover);
 function HoverProbe() {
     const isHovered = useListItemHovered();
     return <View testID={`hovered-${isHovered}`} />;
+}
+
+const RESTING = defaultTheme.highlightBG;
+const SELECTED = defaultTheme.activeComponentBG;
+const HOVER = defaultTheme.hoverComponentBG;
+
+type RowState = {
+    isSelected?: boolean;
+    isHovered?: boolean;
+    isFocused?: boolean;
+    isDisabled?: boolean;
+    isInteractive?: boolean;
+};
+
+function BackgroundProbe() {
+    const backgroundColor = useListItemBackgroundColor();
+    return <View testID={`background-${String(backgroundColor)}`} />;
+}
+
+/** Renders a row colored like a Search row: its wrapper shows the resting or selected color, the pressable only the selected one. */
+function renderSearchLikeRow({isSelected = false, isHovered = false, isFocused = false, isDisabled = false, isInteractive = true}: RowState) {
+    mockedUseHover.mockReturnValue({hovered: isHovered, deviceHasHoverSupport: true, bind: {onMouseEnter: jest.fn(), onMouseLeave: jest.fn()}});
+    render(
+        <ListItemComposed
+            item={{keyForList: '1', isDisabled, isInteractive}}
+            isSelected={isSelected}
+            isFocused={isFocused}
+            onSelectRow={() => {}}
+            shouldShowTooltip={false}
+            pressableStyle={[{backgroundColor: 'transparent'}, isSelected && {backgroundColor: SELECTED}]}
+            pressableWrapperStyle={{backgroundColor: isSelected ? SELECTED : RESTING}}
+            hoverStyle={isSelected && {backgroundColor: SELECTED}}
+        >
+            <BackgroundProbe />
+        </ListItemComposed>,
+    );
 }
 
 describe('ListItemPressable', () => {
@@ -238,5 +278,25 @@ describe('ListItemPressable', () => {
 
         // Then children only see the hover when hover styling is enabled
         expect(screen.getByTestId(`hovered-${expectedHovered}`)).toBeVisible();
+    });
+
+    it.each<[string, RowState, string]>([
+        ['the resting color for a row in no state', {}, RESTING],
+        ['the hover color for a hovered row', {isHovered: true}, HOVER],
+        ['the hover color for an unselected row with keyboard focus', {isFocused: true}, HOVER],
+        ['the resting color for a hovered row that is not interactive', {isHovered: true, isInteractive: false}, RESTING],
+        ['the selected color for a selected row', {isSelected: true}, SELECTED],
+        ['the selected color for a selected row under the pointer', {isSelected: true, isHovered: true}, SELECTED],
+        ['the hover color for a selected row with keyboard focus and no pointer', {isSelected: true, isFocused: true}, HOVER],
+        ['the selected color for a selected, focused row under the pointer', {isSelected: true, isFocused: true, isHovered: true}, SELECTED],
+        ['the resting color for a disabled row under the pointer and focus', {isDisabled: true, isFocused: true, isHovered: true}, RESTING],
+        ['the selected color for a disabled, focused, selected row', {isDisabled: true, isFocused: true, isSelected: true}, SELECTED],
+    ])('gives children %s through ListItemBackgroundContext', (_, rowState, expectedColor) => {
+        // Given a row colored like a Search row, in one mix of selection, hover, focus and disabled
+        // When the row renders a child that reads the row's background
+        renderSearchLikeRow(rowState);
+
+        // Then the child gets the color the row shows, so parts covering the row match it
+        expect(screen.getByTestId(`background-${expectedColor}`)).toBeTruthy();
     });
 });
