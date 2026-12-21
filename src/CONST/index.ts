@@ -8730,8 +8730,10 @@ const CONST = {
         SWIPE_THRESHOLD_RATIO: 0.3,
 
         /** How far a swiped card flies, as a share of the stack's width, so it fully leaves the screen while rotated */
-        FLY_OFF_DISTANCE_RATIO: 1.5,
-        FLY_OFF_DURATION: 200,
+        FLY_OFF_DISTANCE_RATIO: 1.3,
+
+        /** How long a swiped card takes to fly off, which is also how long the cards behind take to move up a place */
+        FLY_OFF_DURATION: 300,
         MAX_ROTATION_DEG: 8,
 
         /** How far below the card in front every card behind the top one sits, and how much narrower it is, as a share of the stack's width */
@@ -8741,14 +8743,11 @@ const CONST = {
         /** How many cards at most show behind the top one */
         MAX_STACKED_CARDS_BEHIND: 2,
 
-        /** How long a card that joins the back of the stack takes to fade in and settle into its place */
-        STACKED_CARD_ENTER_DURATION: 200,
-
         /** How long the cards behind take to match a change in the top card's height */
         STACKED_CARD_RESIZE_DURATION: 150,
 
-        /** Share of the stack's width the top card moves while the next card's content fades in */
-        NEXT_CARD_CONTENT_FADE_IN_END: 0.05,
+        /** How long the next card's content takes to fade in once the top card is on its way off */
+        NEXT_CARD_CONTENT_FADE_IN_DURATION: 200,
 
         /** How long Next waits for the saved expense's violations to update before moving on regardless */
         RECHECK_DELAY_MS: 300,

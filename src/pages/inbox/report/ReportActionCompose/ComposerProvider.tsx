@@ -23,6 +23,7 @@ import {scheduleOnUI} from 'react-native-worklets';
 
 import type {SuggestionsRef} from './ComposerContext';
 import type {ComposerWithSuggestionsRef} from './ComposerWithSuggestions';
+import type {AIPlaceholderKey} from './useComposerPlaceholder';
 
 import {
     ComposerActionsContext,
@@ -42,10 +43,14 @@ const shouldFocusInputOnScreenFocus = canFocusInputOnScreenFocus();
 
 type ComposerProviderProps = {
     reportID: string;
+
+    /** The AI prompt the input shows on a report that shows one, for a screen that already showed that prompt before the composer mounted */
+    aiPlaceholderKey?: AIPlaceholderKey;
+
     children: React.ReactNode;
 };
 
-function ComposerProvider({children, reportID}: ComposerProviderProps) {
+function ComposerProvider({children, reportID, aiPlaceholderKey}: ComposerProviderProps) {
     const shouldEditInComposer = useShouldEditInComposer();
 
     const [blockedFromConcierge] = useOnyx(ONYXKEYS.NVP_BLOCKED_FROM_CONCIERGE);
@@ -158,6 +163,7 @@ function ComposerProvider({children, reportID}: ComposerProviderProps) {
 
     const composerState = {
         reportID,
+        aiPlaceholderKey,
         isFocused,
         isMenuVisible,
         isFullComposerAvailable,

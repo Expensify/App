@@ -21,6 +21,7 @@ import {useComposerState} from '@pages/inbox/report/ReportActionCompose/Composer
 import ComposerInputArea from '@pages/inbox/report/ReportActionCompose/ComposerInputArea';
 import ComposerPlaceholderBox from '@pages/inbox/report/ReportActionCompose/ComposerPlaceholderBox';
 import ComposerProvider from '@pages/inbox/report/ReportActionCompose/ComposerProvider';
+import useComposerPlaceholder, {getAIPlaceholderKeyForReport} from '@pages/inbox/report/ReportActionCompose/useComposerPlaceholder';
 
 import variables from '@styles/variables';
 
@@ -94,6 +95,10 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
     const [openedAt] = useState(() => DateUtils.getDBTime());
     const loadedThreadReportIDs = use(ViolationFixerLoadedThreadsContext);
     const hasCreatedThreadRef = useRef(false);
+    // The prompt comes from the thread's ID, so the static copy on the card behind and the real composer that replaces it
+    // on top show the same one, even though the card is drawn again when it moves up.
+    const aiPlaceholderKey = transactionThreadReportID ? getAIPlaceholderKeyForReport(transactionThreadReportID) : undefined;
+    const composerPlaceholder = useComposerPlaceholder(transactionThreadReportID, aiPlaceholderKey);
 
     // The composer posts to the expense's thread, so the top card creates the thread when the expense has none yet. A
     // thread that exists is loaded once, already while its card waits behind the top one, since its comments are only
@@ -156,15 +161,19 @@ function ViolationFixerComments({data, isPreview, onComposerFocusChange}: Violat
             )}
             <View style={styles.mh3}>
                 {/* The card behind the top one, and a top card whose thread is still being created, show a static copy of the
-                    composer without a hint, so nothing changes size and only the hint appears when the real composer mounts.
-                    Only one real composer can be mounted, since each one registers for the app's composer focus and key presses. */}
+                    composer with the hint the real one will show, so nothing changes when the real composer mounts. A thread that
+                    doesn't exist yet has no hint to show until it's created. Only one real composer can be mounted, since each one
+                    registers for the app's composer focus and key presses. */}
                 {!isPreview && !!transactionThreadReportID ? (
-                    <ComposerProvider reportID={transactionThreadReportID}>
+                    <ComposerProvider
+                        reportID={transactionThreadReportID}
+                        aiPlaceholderKey={aiPlaceholderKey}
+                    >
                         {!!onComposerFocusChange && <ComposerFocusObserver onFocusChange={onComposerFocusChange} />}
                         <ComposerInputArea />
                     </ComposerProvider>
                 ) : (
-                    <ComposerPlaceholderBox />
+                    <ComposerPlaceholderBox placeholder={composerPlaceholder} />
                 )}
             </View>
         </View>
