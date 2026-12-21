@@ -118,7 +118,7 @@ function createSidebarTestData(): {
     };
 
     const reportNames: ReportNamesDerivedValue = {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- reportIDs are used as object keys
         '0': {reportName: 'Test Report'},
     };
     const reportAttention: ReportAttentionDerivedValue = {
@@ -131,7 +131,7 @@ function createSidebarTestData(): {
         },
     };
     const reportEmptiness: ReportEmptinessDerivedValue = {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- reportIDs are used as object keys
         '0': false,
     };
 
