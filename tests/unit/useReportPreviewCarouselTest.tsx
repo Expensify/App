@@ -25,12 +25,6 @@ const TRANSACTIONS_WITHOUT_NEW = TRANSACTIONS.filter(({transactionID}) => transa
 let setChatVisible: (isVisible: boolean) => void = () => {};
 const scrollToIndex = jest.fn();
 
-// A real compare, so the carousel sorts cards by date as it does in the app.
-jest.mock('@hooks/useLocalize', () => ({
-    __esModule: true,
-    default: () => ({translate: (key: string) => key, localeCompare: (first: string, second: string) => first.localeCompare(second)}),
-}));
-
 function Chat({isInitiallyVisible, children}: {isInitiallyVisible: boolean; children: ReactNode}) {
     const [isVisible, setIsVisible] = useState(isInitiallyVisible);
     useEffect(() => {
