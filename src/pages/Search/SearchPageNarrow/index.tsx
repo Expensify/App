@@ -172,7 +172,10 @@ function SearchPageNarrow({
         {
             onScroll: (event) => {
                 scheduleOnRN(triggerScrollEvent);
+                // The previous list keeps flinging under the new results, and its offsets do not describe the list
+                // about to show. Its offset is still tracked, as the user can go back to it before the new results lay out.
                 if (isPreviousListShown.get()) {
+                    scrollOffset.set(event.contentOffset.y);
                     return;
                 }
                 const {contentOffset, layoutMeasurement, contentSize} = event;
@@ -327,6 +330,15 @@ function SearchPageNarrow({
         />
     );
 
+    const searchHeaderReveal = (
+        <SearchHeaderReveal
+            topBarOffset={topBarOffset}
+            scrollOffset={scrollOffset}
+            isPreviousListShown={isPreviousListShown}
+            animationDuration={ANIMATION_DURATION_IN_MS}
+        />
+    );
+
     const searchHeaderContent = (
         <PulsingView
             shouldPulse={!isHeaderInteractive}
@@ -436,12 +448,7 @@ function SearchPageNarrow({
                                             hash={contentQueryJSON.hash}
                                             shouldWaitForResults={isInteractive && !shouldShowStaticLoadingSkeleton}
                                         >
-                                            <SearchHeaderReveal
-                                                topBarOffset={topBarOffset}
-                                                scrollOffset={scrollOffset}
-                                                isPreviousListShown={isPreviousListShown}
-                                                animationDuration={ANIMATION_DURATION_IN_MS}
-                                            />
+                                            {searchHeaderReveal}
                                             {isInteractive &&
                                                 (shouldShowStaticLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
@@ -489,12 +496,7 @@ function SearchPageNarrow({
                                                 entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
                                                 style={StyleSheet.absoluteFill}
                                             >
-                                                <SearchHeaderReveal
-                                                    topBarOffset={topBarOffset}
-                                                    scrollOffset={scrollOffset}
-                                                    isPreviousListShown={isPreviousListShown}
-                                                    animationDuration={ANIMATION_DURATION_IN_MS}
-                                                />
+                                                {searchHeaderReveal}
                                                 {shouldShowLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
                                                 ) : (

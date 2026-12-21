@@ -69,14 +69,13 @@ describe('SearchHeaderReveal', () => {
         layOut(1);
         topBarOffset.set(HEADER_HIDDEN_OFFSET);
 
-        // When another search starts and the previous list, still on screen, hides the header again with a late scroll
+        // When another search starts while the previous list is still on screen
         rerender(
             <Page
                 hash={2}
                 topBarOffset={topBarOffset}
             />,
         );
-        topBarOffset.set(HEADER_HIDDEN_OFFSET);
 
         // Then the header stays hidden and the scroll handler ignores the previous list, which the user still sees
         expect(topBarOffset.get()).toBe(HEADER_HIDDEN_OFFSET);
@@ -113,8 +112,9 @@ describe('SearchHeaderReveal', () => {
             />,
         );
 
-        // Then the header comes back right away, since the previous list is gone
+        // Then the header comes back right away and scrolling counts, since the previous list is gone
         expect(topBarOffset.get()).toBe(HEADER_DEFAULT_OFFSET);
+        expect(isPreviousListShown.get()).toBe(false);
     });
 
     it('leaves the header alone when the user goes back to the search still on screen', () => {
