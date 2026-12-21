@@ -10,6 +10,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -1475,6 +1476,44 @@ function shouldShowShippingAddressStep(data: Partial<IssueNewCardData> | undefin
     return data?.cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL && data?.currency === CONST.CURRENCY.USD;
 }
 
+/** Issue card flow data for a new card with the same details as the given card, so the admin can replace it in a few steps */
+function getIssueNewCardDataFromCard(
+    card: Card,
+    assigneeEmail: string,
+    currency: string,
+    spendRule: SpendRuleForm | undefined,
+    assigneeTimeZone: SelectedTimezone | undefined,
+): Partial<IssueNewCardData> {
+    const isVirtual = !!card.nameValuePairs?.isVirtual;
+    // The issue card flow saves the dates in UTC when the cardholder has no timezone
+    const formatValidityDate = (utcDateTime: string) =>
+        assigneeTimeZone ? DateUtils.formatUTCDateTimeToDateInTimezone(utcDateTime, assigneeTimeZone) : DateUtils.formatMachineDateWithUTCTimeZone(utcDateTime);
+
+    return {
+        assigneeEmail,
+        currency,
+        cardType: isVirtual ? CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL : CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+        limitType: card.nameValuePairs?.limitType,
+        limit: card.nameValuePairs?.unapprovedExpenseLimit,
+        cardTitle: card.nameValuePairs?.cardTitle,
+        validFrom: isVirtual && card.nameValuePairs?.validFrom ? formatValidityDate(card.nameValuePairs.validFrom) : undefined,
+        validThru: isVirtual && card.nameValuePairs?.validThru ? formatValidityDate(card.nameValuePairs.validThru) : undefined,
+        spendRuleEnabled: !!spendRule,
+        // A rule drops out of Copy existing once its last card is deactivated, so it's copied as a new rule
+        spendRuleOption: spendRule ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW : undefined,
+        spendRuleValue: spendRule
+            ? {
+                  restrictionAction: spendRule.restrictionAction,
+                  merchantNames: spendRule.merchantNames,
+                  merchantMatchTypes: spendRule.merchantMatchTypes,
+                  categories: spendRule.categories,
+                  currencies: spendRule.currencies,
+                  maxAmount: spendRule.maxAmount,
+              }
+            : undefined,
+    };
+}
+
 /** The admin enters a phone number for the shipping label when they entered the address and the cardholder has no phone number */
 function shouldShowPhoneNumberStep(issueNewCard: OnyxEntry<IssueNewCard>): boolean {
     return shouldShowShippingAddressStep(issueNewCard?.data) && !!issueNewCard?.data?.shippingAddress && issueNewCard?.hasAssigneePhoneNumber !== true;
@@ -2800,6 +2839,7 @@ export {
     checkIfNewFeedConnected,
     getDefaultCardName,
     shouldShowShippingAddressStep,
+    getIssueNewCardDataFromCard,
     shouldShowPhoneNumberStep,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
