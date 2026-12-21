@@ -132,7 +132,7 @@ function FileDownloadModal({
                                 </HeaderTitle>
                             </View>
                             <Text style={[styles.mt5, styles.textAlignLeft]}>{message}</Text>
-                            {!!children && <View style={styles.mt2}>{children}</View>}
+                            {!!children && <View style={[styles.mt2, styles.gap2]}>{children}</View>}
                         </View>
 
                         {status === CONST.FILE_DOWNLOAD_STATUS.GENERATING && (

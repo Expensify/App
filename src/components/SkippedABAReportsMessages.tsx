@@ -1,8 +1,8 @@
 /**
  * Shows why reports were left out of an ABA file, with a link after each reason the admin can act on that opens its reports in Search.
+ * Each reason is its own Text with no margin, so the parent spaces them.
  */
 import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
@@ -25,7 +25,6 @@ type SkippedABAReportsMessagesProps = {
 };
 
 function SkippedABAReportsMessages({skippedReportIDs}: SkippedABAReportsMessagesProps) {
-    const styles = useThemeStyles();
     const {translate} = useLocalize();
 
     // The modal showing these messages would cover Search, so it closes before Search opens
@@ -34,10 +33,7 @@ function SkippedABAReportsMessages({skippedReportIDs}: SkippedABAReportsMessages
     const viewReportsText = translate('bulkAction.viewFailedReports');
 
     return getSkippedABAReportsMessages(skippedReportIDs, translate).map(({message, reportIDs}) => (
-        <Text
-            key={message}
-            style={styles.mb2}
-        >
+        <Text key={message}>
             {message}
             {!!reportIDs && (
                 <>
