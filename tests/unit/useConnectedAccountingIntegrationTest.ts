@@ -20,12 +20,13 @@ let mockIsConnectionUnverified = false;
 let mockHasAccountingConnection = true;
 let mockSettingsPendingAction: PendingAction | undefined;
 let mockHasSettingsErrors = false;
+let mockIsReconciliationFeedFullySetUp = false;
+let mockAccountingIntegrationData: {onCardReconciliationPagePress?: () => void} | undefined;
 
 jest.mock('@hooks/useCardFeeds', () => () => [undefined]);
 jest.mock('@hooks/useCardsLists', () => () => [undefined]);
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}));
 jest.mock('@hooks/useEnvironment', () => () => ({environment: 'development'}));
-jest.mock('@hooks/useExpensifyCardFeeds', () => () => ({}));
 jest.mock('@hooks/useHasReusablePoliciesConnectedTo', () => () => false);
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useLocalize', () => () => ({
@@ -38,6 +39,7 @@ jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: mockCanWriteAccounting, showReadOnlyModal: jest.fn()}));
+jest.mock('@hooks/useReconciliationCardFeeds', () => () => ({candidates: [], defaultFundID: 0}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useWorkspaceAccountID', () => () => undefined);
 jest.mock('@libs/AccountingUtils', () => ({
@@ -55,7 +57,7 @@ jest.mock('@libs/actions/connections', () => ({
         mockSyncConnection(...args);
     },
 }));
-jest.mock('@libs/CardUtils', () => ({isExpensifyCardFullySetUp: () => false}));
+jest.mock('@libs/CardUtils', () => ({isReconciliationFeedFullySetUp: () => mockIsReconciliationFeedFullySetUp}));
 jest.mock('@libs/DateUtils', () => ({formatToLongDateInUTC: jest.fn()}));
 jest.mock('@libs/Environment/Environment', () => ({
     getEnvironmentURL: () => Promise.resolve(''),
@@ -87,7 +89,7 @@ jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
     isCertiniaFFAConnection: () => false,
 }));
 jest.mock('@pages/workspace/accounting/utils', () => ({
-    getAccountingIntegrationData: () => undefined,
+    getAccountingIntegrationData: () => mockAccountingIntegrationData,
     getAccountingIntegrationDisplayName: () => '',
     getAvailableAccountingIntegrations: () => jest.requireActual<{default: typeof CONST}>('@src/CONST').default.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
     getSynchronizationErrorMessage: () => mockSynchronizationError,
@@ -236,6 +238,8 @@ describe('useConnectedAccountingIntegration', () => {
         mockHasAccountingConnection = true;
         mockSettingsPendingAction = undefined;
         mockHasSettingsErrors = false;
+        mockIsReconciliationFeedFullySetUp = false;
+        mockAccountingIntegrationData = undefined;
     });
 
     describe('Sync now menu item', () => {
@@ -665,6 +669,35 @@ describe('useConnectedAccountingIntegration', () => {
             // Then the row shows the company without a picker, since there is nothing else to choose
             expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
             expect(companyRow?.onPress).toBeUndefined();
+        });
+    });
+
+    describe('Card reconciliation row', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+            mockAccountingIntegrationData = {onCardReconciliationPagePress: jest.fn()};
+        });
+
+        it('should show when the feed the Card reconciliation page opens on is fully set up', () => {
+            // Given a NetSuite workspace whose default reconciliation feed has a settlement account
+            mockIsReconciliationFeedFullySetUp = true;
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(netSuitePolicy);
+
+            // Then the row shows, because the page it opens has a feed to configure
+            expect(titles).toContain('workspace.accounting.cardReconciliation');
+        });
+
+        it('should hide when the Card reconciliation page has no feed it can configure', () => {
+            // Given a NetSuite workspace with no reconciliation feed that is fully set up, such as one linked only to a Travel Billing program
+            mockIsReconciliationFeedFullySetUp = false;
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(netSuitePolicy);
+
+            // Then the row is hidden, because the page would block itself and show as not found
+            expect(titles).not.toContain('workspace.accounting.cardReconciliation');
         });
     });
 });

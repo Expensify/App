@@ -59,6 +59,7 @@ import type {Route} from '@src/ROUTES';
 import type {Icon as IconType} from '@src/types/onyx/OnyxCommon';
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ImageContentFit} from 'expo-image';
@@ -99,7 +100,7 @@ type MenuItemBaseProps = ForwardedFSClassProps &
     WithSentryLabelWhenPressable<'onPress' | 'onSecondaryInteraction'> &
     Pick<HoverableProps, 'shouldUseNativeHoverEvents'> & {
         ref?: PressableRef | Ref<ComponentRef<typeof View>>;
-        onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress?: (event: PressEvent) => void | Promise<void>;
         interactive?: boolean;
 
         /** Text to be shown as badge near the right end. */
@@ -672,7 +673,7 @@ function MenuItem({
         return title ? convertToLTR(title) : '';
     };
 
-    const onPressAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const onPressAction = (event: PressEvent | undefined) => {
         if (disabled || !interactive) {
             return;
         }

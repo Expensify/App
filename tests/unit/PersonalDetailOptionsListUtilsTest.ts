@@ -5,7 +5,6 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import DateUtils from '@libs/DateUtils';
 import {
     canCreateOptimisticPersonalDetailOption,
-    createNameOnlyAttendeeOption,
     createOption,
     createOptionList,
     filterOption,
@@ -15,7 +14,6 @@ import {
     matchesSearchTerms,
 } from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils/types';
-import {getLetterAvatarURLForName} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -780,95 +778,7 @@ describe('PersonalDetailOptionsListUtils', () => {
                     includeUserToInvite: true,
                     shouldAcceptName: true,
                 });
-                expect(results.userToInvite).toEqual(expect.objectContaining({text: 'invalid-email', isNameOnlyAttendee: true}));
-            });
-
-            it.each(['Iron Man', 'Iron', 'New Guest'])('offers a separate external attendee for "%s", regardless of contact matches', (searchString) => {
-                // Given a name-only attendee search, including exact, partial and unmatched contact names
-                const config = {searchString, includeUserToInvite: true, shouldAcceptName: true};
-
-                // When options are filtered
-                const results = getValidOptions(OPTIONS.options, currentUserLogin, formatPhoneNumber, 1, undefined, config);
-
-                // Then the original name and initials are offered independently of any contact's identity
-                expect(results.userToInvite).toMatchObject({
-                    text: searchString,
-                    alternateText: '',
-                    isNameOnlyAttendee: true,
-                    icons: [{source: getLetterAvatarURLForName(searchString)}],
-                });
-                expect(results.personalDetails.map((option) => option.accountID)).not.toContain(results.userToInvite?.accountID);
-            });
-
-            it.each(['iron man', 'iron  man', '  iron\t man  ', 'iron\u00a0man'])('does not offer the same guest twice when selected or recent for "%s"', (searchString) => {
-                // Given a guest whose spelling was preserved when selected
-                const guest = {...createNameOnlyAttendeeOption('Iron Man'), isSelected: true};
-                const config = {searchString, includeUserToInvite: true, shouldAcceptName: true};
-
-                // When searching with that guest already selected or suggested in recents
-                const selectedResults = getValidOptions(OPTIONS.options, currentUserLogin, formatPhoneNumber, 1, undefined, {...config, extraOptions: [guest]});
-                const recentResults = getValidOptions(OPTIONS.options, currentUserLogin, formatPhoneNumber, 1, undefined, {...config, recentAttendees: ['Iron Man']});
-
-                // Then there is only one external option, and the stored capitalization is unchanged
-                expect(selectedResults.userToInvite).toBeNull();
-                expect(selectedResults.selectedOptions).toContainEqual(guest);
-                expect(recentResults.userToInvite).toBeNull();
-                expect(recentResults.recentOptions).toContainEqual(expect.objectContaining({text: 'Iron Man', accountID: guest.accountID}));
-            });
-
-            it.each(['Jordan  Kim', '  Jordan\tKim  ', 'Jordan\u00a0 Kim'])('gives "%s" the same guest identity as a single-space name', (displayName) => {
-                // Given an entered name with repeated whitespace and a saved guest with ordinary spacing
-                const savedGuest = createNameOnlyAttendeeOption('Jordan Kim');
-
-                // When building an option for the entered name
-                const typedGuest = createNameOnlyAttendeeOption(displayName);
-
-                // Then whitespace cannot create a second identity, while capitalization and initials stay intact
-                expect(typedGuest).toEqual(savedGuest);
-            });
-
-            it('matches external attendees by name rather than their synthetic login', () => {
-                // Given a selected guest whose synthetic login contains "external-attendee"
-                const guest = {...createNameOnlyAttendeeOption('Jordan Kim'), isSelected: true};
-
-                // When searching for a string found only in that internal prefix
-                const results = getValidOptions([], currentUserLogin, formatPhoneNumber, 1, undefined, {
-                    searchString: 'external',
-                    extraOptions: [guest],
-                    recentAttendees: ['Jordan Kim'],
-                    shouldAcceptName: true,
-                });
-
-                // Then unrelated selected and recent guests are not returned
-                expect(results.selectedOptions).toEqual([]);
-                expect(results.recentOptions).toEqual([]);
-            });
-
-            it.each(['', '   ', '<Guest>'])('does not offer a name-only option for invalid input "%s"', (searchString) => {
-                // Given input that cannot be saved as a guest name
-                // When filtering attendee options
-                const results = getValidOptions(OPTIONS.options, currentUserLogin, formatPhoneNumber, 1, undefined, {
-                    searchString,
-                    includeUserToInvite: true,
-                    shouldAcceptName: true,
-                });
-
-                // Then no new attendee can be selected
-                expect(results.userToInvite).toBeNull();
-            });
-
-            it.each(['guest@example.com', '+15005550006'])('keeps email and phone invitations unchanged for "%s"', (searchString) => {
-                // Given a login search in the attendee picker
-                // When name-only options are enabled
-                const results = getValidOptions(OPTIONS.options, currentUserLogin, formatPhoneNumber, 1, undefined, {
-                    searchString,
-                    includeUserToInvite: true,
-                    shouldAcceptName: true,
-                });
-
-                // Then it remains an ordinary invitation rather than a name-only guest
-                expect(results.userToInvite?.login).toBe(searchString);
-                expect(results.userToInvite?.isNameOnlyAttendee).toBeUndefined();
+                expect(results.userToInvite).toEqual(expect.objectContaining({login: 'invalid-email'}));
             });
 
             it("should return userToInvite if includeUserToInvite is true and it's a valid phone number (without country code)", () => {
@@ -1082,78 +992,6 @@ describe('PersonalDetailOptionsListUtils', () => {
     });
 
     describe('getFilteredRecentAttendees', () => {
-        it.each([true, false])('deduplicates legacy and modern guests and excludes either selected shape (legacy selected: %p)', (isLegacySelected) => {
-            // Given a legacy name stored as email and its modern guest equivalent
-            const legacy: Attendee = {displayName: 'Jordan  Kim', email: 'jordan kim', avatarUrl: ''};
-            const modern: Attendee = {displayName: 'jordan kim', email: '', avatarUrl: ''};
-            const selected = isLegacySelected ? legacy : modern;
-            const recent = isLegacySelected ? modern : legacy;
-
-            // When building recents, excluding a selected guest, and searching the restored suggestions
-            const recents = getFilteredRecentAttendees([], [legacy, modern], '');
-            const excluded = getFilteredRecentAttendees([selected], [recent], '');
-            const options = getValidOptions([], currentUserLogin, formatPhoneNumber, 1, undefined, {
-                recentAttendees: recents,
-                searchString: 'Jordan Kim',
-                includeUserToInvite: true,
-                shouldAcceptName: true,
-            });
-
-            // Then the preserved display name yields one External option rather than a second typed guest
-            expect(recents).toEqual(['Jordan Kim']);
-            expect(excluded).toEqual([]);
-            expect(options.userToInvite).toBeNull();
-            expect(options.recentOptions).toEqual([expect.objectContaining({isNameOnlyAttendee: true, alternateText: '', text: 'Jordan Kim'})]);
-        });
-
-        it.each(['member@example.com', '+16505550100', '+16505550100@expensify.sms'])('does not hide a legacy guest when the same-name contact %s is selected', (email) => {
-            // Given a member or phone contact and a legacy guest sharing its display name
-            const contact: Attendee = {email, displayName: 'Jordan Kim', avatarUrl: ''};
-            const legacy: Attendee = {email: 'jordan kim', displayName: 'Jordan Kim', avatarUrl: ''};
-
-            // When filtering recents before and after selecting the contact
-            const recents = getFilteredRecentAttendees([], [contact, legacy], '');
-            const withContact = getFilteredRecentAttendees([contact], [contact, legacy], '');
-
-            // Then contact logins are preserved and only the selected contact is excluded
-            expect(recents).toEqual([email, 'Jordan Kim']);
-            expect(withContact).toEqual(['Jordan Kim']);
-        });
-
-        it.each([
-            ['Jordan  Kim', 'jordan kim'],
-            ['Jordan Kim', 'jordan\t kim'],
-        ])('deduplicates and excludes whitespace variants "%s" and "%s"', (recentName, selectedName) => {
-            // Given equivalent recent guests with different spacing and capitalization
-            const recents: Attendee[] = [
-                {displayName: recentName, avatarUrl: '', email: ''},
-                {displayName: selectedName, avatarUrl: ''},
-            ];
-
-            // When suggesting guests before and after selecting an equivalent name
-            const suggestions = getFilteredRecentAttendees([], recents, '');
-            const afterSelection = getFilteredRecentAttendees([{displayName: selectedName, avatarUrl: ''}], recents, '');
-
-            // Then only one normalized option is offered, and selection excludes all equivalent recent guests
-            expect(suggestions).toEqual(['Jordan Kim']);
-            expect(afterSelection).toEqual([]);
-        });
-
-        it('keeps a same-name external guest when a contact is selected, and excludes only selected guests', () => {
-            // Given a selected contact and two recent guests, one sharing the contact's name
-            const member: Attendee = {email: 'member@example.com', displayName: 'Jordan Kim', avatarUrl: ''};
-            const guest: Attendee = {displayName: 'Jordan Kim', avatarUrl: ''};
-            const otherGuest: Attendee = {displayName: 'Other Guest', avatarUrl: ''};
-
-            // When recent attendees are filtered before and after selecting the guest
-            const withMember = getFilteredRecentAttendees([member], [guest, otherGuest], '');
-            const withBoth = getFilteredRecentAttendees([member, {...guest, displayName: 'jordan kim'}], [guest, otherGuest], '');
-
-            // Then member selection does not hide the guest, while selecting that guest does
-            expect(withMember).toEqual(['Jordan Kim', 'Other Guest']);
-            expect(withBoth).toEqual(['Other Guest']);
-        });
-
         it('should deduplicate recent attendees by email', () => {
             const attendees: Attendee[] = [];
             const recentAttendees: Attendee[] = [

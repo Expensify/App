@@ -42,6 +42,7 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import useNavigationBarWidth from './FlatNavigationBar/useNavigationBarWidth';
 import NAVIGATION_TABS from './NavigationTabBar/NAVIGATION_TABS';
@@ -177,7 +178,6 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
     const {sidePanelWidth} = useSidePanelState();
     const navigationBarWidth = useNavigationBarWidth();
     const sidePanelOffset = isExtraLargeScreenWidth && !shouldHideSidePanel ? sidePanelWidth : 0;
-    const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const reportStatuses = useReportStatuses();
     const {status, indicatorColor, indicatorPolicyID} = useIndicatorStatus();
     const {orderedReportIDs, chatTabBrickRoad} = useSidebarOrderedReportsState();
@@ -213,7 +213,7 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
         indicator = status ? indicatorColor : undefined;
     }
 
-    const navigateTo = () => {
+    const navigateTo = async () => {
         if (selectedTab === NAVIGATION_TABS.INBOX && !!chatTabBrickRoad) {
             const reportID = getChatTabBrickRoadReportID(orderedReportIDs, reportStatuses);
 
@@ -222,6 +222,7 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
             }
         }
         if (selectedTab === NAVIGATION_TABS.SETTINGS || selectedTab === NAVIGATION_TABS.WORKSPACES) {
+            const reimbursementAccount = await Onyx.get(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
             const route = getSettingsRoute(status, reimbursementAccount, indicatorPolicyID);
 
             if (route) {

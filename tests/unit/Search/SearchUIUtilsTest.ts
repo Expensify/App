@@ -2639,6 +2639,119 @@ describe('SearchUIUtils', () => {
             },
         );
 
+        test.each([
+            ['prevents', true, false],
+            ['allows', false, true],
+        ])(
+            'Should decide `Approve` by the report approver, not the submit-to route, when the workspace %s self approval and the report was handed back to its owner',
+            (_, preventSelfApproval, shouldOfferApprove) => {
+                // Given a Control workspace where the owner's submit-to route points at another member, but a workflow edit
+                // made the backend hand the submitted report back to its owner, so the owner is now its approver
+                const controlPolicyID = 'controlHandedBackToOwnerPolicy';
+                const controlReportID = '6520936998330990';
+                const localSearchResults = {
+                    ...searchResults.data,
+                    [`policy_${controlPolicyID}`]: {
+                        ...policy,
+                        id: controlPolicyID,
+                        type: CONST.POLICY.TYPE.CORPORATE,
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        preventSelfApproval,
+                        employeeList: {
+                            [adminEmail]: {
+                                email: adminEmail,
+                                role: CONST.POLICY.ROLE.ADMIN,
+                                submitsTo: submitterEmail,
+                            },
+                            [submitterEmail]: {
+                                email: submitterEmail,
+                                role: CONST.POLICY.ROLE.USER,
+                                submitsTo: adminEmail,
+                            },
+                        },
+                    },
+                    [`report_${controlReportID}`]: {
+                        ...report1,
+                        reportID: controlReportID,
+                        policyID: controlPolicyID,
+                        ownerAccountID: adminAccountID,
+                        managerID: adminAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    },
+                    [`transactions_${transactionID}`]: {
+                        ...searchResults.data[`transactions_${transactionID}`],
+                        reportID: controlReportID,
+                    },
+                };
+
+                // When the owner, who is now the report's approver, views the row's actions
+                const actions = SearchUIUtils.getActions(
+                    localSearchResults,
+                    {},
+                    `report_${controlReportID}`,
+                    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                    adminEmail,
+                    adminAccountID,
+                    {},
+                    {},
+                    undefined,
+                );
+
+                // Then Approve matches the report header: hidden when the workspace forbids self approval, since the backend
+                // rejects it with CantSelfApprove, and still offered when self approval is allowed
+                expect(actions.includes(CONST.SEARCH.ACTION_TYPES.APPROVE)).toBe(shouldOfferApprove);
+            },
+        );
+
+        test('Should return `Approve` for the report approver when the submitter is not the approver, even if the submitter routes reports to themselves', () => {
+            // Given a Control workspace that prevents self approval, where the submitter's submit-to route is the submitter,
+            // but the submitted report is with another member as its approver
+            const controlPolicyID = 'controlOwnerRoutesToSelfPolicy';
+            const controlReportID = '6520936998330991';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${controlPolicyID}`]: {
+                    ...policy,
+                    id: controlPolicyID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [adminEmail]: {
+                            email: adminEmail,
+                            role: CONST.POLICY.ROLE.ADMIN,
+                            submitsTo: adminEmail,
+                        },
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${controlReportID}`]: {
+                    ...report1,
+                    reportID: controlReportID,
+                    policyID: controlPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: controlReportID,
+                },
+            };
+
+            // When the approver, who did not submit the report, views the row's actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${controlReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then Approve is offered, since approving someone else's report is not self approval
+            expect(actions).toContain(CONST.SEARCH.ACTION_TYPES.APPROVE);
+        });
+
         test('Should not return `Submit` action for a viewer who is not the owner on a Submit workspace that prevents self approval when the owner submits to themselves', () => {
             // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
             // report routes back to the submitter
@@ -2679,6 +2792,51 @@ describe('SearchUIUtils', () => {
 
             // Then Submit is not offered, since submitting on the owner's behalf would send the report to the owner to approve
             expect(actions).not.toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
+        });
+
+        test('Should return `Approve` for the report approver on a Submit workspace that prevents self approval, even when the owner submits to themselves', () => {
+            // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
+            // submit-to route is the submitter, but the submitted report is with an admin who doesn't own it as its approver
+            const submitPolicyID = 'submitOwnerRoutesToSelfPolicy';
+            const submitReportID = '6520936998330992';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${submitPolicyID}`]: {
+                    ...policy,
+                    id: submitPolicyID,
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: submitterEmail,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${submitReportID}`]: {
+                    ...report1,
+                    reportID: submitReportID,
+                    policyID: submitPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: submitReportID,
+                },
+            };
+
+            // When the approver, who did not submit the report, views the row's actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${submitReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then the row offers the same actions as the report header: Approve, since approving someone else's report is not
+            // self approval, and Change approver
+            expect(actions).toEqual([CONST.SEARCH.ACTION_TYPES.APPROVE, CONST.SEARCH.ACTION_TYPES.CHANGE_APPROVER]);
         });
 
         test('Should return `View` action for transaction on policy with delayed submission and with violations when current user is submitter and the expense was submitted', async () => {
@@ -10542,6 +10700,32 @@ describe('SearchUIUtils', () => {
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_high', 'report_low', 'report_none']);
         });
 
+        it('should sort expense reports by a report field, leaving the reports without a value at the empty end', () => {
+            // Given reports with different values for a report field, and one report without the field
+            const projectColumn = 'reportField-project';
+            const withProject = (keyForList: string, project: string | null) =>
+                createMock<TransactionReportGroupListItemType>({
+                    groupedBy: 'expense-report',
+                    keyForList,
+                    reportID: keyForList,
+                    created: '2025-08-12 17:11:22',
+                    currency: 'USD',
+                    transactions: [],
+                    reportFieldValues: {[projectColumn]: project},
+                });
+            const reports = [withProject('report_zeus', 'Zeus'), withProject('report_none', null), withProject('report_apollo', 'apollo')];
+
+            // When the reports are sorted by the report field's column
+            const sortReports = (sortOrder: SortOrder) =>
+                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, projectColumn, sortOrder).map(
+                    (report) => report.keyForList,
+                );
+
+            // Then they are ranked by the field's value regardless of case, the way the backend ranks them
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_apollo', 'report_zeus']);
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_zeus', 'report_apollo', 'report_none']);
+        });
+
         it('should sort category group data when type is EXPENSE and groupBy is category', () => {
             expect(
                 SearchUIUtils.getSortedSections(
@@ -14700,6 +14884,19 @@ describe('SearchUIUtils', () => {
             ]);
         });
 
+        test('Should show the saved report field columns when viewing expense reports', () => {
+            // Given saved columns that include a report field, which isn't one of the fixed report columns
+            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+
+            // When the columns to show are worked out for the Reports table, and for the Expenses table
+            const reportColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+            const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then the report field shows where it was saved among the report columns, and expenses, which have no report fields, leave it out
+            expect(reportColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
+            expect(expenseColumns).not.toContain('reportField-project');
+        });
+
         test('Should show specific columns when custom columns are saved & viewing expense reports', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.TABLE_COLUMNS.TITLE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
 
@@ -16151,6 +16348,37 @@ describe('SearchUIUtils', () => {
         it('should return empty array for undefined value', () => {
             const columns = SearchUIUtils.getCustomColumnDefault(undefined);
             expect(columns).toEqual([]);
+        });
+    });
+
+    describe('Test getSearchColumnLabel', () => {
+        it('should label a report field column with its field name', () => {
+            // Given a report field column whose field is named by a workspace, with its own capitalization
+            const reportFieldColumnNames = {'reportField-afe-code': 'AFE Code'};
+
+            // When the column's label is looked up
+            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, reportFieldColumnNames);
+
+            // Then it is the field's name as the workspace wrote it
+            expect(label).toBe('AFE Code');
+        });
+
+        it('should rebuild the name of a report field no workspace has anymore from its column', () => {
+            // Given a saved report field column whose field none of the user's workspaces has
+            // When the column's label is looked up
+            const label = SearchUIUtils.getSearchColumnLabel('reportField-afe-code', translateLocal, {});
+
+            // Then the column still gets a readable name, built the way its filter is described
+            expect(label).toBe('Afe code');
+        });
+
+        it('should translate the label of a fixed column', () => {
+            // Given a column every report has
+            // When its label is looked up
+            const label = SearchUIUtils.getSearchColumnLabel(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, translateLocal, {});
+
+            // Then it is the column's translation
+            expect(label).toBe(translateLocal('common.merchant'));
         });
     });
 
