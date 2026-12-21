@@ -8,6 +8,7 @@ import {startDistanceRequest, startMoneyRequest} from '@libs/actions/IOU/MoneyRe
 import {createNewReport, startNewChat} from '@libs/actions/Report';
 import {navigateToCreateReportWorkspaceSelection} from '@libs/Navigation/helpers/getCreateReportRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
 // eslint-disable-next-line no-restricted-imports -- These tests preserve the paid-only TravelDot booking checks while using the real accessibility and provisioning helpers.
 import type * as PolicyUtils from '@libs/PolicyUtils';
@@ -18,6 +19,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
+import type {NavigationState} from '@react-navigation/native';
 import type {ReactNode} from 'react';
 
 import React from 'react';
@@ -195,6 +197,18 @@ jest.mock('@userActions/ReportNavigation', () => ({
 }));
 
 const submitPolicy = {id: 'submit-policy', type: CONST.POLICY.TYPE.SUBMIT};
+const rootStateWithRHP: NavigationState = {
+    key: 'root',
+    index: 1,
+    routeNames: ['Home', 'RHP'],
+    routes: [
+        {key: 'home', name: 'Home'},
+        {key: 'rhp', name: 'RHP'},
+    ],
+    type: 'stack',
+    stale: false,
+};
+const rootStateWithoutRHP: NavigationState = {...rootStateWithRHP, index: 0, routes: [{key: 'home', name: 'Home'}]};
 const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`]: submitPolicy};
 const session = {accountID: 1, email: 'test@example.com'};
 
@@ -239,6 +253,13 @@ function setupUseOnyx() {
         const selected = selector(value);
         selectedByKey.set(key, {value, selected});
         return [selected, {status: 'loaded'}];
+    });
+}
+
+/** Runs a Create suggestion and waits for it, because the action runs only after an open RHP has closed */
+async function runCreateAction(suggestions: ReturnType<typeof useCreateNavigationSuggestions>, keyForList: string) {
+    await act(async () => {
+        await Promise.resolve(suggestions.find((item) => item.keyForList === keyForList)?.action?.());
     });
 }
 
@@ -302,18 +323,33 @@ describe('useCreateNavigationSuggestions', () => {
         expect(result.current.find((item) => item.keyForList === 'create_workspace')?.matchTerms).toEqual(['New workspace', 'Create workspace', 'Create a workspace']);
     });
 
-    it('dismisses an existing RHP before running the Create report action', () => {
+    it('dismisses an existing RHP before running the Create report action', async () => {
+        // Given an RHP open under the Search router
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(true);
+        const getRootState = jest.spyOn(navigationRef, 'getRootState').mockReturnValue(rootStateWithRHP);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        act(() => result.current.find((item) => item.keyForList === 'create_report')?.action?.());
+        // When the user picks Create report
+        let pendingAction: Promise<void> | undefined;
+        act(() => {
+            pendingAction = Promise.resolve(result.current.find((item) => item.keyForList === 'create_report')?.action?.());
+        });
 
+        // Then the report waits for the RHP to close, so its flow isn't stacked on the RHP
         expect(mockCreateReport).not.toHaveBeenCalled();
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
 
+        // When the RHP has closed
+        getRootState.mockReturnValue(rootStateWithoutRHP);
         const afterTransition = jest.mocked(Navigation.dismissModal).mock.calls.at(0)?.at(0)?.afterTransition;
-        act(() => afterTransition?.());
+        await act(async () => {
+            afterTransition?.();
+            await pendingAction;
+        });
+
+        // Then the report is created
         expect(mockCreateReport).toHaveBeenCalledTimes(1);
+        getRootState.mockRestore();
     });
 
     it('does not create a report without a default policy', () => {
@@ -393,26 +429,26 @@ describe('useCreateNavigationSuggestions', () => {
         expect(result.current.find((item) => item.keyForList === 'create_travel')).toMatchObject({text: 'Book travel', singleIcon: mockIcon, matchTerms: ['Book travel']});
     });
 
-    it('opens TravelDot when the active workspace is ready for travel', () => {
+    it('opens TravelDot when the active workspace is ready for travel', async () => {
         setTravelPolicy();
         mockIsPaidGroupPolicy.mockReturnValue(true);
         mockHasAcceptedTravelTerms.mockReturnValue(true);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        act(() => result.current.find((item) => item.keyForList === 'create_travel')?.action?.());
+        await runCreateAction(result.current, 'create_travel');
 
         expect(openTravelDotLink).toHaveBeenCalledWith(submitPolicy.id);
         expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.TRAVEL_MY_TRIPS.getRoute(submitPolicy.id));
     });
 
-    it('uses the session email when the primary login is unavailable', () => {
+    it('uses the session email when the primary login is unavailable', async () => {
         setTravelPolicy();
         mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin: undefined});
         mockIsPaidGroupPolicy.mockReturnValue(true);
         mockHasAcceptedTravelTerms.mockReturnValue(true);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        act(() => result.current.find((item) => item.keyForList === 'create_travel')?.action?.());
+        await runCreateAction(result.current, 'create_travel');
 
         expect(openTravelDotLink).toHaveBeenCalledWith(submitPolicy.id);
         expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.TRAVEL_MY_TRIPS.getRoute(submitPolicy.id));
@@ -424,7 +460,7 @@ describe('useCreateNavigationSuggestions', () => {
         ['the active workspace is not paid', false, session.email, session.email, false, true],
         ['Travel terms are not accepted', false, session.email, session.email, true, false],
         ['there is no primary contact method', false, '', '', true, true],
-    ])('opens the Travel page when %s', (_condition, isBlocked, primaryLogin, sessionEmail, isPaid, hasAcceptedTerms) => {
+    ])('opens the Travel page when %s', async (_condition, isBlocked, primaryLogin, sessionEmail, isPaid, hasAcceptedTerms) => {
         setTravelPolicy();
         mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin});
         mockOnyxValues.set(ONYXKEYS.SESSION, {...session, email: sessionEmail});
@@ -433,13 +469,13 @@ describe('useCreateNavigationSuggestions', () => {
         mockHasAcceptedTravelTerms.mockReturnValue(hasAcceptedTerms);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        act(() => result.current.find((item) => item.keyForList === 'create_travel')?.action?.());
+        await runCreateAction(result.current, 'create_travel');
 
         expect(openTravelDotLink).not.toHaveBeenCalled();
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.TRAVEL_MY_TRIPS.getRoute(submitPolicy.id));
     });
 
-    it('exposes permission-gated actions', () => {
+    it('exposes permission-gated actions', async () => {
         // Given a user who can send invoices and has no workspace of their own yet
         mockCanSendInvoice.mockReturnValue(true);
         mockShouldShowPolicy.mockReturnValue(false);
@@ -450,30 +486,30 @@ describe('useCreateNavigationSuggestions', () => {
         // Then both gated actions are listed alongside the always-available ones and start their own flows
         expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_report', 'create_trackDistance', 'create_chat', 'create_invoice', 'create_workspace']);
 
-        act(() => result.current.find((item) => item.keyForList === 'create_invoice')?.action?.());
-        act(() => result.current.find((item) => item.keyForList === 'create_workspace')?.action?.());
+        await runCreateAction(result.current, 'create_invoice');
+        await runCreateAction(result.current, 'create_workspace');
 
         expect(startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.INVOICE, 'draft-report', expect.anything(), undefined, undefined, undefined, true);
         expect(Navigation.navigate).toHaveBeenCalledWith('workspace-confirmation');
     });
 
-    it('reuses the generated report ID and saved distance type for Create actions', () => {
+    it('reuses the generated report ID and saved distance type for Create actions', async () => {
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        act(() => result.current.find((item) => item.keyForList === 'create_expense')?.action?.());
-        act(() => result.current.find((item) => item.keyForList === 'create_trackDistance')?.action?.());
-        act(() => result.current.find((item) => item.keyForList === 'create_chat')?.action?.());
+        await runCreateAction(result.current, 'create_expense');
+        await runCreateAction(result.current, 'create_trackDistance');
+        await runCreateAction(result.current, 'create_chat');
 
         expect(startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, 'draft-report', expect.anything(), undefined, undefined, undefined, true);
         expect(startDistanceRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, 'draft-report', expect.anything(), CONST.IOU.REQUEST_TYPE.DISTANCE_MAP, undefined, undefined, true);
         expect(startNewChat).toHaveBeenCalledTimes(1);
     });
 
-    it('starts a distance request without a type when no saved type exists', () => {
+    it('starts a distance request without a type when no saved type exists', async () => {
         mockOnyxValues.set(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE, undefined);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        act(() => result.current.find((item) => item.keyForList === 'create_trackDistance')?.action?.());
+        await runCreateAction(result.current, 'create_trackDistance');
 
         expect(startDistanceRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, 'draft-report', expect.anything(), undefined, undefined, undefined, true);
     });
