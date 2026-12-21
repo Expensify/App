@@ -3617,6 +3617,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Mit Concierge chatten',
             },
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
+            unsupportedIndustry: {
+                heading: 'Diese Branche wird nicht unterstützt',
+                description: 'Unser Zahlungspartner unterstützt diese Branche normalerweise nicht. Chatten Sie mit Concierge, und wir fragen nach, ob eine Ausnahme möglich ist.',
+            },
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
             kycReviewError: {title: 'Verifizierungsproblem', description: 'Bei unserem Zahlungspartner ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'},
             directDebitRequired: {
@@ -12690,6 +12694,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     'Zahlung zurückgestellt, während unser Partner eine Prüfung abschließt. Warten Sie auf ein weiteres Update. Chatten Sie mit <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Zahlung freigegeben, die Gelder werden voraussichtlich bis zum ${expectedDate} eingehen.`,
                 reimbursementReleasedWithoutDate: 'Zahlung freigegeben.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Eine Transaktion${merchant ? ` bei ${merchant}` : ''}${amount ? ` (${amount})` : ''} wurde wegen Betrugsverdachts abgelehnt.`;
+                },
             },
             error: {
                 invalidCredentials: 'Ungültige Anmeldedaten, bitte überprüfen Sie die Konfiguration Ihrer Verbindung.',

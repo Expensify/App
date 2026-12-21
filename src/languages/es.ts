@@ -3584,6 +3584,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatea con Concierge',
             },
             approved: {title: 'Cuenta aprobada', heading: 'Aprobada para pagar en todo el mundo', description: 'Paga a los miembros estén donde estén.'},
+            unsupportedIndustry: {
+                heading: 'Este sector no es compatible',
+                description: 'Nuestro socio de pagos normalmente no admite este sector. Chatea con Concierge y le preguntaremos si es posible hacer una excepción.',
+            },
             rejected: {title: 'Cuenta bancaria rechazada', heading: 'Nuestro socio rechazó tu cuenta bancaria', description: 'Chatea con Concierge para más información.'},
             kycReviewError: {title: 'Problema de verificación', description: 'Algo ha fallado en nuestro proveedor de pagos. Por favor, inténtalo de nuevo.'},
             directDebitRequired: {
@@ -12425,6 +12429,9 @@ ${reportName}`,
                 actionableCard3DSTransactionApproval: (amount: string, merchant: string | undefined) => {
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Abra la aplicación móvil de Expensify para revisar su transacción de${amountAndMerchantText ? ` ${amountAndMerchantText}` : ''}`;
+                },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Una transacción${merchant ? ` en ${merchant}` : ''}${amount ? ` (${amount})` : ''} ha sido rechazada por sospecha de fraude.`;
                 },
                 integrationSyncFailed: (label, errorMessage, workspaceAccountingLink) =>
                     `hubo un problema al sincronizar con ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,

@@ -3691,6 +3691,10 @@ const translations = {
                 heading: 'Approved to pay worldwide',
                 description: 'Pay members wherever they are.',
             },
+            unsupportedIndustry: {
+                heading: "This industry isn't supported",
+                description: "Our payments partner doesn't usually support this industry. Chat with Concierge and we'll ask if an exception is possible.",
+            },
             rejected: {
                 title: 'Bank account rejected',
                 heading: 'Our partner rejected your bank account',
@@ -13026,6 +13030,9 @@ const translations = {
                 actionableCard3DSTransactionApproval: (amount: string, merchant: string | undefined) => {
                     const amountAndMerchantText = [amount, merchant].filter((s) => !!s?.length).join(' ');
                     return `Open the Expensify mobile app to review your ${amountAndMerchantText ? `${amountAndMerchantText} ` : ''}transaction`;
+                },
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `A transaction${merchant ? ` from ${merchant}` : ''}${amount ? ` (${amount})` : ''} has been declined due to fraud suspicion.`;
                 },
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `there was a problem syncing with ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,

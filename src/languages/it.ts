@@ -3592,6 +3592,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatta con Concierge',
             },
             approved: {title: 'Account approvato', heading: 'Approvato per pagare in tutto il mondo', description: 'Paga i membri ovunque si trovino.'},
+            unsupportedIndustry: {
+                heading: 'Questo settore non è supportato',
+                description: "Il nostro partner per i pagamenti di solito non supporta questo settore. Chatta con Concierge e chiederemo se è possibile fare un'eccezione.",
+            },
             rejected: {title: 'Conto bancario rifiutato', heading: 'Il nostro partner ha rifiutato il tuo conto bancario', description: 'Chatta con Concierge per maggiori informazioni.'},
             kycReviewError: {title: 'Problema di verifica', description: 'Qualcosa è andato storto da parte del nostro partner di pagamento. Riprova.'},
             directDebitRequired: {
@@ -12618,6 +12622,9 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     'Pagamento in sospeso mentre il nostro partner completa una verifica. Aspetta un altro aggiornamento. Chatta con <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento effettuato, i fondi dovrebbero arrivare entro il ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento effettuato.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Una transazione${merchant ? ` presso ${merchant}` : ''}${amount ? ` (${amount})` : ''} è stata rifiutata per sospetta frode.`;
+                },
             },
             error: {
                 invalidCredentials: 'Credenziali non valide, controlla la configurazione della tua connessione.',

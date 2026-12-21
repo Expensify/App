@@ -1,10 +1,9 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import type {UseIsDisplayedInWideRHP} from './types';
-import type ResponsiveLayoutOnWideRHPResult from './types';
+import type {UseIsDisplayedInWideRHP, UseResponsiveLayoutOnWideRHP} from './types';
 
 // Super Wide and Wide RHPs are not displayed on native platforms.
-export default function useResponsiveLayoutOnWideRHP(): ResponsiveLayoutOnWideRHPResult {
+const useResponsiveLayoutOnWideRHP: UseResponsiveLayoutOnWideRHP = () => {
     const responsiveLayoutValues = useResponsiveLayout();
 
     return {
@@ -12,7 +11,9 @@ export default function useResponsiveLayoutOnWideRHP(): ResponsiveLayoutOnWideRH
         isWideRHPDisplayedOnWideLayout: false,
         isSuperWideRHPDisplayedOnWideLayout: false,
     };
-}
+};
+
+export default useResponsiveLayoutOnWideRHP;
 
 const useIsDisplayedInWideRHP: UseIsDisplayedInWideRHP = () => false;
 
