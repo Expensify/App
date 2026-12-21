@@ -11,6 +11,7 @@ import {openReportFromDeepLink} from './libs/actions/Link';
 import * as Report from './libs/actions/Report';
 import {hasAuthToken, isAnonymousUser} from './libs/actions/Session';
 import Log from './libs/Log';
+import isNativeAuthCallbackURL from './libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 import {getReportIDFromLink} from './libs/ReportUtils';
 import {endSpan} from './libs/telemetry/activeSpans';
 import {hasSecureLinkKey} from './libs/Url';
@@ -42,7 +43,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    // The stored flag is passed on, so openReport keeps its own fallback when the NVP has no flag instead of skipping the guided setup
+    // The stored flag is passed on, because the selector value answers `true` for an NVP with no flag and would skip the guided setup
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     // Only Concierge's personal detail is needed to create the Concierge chat when a deep link points to a missing report.
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
@@ -86,10 +87,12 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 timeoutId = setTimeout(() => resolve(null), CONST.TIMING.GET_INITIAL_URL_TIMEOUT);
             }),
         ])
-            .then((url) => {
+            .then((initialUrl) => {
                 if (cancelled) {
                     return;
                 }
+                // The auth session owns these URLs, and their query parameters must stay out of diagnostics.
+                const url = initialUrl && isNativeAuthCallbackURL(initialUrl) ? null : initialUrl;
 
                 // Use hasAuthToken() for the latest auth state at call time, since the isAuthenticated
                 // closure value may be stale on cold start (useOnyx reports 'loaded' before storage completes).
@@ -149,6 +152,9 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
 
         // Open chat report from a deep link (only mobile native)
         linkingChangeListener.current = Linking.addEventListener('url', (state) => {
+            if (isNativeAuthCallbackURL(state.url)) {
+                return;
+            }
             if (conciergeReportID === undefined) {
                 Log.info('[Deep link] conciergeReportID is undefined when processing URL change', false, {url: state.url});
             }

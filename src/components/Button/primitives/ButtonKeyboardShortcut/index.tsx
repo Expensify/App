@@ -6,8 +6,7 @@ import useActiveElementRole from '@hooks/useActiveElementRole';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {useIsFocused} from '@react-navigation/native';
 
@@ -36,7 +35,7 @@ function ButtonKeyboardShortcut({allowBubble, enterKeyEventListenerPriority, isP
 
     const shouldDisableEnterShortcut = accessibilityRoles.includes(activeElementRole ?? '') && activeElementRole !== CONST.ROLE.PRESENTATION;
 
-    const keyboardShortcutCallback = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const keyboardShortcutCallback = (event?: PressEvent) => {
         if (!validateSubmitShortcut(isDisabled, isLoading, event)) {
             return;
         }
