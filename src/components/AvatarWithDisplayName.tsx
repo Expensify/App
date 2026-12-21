@@ -46,8 +46,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {ColorValue, GestureResponderEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {ColorValue, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -300,7 +301,7 @@ function AvatarWithDisplayName({
         navigateToDetailsPage(report, isInSidePanel);
     };
 
-    const navigateToEditReportTitle = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const navigateToEditReportTitle = (event?: PressEvent) => {
         event?.stopPropagation?.();
         if (!report?.policyID) {
             return;
