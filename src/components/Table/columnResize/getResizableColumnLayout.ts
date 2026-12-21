@@ -210,8 +210,6 @@ function getResizableColumnLayout({
             availableColumnsWidth,
             columnKey,
             width,
-            heldColumnKey,
-            cappedColumnWidths,
         });
         const resizedWidths = resolveDraggedColumnWidths({columns, startWidths, resizedColumnKeys, availableColumnsWidth, columnKey, width, resizedGroupWidths});
 

@@ -114,7 +114,7 @@ function getPersistedColumnLayout({
             };
             let cappedGroupLayout: CappedGroupLayout = {};
             if (isGroupColumnResized) {
-                cappedGroupLayout = getCappedGroupLayout({...cappedGroupParams, savedCappedGroupLayout: nextHeldColumnKey === heldColumnKey ? storedTableColumnWidths : undefined});
+                cappedGroupLayout = getCappedGroupLayout(cappedGroupParams);
             } else if (storedTableColumnWidths?.cappedColumnWidths) {
                 // Resizing a column outside the group keeps the widths saved with the held column. The group stays narrower
                 // than its cap asks only as far as it is on screen, so this save can't narrow it.

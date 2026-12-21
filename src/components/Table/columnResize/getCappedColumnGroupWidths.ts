@@ -116,23 +116,6 @@ function getSavedNarrowingWidth(column: ResizableColumn, columnWidths: Record<st
     return Math.max(width - Math.max(cappedColumnWidths[column.key] ?? width, getColumnFloorWidth(column, width)), 0);
 }
 
-/**
- * Narrows `columns` by `narrowingWidth` in total. They go down to the widths saved for them first, each in proportion to
- * how much narrower it was saved, and from there to their floors by one factor. Returns their new widths.
- */
-function getWidthsNarrowedThroughSaved(
-    columns: ResizableColumn[],
-    columnWidths: Record<string, number>,
-    cappedColumnWidths: Record<string, number>,
-    narrowingWidth: number,
-): Record<string, number> {
-    const savedNarrowingWidths = columns.map((column) => getSavedNarrowingWidth(column, columnWidths, cappedColumnWidths));
-    const savedWidth = Math.min(narrowingWidth, getTotalWidth(savedNarrowingWidths));
-    const widths = getColumnWidthsChangedBy(columns, columnWidths, savedNarrowingWidths, -savedWidth);
-
-    return narrowingWidth > savedWidth ? getNarrowedColumnWidths(columns, {...columnWidths, ...widths}, narrowingWidth - savedWidth) : widths;
-}
-
 /** What a capped group saves next to its columns' uncapped widths, so the next render paints what the last resize showed. */
 type CappedGroupLayout = Pick<StoredTableColumnWidths, 'cappedColumnWidths' | 'cappedSlackWidth'>;
 
@@ -246,75 +229,28 @@ function getCappedSlackWidth({columns, columnWidths, paintedColumnWidths, capped
     return paintedNarrowingWidth - getGroupExcessWidth(columns, columnWidths, cappedColumnGroup, availableColumnsWidth);
 }
 
-type GetCappedGroupLayoutParams = GetCappedSlackWidthParams & {
-    /** What the last save kept, when it held the same column. */
-    savedCappedGroupLayout?: CappedGroupLayout;
-};
-
 /**
- * What to save after the group's held column is resized, so the next render paints what is on screen and nothing moves
- * when the resize ends.
+ * What to save after the group's held column is resized: the widths its other columns are painted at, so the next render
+ * paints them again and nothing moves when the resize ends.
  */
-function getCappedGroupLayout({
-    columns,
-    columnWidths,
-    paintedColumnWidths,
-    cappedColumnGroup,
-    availableColumnsWidth,
-    heldColumnKey,
-    savedCappedGroupLayout,
-}: GetCappedGroupLayoutParams): CappedGroupLayout {
-    const groupColumns = getGroupColumns(columns, cappedColumnGroup).filter(isColumnResizable);
-    const heldIndex = groupColumns.findIndex((column) => column.key === heldColumnKey);
-    const savedCappedWidths = savedCappedGroupLayout?.cappedColumnWidths ?? {};
-
-    // While the same column stays held, a column keeps the narrowest width saved for it. So resizing the held column in a
-    // wider table doesn't change how far the others narrow in a narrower one.
-    const paintedWidths: Record<string, number> = {};
-    const paintedCappedWidths: Record<string, number> = {};
-    const keptCappedWidths: Record<string, number> = {};
-    for (const column of groupColumns) {
+function getCappedGroupLayout({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}: GetCappedSlackWidthParams): CappedGroupLayout {
+    const cappedColumnWidths: Record<string, number> = {};
+    for (const column of getGroupColumns(columns, cappedColumnGroup).filter(isColumnResizable)) {
         const uncappedWidth = columnWidths[column.key] ?? 0;
 
         // A column painted wider than it is saved holds the row's leftover, which isn't its own width.
         const paintedWidth = Math.min(paintedColumnWidths[column.key] ?? uncappedWidth, uncappedWidth);
-        const keptWidth = Math.min(savedCappedWidths[column.key] ?? uncappedWidth, paintedWidth);
-        paintedWidths[column.key] = paintedWidth;
         if (column.key !== heldColumnKey && paintedWidth < uncappedWidth) {
-            paintedCappedWidths[column.key] = paintedWidth;
-        }
-        if (column.key !== heldColumnKey && keptWidth < uncappedWidth) {
-            keptCappedWidths[column.key] = keptWidth;
-        }
-    }
-
-    // A held column dragged narrower leaves the others where they were, so the group can end up narrower than its cap asks.
-    const hasNarrowedColumn = Object.keys(paintedCappedWidths).length > 0;
-    const slackWidth = hasNarrowedColumn ? Math.max(getCappedSlackWidth({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}), 0) : 0;
-
-    // The kept widths are saved only if the table still paints what is on screen from them. Otherwise the columns after
-    // the held one are saved as painted. The columns before it never move in a drag, so they keep their narrowest width.
-    const repaintedWidths = getCappedColumnGroupWidths({
-        columns,
-        columnWidths,
-        cappedColumnGroup,
-        availableColumnsWidth,
-        heldColumnKey,
-        cappedColumnWidths: keptCappedWidths,
-        cappedSlackWidth: slackWidth,
-    });
-    const isRepainted = groupColumns.every((column) => (repaintedWidths[column.key] ?? columnWidths[column.key]) === paintedWidths[column.key]);
-    const cappedColumnWidths: Record<string, number> = {};
-    for (const [index, column] of groupColumns.entries()) {
-        const cappedWidth = isRepainted || index < heldIndex ? keptCappedWidths[column.key] : paintedCappedWidths[column.key];
-        if (cappedWidth !== undefined) {
-            cappedColumnWidths[column.key] = cappedWidth;
+            cappedColumnWidths[column.key] = paintedWidth;
         }
     }
 
     if (Object.keys(cappedColumnWidths).length === 0) {
         return {};
     }
+
+    // A held column dragged narrower leaves the others where they were, so the group can end up narrower than its cap asks.
+    const slackWidth = Math.max(getCappedSlackWidth({columns, columnWidths, paintedColumnWidths, cappedColumnGroup, availableColumnsWidth, heldColumnKey}), 0);
 
     return {cappedColumnWidths, ...(slackWidth > 0 ? {cappedSlackWidth: slackWidth} : {})};
 }
@@ -339,12 +275,6 @@ type GetDraggedGroupColumnWidthsParams = {
 
     /** Width the pointer puts the dragged column at. */
     width: number;
-
-    /** The group's column the user resized last. Omitted when the user hasn't resized one. */
-    heldColumnKey?: string;
-
-    /** Widths saved with the held column, which the columns after it narrow to first. */
-    cappedColumnWidths?: Record<string, number>;
 };
 
 /**
@@ -360,8 +290,6 @@ function getDraggedGroupColumnWidths({
     availableColumnsWidth,
     columnKey,
     width,
-    heldColumnKey,
-    cappedColumnWidths = {},
 }: GetDraggedGroupColumnWidthsParams): Record<string, number> {
     const groupColumns = getGroupColumns(columns, cappedColumnGroup);
     const draggedIndex = groupColumns.findIndex((column) => column.key === columnKey);
@@ -386,16 +314,6 @@ function getDraggedGroupColumnWidths({
     const laterDeficitWidths = resizableLaterColumns.map((column) => Math.max((uncappedWidths[column.key] ?? 0) - (startWidths[column.key] ?? 0), 0));
     const laterDeficitWidth = getTotalWidth(laterDeficitWidths);
     const regainedWidth = Math.min(Math.max(startWidth - cappedWidth, 0), laterDeficitWidth);
-
-    // The held column moves the columns after it through the widths saved with it, the way the cap does, so a save can keep
-    // those widths. Only when they are painted where those widths lead, so nothing moves when the drag starts.
-    if (columnKey === heldColumnKey) {
-        const startPathWidths = getWidthsNarrowedThroughSaved(resizableLaterColumns, uncappedWidths, cappedColumnWidths, laterDeficitWidth);
-        if (resizableLaterColumns.every((column) => startPathWidths[column.key] === startWidths[column.key])) {
-            const narrowingWidth = laterDeficitWidth + (addedExcessWidth > 0 ? addedExcessWidth : -regainedWidth);
-            return {...getWidthsNarrowedThroughSaved(resizableLaterColumns, uncappedWidths, cappedColumnWidths, narrowingWidth), [columnKey]: cappedWidth};
-        }
-    }
 
     if (addedExcessWidth > 0) {
         return {...getNarrowedColumnWidths(resizableLaterColumns, startWidths, addedExcessWidth), [columnKey]: cappedWidth};

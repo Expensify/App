@@ -156,25 +156,6 @@ describe('getCappedGroupLayout', () => {
         expect(cappedGroupLayout).toEqual({cappedColumnWidths: {a: 100, b: 100}, cappedSlackWidth: 30});
     });
 
-    it('keeps the widths saved for the other columns while the same column stays held, so resizing it in a wide table changes nothing in a narrow one', () => {
-        // Given a held middle column resized to 138px in a 900px table, where no column of the group is narrowed
-        const columnWidths = {a: 200, b: 138, c: 200, d: 300};
-
-        // When the group's layout is taken for the save, after an earlier save left the first column at 100px and the last one at 70px
-        const cappedGroupLayout = getCappedGroupLayout({
-            columns,
-            columnWidths,
-            paintedColumnWidths: columnWidths,
-            cappedColumnGroup,
-            availableColumnsWidth: 900,
-            heldColumnKey: 'b',
-            savedCappedGroupLayout: {cappedColumnWidths: {a: 100, c: 70}},
-        });
-
-        // Then those widths stay saved, because the 900px table still paints what is on screen from them
-        expect(cappedGroupLayout).toEqual({cappedColumnWidths: {a: 100, c: 70}});
-    });
-
     it('saves nothing when no other column of the group is painted narrower', () => {
         // Given a held middle column resized in a table wide enough for the whole group
         const columnWidths = {a: 200, b: 138, c: 200, d: 300};
@@ -283,52 +264,5 @@ describe('getDraggedGroupColumnWidths', () => {
 
         // And it stops where that column is at its floor and the row ends at the table's edge
         expect(stoppedWidths).toEqual({a: 700 - MIN_WIDTH, b: MIN_WIDTH});
-    });
-
-    it('moves the columns after the held column through the widths saved with it, the way the cap does', () => {
-        // Given a held column followed by two 200px columns, saved 10px and 100px narrower, in a row that fits
-        const columnWidths = {a: 100, b: 200, c: 200};
-        const groupParams = {
-            columns: columns.slice(0, 3),
-            startWidths: columnWidths,
-            uncappedWidths: columnWidths,
-            cappedColumnGroup: {columnKeys: ['a', 'b', 'c'], maxWidth: 300},
-            availableColumnsWidth: 500,
-            columnKey: 'a',
-            width: 122,
-            cappedColumnWidths: {b: 190, c: 100},
-        };
-
-        // When the held column is dragged 22px wider, and when the same drag is on a column that isn't held
-        const heldWidths = getDraggedGroupColumnWidths({...groupParams, heldColumnKey: 'a'});
-        const otherWidths = getDraggedGroupColumnWidths(groupParams);
-
-        // Then the held column's drag shares the 22px out by how much narrower each column was saved, so a save can keep those widths
-        expect(heldWidths).toEqual({a: 122, b: 198, c: 180});
-
-        // And the other drag narrows them by one factor
-        expect(otherWidths).toEqual({a: 122, b: 189, c: 189});
-    });
-
-    it("moves nothing when a drag starts on the held column, even when the columns after it aren't painted where the saved widths lead", () => {
-        // Given the two columns after the held one painted 5px narrower each, where the saved widths would have them 1px and 9px narrower
-        const groupParams = {
-            columns: columns.slice(0, 3),
-            startWidths: {a: 100, b: 195, c: 195},
-            uncappedWidths: {a: 100, b: 200, c: 200},
-            cappedColumnGroup: {columnKeys: ['a', 'b', 'c'], maxWidth: 300},
-            availableColumnsWidth: 490,
-            columnKey: 'a',
-            heldColumnKey: 'a',
-            cappedColumnWidths: {b: 190, c: 100},
-        };
-
-        // When a drag starts on the held column, and when it then moves 22px wider
-        const startedWidths = getDraggedGroupColumnWidths({...groupParams, width: 100});
-        const draggedWidths = getDraggedGroupColumnWidths({...groupParams, width: 122});
-
-        // Then nothing moves at the start, and the drag narrows them by one factor from where they are
-        expect(startedWidths).toEqual({a: 100, b: 195, c: 195});
-        expect(draggedWidths).toEqual({a: 122, b: 184, c: 184});
     });
 });
