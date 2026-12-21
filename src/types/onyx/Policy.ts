@@ -597,6 +597,9 @@ type QBOConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<{
      */
     autoCreateVendor: boolean;
 
+    /** Whether workspace admins can create new QuickBooks Online vendors from Expensify. Distinct from autoCreateVendor, which auto-creates employee vendor records on export. */
+    canCreateVendors?: boolean;
+
     /** Default vendor ID for travel expenses */
     travelInvoicingVendorID?: string;
 
@@ -4143,6 +4146,12 @@ type ACHAccount = {
 type ReimbursementCountryInfo = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** ID of the withdrawal account the policy reimburses from in this country, when one is connected */
     bankAccountID?: number;
+
+    /** For AU accounts this is the BSB */
+    routingNumber?: string;
+
+    /** Masked to the last 4 digits */
+    accountNumber?: string;
 
     /** One of `CONST.BANK_ACCOUNT.STATE` */
     state?: string;
