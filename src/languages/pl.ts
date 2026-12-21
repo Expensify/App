@@ -3280,6 +3280,17 @@ const translations: TranslationDeepObject<typeof en> = {
         thisIsPersonalCard: 'To jest karta osobista',
         thisIsCompanyCard: 'To jest karta firmowa',
         askAdmin: 'Zapytaj administratora.',
+        multipleCardsTitle: 'Czy to wszystko karty prywatne?',
+        multipleCardsCount: ({count}: {count: number}) => ({
+            one: 'Twoje połączenie bankowe obejmuje 1 kartę.',
+            few: `Twoje połączenie bankowe obejmuje ${count} karty.`,
+            many: `Twoje połączenie bankowe obejmuje ${count} kart.`,
+            other: `Twoje połączenie bankowe obejmuje ${count} karty.`,
+        }),
+        multipleCardsDescription:
+            'Jeśli któreś z nich są kartami firmowymi, połącz je ponownie w sekcji Karty firmowe w swoim obszarze roboczym. Możesz przypisywać karty pracownikom, uzgadniać transakcje, synchronizować dane z systemem księgowym i automatyzować rozliczenia międzyokresowe kart.',
+        addAsPersonalCards: 'Dodaj jako karty prywatne',
+        goToCompanyCards: 'Przejdź do kart firmowych',
         warningDescription: ({isAdmin}: {isAdmin?: boolean}) =>
             `Jeśli tak, świetnie! Ale jeśli to karta <strong>firmowa</strong>, ${isAdmin ? 'przypisz ją z poziomu obszaru roboczego.' : 'poproś administratora o przypisanie jej z poziomu obszaru roboczego.'}`,
         bankConnectionError: 'Problem z połączeniem z bankiem',

@@ -11,6 +11,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useShouldConfirmMultiplePersonalCards from '@hooks/useShouldConfirmMultiplePersonalCards';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
@@ -34,20 +35,22 @@ let customWindow: Window | null = null;
 type BankConnectionContentProps = {
     hasImportError: boolean;
     errorMessage?: string;
-    isPlaid?: boolean;
+
+    /** Nothing is left to do in the bank window: Plaid accounts or the cards of a held connection are being imported */
+    isWaitingForCards?: boolean;
     onOpenBankConnectionFlow: () => void;
     bankName?: string | null;
     plaidConnectedFeedName?: string;
 };
 
-function BankConnectionContent({hasImportError, errorMessage, isPlaid, onOpenBankConnectionFlow, bankName, plaidConnectedFeedName}: BankConnectionContentProps) {
+function BankConnectionContent({hasImportError, errorMessage, isWaitingForCards, onOpenBankConnectionFlow, bankName, plaidConnectedFeedName}: BankConnectionContentProps) {
     const illustrations = useMemoizedLazyIllustrations(['PendingBank']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     if (hasImportError) {
         return <PersonalCardsErrorConfirmation errorMessage={errorMessage} />;
     }
-    if (!isPlaid) {
+    if (!isWaitingForCards) {
         return (
             <BlockingView
                 icon={illustrations.PendingBank}
@@ -86,7 +89,10 @@ function BankConnection() {
     const {isOffline} = useNetwork();
     const plaidToken = addNewCard?.data?.publicToken;
     const isPlaid = !!plaidToken;
-    const url = getPersonalCardBankConnection(bankName);
+    const shouldConfirmMultipleCards = useShouldConfirmMultiplePersonalCards();
+    const url = getPersonalCardBankConnection(bankName, shouldConfirmMultipleCards);
+    const hasPendingImport = !!addNewCard?.pendingImport;
+    const isImportingPendingCards = !!addNewCard?.data?.isImportingPendingCards;
     const headerTitle = translate('workspace.companyCards.addCards');
     const onImportPlaidAccounts = useImportPersonalPlaidAccounts();
     const newCard = useGetNewPersonalCard();
@@ -102,7 +108,7 @@ function BankConnection() {
 
     const handleBackButtonPress = () => {
         customWindow?.close();
-        setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.SELECT_BANK});
+        setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.SELECT_BANK, data: {isImportingPendingCards: false}});
     };
 
     useEffect(() => {
@@ -117,7 +123,16 @@ function BankConnection() {
             customWindow?.close();
             setAddNewPersonalCardStepAndData({
                 step: CONST.PERSONAL_CARDS.STEP.SUCCESS,
+                data: {isImportingPendingCards: false},
             });
+            return;
+        }
+        if (hasPendingImport) {
+            customWindow?.close();
+            setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.MULTIPLE_CARDS_WARNING});
+            return;
+        }
+        if (isImportingPendingCards) {
             return;
         }
         if (isPlaid) {
@@ -127,7 +142,7 @@ function BankConnection() {
         if (url) {
             customWindow = openBankConnection(url);
         }
-    }, [hasImportError, isOffline, isPlaid, newCard, onImportPlaidAccounts, url]);
+    }, [hasImportError, hasPendingImport, isImportingPendingCards, isOffline, isPlaid, newCard, onImportPlaidAccounts, url]);
 
     return (
         <ScreenWrapper
@@ -145,7 +160,7 @@ function BankConnection() {
                     hasImportError={hasImportError}
                     onOpenBankConnectionFlow={onOpenBankConnectionFlow}
                     plaidConnectedFeedName={addNewCard?.data?.plaidConnectedFeedName}
-                    isPlaid={isPlaid}
+                    isWaitingForCards={isPlaid || isImportingPendingCards}
                 />
             </FullPageOfflineBlockingView>
         </ScreenWrapper>

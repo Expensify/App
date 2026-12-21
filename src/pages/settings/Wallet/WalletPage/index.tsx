@@ -29,6 +29,7 @@ import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hook
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOpenCompanyCardFlow from '@hooks/useOpenCompanyCardFlow';
 import usePaymentMethodState from '@hooks/usePaymentMethodState';
 import type {FormattedSelectedPaymentMethod} from '@hooks/usePaymentMethodState/types';
 import usePermissions from '@hooks/usePermissions';
@@ -49,14 +50,7 @@ import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboar
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getPaymentMethodDescription} from '@libs/PaymentUtils';
 import {getStreetLines} from '@libs/PersonalDetailsUtils';
-import {
-    getActiveAdminWorkspaces,
-    getDescriptionForPolicyDomainCard,
-    hasActiveAdminWorkspaces,
-    hasEligibleBankAccountShareRecipient,
-    isPaidGroupPolicy,
-    sortPoliciesByName,
-} from '@libs/PolicyUtils';
+import {getDescriptionForPolicyDomainCard, hasActiveAdminWorkspaces, hasEligibleBankAccountShareRecipient, isPaidGroupPolicy} from '@libs/PolicyUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
@@ -67,7 +61,6 @@ import {deletePaymentBankAccount, openPersonalBankAccountSetupView, pressLockedB
 import {deletePersonalCard} from '@userActions/Card';
 import {close as closeModal} from '@userActions/Modal';
 import {clearWalletError, clearWalletTermsError, deletePaymentCard, getPaymentMethods, makeDefaultPaymentMethod as makeDefaultPaymentMethodPaymentMethods} from '@userActions/PaymentMethods';
-import {enableCompanyCards} from '@userActions/Policy/Policy';
 import {navigateToBankAccountRoute} from '@userActions/ReimbursementAccount';
 import {navigateToConciergeChat} from '@userActions/Report';
 
@@ -119,12 +112,11 @@ function WalletPage() {
     const isWiseGlobalReimbursementsEnabled = isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS);
     const {showLockedAccountModal} = useLockedAccountActions();
     const {login: currentUserLogin, email, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const {translate, localeCompare} = useLocalize();
+    const {translate} = useLocalize();
     useDocumentTitle(translate('common.wallet'));
     const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
 
-    const activeAdminPolicies = sortPoliciesByName(getActiveAdminWorkspaces(allPolicies, currentUserLogin), localeCompare);
-    const hasSinglePolicy = activeAdminPolicies.length === 1;
+    const {openCompanyCardFlow, hasSinglePolicy} = useOpenCompanyCardFlow();
 
     const icons = useMemoizedLazyExpensifyIcons([
         'MoneySearch',
@@ -654,23 +646,6 @@ function WalletPage() {
             return;
         }
         Navigation.navigate(ROUTES.SETTINGS_ENABLE_PAYMENTS.getRoute());
-    };
-
-    const openCompanyCardFlow = () => {
-        if (hasSinglePolicy) {
-            const policy = activeAdminPolicies.at(0);
-            const policyID = policy?.id;
-            const isCompanyCardEnabled = policy?.areCompanyCardsEnabled;
-            if (!policyID) {
-                return;
-            }
-            if (!isCompanyCardEnabled) {
-                enableCompanyCards(policyID, true, false);
-            }
-            Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID));
-            return;
-        }
-        Navigation.navigate(ROUTES.WORKSPACES_LIST.route);
     };
 
     const shouldShowCSVImportItems = selectedCard?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;

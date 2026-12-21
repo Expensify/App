@@ -6857,8 +6857,11 @@ const CONST = {
             BANK_CONNECTION: 'BankConnection',
             SELECT_COUNTRY: 'SelectCountry',
             PLAID_CONNECTION: 'PlaidConnection',
+            MULTIPLE_CARDS_WARNING: 'MultipleCardsWarning',
             SUCCESS: 'Success',
         },
+        /** A connection that would add this many new cards asks workspace admins whether they are company cards first. */
+        MIN_CARD_COUNT_FOR_MULTIPLE_CARDS_WARNING: 2,
         // Mostly used for get bank details
         BANKS: {
             AMEX: 'American Express',

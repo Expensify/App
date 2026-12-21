@@ -9,6 +9,7 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useShouldConfirmMultiplePersonalCards from '@hooks/useShouldConfirmMultiplePersonalCards';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setAddNewPersonalCardStepAndData} from '@libs/actions/PersonalCards';
@@ -86,6 +87,7 @@ function PlaidConnectionStep({feed, onExit}: {feed?: CompanyCardFeedWithDomainID
     const previousNetworkState = useRef<boolean | undefined>(undefined);
     const plaidDataErrorMessage = !isEmptyObject(plaidErrors) && Object.values(plaidErrors) ? (Object.values(plaidErrors).at(0) ?? '') : '';
     const {isOffline} = useNetwork();
+    const shouldConfirmMultipleCards = useShouldConfirmMultiplePersonalCards();
 
     /**
      * Blocks the keyboard shortcuts that can navigate
@@ -157,8 +159,11 @@ function PlaidConnectionStep({feed, onExit}: {feed?: CompanyCardFeedWithDomainID
         const plaidConnectedFeed = getPlaidInstitutionID(institution);
         const plaidConnectedFeedName = institution?.name;
 
+        // The accounts aren't sent to the backend until the user answers the warning, so nothing is imported if they pick company cards.
+        const shouldShowMultipleCardsWarning = shouldConfirmMultipleCards && metadata.accounts.length >= CONST.PERSONAL_CARDS.MIN_CARD_COUNT_FOR_MULTIPLE_CARDS_WARNING;
+
         setAddNewPersonalCardStepAndData({
-            step: CONST.PERSONAL_CARDS.STEP.BANK_CONNECTION,
+            step: shouldShowMultipleCardsWarning ? CONST.PERSONAL_CARDS.STEP.MULTIPLE_CARDS_WARNING : CONST.PERSONAL_CARDS.STEP.BANK_CONNECTION,
             data: {
                 publicToken,
                 plaidConnectedFeed,

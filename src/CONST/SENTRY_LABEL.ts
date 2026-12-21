@@ -3908,6 +3908,8 @@ const SENTRY_LABEL = {
         ERROR_CONFIRM: 'PersonalCard-ErrorConfirm',
         FIX_CONNECTION: 'PersonalCard-FixConnection',
         IMPORT_SPREADSHEET: 'PersonalCard-ImportSpreadsheet',
+        MULTIPLE_CARDS_WARNING_ADD_AS_PERSONAL: 'PersonalCard-MultipleCardsWarningAddAsPersonal',
+        MULTIPLE_CARDS_WARNING_GO_TO_COMPANY_CARDS: 'PersonalCard-MultipleCardsWarningGoToCompanyCards',
         NAME: 'PersonalCard-Name',
         REMOVE: 'PersonalCard-Remove',
         TRANSACTION_START_DATE: 'PersonalCard-TransactionStartDate',

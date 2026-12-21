@@ -36,6 +36,54 @@ function clearAddNewPersonalCardErrors() {
     Onyx.merge(ONYXKEYS.ADD_NEW_PERSONAL_CARD, {errors: null});
 }
 
+/**
+ * Creates the cards of the direct bank connection the backend held for the multiple cards warning. They reach the app through CARD_LIST like any other import.
+ */
+function importPendingPersonalCards() {
+    // The step change and the cleared pendingImport go out in one update, otherwise the bank connection step can mount
+    // while pendingImport is still set and send the user straight back to the warning.
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ADD_NEW_PERSONAL_CARD>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.ADD_NEW_PERSONAL_CARD,
+            value: {
+                currentStep: CONST.PERSONAL_CARDS.STEP.BANK_CONNECTION,
+                data: {isImportingPendingCards: true},
+                pendingImport: null,
+                errors: null,
+            },
+        },
+    ];
+
+    // Without an error the bank connection step would keep waiting for cards that never arrive.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.ADD_NEW_PERSONAL_CARD>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.ADD_NEW_PERSONAL_CARD,
+            value: {
+                data: {isImportingPendingCards: false},
+                errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+            },
+        },
+    ];
+
+    write(WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS, null, {optimisticData, failureData});
+}
+
+/**
+ * Drops the direct bank connection the backend held for the multiple cards warning, without creating any card.
+ */
+function discardPendingPersonalCards() {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ADD_NEW_PERSONAL_CARD>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.ADD_NEW_PERSONAL_CARD,
+            value: {pendingImport: null},
+        },
+    ];
+    write(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, null, {optimisticData});
+}
+
 function updatePersonalCardConnection(cardID: string, lastScrapeResult?: number) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST | typeof ONYXKEYS.CARD_LIST>> = [
         {
@@ -97,4 +145,4 @@ function updatePersonalCardConnection(cardID: string, lastScrapeResult?: number)
     write(WRITE_COMMANDS.SYNC_CARD, parameters, {optimisticData, finallyData, failureData});
 }
 
-export {clearAddNewPersonalCardErrors, clearAddNewPersonalCardFlow, setAddNewPersonalCardStepAndData, updatePersonalCardConnection};
+export {clearAddNewPersonalCardErrors, clearAddNewPersonalCardFlow, discardPendingPersonalCards, importPendingPersonalCards, setAddNewPersonalCardStepAndData, updatePersonalCardConnection};
