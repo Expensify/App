@@ -7,13 +7,14 @@ import useReportRecipientLocalTime from '@hooks/useReportRecipientLocalTime';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import FS from '@libs/Fullstory';
+import {canUserPerformWriteAction} from '@libs/ReportUtils';
 
 import type * as OnyxTypes from '@src/types/onyx';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import React from 'react';
 
-import useShouldShowComposer from './useShouldShowComposer';
+import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 
 type ReportActionsListPaddingViewProps = ChildrenProps & {
     report: OnyxTypes.Report;
@@ -25,10 +26,11 @@ function ReportActionsListPaddingView({report, isReportArchived, children}: Repo
     const canShowRecipientLocalTime = useReportRecipientLocalTime({report});
     const reportActionsListFSClass = FS.getChatFSClass(report);
 
-    const shouldShowComposer = useShouldShowComposer(report, isReportArchived);
+    const shouldShowComposerForActiveEditDraft = useShouldShowComposerForActiveEditDraft();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
     const {isHistoryExpanded: isConciergeHistoryExpanded} = useConciergeAskState(report.reportID);
-    const applyPaddingBetweenListAndComposer = !isFloatingButtonGlassAvailable && !canShowRecipientLocalTime && shouldShowComposer && !isConciergeHistoryExpanded && !shouldUseCompactChrome;
+    const hideComposer = !canUserPerformWriteAction(report, isReportArchived) && !shouldShowComposerForActiveEditDraft;
+    const applyPaddingBetweenListAndComposer = !isFloatingButtonGlassAvailable && !canShowRecipientLocalTime && !hideComposer && !isConciergeHistoryExpanded && !shouldUseCompactChrome;
 
     return (
         <FSClassView

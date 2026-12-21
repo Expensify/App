@@ -2,7 +2,6 @@ import AnonymousReportFooter from '@components/AnonymousReportFooter';
 import ArchivedReportFooter from '@components/ArchivedReportFooter';
 import Banner from '@components/Banner';
 import BlockedReportFooter from '@components/BlockedReportFooter';
-import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import OfflineIndicator from '@components/OfflineIndicator';
 import SupportTicketResolvedFooter from '@components/SupportTicketResolvedFooter';
@@ -11,7 +10,6 @@ import Text from '@components/Text';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
@@ -25,13 +23,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
-    canUserPerformWriteAction,
     canWriteInReport as canWriteInReportUtil,
     isAdminsOnlyPostingRoom as isAdminsOnlyPostingRoomUtil,
     isArchivedNonExpenseReport,
-    isPublicRoom,
     isResolvedSupportTicket,
-    isSupportTicket,
     isSystemChat as isSystemChatUtil,
 } from '@libs/ReportUtils';
 
@@ -49,6 +44,8 @@ import {Keyboard, View} from 'react-native';
 import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNotificationsBanner';
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
+import useShouldHideComposer from './useShouldHideComposer';
+import useShouldOverlapListWithGlassComposer from './useShouldOverlapListWithGlassComposer';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -91,15 +88,13 @@ function ReportFooter() {
     });
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportIDFromRoute}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportIDFromRoute}`);
-    const isLoadingInitialReportActions = useIsReportLoadPending(reportIDFromRoute);
 
     const isUserPolicyAdmin = policyRole === CONST.POLICY.ROLE.ADMIN;
     const isArchivedRoom = isArchivedNonExpenseReport(report, isReportArchived);
     const shouldShowEnableNotificationsBanner = useShouldShowEnableNotificationsBanner(report, currentUserAccountID);
 
-    const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
-    const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
-    const shouldHideComposer = !canPerformWriteAction || (isBlockedFromChat ?? false) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
+    const shouldHideComposer = useShouldHideComposer(reportIDFromRoute);
+    const shouldOverlapListWithGlassComposer = useShouldOverlapListWithGlassComposer(reportIDFromRoute);
     const canWriteInReport = canWriteInReportUtil(report);
     const isSystemChat = isSystemChatUtil(report);
     const isAdminsOnlyPostingRoom = isAdminsOnlyPostingRoomUtil(report);
@@ -147,7 +142,7 @@ function ReportFooter() {
             <View
                 style={[
                     chatFooterStyles,
-                    isFloatingButtonGlassAvailable && !isComposerFullSize && styles.chatFooterGlass,
+                    shouldOverlapListWithGlassComposer && styles.chatFooterGlass,
                     shouldShowConciergeWelcome && styles.conciergeAskColumn,
                     isComposerFullSize && styles.chatFooterFullCompose,
                 ]}

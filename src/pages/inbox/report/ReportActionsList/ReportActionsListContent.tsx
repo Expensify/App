@@ -1,6 +1,5 @@
 import {renderScrollComponent as renderActionSheetAwareScrollView} from '@components/ActionSheetAwareScrollView';
 import InvertedFlashList from '@components/FlashList/InvertedFlashList';
-import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
@@ -35,7 +34,7 @@ import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistory
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
-import useShouldShowComposer from '@pages/inbox/report/useShouldShowComposer';
+import useShouldOverlapListWithGlassComposer from '@pages/inbox/report/useShouldOverlapListWithGlassComposer';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -96,7 +95,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
-    const shouldReserveSpaceForGlassComposer = useShouldShowComposer(report, isReportArchived) && isFloatingButtonGlassAvailable;
+    const shouldReserveSpaceForGlassComposer = useShouldOverlapListWithGlassComposer(reportID);
 
     const reportAttributes = useReportStatus(reportID);
 

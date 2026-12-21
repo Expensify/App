@@ -1,3 +1,4 @@
+import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import PulsingView from '@components/PulsingView';
 import Text from '@components/Text';
@@ -32,7 +33,7 @@ function ComposerPlaceholder() {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Emoji', 'Send']);
 
-    const wrapperStyle = [styles.chatFooter, {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT}];
+    const wrapperStyle = [styles.chatFooter, {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT}, isFloatingButtonGlassAvailable ? styles.chatFooterGlass : undefined];
 
     const plusButtonStyle = [
         {flexBasis: (styles.composerSizeButton.width ?? 0) + (styles.composerSizeButton.marginHorizontal ?? 0) * 2},
@@ -61,9 +62,14 @@ function ComposerPlaceholder() {
             wrapperStyle={wrapperStyle}
         >
             <View
-                style={[styles.chatItemComposeBoxColor, styles.flexRow, styles.chatItemComposeBox]}
+                style={[styles.chatItemComposeBoxColor, styles.flexRow, styles.chatItemComposeBox, isFloatingButtonGlassAvailable && styles.chatItemComposeBoxGlass]}
                 pointerEvents="none"
             >
+                <FloatingButtonGlass
+                    tintColor={theme.componentBG}
+                    style={styles.chatItemComposeBoxGlass}
+                    isInteractive={false}
+                />
                 <View style={plusButtonStyle}>
                     <Icon
                         src={icons.Plus}
