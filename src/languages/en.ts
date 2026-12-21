@@ -244,6 +244,7 @@ const translations = {
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
+        external: 'External',
         recents: 'Recents',
         close: 'Close',
         comment: 'Comment',
@@ -1487,6 +1488,9 @@ const translations = {
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
+        copyChartImage: 'Copy as image',
+        chartImageCopied: 'Image copied',
+        copyChartImageError: 'Couldn’t copy the image. Please try again.',
         explain: 'Explain',
         explainChartPrompt: (chartTitle: string) => `Explain the data in ${chartTitle}.`,
         // @context Screen reader label of a chart's Explain button. chartTitle is the chart's name, such as "Spend over time".
@@ -1600,6 +1604,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: "Choose submitters to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: "Choose approvers to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: "Choose payers to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: "Choose violation types to exclude. Totals on other graphs don't change.",
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluding 1 spender', other: `Excluding ${count} spenders`}),
@@ -1609,6 +1614,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluding 1 submitter', other: `Excluding ${count} submitters`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluding 1 approver', other: `Excluding ${count} approvers`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluding 1 payer', other: `Excluding ${count} payers`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Excluding 1 violation type', other: `Excluding ${count} violation types`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'All spenders are excluded',
@@ -1618,6 +1624,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'All submitters are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'All approvers are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'All payers are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'All violation types are excluded',
             },
             removeAnExclusion: 'Remove an exclusion to see them here.',
             editExclusions: 'Edit exclusions',
@@ -8451,6 +8458,7 @@ const translations = {
             assignCardFailedError: 'Card assignment failed.',
             unassignCardFailedError: 'Card unassignment failed.',
             cardAlreadyAssignedError: 'This card is already assigned to a user in another workspace.',
+            linkFeedFailedError: "We couldn't link this card feed to your workspace. Please try again.",
             importTransactions: {
                 title: 'Import transactions from file',
                 description: 'Please adjust the settings for your file that will be applied on import.',
@@ -9299,6 +9307,16 @@ const translations = {
                 title: 'Members must have at least one category',
                 description: 'Select at least one category this member can use.',
             },
+            tagVisibility: (tagListName: string) => `${tagListName} visibility`,
+            allTags: 'All tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                other: `${count} tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Members must have at least one tag',
+                description: (tagListName: string) => `Select at least one ${tagListName} tag this member can use.`,
+            },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
             editCategoryVisibility: 'Edit category visibility',
@@ -9467,6 +9485,11 @@ const translations = {
                 deactivate: 'Deactivate',
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
+            },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
             },
         },
         accounting: {
@@ -12535,6 +12558,7 @@ const translations = {
         filters: {
             requiredWithViolationFilter: 'Required with violation filter',
             notAvailableWithViolationFilter: 'Not available with violation filter',
+            excludedViolations: 'Exclude violations',
             date: {
                 before: (date?: string) => `Before ${date ?? ''}`,
                 after: (date?: string) => `After ${date ?? ''}`,

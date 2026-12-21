@@ -172,6 +172,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: '削除',
         archived: 'アーカイブ済み',
         contacts: '連絡先',
+        external: '外部',
         recents: '最近の項目',
         close: '閉じる',
         comment: 'コメント',
@@ -1449,6 +1450,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: '除外する申請者を選択します。他のグラフの合計は変わりません。',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: '除外する承認者を選択します。他のグラフの合計は変更されません。',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: '除外する支払者を選択してください。他のグラフの合計は変わりません。',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: '除外する違反の種類を選択してください。他のグラフの合計は変わりません。',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 名の支出者を除外中', other: `${count} 名の支出者を除外中`}),
@@ -1458,6 +1460,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 名の提出者を除外中', other: `${count} 名の提出者を除外中`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 名の承認者を除外中', other: `${count} 名の承認者を除外中`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 名の支払者を除外中', other: `${count} 名の支払者を除外中`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 種類の違反を除外中', other: `${count} 種類の違反を除外中`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'すべての支出者が除外されています',
@@ -1467,6 +1470,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'すべての提出者が除外されています',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'すべての承認者が除外されています',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'すべての支払者が除外されています',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'すべての違反の種類が除外されています',
             },
             removeAnExclusion: '除外を解除すると、ここに表示されます。',
             editExclusions: '除外設定を編集',
@@ -1498,6 +1502,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
+        copyChartImage: '画像としてコピー',
+        copyChartImageError: '画像をコピーできませんでした。もう一度お試しください。',
+        chartImageCopied: '画像をコピーしました',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
@@ -7451,6 +7458,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             assignCardFailedError: 'カードの割り当てに失敗しました。',
             unassignCardFailedError: 'カードの割り当て解除に失敗しました。',
             cardAlreadyAssignedError: 'このカードは、別のワークスペースのユーザーにすでに割り当てられています。',
+            linkFeedFailedError: 'このカードフィードをワークスペースにリンクできませんでした。もう一度お試しください。',
             importTransactions: {
                 title: 'ファイルから取引をインポート',
                 description: 'インポート時に適用されるファイルの設定を調整してください。',
@@ -8353,6 +8361,16 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 other: `${count} 件のカテゴリ`,
             }),
             categoryVisibilityRequiredModal: {title: 'メンバーには少なくとも 1 つのカテゴリーが必要です', description: 'このメンバーが使用できるカテゴリを少なくとも 1 つ選択してください。'},
+            tagVisibility: (tagListName: string) => `${tagListName} の表示`,
+            allTags: 'すべてのタグ',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 件のタグ',
+                other: `${count} 件のタグ`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'メンバーには少なくとも 1 つのタグが必要です',
+                description: (tagListName: string) => `このメンバーが使用できる ${tagListName} タグを少なくとも 1 つ選択してください。`,
+            },
             changeOfficeLocation: 'オフィスの所在地を変更',
             changeWorkArrangement: '勤務形態を変更',
             editCategoryVisibility: 'カテゴリの表示を編集',
@@ -8438,6 +8456,11 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 deactivateConfirmation: 'このカードを無効化すると今後のすべての取引が拒否され、元に戻すことはできません。',
             },
             searchRules: '支出ルールを検索',
+            deactivatedCard: {
+                title: 'カードは無効化されました',
+                heading: 'カードを無効化しました。新しいカードを発行しますか？',
+                description: 'カードは正常に無効化されました。このメンバーに新しいカードを発行しますか？',
+            },
         },
         accounting: {
             settings: '設定',
@@ -11837,6 +11860,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: '違反フィルター使用時に必須',
             notAvailableWithViolationFilter: '違反フィルター使用時は利用できません',
+            excludedViolations: '違反を除外',
             date: {
                 before: (date?: string) => `${date ?? ''} より前`,
                 after: (date?: string) => `${date ?? ''} の後`,
