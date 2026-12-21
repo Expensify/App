@@ -28877,7 +28877,7 @@ describe('ReportUtils', () => {
          * Builds an unsettled IOU report the current user is waiting to be paid on, so that each test can break exactly
          * one guard.
          */
-        async function setUpReportWaitingOnPayment(overrides: Partial<Report> = {}) {
+        async function setUpReportWaitingOnPayment(overrides: Partial<Report> = {}): Promise<Report> {
             const report: Report = {
                 ...LHNTestUtils.getFakeReport([currentUserAccountID, friendAccountID]),
                 reportID,
@@ -28892,8 +28892,8 @@ describe('ReportUtils', () => {
 
             await Onyx.clear();
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
             await waitForBatchedUpdates();
+            return report;
         }
 
         afterEach(async () => {
@@ -28903,9 +28903,9 @@ describe('ReportUtils', () => {
 
         // Anchors the guard tests below: they only prove a guard rejects if this same fixture is otherwise accepted
         it('should indicate the missing wallet when the payee is waiting on an unsettled queued payment', async () => {
-            await setUpReportWaitingOnPayment();
+            const report = await setUpReportWaitingOnPayment();
 
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBe(CONST.MISSING_PAYMENT_METHODS.WALLET);
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBe(CONST.MISSING_PAYMENT_METHODS.WALLET);
         });
 
         it('should not indicate a missing payment method when there is no report to check', () => {
@@ -28913,24 +28913,24 @@ describe('ReportUtils', () => {
         });
 
         it('should not indicate a missing payment method when the current user is not the payee', async () => {
-            await setUpReportWaitingOnPayment({ownerAccountID: friendAccountID});
+            const report = await setUpReportWaitingOnPayment({ownerAccountID: friendAccountID});
 
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBeUndefined();
         });
 
         it('should not indicate a missing payment method once the report is settled', async () => {
-            await setUpReportWaitingOnPayment({statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+            const report = await setUpReportWaitingOnPayment({statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
 
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBeUndefined();
         });
 
         it('should not indicate a missing payment method to the owner of a bill', async () => {
             // Given a bill that the current user owns, whose payment waits on the vendor
-            await setUpReportWaitingOnPayment({type: CONST.REPORT.TYPE.BILL});
+            const report = await setUpReportWaitingOnPayment({type: CONST.REPORT.TYPE.BILL});
 
             // When the queued payment checks what the current user must add
             // Then it asks for nothing, because the bill's owner pays the vendor and receives no payment
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBeUndefined();
         });
     });
 
@@ -29007,7 +29007,7 @@ describe('ReportUtils', () => {
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
             // Both signals have to reach the user together for this scenario
-            const missingPaymentMethod = getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, iouReportID, reimbursementQueuedAction, {});
+            const missingPaymentMethod = getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, iouReport, reimbursementQueuedAction, {});
             expect(missingPaymentMethod).toBe(CONST.MISSING_PAYMENT_METHODS.WALLET);
 
             await Onyx.clear();

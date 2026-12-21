@@ -50,7 +50,7 @@ function ReimbursementQueuedContent({action, report, iouReport}: ReimbursementQu
     const targetReport = isChatThread(report) ? parentReport : report;
     const [payeeDisplayName = ''] = usePersonalDetail(getQueuedPaymentPayeeAccountID(targetReport), displayNameOrDefaultSelector(translate, formatPhoneNumber));
     const paymentType = getOriginalMessage(action)?.paymentType ?? '';
-    const missingPaymentMethod = getIndicatedMissingPaymentMethod(userWalletTierName, targetReport?.reportID, action, bankAccountList);
+    const missingPaymentMethod = getIndicatedMissingPaymentMethod(userWalletTierName, targetReport, action, bankAccountList);
 
     return (
         <ReportActionItemBasicMessage message={getReimbursementQueuedMessage(translate, targetReport, paymentType, payeeDisplayName)}>

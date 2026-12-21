@@ -14128,18 +14128,16 @@ function getMissingPaymentMethodForQueuedPayment(
  */
 function getIndicatedMissingPaymentMethod(
     userWalletTierName: string | undefined,
-    reportId: string | undefined,
+    report: OnyxEntry<Report>,
     reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED>,
     bankAccountList: OnyxEntry<BankAccountList>,
 ): MissingPaymentMethod | undefined {
-    const report = reportId ? getReport(reportId, deprecatedAllReports) : undefined;
-
     // The bill's owner pays the vendor, so the owner has no bank account to add.
     if (isBillReport(report)) {
         return undefined;
     }
 
-    const isSubmitterOfUnsettledReport = !!reportId && isCurrentUserSubmitter(report) && !isSettled(reportId);
+    const isSubmitterOfUnsettledReport = !!report && isCurrentUserSubmitter(report) && !isSettled(report);
     if (!isSubmitterOfUnsettledReport) {
         return undefined;
     }
