@@ -996,7 +996,7 @@ describe('actions/Transaction', () => {
                         enabled: true,
                         attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
                         rates: {
-                            [workspaceRateID]: {customUnitRateID: workspaceRateID, currency: 'GBP', rate: 200, enabled: true, name: 'Default Rate', subRates: []},
+                            [workspaceRateID]: {customUnitRateID: workspaceRateID, currency: CONST.CURRENCY.GBP, rate: 200, enabled: true, name: 'Default Rate', subRates: []},
                         },
                     },
                 },
@@ -1030,21 +1030,21 @@ describe('actions/Transaction', () => {
                 childReportID: threadReportID,
                 // eslint-disable-next-line @typescript-eslint/no-deprecated -- changeTransactionsReport finds the expense's action by the transaction ID read through getOriginalMessage, which needs this field
                 originalMessage: {IOUTransactionID: transactionID, IOUReportID: sourceReportID, amount: 1000, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
-                message: [{type: 'COMMENT', html: '$10.00', text: '$10.00'}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '$10.00', text: '$10.00'}],
             };
             const threadComment: ReportAction = {
                 reportActionID: 'whisper-thread-comment',
                 reportID: threadReportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                 created: '2099-01-01 12:00:00.000',
-                message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
             };
             const whisperedExpense: ReportAction = {
                 reportActionID: 'whisper-thread-expense',
                 reportID: threadReportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 created: '2099-01-01 12:05:00.000',
-                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
             };
             const destinationReport = {
                 reportID: 'whisper-dest-expense-report',
@@ -1088,7 +1088,7 @@ describe('actions/Transaction', () => {
                     allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
                     policyTagList: undefined,
                     transactionViolations: {},
-                    personalPolicyOutputCurrency: 'EUR',
+                    personalPolicyOutputCurrency: CONST.CURRENCY.EUR,
                     reports: undefined,
                     isTrackIntentUser: false,
                     cardList: undefined,

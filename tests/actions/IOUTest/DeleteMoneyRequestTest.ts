@@ -2054,14 +2054,14 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 reportID: expenseReport.reportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                 created: '2026-01-01 10:00:00.000',
-                message: [{type: 'COMMENT', html: 'older comment', text: 'older comment'}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'older comment', text: 'older comment'}],
             };
             const whisperedExpense: ReportAction = {
                 reportActionID: 'whisperedExpense',
                 reportID: expenseReport.reportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 created: '2026-01-01 11:00:00.000',
-                message: [{type: 'COMMENT', html: 'whispered expense', text: 'whispered expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'whispered expense', text: 'whispered expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
             };
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 ...createRandomReportAction(50),

@@ -1664,14 +1664,14 @@ describe('ReportActionsUtils', () => {
                 reportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                 created: '2023-08-01 16:00:00.000',
-                message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
             };
             const whisperedExpense: ReportAction = {
                 reportActionID: 'whisperedExpense',
                 reportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 created: '2023-08-01 18:00:00.000',
-                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
             };
 
             // Given report actions whose newest is an expense whispered to one account
@@ -1696,14 +1696,14 @@ describe('ReportActionsUtils', () => {
                 reportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                 created: '2023-08-01 16:00:00.000',
-                message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
             };
             const whisperedExpense: ReportAction = {
                 reportActionID: 'threadWhisperedExpense',
                 reportID: transactionThreadReportID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 created: '2023-08-01 18:00:00.000',
-                message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
             };
 
             // Given a report with a comment, and a newer expense whispered to one account in its transaction thread

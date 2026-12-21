@@ -35774,14 +35774,14 @@ describe('buildOptimisticModifiedExpenseReportAction newest thread action', () =
             reportID: THREAD_REPORT_ID,
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
             created: '2026-10-14 12:00:00.000',
-            message: [{type: 'COMMENT', html: 'hello', text: 'hello'}],
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
         };
         const whisperedExpense: ReportAction = {
             reportActionID: 'whisperedExpense',
             reportID: THREAD_REPORT_ID,
             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
             created: '2026-10-14 12:05:00.000',
-            message: [{type: 'COMMENT', html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
         };
 
         // Given a thread with a comment and a newer expense whispered to one account, while the device clock is behind both
