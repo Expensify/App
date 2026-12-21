@@ -3,12 +3,17 @@ import {render, screen} from '@testing-library/react-native';
 import {AvatarTooltipsProvider} from '@components/Avatar/tooltips/AvatarTooltipContext';
 import type {UserAvatarProps} from '@components/Avatar/UserAvatar';
 import type {WorkspaceAvatarProps} from '@components/Avatar/WorkspaceAvatar';
+import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
 import ExpenseReportListItemAvatar from '@components/Search/SearchList/ListItem/ExpenseReportListItemRow/ExpenseReportListItemAvatar';
 import type {ExpenseReportListItemType} from '@components/Search/SearchList/ListItem/types';
 
 import {getDefaultWorkspaceAvatar, getIcons} from '@libs/ReportUtils';
 import {getSearchReportAvatarProps} from '@libs/SearchUIUtils';
 import type {AvatarSource} from '@libs/UserUtils';
+
+// Row colors come from the default theme, which useTheme resolves to outside a ThemeProvider.
+// eslint-disable-next-line no-restricted-imports
+import {defaultTheme} from '@styles/theme';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -18,7 +23,9 @@ import type {Report} from '@src/types/onyx';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import {View as MockedAvatarData} from 'react-native';
+import type {ColorValue} from 'react-native';
+
+import {StyleSheet as MockedStyleSheet, View as MockedAvatarData} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import {actionR14932} from '../../../../__mocks__/reportData/actions';
@@ -35,6 +42,7 @@ type AvatarData = {
     avatarID?: UserAvatarProps['accountID'] | WorkspaceAvatarProps['avatarID'];
     name?: string;
     parent: string;
+    ringColor?: ColorValue;
 };
 
 const parseSource = (source: AvatarSource | IconAsset): string => {
@@ -55,13 +63,14 @@ const parseSource = (source: AvatarSource | IconAsset): string => {
 };
 
 jest.mock('@components/Avatar/UserAvatar', () => {
-    return ({source, accountID, testID = 'Avatar'}: UserAvatarProps) => {
+    return ({source, accountID, iconAdditionalStyles, testID = 'Avatar'}: UserAvatarProps) => {
         return (
             <MockedAvatarData
                 dataSet={{
                     avatarID: accountID,
                     uri: parseSource(source ?? '') || 'No Source',
                     parent: testID,
+                    ringColor: MockedStyleSheet.flatten(iconAdditionalStyles)?.borderColor,
                 }}
                 testID="MockedAvatarData"
             />
@@ -70,7 +79,7 @@ jest.mock('@components/Avatar/UserAvatar', () => {
 });
 
 jest.mock('@components/Avatar/WorkspaceAvatar', () => {
-    return ({source, name, avatarID, testID = 'Avatar'}: WorkspaceAvatarProps) => {
+    return ({source, name, avatarID, iconAdditionalStyles, testID = 'Avatar'}: WorkspaceAvatarProps) => {
         return (
             <MockedAvatarData
                 dataSet={{
@@ -78,6 +87,7 @@ jest.mock('@components/Avatar/WorkspaceAvatar', () => {
                     avatarID,
                     uri: parseSource(source ?? '') || 'No Source',
                     parent: testID,
+                    ringColor: MockedStyleSheet.flatten(iconAdditionalStyles)?.borderColor,
                 }}
                 testID="MockedAvatarData"
             />
@@ -226,11 +236,14 @@ function buildSearchListItem(report: Report, policyForReport: typeof policy): Ex
     });
 }
 
-async function retrieveAvatarData(item: ExpenseReportListItemType) {
+/** @param rowBackground The row's background, handed down as `ExpenseReportListItem` does. `undefined` renders outside a row. */
+async function retrieveAvatarData(item: ExpenseReportListItemType, rowBackground?: ColorValue) {
     render(
-        <AvatarTooltipsProvider isEnabled={false}>
-            <ExpenseReportListItemAvatar item={item} />
-        </AvatarTooltipsProvider>,
+        <PinnedGroupBackgroundContext.Provider value={rowBackground}>
+            <AvatarTooltipsProvider isEnabled={false}>
+                <ExpenseReportListItemAvatar item={item} />
+            </AvatarTooltipsProvider>
+        </PinnedGroupBackgroundContext.Provider>,
     );
 
     await waitForBatchedUpdatesWithAct();
@@ -253,14 +266,18 @@ async function retrieveAvatarData(item: ExpenseReportListItemType) {
 
             const avatarID = 'avatarID' in dataSet ? dataSet.avatarID : undefined;
             const name = 'name' in dataSet ? dataSet.name : undefined;
+            const ringColor = 'ringColor' in dataSet ? dataSet.ringColor : undefined;
             if (avatarID !== undefined && typeof avatarID !== 'number' && typeof avatarID !== 'string') {
                 throw new Error('Rendered avatar data has an invalid avatar ID');
             }
             if (name !== undefined && typeof name !== 'string') {
                 throw new Error('Rendered avatar data has an invalid name');
             }
+            if (ringColor !== undefined && typeof ringColor !== 'string') {
+                throw new Error('Rendered avatar data has an invalid ring color');
+            }
 
-            return {uri: dataSet.uri, parent: dataSet.parent, avatarID, name};
+            return {uri: dataSet.uri, parent: dataSet.parent, avatarID, name, ringColor};
         }),
         fragments,
     };
@@ -307,6 +324,18 @@ describe('ExpenseReportListItemAvatar', () => {
 
             expect(mainAvatar?.uri).toBe(DEFAULT_WORKSPACE_AVATAR.name);
             expect(secondaryAvatar?.uri).toBe(USER_AVATAR);
+        });
+
+        it("gives the subscript's ring the row's background", async () => {
+            // Given an expense report row that is selected, so its background differs from the default ring color
+            const item = buildSearchListItem(expenseReport, policy);
+
+            // When its subscript avatar renders inside that row
+            const {images} = await retrieveAvatarData(item, defaultTheme.activeComponentBG);
+
+            // Then the ring takes the row's color, so it blends into the row instead of showing the default `componentBG`
+            const secondaryAvatar = images.find((img) => img.parent === 'Avatar-Subscript-SecondaryAvatar');
+            expect(secondaryAvatar?.ringColor).toBe(defaultTheme.activeComponentBG);
         });
     });
 
