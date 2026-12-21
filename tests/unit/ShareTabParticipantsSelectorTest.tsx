@@ -97,12 +97,10 @@ describe('ShareTabParticipantsSelector', () => {
             isRestrictedToPreferredPolicy: false,
             preferredPolicyID: undefined,
             isRestrictedPolicyCreation: false,
-            isLoadingPreferredPolicy: false,
         };
         jest.mocked(usePreferredPolicy).mockReturnValue(preferredPolicy);
         jest.mocked(useUserSecurityGroup).mockReturnValue({
             securityGroup: undefined,
-            isLoadingSecurityGroup: false,
         });
         jest.mocked(useDefaultExpensePolicy).mockReturnValue(undefined);
         jest.mocked(shouldUseDefaultExpensePolicy).mockReturnValue(false);

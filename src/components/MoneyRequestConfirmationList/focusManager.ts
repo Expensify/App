@@ -5,7 +5,8 @@ import type {RefObject} from 'react';
 import {useEffect, useSyncExternalStore} from 'react';
 
 type ConfirmationField = 'amount' | 'description' | 'merchant' | 'taxAmount';
-type FocusableInput = {focus: () => void};
+// Optional because the native typecheck has no DOM types, so the TextInput ref type doesn't declare `focus` there
+type FocusableInput = {focus?: () => void};
 
 const lastFocusedFieldByTransaction = new Map<string, ConfirmationField>();
 const pendingFieldByTransaction = new Map<string, ConfirmationField>();
@@ -75,7 +76,7 @@ function clearConfirmationFocusState() {
 
 // The destination selection remounts the confirmation route. Defer until its transition completes so the restored
 // input is attached and can open the keyboard reliably on native platforms.
-function useRestoreConfirmationFieldFocus<T extends FocusableInput>(transactionID: string | undefined, field: ConfirmationField, inputRef: RefObject<T | null>) {
+function useRestoreConfirmationFieldFocus(transactionID: string | undefined, field: ConfirmationField, inputRef: RefObject<FocusableInput | null>) {
     const revision = useSyncExternalStore(subscribeToFocusRestore, getFocusRestoreRevision, getFocusRestoreRevision);
     const shouldRestoreFocus = hasPendingConfirmationFocusRestore(transactionID, field);
 
@@ -88,7 +89,7 @@ function useRestoreConfirmationFieldFocus<T extends FocusableInput>(transactionI
             if (!inputRef.current || !hasPendingConfirmationFocusRestore(transactionID, field)) {
                 return;
             }
-            inputRef.current.focus();
+            inputRef.current.focus?.();
             if (transactionID) {
                 pendingFieldByTransaction.delete(transactionID);
             }

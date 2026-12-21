@@ -46,7 +46,7 @@ function ShareTabParticipantsSelectorComponent({detailsPageRouteObject}: ShareTa
 
     const isSubmitFlow = detailsPageRouteObject === ROUTES.SHARE_SUBMIT_DETAILS;
 
-    const {isRestrictedToPreferredPolicy, preferredPolicyID, isLoadingPreferredPolicy} = usePreferredPolicy();
+    const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
@@ -79,7 +79,7 @@ function ShareTabParticipantsSelectorComponent({detailsPageRouteObject}: ShareTa
     // An empty report collection can still be streaming from storage. Once reports have hydrated, a missing candidate is
     // treated as terminal so the user can use the picker instead of remaining on a blank loading state indefinitely.
     const isAwaitingExpenseChat = !!autoNavigatePolicyID && !autoNavigateReportID && !hasHydratedReports;
-    const shouldWaitForDestination = isSubmitFlow && (isLoadingPreferredPolicy || !isPersonalDetailsReady || isAwaitingExpenseChat);
+    const shouldWaitForDestination = isSubmitFlow && (!isPersonalDetailsReady || isAwaitingExpenseChat);
 
     // Synchronous one-shot guard for the auto-navigation effect. A ref (rather than the render state below) is used so
     // the guard flips immediately: clearing the draft transaction mutates draftTransactionIDs, which re-runs the effect
