@@ -159,7 +159,7 @@ describe('ReportReassignApproverPage', () => {
     });
 
     afterEach(async () => {
-        // The bypass and Save cases store a rule and an intro choice, so drop them to keep the other cases on the shared seed only.
+        // The bypass case stores a rule and an intro choice, and the Save cases store a rule. Drop them to keep the other cases on the shared seed only.
         await Onyx.multiSet({[STORED_RULE_KEY]: null, [ONYXKEYS.NVP_INTRO_SELECTED]: null});
     });
 
