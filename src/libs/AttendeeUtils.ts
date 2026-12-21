@@ -6,30 +6,7 @@ import type {Attendee} from '@src/types/onyx/IOU';
 
 import type {PersonalDetailsForLogin} from '@selectors/PersonalDetails';
 
-import {Str} from 'expensify-common';
-
-import {parsePhoneNumber} from './PhoneNumber';
 import sortAlphabetically from './sortAlphabetically';
-import {getLetterAvatarURLForName} from './UserAvatarUtils';
-
-/** Keeps guest names consistent across typed options, recents, and identity comparisons without changing capitalization. */
-function normalizeAttendeeName(displayName: string): string {
-    return displayName.trim().replace(CONST.REGEX.WHITESPACE, ' ');
-}
-
-/** Legacy guests stored their name as email. Persisted phone logins include a country code, so no viewer-specific region is needed. */
-function isNameOnlyAttendee(attendee: Attendee): boolean {
-    const login = attendee.email?.trim();
-    if (!login) {
-        return true;
-    }
-    if (Str.isValidEmail(login) && !Str.isDomainEmail(login) && !Str.endsWith(login, CONST.SMS.DOMAIN)) {
-        return false;
-    }
-
-    const phoneNumber = parsePhoneNumber(Str.removeSMSDomain(login));
-    return !phoneNumber.possible || !Str.isValidE164Phone(phoneNumber.number?.e164 ?? '');
-}
 
 function getNormalizedString(value?: string): string | undefined {
     const normalizedValue = value?.trim();
@@ -67,18 +44,6 @@ function convertAttendeesToArray(rawAttendees: unknown): Attendee[] {
     // Attendees are stored without a runtime shape check, and checking each one here would copy or drop entries that callers read today.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return (Array.isArray(rawAttendees) ? rawAttendees : Object.values(rawAttendees)) as Attendee[];
-}
-
-/** The API requires all three fields, even for name-only attendees, and rejects wholly blank placeholders. */
-function normalizeAttendeesForAPI(rawAttendees: unknown): Attendee[] {
-    return convertAttendeesToArray(rawAttendees)
-        .filter((attendee) => !!(attendee.email?.trim() || attendee.displayName?.trim()))
-        .map((attendee) => ({
-            ...attendee,
-            email: attendee.email ?? '',
-            displayName: attendee.displayName ?? '',
-            avatarUrl: attendee.avatarUrl ?? '',
-        }));
 }
 
 /**
@@ -192,7 +157,7 @@ function enrichAndSortAttendees(
                 // intentional || to fall back when personalDetails has an empty string
                 displayName: pd?.displayName || a?.displayName,
                 // intentional || to fall back when personalDetails has an empty string
-                avatarUrl: freshAvatar || a?.avatarUrl || (isNameOnlyAttendee(a) ? getLetterAvatarURLForName(a.displayName) : '') || '',
+                avatarUrl: freshAvatar || a?.avatarUrl,
             };
         }),
         'displayName',
@@ -205,11 +170,8 @@ export {
     getAttendeeLogins,
     getAttendeesMinusOwnerCount,
     getIsMissingAttendeesViolation,
-    isNameOnlyAttendee,
     normalizeAttendee,
-    normalizeAttendeeName,
     normalizeAttendees,
-    normalizeAttendeesForAPI,
     syncMissingAttendeesViolation,
     convertAttendeesToArray,
 };
