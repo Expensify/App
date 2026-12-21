@@ -1,10 +1,12 @@
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
 import type {ComponentRef, SyntheticEvent} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {GestureResponderEvent, Text, View} from 'react-native';
 
 import {createContext} from 'react';
 
-type ReactionListAnchor = ComponentRef<typeof View> | ComponentRef<typeof Text> | HTMLDivElement | null;
+type ReactionListAnchor = ComponentRef<typeof View> | ComponentRef<typeof Text> | WebElement<HTMLDivElement> | null;
 
 type ReactionListEvent = GestureResponderEvent | MouseEvent | SyntheticEvent<ReactionListAnchor, MouseEvent>;
 

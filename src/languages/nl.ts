@@ -173,7 +173,6 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Verwijderen',
         archived: 'gearchiveerd',
         contacts: 'Contacten',
-        external: 'Extern',
         recents: 'Recent',
         close: 'Sluiten',
         comment: 'Opmerking',
@@ -579,6 +578,7 @@ const translations: TranslationDeepObject<typeof en> = {
         webGLNotSupported: 'Je browser ondersteunt WebGL niet. Schakel het in of gebruik een andere browser.',
         webAssemblyNotSupported: 'WebAssembly is niet beschikbaar in je browser. Probeer een andere browser om grafieken te bekijken.',
         chartFailedToLoad: 'De grafiek kon niet worden geladen. Vernieuw de pagina en probeer het opnieuw.',
+        chartAsOf: ({dateTime}: {dateTime: string}) => `Stand per: ${dateTime}`,
         apiKey: 'API-sleutel',
         exportsTo: 'Exporteert naar',
         shareReport: 'Rapport delen',
@@ -1513,6 +1513,10 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Aanmaken',
             lessThanHours: (formattedHours: string) => `<${formattedHours} uur`,
         },
+        noViolationData: 'Geen overtredingsgegevens voor deze periode.',
+        noSubmittersWithHistory: 'Geen indieners met 3 maanden activiteit.',
+        noApproversWithHistory: 'Geen fiatteurs met 3 maanden activiteit.',
+        violationTypes: 'Soorten overtredingen',
         copyChartImage: 'Kopiëren als afbeelding',
         copyChartImageError: 'De afbeelding kon niet worden gekopieerd. Probeer het opnieuw.',
         chartImageCopied: 'Afbeelding gekopieerd',
@@ -3596,6 +3600,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatten met Concierge',
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
+            unsupportedIndustry: {
+                heading: 'Deze bedrijfstak wordt niet ondersteund',
+                description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge en dan vragen wij of een uitzondering mogelijk is.',
+            },
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
             kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},
             directDebitRequired: {
@@ -6321,6 +6329,9 @@ ${amount} voor ${merchant} - ${date}`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-leveranciers aanmaken`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -7549,7 +7560,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             assignCardFailedError: 'Toewijzing van kaart mislukt.',
             unassignCardFailedError: 'Toewijzing van kaart ongedaan maken is mislukt.',
             cardAlreadyAssignedError: 'Deze kaart is al toegewezen aan een gebruiker in een andere werkruimte.',
-            linkFeedFailedError: 'We konden deze kaartfeed niet koppelen aan je werkruimte. Probeer het opnieuw.',
             importTransactions: {
                 title: 'Transacties uit bestand importeren',
                 description: 'Pas de instellingen voor je bestand aan die tijdens het importeren worden toegepast.',
@@ -8114,6 +8124,13 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             emptySubtitle: 'Leveranciers verschijnen hier zodra je boekhoudkundige synchronisatie is voltooid.',
             findVendor: 'Leverancier zoeken',
             managedInAccountingSoftware: 'Leveranciers worden beheerd in je',
+            addVendor: 'Leverancier toevoegen',
+            createVendorFromSearch: (vendorName: string) => `Leverancier ‘${vendorName}’ aanmaken`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” is uitgeschakeld. Schakel het in op de pagina Leveranciers om het te gebruiken.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `We maken deze leverancier aan in ${integrationName}.`,
+            vendorNameRequiredError: 'Leveranciersnaam is vereist',
+            existingVendorError: 'Er bestaat al een leverancier met deze naam',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `We konden “${vendorName}” niet aanmaken in ${integrationName}.`,
             enableVendor: 'Leverancier inschakelen',
             enableVendors: 'Leveranciers inschakelen',
             disableVendor: 'Leverancier uitschakelen',
@@ -8848,6 +8865,14 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Belastingtarieven synchroniseren';
                         case 'odooSyncVendors':
                             return 'Leveranciers synchroniseren';
+                        case 'odooSyncJournals':
+                            return 'Journaals synchroniseren';
+                        case 'odooSyncPayments':
+                            return 'Leveranciersbetalingen synchroniseren';
+                        case 'odooSyncCardSettlements':
+                            return 'Kaartafrekeningen synchroniseren';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reisverrekeningen synchroniseren';
                         case 'odooSyncConnection':
                             return 'Verbinding met Odoo initialiseren';
                         case 'countSyncTitle':
@@ -10764,6 +10789,29 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             defaultCompanyCardVendor: {
                 label: 'Standaardleverancier voor bedrijfskaarten',
             },
+            noJournalsFound: 'Geen bankdagboeken gevonden',
+            noJournalsFoundDescription: 'Voeg een bankjournaal toe in Odoo en synchroniseer de verbinding opnieuw',
+            autoSyncDescription: 'Synchroniseer Odoo en Expensify automatisch, elke dag. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten wilt exporteren.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Opbouwbasis',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uitgaven uit eigen zak worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Declaraties uit eigen zak worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Vergoede rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in dit journaal een rekeningbetaling geregistreerd.',
+            billPaymentJournal: {label: 'Betalingsjournaal', description: 'Kies het bankjournaal waarin Odoo betaling van facturen registreert wanneer Expensify een rapport betaalt.'},
+            syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
+            settlementJournal: {label: 'Journaal voor afwikkeling Expensify Kaart', description: 'Kies je afwikkelingsjournaal en dan maken wij de betaling in Odoo aan.'},
+            syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementJournal: {label: 'Samengevoegde reiskostenafrekening journaal', description: 'Kies je afwikkelingsjournaal en dan maken wij de betaling in Odoo aan.'},
+            travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',
@@ -12593,6 +12641,9 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 reimbursementHeld: 'Betaling in de wacht terwijl onze partner een beoordeling afrondt. Wacht op een volgende update. Chat met <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Betaling vrijgegeven, het geld wordt verwacht uiterlijk ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Betaling vrijgegeven.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Een transactie${merchant ? ` bij ${merchant}` : ''}${amount ? ` (${amount})` : ''} is geweigerd wegens een vermoeden van fraude.`;
+                },
             },
             error: {
                 invalidCredentials: 'Ongeldige inloggegevens, controleer de configuratie van je verbinding.',
@@ -12619,6 +12670,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         reason: 'Reden',
         workingPercentage: 'Werkpercentage',
         dateRequired: 'Startdatum is verplicht.',
+        workingPercentageRequired: 'Werkpercentage is verplicht.',
         endDateBeforeStart: 'Einddatum kan niet vóór de startdatum liggen.',
         invalidTimeFormat: 'Voer een geldige 24-uurs tijd in (bijv. 14:30).',
         enterANumber: 'Voer een getal in.',

@@ -5296,13 +5296,6 @@ const staticStyles = (theme: ThemeColors) =>
             margin: 'auto',
         },
 
-        splashScreenHider: {
-            backgroundColor: theme.splashBG,
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 20,
-        },
-
         headerEnvBadge: {
             height: 12,
             paddingLeft: 4,
@@ -8267,7 +8260,7 @@ const plainStyles = (theme: ThemeColors) =>
 
         insightsRankingTableChangeColumn: {
             width: variables.w96,
-            alignItems: 'flex-end',
+            alignItems: 'flex-start',
         } satisfies ViewStyle,
 
         insightsDetailsError: {
