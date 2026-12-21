@@ -95,6 +95,35 @@ const [accountID] = useOnyx(ONYXKEYS.ACCOUNT, {selector});
 
 For `skipCacheCheck` (large objects) and batch collection update patterns, see https://github.com/Expensify/react-native-onyx/blob/main/README.md.
 
+### 3. Share Collection Work Between Components
+
+Each hook caches its selector output for one component. When many components filter or map the same collection, use the helpers from `react-native-onyx`. They work inside `useOnyx` and `useOnyxState` selectors and outside React.
+
+```typescript
+import {filterCollection, mapCollection, shareResult} from 'react-native-onyx';
+
+// Members that pass the predicate, as a frozen array in collection order
+function isOwnedPolicy(policy: Policy, policyKey: string, currentUserAccountID: number): boolean {
+    return policy.ownerAccountID === currentUserAccountID;
+}
+const ownedPolicies = filterCollection(policies, isOwnedPolicy, currentUserAccountID);
+
+// One result per member, as a frozen object keyed by member key. A member mapped to undefined is left out
+function getPolicyName(policy: Policy): string | undefined {
+    return policy.name;
+}
+const policyNames = mapCollection(policies, getPolicyName);
+
+// Any other computation, run once per set of arguments
+const guideAccountIDs = shareResult(getGuideAccountIDs, personalDetailsList);
+```
+
+- Every caller with the same collection snapshot, function and params gets the same output. After a write, the function runs only for the members that changed.
+- Define the function at module level. The cache is keyed by the function, so an inline arrow function shares nothing.
+- The function must be pure. Pass values that many callers share, such as the current user's email, as params. Each function keeps results for 8 sets of params.
+- The output is frozen and shared, so never mutate it.
+- Do not add a module-level `WeakMap` or `Map` cache for this, and do not clear anything on sign-out. Results are released with the snapshots they came from.
+
 ## Common Pitfalls
 
 ### Mixing set and merge on the Same Key
