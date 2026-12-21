@@ -3917,6 +3917,9 @@ type CountAccount = {
 
     /** Whether transactions can be posted to the account. Payments can't go to an account that can't be posted to */
     isPostable?: boolean;
+
+    /** ISO 4217 code of the account's currency, which can differ from the COUNT workspace's. Unset means the workspace's currency */
+    currency?: string;
 };
 
 /**

@@ -11,16 +11,19 @@ import type {CountAccount} from '@src/types/onyx/Policy';
 
 import createMock from '../../../../../utils/createMock';
 
-// COUNT's docs give the bank subtype three names, so a bank account can come with any of them
+// COUNT's docs give the bank subtype three names, so a bank account can come with any of them. An account without a currency
+// holds the COUNT workspace's currency
 const OPERATING_BANK: CountAccount = {id: 'bank', name: 'Operating Bank', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPostable: true};
-const SAVINGS_BANK: CountAccount = {id: 'savings', name: 'Savings', type: 'Assets', subType: 'Bank', isActive: true, isPostable: true};
+const SAVINGS_BANK: CountAccount = {id: 'savings', name: 'Savings', type: 'Assets', subType: 'Bank', isActive: true, isPostable: true, currency: 'USD'};
 const RESERVE_BANK: CountAccount = {id: 'reserve', name: 'Reserve', type: 'Assets', subType: 'Cash and Bank', isActive: true, isPostable: true};
+const EURO_BANK: CountAccount = {id: 'euro-bank', name: 'Euro Bank', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPostable: true, currency: 'EUR'};
 const CLOSED_BANK: CountAccount = {id: 'closed-bank', name: 'Closed Bank', type: 'Assets', subType: 'Cash & Bank', isActive: false, isPostable: true};
 const HIDDEN_BANK: CountAccount = {id: 'hidden-bank', name: 'Hidden Bank', type: 'Assets', subType: 'Cash & Bank', isActive: true, isHidden: true, isPostable: true};
 const SUMMARY_BANK: CountAccount = {id: 'summary-bank', name: 'All Bank Accounts', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPostable: false};
 const RECEIVABLE: CountAccount = {id: 'receivable', name: 'Accounts Receivable', type: 'Assets', subType: 'Accounts Receivable', isActive: true, isPostable: true};
 const COMPANY_CARD: CountAccount = {id: 'card', name: 'Company Card', type: 'Liabilities', subType: 'Credit Cards', isActive: true, isPostable: true};
-const ACCRUED_TRAVEL: CountAccount = {id: 'accrued-travel', name: 'Accrued Travel', type: 'Liabilities', subType: 'Current Liabilities', isActive: true, isPostable: true};
+const ACCRUED_TRAVEL: CountAccount = {id: 'accrued-travel', name: 'Accrued Travel', type: 'Liabilities', subType: 'Current Liabilities', isActive: true, isPostable: true, currency: 'USD'};
+const EURO_CARD: CountAccount = {id: 'euro-card', name: 'Euro Card', type: 'Liabilities', subType: 'Credit Cards', isActive: true, isPostable: true, currency: 'EUR'};
 const HIDDEN_CARD: CountAccount = {id: 'hidden-card', name: 'Hidden Card', type: 'Liabilities', subType: 'Credit Cards', isActive: true, isHidden: true, isPostable: true};
 const CLOSED_CARD: CountAccount = {id: 'closed-card', name: 'Closed Card', type: 'Liabilities', subType: 'Credit Cards', isActive: false, isPostable: true};
 const PAYABLE: CountAccount = {id: 'payable', name: 'Accounts Payable', type: 'Liabilities', subType: 'Accounts Payable', isActive: true, isPostable: true};
@@ -31,12 +34,14 @@ const ACCOUNTS = [
     OPERATING_BANK,
     SAVINGS_BANK,
     RESERVE_BANK,
+    EURO_BANK,
     CLOSED_BANK,
     HIDDEN_BANK,
     SUMMARY_BANK,
     RECEIVABLE,
     COMPANY_CARD,
     ACCRUED_TRAVEL,
+    EURO_CARD,
     HIDDEN_CARD,
     CLOSED_CARD,
     PAYABLE,
@@ -51,44 +56,49 @@ function buildPolicy(workspaceCurrency?: string) {
 
 describe('CountAdvancedAccountUtils', () => {
     it('lists the active, visible, postable bank accounts under every name COUNT gives the bank subtype', () => {
-        // Given a COUNT chart of accounts with usable bank accounts under each bank subtype name, bank accounts that are
-        // inactive, hidden or can't be posted to, and accounts of other kinds
+        // Given a COUNT chart of accounts with usable bank accounts under each bank subtype name, one of them in EUR, bank
+        // accounts that are inactive, hidden or can't be posted to, and accounts of other kinds
         // When the bill payment picker reads its accounts
         const bankAccounts = getCountBankAccounts(buildPolicy(CONST.CURRENCY.USD));
 
         // Then every usable bank account is offered whichever name COUNT used, because the name depends on the COUNT
-        // workspace's country and a missing name would leave the picker empty
-        expect(bankAccounts).toEqual([OPERATING_BANK, SAVINGS_BANK, RESERVE_BANK]);
+        // workspace's country and a missing name would leave the picker empty. The EUR one stays, since bill payments, like
+        // Campfire's, aren't limited to USD
+        expect(bankAccounts).toEqual([OPERATING_BANK, SAVINGS_BANK, RESERVE_BANK, EURO_BANK]);
     });
 
-    it('lists the same bank accounts for settlements when the COUNT workspace runs in USD', () => {
-        // Given a COUNT workspace that runs in USD
+    it('lists only the USD bank accounts for settlements in a USD COUNT workspace', () => {
+        // Given a COUNT workspace that runs in USD and also has a EUR bank account
         // When the Expensify Card and Travel Billing settlement pickers read their accounts
         const settlementAccounts = getCountSettlementBankAccounts(buildPolicy(CONST.CURRENCY.USD));
 
-        // Then they offer the usable bank accounts, since their money is in USD like the settlements
+        // Then the EUR account is left out, because settlements are paid in USD and the settlement sync rejects any other
+        // currency. Accounts without a currency of their own hold the workspace's USD
         expect(settlementAccounts).toEqual([OPERATING_BANK, SAVINGS_BANK, RESERVE_BANK]);
     });
 
-    it('lists no settlement accounts when the COUNT workspace runs in another currency, or before it syncs', () => {
+    it('lists only the bank accounts set to USD when the COUNT workspace runs in another currency, or before it syncs', () => {
         // Given a COUNT workspace that runs in GBP, and one whose workspace details haven't synced yet
         // When the settlement pickers read their accounts
         const gbpSettlementAccounts = getCountSettlementBankAccounts(buildPolicy(CONST.CURRENCY.GBP));
         const unsyncedSettlementAccounts = getCountSettlementBankAccounts(buildPolicy());
 
-        // Then neither offers any, because settlements are paid in USD and COUNT accounts are all in the workspace's currency
-        expect(gbpSettlementAccounts).toEqual([]);
-        expect(unsyncedSettlementAccounts).toEqual([]);
+        // Then only the account whose own currency is USD is offered, since the others hold GBP or an unknown currency
+        expect(gbpSettlementAccounts).toEqual([SAVINGS_BANK]);
+        expect(unsyncedSettlementAccounts).toEqual([SAVINGS_BANK]);
     });
 
-    it('lists only the usable credit card and current liability accounts for the Travel Billing payable account', () => {
-        // Given the same chart of accounts, whose liabilities also include Accounts Payable, a line of credit and a long-term loan
-        // When the Travel Billing payable account picker reads its accounts
+    it('lists only the usable USD credit card and current liability accounts for the Travel Billing payable account', () => {
+        // Given the same chart of accounts, whose liabilities also include a EUR card, Accounts Payable, a line of credit and
+        // a long-term loan
+        // When the Travel Billing payable account picker reads its accounts, in a USD and in a GBP COUNT workspace
         const payableAccounts = getCountTravelBillingPayableAccounts(buildPolicy(CONST.CURRENCY.USD));
+        const gbpPayableAccounts = getCountTravelBillingPayableAccounts(buildPolicy(CONST.CURRENCY.GBP));
 
-        // Then only the active, visible credit card and current liability accounts are offered, the same subtypes Campfire,
-        // Zoho Books and Digits list, so travel charges aren't booked to a vendor, loan or long-term account
+        // Then only the active, visible USD credit card and current liability accounts are offered, the same subtypes Campfire,
+        // Zoho Books and Digits list, so travel charges aren't booked to a vendor, loan, long-term or non-USD account
         expect(payableAccounts).toEqual([COMPANY_CARD, ACCRUED_TRAVEL]);
+        expect(gbpPayableAccounts).toEqual([ACCRUED_TRAVEL]);
     });
 
     it('finds the saved account, and nothing when none is saved or it was removed from COUNT', () => {

@@ -22,25 +22,29 @@ function isSelectableCountAccount(account: CountAccount): boolean {
     return !!account.isActive && !account.isHidden && !!account.isPostable;
 }
 
+/**
+ * Settlements and Travel Billing are paid in USD, so the backend rejects an account in another currency. An account without a
+ * currency of its own holds the COUNT workspace's currency.
+ */
+function isUSDCountAccount(account: CountAccount, policy: OnyxEntry<Policy>): boolean {
+    return (account.currency ?? policy?.connections?.count?.data?.workspace?.currency) === CONST.CURRENCY.USD;
+}
+
 /** The accounts the bill payment account picker lists */
 function getCountBankAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
     return getCountAccounts(policy).filter((account) => isSelectableCountAccount(account) && !!account.subType && BANK_SUB_TYPES.has(account.subType));
 }
 
-/**
- * The accounts the Expensify Card and Consolidated Travel Billing settlement account pickers list. Settlements are paid in
- * USD, and COUNT accounts carry no currency of their own, so only a COUNT workspace that runs in USD has accounts to offer.
- */
+/** The accounts the Expensify Card and Consolidated Travel Billing settlement account pickers list: the USD bank accounts */
 function getCountSettlementBankAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
-    if (policy?.connections?.count?.data?.workspace?.currency !== CONST.CURRENCY.USD) {
-        return [];
-    }
-    return getCountBankAccounts(policy);
+    return getCountBankAccounts(policy).filter((account) => isUSDCountAccount(account, policy));
 }
 
-/** The accounts the Consolidated Travel Billing payable account picker lists: credit card and other current liability accounts */
+/** The accounts the Consolidated Travel Billing payable account picker lists: USD credit card and other current liability accounts */
 function getCountTravelBillingPayableAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
-    return getCountAccounts(policy).filter((account) => isSelectableCountAccount(account) && !!account.subType && TRAVEL_BILLING_PAYABLE_SUB_TYPES.has(account.subType));
+    return getCountAccounts(policy).filter(
+        (account) => isSelectableCountAccount(account) && !!account.subType && TRAVEL_BILLING_PAYABLE_SUB_TYPES.has(account.subType) && isUSDCountAccount(account, policy),
+    );
 }
 
 /** The saved account, or undefined while none is saved or the saved one is no longer in COUNT */
