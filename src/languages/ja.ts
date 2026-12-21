@@ -3579,6 +3579,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: '口座振替を承認する',
                 subtitle: 'グローバル払い戻しのお支払い時にこの銀行口座から引き落としを行うため、決済パートナーがお客様の許可を必要としています。所要時間は1分ほどです。',
                 authorizationFailed: 'この銀行口座の認証を確認できませんでした。もう一度お試しください。',
+                redirectingHeading: 'あと一歩です',
+                redirectingDescription: '次に、グローバル精算のお支払い時に、この銀行口座から引き落としができるよう、当社の決済パートナーを承認していただきます。',
             },
         },
         wiseSetupRow: {

@@ -3611,6 +3611,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Automatische incasso autoriseren',
                 subtitle: 'Onze betalingspartner heeft je toestemming nodig om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet. Dit kost maar een minuut.',
                 authorizationFailed: 'We konden de machtiging voor deze bankrekening niet bevestigen. Probeer het opnieuw.',
+                redirectingHeading: 'Nog één stap',
+                redirectingDescription: 'Vervolgens machtig je onze betalingspartner om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet.',
             },
         },
         wiseSetupRow: {
