@@ -59,6 +59,7 @@ function getInsightsDetailsSectionStates({details, isOffline, biggestChangesGrou
     const stateBySection: Record<InsightsDetailsSection, InsightsDetailsSectionState> = {
         [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY]: getState(details?.summary !== undefined),
         [CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY]: getState(details?.recentHistory !== undefined),
+        [CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN]: getState(details?.breakdown !== undefined),
         [CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES]: getInsightsDetailsSectionState({
             isOffline,
             isLoaded: details?.biggestChanges?.[biggestChangesGroupBy] !== undefined,
@@ -66,7 +67,6 @@ function getInsightsDetailsSectionStates({details, isOffline, biggestChangesGrou
             responseJsonCode: hasBiggestChangesErrors ? details?.biggestChangesResponseJsonCode?.[biggestChangesGroupBy] : details?.detailsResponseJsonCode,
         }),
         [CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES]: topExpensesState,
-        [CONST.INSIGHTS.DETAILS_SECTION.BREAKDOWN]: getState(details?.breakdown !== undefined),
     };
     return {
         ...stateBySection,

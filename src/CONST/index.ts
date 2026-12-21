@@ -11642,9 +11642,9 @@ const CONST = {
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',
+            BREAKDOWN: 'breakdown',
             BIGGEST_CHANGES: 'biggestChanges',
             TOP_EXPENSES: 'topExpenses',
-            BREAKDOWN: 'breakdown',
         },
         /** Most rows a Details panel list shows, in Biggest changes and Breakdown */
         DETAILS_ROW_LIMIT: 5,

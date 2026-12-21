@@ -1,4 +1,4 @@
-/** Breakdown section of a Compliance ranking chart's Details panel, listing who or what is behind the item's violations. */
+/** "Top submitters" or "Top violations" section of a Compliance ranking chart's Details panel, listing who or what is behind the item's violations. */
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 
 import useLocalize from '@hooks/useLocalize';
