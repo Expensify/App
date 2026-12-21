@@ -7553,7 +7553,6 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             assignCardFailedError: 'Assegnazione della carta non riuscita.',
             unassignCardFailedError: 'Assegnazione della carta non riuscita.',
             cardAlreadyAssignedError: 'Questa carta è già assegnata a un utente in un altro spazio di lavoro.',
-            linkFeedFailedError: 'Non è stato possibile collegare questo feed carte al tuo spazio di lavoro. Riprova.',
             importTransactions: {
                 title: 'Importa transazioni da file',
                 description: 'Modifica le impostazioni per il tuo file che verranno applicate durante l’importazione.',
