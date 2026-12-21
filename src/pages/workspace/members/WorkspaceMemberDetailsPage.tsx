@@ -430,17 +430,13 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     let confirmModalPrompt = translate('workspace.people.removeMembersWarningPrompt', displayName, policyOwnerDisplayName);
     let confirmModalTitle = translate('workspace.people.removeMemberTitle');
 
-    if (hasBlockingCardExpenses) {
-        confirmModalPrompt = translate('workspace.people.removeMembersPromptExpensifyCardExpenses', {
-            count: 1,
-            memberName: displayName,
-        });
-    } else if (isReimburser) {
+    if (isReimburser) {
         confirmModalPrompt = translate('workspace.people.removeMemberPromptReimburser', {
             memberName: displayName,
         });
-    } else if (willDeactivateExpensifyCard) {
-        // Losing a card can't be undone, so its warning comes before the notices below, which only say who takes over
+    } else if (willDeactivateExpensifyCard && !hasBlockingCardExpenses) {
+        // Losing a card can't be undone, so its warning comes before the notices below, which only say who takes over.
+        // The server refuses to remove a member with blocking card expenses, so their card isn't deactivated and there's nothing to warn about.
         confirmModalTitle = translate('workspace.people.removeMemberWithNameTitle', {memberName: displayName});
         confirmModalPrompt = translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: displayName});
     } else if (isTechnicalContact) {
@@ -517,7 +513,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             showRuleBotGuardModal('remove', policyID);
             return;
         }
-        if (hasBlockingCardExpenses || isReimburser) {
+        if (isReimburser) {
             showConfirmModal({
                 shouldShowCancelButton: false,
                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,

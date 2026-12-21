@@ -991,32 +991,31 @@ describe('WorkspaceMembers', () => {
             );
 
             // And only the auditor is removed, with the blocked member passed along so their row can say why they stayed
-            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [auditorEmail], expect.anything(), [userEmail]);
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [auditorEmail], expect.anything(), {
+                [userEmail]: TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: userEmail}),
+            });
 
             unmount();
             removeMembersSpy.mockRestore();
             confirmModalSpy.mockRestore();
         });
 
-        it('blocks the removal when every selected member is blocked by Expensify Card expenses', async () => {
-            // Given the member's Expensify Card expenses block removing them
-            await flagMembers({[userEmail]: {hasBlockingExpensifyCardExpenses: true}});
+        it('sends the members to the server when every selected member is blocked by Expensify Card expenses', async () => {
+            // Given the member's Expensify Card expenses block removing them, even though their card would also be deactivated
+            await flagMembers({[userEmail]: {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true}});
             const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
             const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
             const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
             await waitForBatchedUpdatesWithAct();
 
-            // When the admin removes only that member
+            // When the admin removes only that member and confirms
             await removeSelectedMembers(['Member']);
 
-            // Then a modal with only a confirm button explains why, and nothing is removed
-            expect(showConfirmModal).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    shouldShowCancelButton: false,
-                    prompt: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardExpenses', {count: 1, memberName: 'Member User'}),
-                }),
-            );
-            expect(removeMembersSpy).not.toHaveBeenCalled();
+            // Then the usual prompt shows instead of the card warning, which would name the member in its title, since the server keeps the member and their card
+            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1})}));
+
+            // And the member is sent to the server, which rejects them with its own error
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [userEmail], expect.anything(), {});
 
             unmount();
             removeMembersSpy.mockRestore();

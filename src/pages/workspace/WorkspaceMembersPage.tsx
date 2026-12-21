@@ -334,7 +334,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Remove selected users from the workspace
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
-    const removeUsers = (removableEmployees: string[], blockedEmployees: string[]) => {
+    const removeUsers = (employeesToRemove: string[], blockedEmployees: string[]) => {
         // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
         // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
@@ -342,7 +342,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,
-                removedMemberEmails: removableEmployees,
+                removedMemberEmails: employeesToRemove,
                 ownerEmail,
                 ownerDetails,
                 rules: rulesCollection,
@@ -352,7 +352,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         }
 
         setSelectedEmployees([]);
-        removeMembers(policy, removableEmployees, policyMemberEmailsToAccountIDs, blockedEmployees);
+        const blockedMemberErrors = Object.fromEntries(blockedEmployees.map((email) => [email, translate('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email})]));
+        removeMembers(policy, employeesToRemove, policyMemberEmailsToAccountIDs, blockedMemberErrors);
     };
 
     /**
@@ -368,20 +369,11 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         const getMemberDisplayName = (email: string) => getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, hiddenTranslation: hiddenText});
         const blockedEmployees = selectedEmployees.filter((email) => hasBlockingExpensifyCardExpenses(policy, email));
         const removableEmployees = selectedEmployees.filter((email) => !hasBlockingExpensifyCardExpenses(policy, email));
-        if (removableEmployees.length === 0) {
-            showConfirmModal({
-                shouldShowCancelButton: false,
-                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
-                title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
-                prompt: translate('workspace.people.removeMembersPromptExpensifyCardExpenses', {
-                    count: blockedEmployees.length,
-                    memberName: getMemberDisplayName(blockedEmployees.at(0) ?? ''),
-                }),
-                confirmText: translate('common.buttonConfirm'),
-                cancelText: translate('common.cancel'),
-            });
-            return;
-        }
+        // Blocked members are only left out of the request when others are removed with them, so the request doesn't fail for everyone.
+        // When every selected member is blocked, they are sent anyway and the server rejects them with its own error.
+        const hasRemovableEmployees = removableEmployees.length > 0;
+        const employeesToRemove = hasRemovableEmployees ? removableEmployees : selectedEmployees;
+        const employeesToSkip = hasRemovableEmployees ? blockedEmployees : [];
 
         const employeesLosingExpensifyCard = removableEmployees.filter((email) => willRemovalDeactivateExpensifyCard(policy, email));
         let title = translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length});
@@ -417,7 +409,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 return;
             }
 
-            removeUsers(removableEmployees, blockedEmployees);
+            removeUsers(employeesToRemove, employeesToSkip);
         });
     };
 

@@ -1800,7 +1800,8 @@ describe('actions/PolicyMember', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
             // When the admin removes both, and the page passes the blocked member separately
-            Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, [blockedEmail]);
+            const blockedError = TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: blockedEmail});
+            Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, {[blockedEmail]: blockedError});
             await waitForBatchedUpdates();
 
             // Then only the removable member is sent, since sending the blocked one would fail the whole request
@@ -1812,7 +1813,7 @@ describe('actions/PolicyMember', () => {
             const blockedMember = policyResult?.employeeList?.[blockedEmail];
             expect(blockedMember?.role).toBe(CONST.POLICY.ROLE.USER);
             expect(blockedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-            expect(Object.values(blockedMember?.errors ?? {})).toEqual([TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses')]);
+            expect(Object.values(blockedMember?.errors ?? {})).toEqual([blockedError]);
         });
 
         it('shows why blocked members stayed when the removal of the others fails', async () => {
@@ -1835,14 +1836,13 @@ describe('actions/PolicyMember', () => {
 
             // When the request to remove the other member fails
             mockFetch?.fail?.();
-            Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, [blockedEmail]);
+            const blockedError = TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: blockedEmail});
+            Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, {[blockedEmail]: blockedError});
             await waitForBatchedUpdates();
 
             // Then the blocked member still shows why they weren't removed, and the other member shows the usual removal error
             const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(Object.values(policyResult?.employeeList?.[blockedEmail]?.errors ?? {})).toEqual([
-                TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses'),
-            ]);
+            expect(Object.values(policyResult?.employeeList?.[blockedEmail]?.errors ?? {})).toEqual([blockedError]);
             expect(Object.values(policyResult?.employeeList?.[removableEmail]?.errors ?? {})).toEqual([TestHelper.translateLocal('workspace.people.error.genericRemove')]);
         });
     });

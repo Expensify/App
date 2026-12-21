@@ -698,23 +698,24 @@ describe('WorkspaceMemberDetailsPage', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        it('blocks the removal while the member has unreported or draft Expensify Card expenses', async () => {
+        it('shows the usual prompt when the member has unreported or draft Expensify Card expenses', async () => {
             // Given the member's Expensify Card expenses block removing them, even though their card would also be deactivated
-            // When the admin tries to remove them
+            // When the admin removes them and confirms
             const {showConfirmModal, removeMembersSpy, unmount} = await openRemoveModal(
                 {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true},
                 ModalActions.CONFIRM,
             );
 
-            // Then a modal with only a confirm button explains why, and nothing is removed
+            // Then the usual prompt shows without a card warning, since the server keeps the member and their card
             expect(showConfirmModal).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    shouldShowCancelButton: false,
                     title: TestHelper.translateLocal('workspace.people.removeMemberTitle'),
-                    prompt: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardExpenses', {count: 1, memberName: 'Invited User'}),
+                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPrompt', 'Invited User'),
                 }),
             );
-            expect(removeMembersSpy).not.toHaveBeenCalled();
+
+            // And the removal is sent to the server, which rejects it with its own error
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], {[invitedEmail]: invitedAccountID});
 
             unmount();
             await waitForBatchedUpdatesWithAct();
