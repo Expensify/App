@@ -862,6 +862,188 @@ describe('WorkspaceMembers', () => {
         );
     });
 
+    describe('Removing members whose Expensify Cards are deactivated', () => {
+        type RemoveModalOptions = {title?: string; prompt?: unknown; shouldShowCancelButton?: boolean};
+
+        const flagMembers = async (flagsByEmail: Record<string, {hasBlockingExpensifyCardExpenses?: boolean; hasExpensifyCardToDeactivateOnRemoval?: boolean}>) => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: flagsByEmail});
+            });
+        };
+
+        const mockConfirmModal = (action: typeof ModalActions.CONFIRM | typeof ModalActions.CLOSE) => {
+            const showConfirmModal = jest.fn<Promise<{action: typeof action}>, [RemoveModalOptions]>(() => Promise.resolve({action}));
+            const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            return {showConfirmModal, confirmModalSpy};
+        };
+
+        const removeSelectedMembers = async (memberNames: string[]) => {
+            await screen.findByText(ADMIN_OPTION);
+            for (const memberName of memberNames) {
+                selectCheckboxByMemberName(memberName);
+            }
+            await openBulkActions();
+            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: memberNames.length}));
+            fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('names the member whose card removal deactivates', async () => {
+            // Given removing the member deactivates their Expensify Card
+            await flagMembers({[userEmail]: {hasExpensifyCardToDeactivateOnRemoval: true}});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes only that member
+            await removeSelectedMembers(['Member']);
+
+            // Then the warning names them in the title and says their card will be deactivated
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Member User'}),
+                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Member User'}),
+                }),
+            );
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('lists the members who lose a card, without mentioning the others when every selected member loses one', async () => {
+            // Given removing either member deactivates their Expensify Card
+            await flagMembers({
+                [auditorEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+                [userEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+            });
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes both
+            await removeSelectedMembers(['Auditor', 'Member']);
+
+            // Then the warning lists both, and has no sentence about the others since there are none
+            expect(showConfirmModal).toHaveBeenCalledTimes(1);
+            const options = showConfirmModal.mock.calls.at(0)?.[0];
+            expect(options?.title).toBe(TestHelper.translateLocal('workspace.people.removeMembersWithCountTitle', {count: 2}));
+            expect(options?.prompt).toEqual(
+                expect.objectContaining({
+                    props: {
+                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
+                        consequences: ['Auditor User', 'Member User'],
+                    },
+                }),
+            );
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('lists only the members who lose a card, and mentions the others, when the selection is mixed', async () => {
+            // Given removing the auditor deactivates their Expensify Card, and removing the member deactivates none
+            await flagMembers({[auditorEmail]: {hasExpensifyCardToDeactivateOnRemoval: true}});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes both
+            await removeSelectedMembers(['Auditor', 'Member']);
+
+            // Then only the auditor is listed, and the prompt explains why the other member isn't
+            const options = showConfirmModal.mock.calls.at(0)?.[0];
+            expect(options?.prompt).toEqual(
+                expect.objectContaining({
+                    props: {
+                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'),
+                        consequences: ['Auditor User'],
+                    },
+                }),
+            );
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('removes the members who are not blocked by Expensify Card expenses and keeps the blocked ones', async () => {
+            // Given the member's Expensify Card expenses block removing them, and removing the auditor deactivates their card
+            await flagMembers({
+                [auditorEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+                [userEmail]: {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true},
+            });
+            const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes both and confirms
+            await removeSelectedMembers(['Auditor', 'Member']);
+
+            // Then the warning lists only the auditor, since the blocked member stays and keeps their card
+            const options = showConfirmModal.mock.calls.at(0)?.[0];
+            expect(options?.prompt).toEqual(
+                expect.objectContaining({
+                    props: {
+                        message: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'),
+                        consequences: ['Auditor User'],
+                    },
+                }),
+            );
+
+            // And only the auditor is removed, with the blocked member passed along so their row can say why they stayed
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [auditorEmail], expect.anything(), [userEmail]);
+
+            unmount();
+            removeMembersSpy.mockRestore();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('blocks the removal when every selected member is blocked by Expensify Card expenses', async () => {
+            // Given the member's Expensify Card expenses block removing them
+            await flagMembers({[userEmail]: {hasBlockingExpensifyCardExpenses: true}});
+            const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes only that member
+            await removeSelectedMembers(['Member']);
+
+            // Then a modal with only a confirm button explains why, and nothing is removed
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    shouldShowCancelButton: false,
+                    prompt: TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardExpenses', {count: 1, memberName: 'Member User'}),
+                }),
+            );
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+
+            unmount();
+            removeMembersSpy.mockRestore();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('keeps the members and their cards when the admin cancels the warning', async () => {
+            // Given removing the member deactivates their Expensify Card
+            await flagMembers({[userEmail]: {hasExpensifyCardToDeactivateOnRemoval: true}});
+            const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin removes them and cancels the warning
+            await removeSelectedMembers(['Member']);
+
+            // Then nothing is removed
+            expect(showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+
+            unmount();
+            removeMembersSpy.mockRestore();
+            confirmModalSpy.mockRestore();
+        });
+    });
+
     describe('RuleBot restrictions', () => {
         const makeAdminTheRuleBot = async () => {
             await act(async () => {

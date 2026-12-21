@@ -6,6 +6,7 @@ import {useLockedAccountActions, useLockedAccountState} from '@components/Locked
 import MessagesRow from '@components/MessagesRow';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {TableHandle} from '@components/Table';
+import BulkActionConfirmationPrompt from '@components/Tables/WorkspaceListTable/BulkActionConfirmationPrompt';
 import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import type {WorkspaceMemberRowData, WorkspaceMembersTableColumnKey} from '@components/Tables/WorkspaceMembersTable';
 import WorkspaceMembersTable from '@components/Tables/WorkspaceMembersTable';
@@ -85,7 +86,7 @@ import {
     canMemberUseTravel,
     getSelectableRoles,
     goBackFromInvalidPolicy,
-    hasActiveExpensifyCard,
+    hasBlockingExpensifyCardExpenses,
     isControlPolicy,
     isGroupPolicy,
     isPaidGroupPolicy,
@@ -96,6 +97,7 @@ import {
     isWorkspaceProvisionedForTravel,
     PAYER_ROLES,
     shouldHideDynamicExternalWorkflowPeople,
+    willRemovalDeactivateExpensifyCard,
 } from '@libs/PolicyUtils';
 import type {MemberEmailsToAccountIDs} from '@libs/PolicyUtils';
 import {getApproverAccountIDsOfOutstandingPolicyReports, getDisplayNameForParticipant} from '@libs/ReportUtils';
@@ -114,6 +116,7 @@ import type SCREENS from '@src/SCREENS';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import type {ReactNode} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import {useIsFocused} from '@react-navigation/native';
@@ -331,7 +334,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Remove selected users from the workspace
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
-    const removeUsers = () => {
+    const removeUsers = (removableEmployees: string[], blockedEmployees: string[]) => {
         // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
         // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
@@ -339,7 +342,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,
-                removedMemberEmails: selectedEmployees,
+                removedMemberEmails: removableEmployees,
                 ownerEmail,
                 ownerDetails,
                 rules: rulesCollection,
@@ -349,7 +352,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         }
 
         setSelectedEmployees([]);
-        removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs);
+        removeMembers(policy, removableEmployees, policyMemberEmailsToAccountIDs, blockedEmployees);
     };
 
     /**
@@ -362,14 +365,17 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        const cardholderEmail = selectedEmployees.find((email) => hasActiveExpensifyCard(policy, email));
-        if (cardholderEmail) {
+        const getMemberDisplayName = (email: string) => getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, hiddenTranslation: hiddenText});
+        const blockedEmployees = selectedEmployees.filter((email) => hasBlockingExpensifyCardExpenses(policy, email));
+        const removableEmployees = selectedEmployees.filter((email) => !hasBlockingExpensifyCardExpenses(policy, email));
+        if (removableEmployees.length === 0) {
             showConfirmModal({
                 shouldShowCancelButton: false,
                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                 title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
-                prompt: translate('workspace.people.removeMemberPromptExpensifyCard', {
-                    memberName: getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[cardholderEmail], formatPhoneNumber, hiddenTranslation: translate('common.hidden')}),
+                prompt: translate('workspace.people.removeMembersPromptExpensifyCardExpenses', {
+                    count: blockedEmployees.length,
+                    memberName: getMemberDisplayName(blockedEmployees.at(0) ?? ''),
                 }),
                 confirmText: translate('common.buttonConfirm'),
                 cancelText: translate('common.cancel'),
@@ -377,10 +383,33 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
+        const employeesLosingExpensifyCard = removableEmployees.filter((email) => willRemovalDeactivateExpensifyCard(policy, email));
+        let title = translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length});
+        let prompt: ReactNode = confirmModalPrompt;
+        // Losing a card can't be undone, so its warning takes the place of the approver and exporter notices, which only say who takes over
+        if (employeesLosingExpensifyCard.length > 0 && selectedEmployees.length === 1) {
+            const memberName = getMemberDisplayName(employeesLosingExpensifyCard.at(0) ?? '');
+            title = translate('workspace.people.removeMemberWithNameTitle', {memberName});
+            prompt = translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName});
+        } else if (employeesLosingExpensifyCard.length > 0) {
+            // Blocked members stay on the workspace and keep their card, so they count among the others
+            const hasOthers = employeesLosingExpensifyCard.length < selectedEmployees.length;
+            title = translate('workspace.people.removeMembersWithCountTitle', {count: selectedEmployees.length});
+            prompt = (
+                <BulkActionConfirmationPrompt
+                    message={translate(
+                        hasOthers ? 'workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers' : 'workspace.people.removeMembersPromptExpensifyCardDeactivation',
+                    )}
+                    consequences={employeesLosingExpensifyCard.map(getMemberDisplayName)}
+                />
+            );
+        }
+
         showConfirmModal({
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
-            prompt: confirmModalPrompt,
+            title,
+            prompt,
+            shouldEnablePromptScroll: true,
             confirmText: translate('common.remove'),
             cancelText: translate('common.cancel'),
         }).then(({action}) => {
@@ -388,7 +417,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 return;
             }
 
-            removeUsers();
+            removeUsers(removableEmployees, blockedEmployees);
         });
     };
 
