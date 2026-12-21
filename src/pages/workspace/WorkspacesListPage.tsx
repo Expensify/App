@@ -507,9 +507,10 @@ function WorkspacesListPage() {
     const isNarrowSelectionMode = shouldUseNarrowLayout && isMobileSelectionModeEnabled;
 
     // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
-    const handleArchiveConfirm = (archivedPolicyIDs: string[]) => {
+    const clearSelectionAfterArchive = (archivedPolicyIDs: string[]) => {
         clearSelection();
-        const hasActiveWorkspaceLeft = workspaceRows.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDs.includes(row.policyID));
+        const archivedPolicyIDSet = new Set(archivedPolicyIDs);
+        const hasActiveWorkspaceLeft = workspaceRows.some((row) => !row.isArchived && !row.disabled && !archivedPolicyIDSet.has(row.policyID));
         if (!isMobileSelectionModeEnabled || hasActiveWorkspaceLeft) {
             return;
         }
@@ -561,14 +562,14 @@ function WorkspacesListPage() {
                         key={policyIDToArchive}
                         policyID={policyIDToArchive}
                         onDismiss={() => setPolicyIDToArchive(undefined)}
-                        onConfirm={() => handleArchiveConfirm([policyIDToArchive])}
+                        onConfirm={() => clearSelectionAfterArchive([policyIDToArchive])}
                     />
                 )}
                 {!!policyIDsToArchive && (
                     <BulkArchiveWorkspacesFlow
                         selectedRows={selectedRows}
                         policyIDs={policyIDsToArchive}
-                        onConfirm={() => handleArchiveConfirm(policyIDsToArchive)}
+                        onConfirm={() => clearSelectionAfterArchive(policyIDsToArchive)}
                         onDismiss={() => setPolicyIDsToArchive(undefined)}
                     />
                 )}
