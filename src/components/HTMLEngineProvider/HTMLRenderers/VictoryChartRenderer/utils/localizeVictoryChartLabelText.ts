@@ -58,7 +58,8 @@ function getLocalizedVictoryChartLabelText(text: string, timezone: SelectedTimez
     }
 
     const localizedDate = DateUtils.formatInTimeZoneWithFallback(utcDate, timezone, CONST.DATE.LOCAL_DATE_TIME_FORMAT, {locale: dateFnsLocale});
-    return translate('common.chartAsOf', {dateTime: localizedDate});
+    // The standalone renderer has no locale provider, so its default translator returns an empty string.
+    return translate('common.chartAsOf', {dateTime: localizedDate}) || `As of: ${localizedDate}`;
 }
 
 export {getLocalizedVictoryChartLabelText, parseDateAsUTC};

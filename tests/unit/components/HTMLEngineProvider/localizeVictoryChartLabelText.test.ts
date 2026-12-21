@@ -1,4 +1,8 @@
+import {renderHook} from '@testing-library/react-native';
+
 import {getLocalizedVictoryChartLabelText, parseDateAsUTC} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/localizeVictoryChartLabelText';
+
+import useLocalize from '@hooks/useLocalize';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -64,6 +68,17 @@ describe('localizeVictoryChartLabelText', () => {
     });
 
     describe('getLocalizedVictoryChartLabelText', () => {
+        it('keeps timezone-adjusted timestamps visible without a locale provider', () => {
+            // Given the actual default locale context used by the standalone renderer
+            const {result} = renderHook(() => useLocalize());
+
+            // When a server timestamp is converted to a timezone on the next day
+            const label = getLocalizedVictoryChartLabelText('As of: Jun 5, 2026 at 06:47 PM', 'Asia/Tokyo', result.current.dateFnsLocale, result.current.translate);
+
+            // Then the missing translation does not erase the label or lose the timezone conversion
+            expect(label).toBe('As of: Jun 6, 2026, 3:47 AM');
+        });
+
         it('rewrites As of labels in the viewer timezone without a timezone label', () => {
             // Given server timestamps in UTC, including one that becomes tomorrow in Japan
             // When each is displayed in the selected timezone
