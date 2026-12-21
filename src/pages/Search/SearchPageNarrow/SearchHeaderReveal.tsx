@@ -1,5 +1,5 @@
 /**
- * Brings the narrow Search header back once the results it renders with are the ones on screen. It renders inside
+ * Keeps the narrow Search header in step with the results on screen while one search replaces another. It renders inside
  * `SearchResultsSwap`, so it mounts with each search and sees when the previous results stop covering the new ones.
  */
 import {useIsCoveredByPreviousSearchResults} from '@components/Search/SearchResultsSwap';
@@ -15,22 +15,30 @@ type SearchHeaderRevealProps = {
     /** Top offset of the narrow Search header, which the list scroll handler moves off screen */
     topBarOffset: SharedValue<number>;
 
+    /** Last offset the list scroll handler saw, which it compares the next one with to tell the scroll direction */
+    scrollOffset: SharedValue<number>;
+
+    /** Set while the previous results cover these ones, so the list scroll handler ignores the previous list */
+    isPreviousListShown: SharedValue<boolean>;
+
     /** Duration of the animation that brings the header back */
     animationDuration: number;
 };
 
-function SearchHeaderReveal({topBarOffset, animationDuration}: SearchHeaderRevealProps) {
+function SearchHeaderReveal({topBarOffset, scrollOffset, isPreviousListShown, animationDuration}: SearchHeaderRevealProps) {
     const StyleUtils = useStyleUtils();
     const isCoveredByPreviousResults = useIsCoveredByPreviousSearchResults();
 
-    // The previous list keeps sending scroll events while it covers these results, which would hide the header again,
-    // and these results open at their top without a scroll event.
+    // The previous list keeps sending scroll events from a fling while it covers these results, and these results open
+    // at their top without a scroll event, so the header comes back only once they are on screen.
     useEffect(() => {
         if (isCoveredByPreviousResults) {
-            return;
+            isPreviousListShown.set(true);
+            return () => isPreviousListShown.set(false);
         }
+        scrollOffset.set(0);
         topBarOffset.set(withTiming(StyleUtils.searchHeaderDefaultOffset, {duration: animationDuration}));
-    }, [isCoveredByPreviousResults, topBarOffset, StyleUtils.searchHeaderDefaultOffset, animationDuration]);
+    }, [isCoveredByPreviousResults, isPreviousListShown, scrollOffset, topBarOffset, StyleUtils.searchHeaderDefaultOffset, animationDuration]);
 
     return null;
 }

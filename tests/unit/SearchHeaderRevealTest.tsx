@@ -7,13 +7,13 @@ import SearchHeaderReveal from '@pages/Search/SearchPageNarrow/SearchHeaderRevea
 import type {SharedValue} from 'react-native-reanimated';
 
 import React from 'react';
+import {makeMutable} from 'react-native-reanimated';
 
 const HEADER_DEFAULT_OFFSET = 0;
 const HEADER_HIDDEN_OFFSET = -100;
 
 jest.mock('@hooks/useThemeStyles', () => () => ({opacity0: {opacity: 0}}));
 jest.mock('@hooks/useStyleUtils', () => () => ({searchHeaderDefaultOffset: 0}));
-jest.mock('react-native-reanimated', () => ({withTiming: (toValue: number) => toValue}));
 
 const markReadyByHash = new Map<number, (hash: number) => void>();
 
@@ -23,10 +23,8 @@ function Results({hash}: {hash: number}) {
     return null;
 }
 
-function createTopBarOffset(initialValue: number) {
-    let value = initialValue;
-    return {get: () => value, set: (nextValue: number) => (value = nextValue)} as unknown as SharedValue<number>;
-}
+const isPreviousListShown = makeMutable(false);
+const scrollOffset = makeMutable(0);
 
 function Page({hash, topBarOffset, shouldWaitForResults = true}: {hash: number; topBarOffset: SharedValue<number>; shouldWaitForResults?: boolean}) {
     return (
@@ -36,6 +34,8 @@ function Page({hash, topBarOffset, shouldWaitForResults = true}: {hash: number; 
         >
             <SearchHeaderReveal
                 topBarOffset={topBarOffset}
+                scrollOffset={scrollOffset}
+                isPreviousListShown={isPreviousListShown}
                 animationDuration={300}
             />
             <Results
@@ -53,11 +53,13 @@ function layOut(hash: number) {
 describe('SearchHeaderReveal', () => {
     beforeEach(() => {
         markReadyByHash.clear();
+        isPreviousListShown.set(false);
+        scrollOffset.set(0);
     });
 
     it('brings the header back only once the new results stop being covered by the previous ones', () => {
         // Given the results of the first search on screen with the header scrolled away
-        const topBarOffset = createTopBarOffset(HEADER_DEFAULT_OFFSET);
+        const topBarOffset = makeMutable(HEADER_DEFAULT_OFFSET);
         const {rerender} = render(
             <Page
                 hash={1}
@@ -76,19 +78,23 @@ describe('SearchHeaderReveal', () => {
         );
         topBarOffset.set(HEADER_HIDDEN_OFFSET);
 
-        // Then the header stays hidden, since the previous list is still the one the user sees
+        // Then the header stays hidden and the scroll handler ignores the previous list, which the user still sees
         expect(topBarOffset.get()).toBe(HEADER_HIDDEN_OFFSET);
+        expect(isPreviousListShown.get()).toBe(true);
 
-        // When the new results lay out and replace the previous list
+        // When the new results lay out and replace the previous list, which had scrolled down
+        scrollOffset.set(500);
         layOut(2);
 
-        // Then the header comes back, as the new list opens at its top without a scroll event
+        // Then the header comes back, as the new list opens at its top without a scroll event, and scrolling counts again
         expect(topBarOffset.get()).toBe(HEADER_DEFAULT_OFFSET);
+        expect(isPreviousListShown.get()).toBe(false);
+        expect(scrollOffset.get()).toBe(0);
     });
 
     it('brings the header back at once when nothing covers the new results', () => {
         // Given the results of the first search on screen with the header scrolled away
-        const topBarOffset = createTopBarOffset(HEADER_DEFAULT_OFFSET);
+        const topBarOffset = makeMutable(HEADER_DEFAULT_OFFSET);
         const {rerender} = render(
             <Page
                 hash={1}
@@ -113,7 +119,7 @@ describe('SearchHeaderReveal', () => {
 
     it('leaves the header alone when the user goes back to the search still on screen', () => {
         // Given the first search on screen, scrolled with the header away, while the second one loads under it
-        const topBarOffset = createTopBarOffset(HEADER_DEFAULT_OFFSET);
+        const topBarOffset = makeMutable(HEADER_DEFAULT_OFFSET);
         const {rerender} = render(
             <Page
                 hash={1}
@@ -137,7 +143,8 @@ describe('SearchHeaderReveal', () => {
             />,
         );
 
-        // Then the header stays where the still scrolled first list left it
+        // Then the header stays where the still scrolled first list left it, and scrolling that list counts again
         expect(topBarOffset.get()).toBe(HEADER_HIDDEN_OFFSET);
+        expect(isPreviousListShown.get()).toBe(false);
     });
 });

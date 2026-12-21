@@ -143,6 +143,7 @@ function SearchPageNarrow({
 
     const scrollOffset = useSharedValue(0);
     const topBarOffset = useSharedValue<number>(StyleUtils.searchHeaderDefaultOffset);
+    const isPreviousListShown = useSharedValue(false);
 
     // Distance the header may travel before it is fully off screen. Only used while the header floats above the list;
     // where it scrolls away with the list area there is nothing to animate.
@@ -171,6 +172,9 @@ function SearchPageNarrow({
         {
             onScroll: (event) => {
                 scheduleOnRN(triggerScrollEvent);
+                if (isPreviousListShown.get()) {
+                    return;
+                }
                 const {contentOffset, layoutMeasurement, contentSize} = event;
                 const currentOffset = contentOffset.y;
                 if (shouldScrollMainHeader) {
@@ -434,6 +438,8 @@ function SearchPageNarrow({
                                         >
                                             <SearchHeaderReveal
                                                 topBarOffset={topBarOffset}
+                                                scrollOffset={scrollOffset}
+                                                isPreviousListShown={isPreviousListShown}
                                                 animationDuration={ANIMATION_DURATION_IN_MS}
                                             />
                                             {isInteractive &&
@@ -485,6 +491,8 @@ function SearchPageNarrow({
                                             >
                                                 <SearchHeaderReveal
                                                     topBarOffset={topBarOffset}
+                                                    scrollOffset={scrollOffset}
+                                                    isPreviousListShown={isPreviousListShown}
                                                     animationDuration={ANIMATION_DURATION_IN_MS}
                                                 />
                                                 {shouldShowLoadingSkeleton ? (
