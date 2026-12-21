@@ -4,6 +4,7 @@ import PusherUtils from '@libs/PusherUtils';
 
 import CONST from '@src/CONST';
 import * as OnyxUpdates from '@src/libs/actions/OnyxUpdates';
+import {processNextRequest, save as savePersistedRequest} from '@src/libs/actions/PersistedRequests';
 import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
 import DateUtils from '@src/libs/DateUtils';
 import * as NumberUtils from '@src/libs/NumberUtils';
@@ -176,6 +177,72 @@ describe('OnyxUpdatesTest', () => {
 
         // Then the workspace returns to Active instead of staying hidden indefinitely
         expect((await getOnyxValue(policyKey))?.isPendingBulkArchive).toBeFalsy();
+    });
+
+    it('clears a pending bulk archive for an individual snapshot during expired history recovery', async () => {
+        // Given a gap after update 100 and two workspaces waiting for their archive results
+        const snapshotKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
+        const partialUpdateKey = `${ONYXKEYS.COLLECTION.POLICY}2` as const;
+        await Onyx.multiSet({
+            [ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT]: 100,
+            [snapshotKey]: {id: '1', isPendingBulkArchive: true},
+            [partialUpdateKey]: {id: '2', isPendingBulkArchive: true},
+        });
+        await waitForBatchedUpdates();
+
+        // When history has expired, recovery returns an active snapshot and a partial merge with no ID
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            lastUpdateID: 200,
+            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES, data: {updateIDFrom: 100, updateIDTo: 200}},
+            response: {
+                jsonCode: 200,
+                lastUpdateID: 200,
+                onyxData: [
+                    {key: snapshotKey, onyxMethod: Onyx.METHOD.MERGE, value: {id: '1', archivedDate: null}},
+                    {key: partialUpdateKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: null}},
+                ],
+            },
+        });
+
+        // Then recovery advances to update 200 and only the workspace confirmed active leaves Archived
+        expect((await getOnyxValue(snapshotKey))?.isPendingBulkArchive).toBeUndefined();
+        expect((await getOnyxValue(partialUpdateKey))?.isPendingBulkArchive).toBe(true);
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(200);
+    });
+
+    it('keeps bulk archives pending when the recovery snapshot predates their submission', async () => {
+        // Given an archive request being sent, another waiting in the queue, and an older archive whose result is missing
+        const inFlightKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
+        const queuedKey = `${ONYXKEYS.COLLECTION.POLICY}2` as const;
+        const olderKey = `${ONYXKEYS.COLLECTION.POLICY}3` as const;
+        await Onyx.multiSet({
+            [inFlightKey]: {id: '1', isPendingBulkArchive: true},
+            [queuedKey]: {id: '2', isPendingBulkArchive: true},
+            [olderKey]: {id: '3', isPendingBulkArchive: true},
+        });
+        await savePersistedRequest({command: WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, data: {policyIDList: '1'}});
+        processNextRequest();
+        await savePersistedRequest({command: WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, data: {policyIDList: '2'}});
+
+        // When expired-history recovery returns active snapshots for all three workspaces
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            lastUpdateID: 200,
+            request: {command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, isRecoveringExpiredOnyxUpdates: true},
+            response: {
+                jsonCode: 200,
+                onyxData: [
+                    {key: inFlightKey, onyxMethod: Onyx.METHOD.MERGE, value: {id: '1', archivedDate: null}},
+                    {key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[queuedKey]: {archivedDate: null}, [olderKey]: {archivedDate: null}}},
+                ],
+            },
+        });
+
+        // Then only the archive without a local submission leaves Archived
+        expect((await getOnyxValue(inFlightKey))?.isPendingBulkArchive).toBe(true);
+        expect((await getOnyxValue(queuedKey))?.isPendingBulkArchive).toBe(true);
+        expect((await getOnyxValue(olderKey))?.isPendingBulkArchive).toBeUndefined();
     });
 
     it('preserves pending bulk archives when the reconnect policy collection is invalid', async () => {

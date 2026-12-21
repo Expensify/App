@@ -23,6 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import {getResetSignInFlowUpdate, signOutFromOldDot} from './HybridApp';
 import notifySearchOfTransactionWrites from './notifySearchOfTransactionWrites';
+import {getAllIncludingOngoing} from './PersistedRequests';
 import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, queueOnyxUpdates} from './QueuedOnyxUpdates';
 
 // This key needs to be separate from ONYXKEYS.ONYX_UPDATES_FROM_SERVER so that it can be updated without triggering the callback when the server IDs are updated. If that
@@ -84,26 +85,26 @@ function getUpdatesWithSignInFlowReset(updates: AnyOnyxUpdate[] | undefined): An
     return [...updates, getResetSignInFlowUpdate()];
 }
 
-function getCompletedBulkArchivePolicy(value: unknown, isHistoryFallback = false) {
+function getCompletedBulkArchivePolicy(value: unknown, isAuthoritativeSnapshot: boolean) {
     if (!isRecord(value)) {
         return;
     }
 
     // Reconnect can replay an active workspace before the worker sends the archive date or an error.
     const isArchived = typeof value.archivedDate === 'string' && value.archivedDate.length > 0;
-    if (isHistoryFallback || isArchived || (value.pendingAction === null && isRecord(value.errors))) {
+    if (isAuthoritativeSnapshot || isArchived || (value.pendingAction === null && isRecord(value.errors))) {
         return {...value, isPendingBulkArchive: null};
     }
 }
 
-function getCompletedBulkArchivePolicies(value: unknown, isHistoryFallback: boolean) {
+function getCompletedBulkArchivePolicies(value: unknown, isHistoryFallback: boolean, queuedArchiveKeys: ReadonlySet<string> | undefined) {
     if (!isRecord(value)) {
         return;
     }
 
     let reconciledPolicies: Record<string, unknown> | undefined;
     for (const [key, policy] of Object.entries(value)) {
-        const reconciledPolicy = getCompletedBulkArchivePolicy(policy, isHistoryFallback);
+        const reconciledPolicy = getCompletedBulkArchivePolicy(policy, isHistoryFallback && !queuedArchiveKeys?.has(key));
         if (!reconciledPolicy) {
             continue;
         }
@@ -113,7 +114,23 @@ function getCompletedBulkArchivePolicies(value: unknown, isHistoryFallback: bool
     return reconciledPolicies;
 }
 
+function getQueuedBulkArchivePolicyKeys() {
+    const keys = new Set<string>();
+    for (const request of getAllIncludingOngoing()) {
+        const policyIDList = request.data?.policyIDList;
+        if (request.command !== WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY || typeof policyIDList !== 'string') {
+            continue;
+        }
+        for (const policyID of policyIDList.split(',')) {
+            keys.add(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+        }
+    }
+    return keys;
+}
+
 function reconcileBulkArchiveUpdates(updates: AnyOnyxUpdate[], isHistoryFallback = false): AnyOnyxUpdate[] {
+    // Recovery can return before locally queued archive requests reach the server.
+    const queuedArchiveKeys = isHistoryFallback ? getQueuedBulkArchivePolicyKeys() : undefined;
     let reconciledUpdates: AnyOnyxUpdate[] | undefined;
     for (const [index, update] of updates.entries()) {
         const key: unknown = update.key;
@@ -121,8 +138,17 @@ function reconcileBulkArchiveUpdates(updates: AnyOnyxUpdate[], isHistoryFallback
             continue;
         }
 
-        // Full reconnects can send the archive date as part of a policy collection update.
-        const value = key === ONYXKEYS.COLLECTION.POLICY ? getCompletedBulkArchivePolicies(update.value, isHistoryFallback) : getCompletedBulkArchivePolicy(update.value);
+        // Active snapshots include the policy ID and a null archive date. A partial update can also have a null date.
+        const isActivePolicySnapshot =
+            isHistoryFallback &&
+            !queuedArchiveKeys?.has(key) &&
+            isRecord(update.value) &&
+            update.value.id === key.slice(ONYXKEYS.COLLECTION.POLICY.length) &&
+            update.value.archivedDate === null;
+        const value =
+            key === ONYXKEYS.COLLECTION.POLICY
+                ? getCompletedBulkArchivePolicies(update.value, isHistoryFallback, queuedArchiveKeys)
+                : getCompletedBulkArchivePolicy(update.value, isActivePolicySnapshot);
         if (!value) {
             continue;
         }
@@ -141,6 +167,7 @@ function preparePushUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent
             hasServerClear = true;
         }
         const data = dataWithSignInFlowReset ?? update.data;
+        // Airship carries Onyx batches directly. Pusher can also carry events like reconnect requests.
         if (Array.isArray(data) && (type === CONST.ONYX_UPDATE_TYPES.AIRSHIP || update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE)) {
             return {eventType: update.eventType, data: reconcileBulkArchiveUpdates(data)};
         }
