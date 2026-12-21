@@ -3,7 +3,6 @@
  * action. Each field's save hook reads it from here, so they all hand the same data to their write.
  */
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,7 +12,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
-import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import useAllTransactionViolations from './useAllTransactionViolations';
@@ -60,7 +59,7 @@ function useMoneyRequestUpdateParams(transactionID: string | undefined, transact
             rules,
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             parentReportNameValuePairs,
-            iouReportTransactions: getReportTransactionsFromIndex(getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations), parentReport?.reportID),
+            iouReportTransactions: getReportTransactionsFromCollections(allTransactions, allTransactionViolations, parentReport?.reportID),
         };
     };
 

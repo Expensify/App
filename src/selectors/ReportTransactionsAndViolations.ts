@@ -185,6 +185,19 @@ function getReportTransactionsAndViolations(index: ReportTransactionsAndViolatio
     return (reportID ? index[reportID] : undefined) ?? EMPTY_REPORT_TRANSACTIONS_AND_VIOLATIONS;
 }
 
+/** Returns one report's transactions as a list, empty when the index is missing or has nothing for the report. */
+function getReportTransactionsList(index: ReportTransactionsAndViolationsByReportID | undefined, reportID: string | undefined): Transaction[] {
+    return Object.values(getReportTransactionsAndViolations(index, reportID)?.transactions ?? {}).filter((transaction): transaction is Transaction => !!transaction);
+}
+
+/**
+ * Returns one report's transactions as a list, straight from the two collections. For save handlers that read both once at
+ * event time (inside `Onyx.multiGet`) instead of subscribing, so every caller builds the list the same way.
+ */
+function getReportTransactionsFromCollections(transactions: OnyxCollection<Transaction>, violations: OnyxCollection<TransactionViolations>, reportID: string | undefined): Transaction[] {
+    return getReportTransactionsList(getReportTransactionsAndViolationsIndex(transactions, violations), reportID);
+}
+
 /** True once `Onyx.init` has seeded the transactions collection, also when it has no members. */
 function areTransactionsLoadedSelector(state: OnyxStateView): boolean {
     return state[ONYXKEYS.COLLECTION.TRANSACTION] !== undefined;
@@ -196,4 +209,11 @@ function resetReportTransactionsAndViolationsIndex() {
     lastBuild = undefined;
 }
 
-export {areTransactionsLoadedSelector, getReportTransactionsAndViolations, getReportTransactionsAndViolationsIndex, resetReportTransactionsAndViolationsIndex};
+export {
+    areTransactionsLoadedSelector,
+    getReportTransactionsAndViolations,
+    getReportTransactionsAndViolationsIndex,
+    getReportTransactionsFromCollections,
+    getReportTransactionsList,
+    resetReportTransactionsAndViolationsIndex,
+};

@@ -4,7 +4,13 @@ import type {Transaction, TransactionViolations} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {getReportTransactionsAndViolations, getReportTransactionsAndViolationsIndex, resetReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {
+    getReportTransactionsAndViolations,
+    getReportTransactionsAndViolationsIndex,
+    getReportTransactionsFromCollections,
+    getReportTransactionsList,
+    resetReportTransactionsAndViolationsIndex,
+} from '@selectors/ReportTransactionsAndViolations';
 
 import createRandomTransaction from '../../utils/collections/transaction';
 
@@ -308,5 +314,49 @@ describe('getReportTransactionsAndViolations', () => {
         // Then the loaded one answers with an empty bucket and the other with undefined
         expect(loaded).toEqual({transactions: {}, violations: {}});
         expect(beforeLoad).toBeUndefined();
+    });
+});
+
+describe('getReportTransactionsList and getReportTransactionsFromCollections', () => {
+    beforeEach(() => {
+        resetReportTransactionsAndViolationsIndex();
+    });
+
+    it('should list only the transactions of the given report', () => {
+        // Given an index that holds two reports, each with its own transaction
+        const transactionA = makeTx('30', 'reportA');
+        const transactionB = makeTx('31', 'reportB');
+        const index = getReportTransactionsAndViolationsIndex({[txKey('30')]: transactionA, [txKey('31')]: transactionB}, {});
+
+        // When the list of one report is picked
+        const result = getReportTransactionsList(index, 'reportA');
+
+        // Then only that report's transaction comes back, because the index is keyed by reportID
+        expect(result).toEqual([transactionA]);
+    });
+
+    it('should return an empty list when the report ID, the report or the index is missing', () => {
+        // Given an index that only holds reportA
+        const index = getReportTransactionsAndViolationsIndex({[txKey('32')]: makeTx('32', 'reportA')}, {});
+
+        // When the lookup uses an undefined report ID, an unknown report ID or an undefined index
+        // Then each returns an empty list, so callers never have to guard the result
+        expect(getReportTransactionsList(index, undefined)).toEqual([]);
+        expect(getReportTransactionsList(index, 'unknown')).toEqual([]);
+        expect(getReportTransactionsList(undefined, 'reportA')).toEqual([]);
+    });
+
+    it('should build the same list from the two collections', () => {
+        // Given the transaction and violation collections of a report with two expenses
+        const first = makeTx('33', 'reportC');
+        const second = makeTx('34', 'reportC');
+        const transactions: OnyxCollection<Transaction> = {[txKey('33')]: first, [txKey('34')]: second};
+        const violations: OnyxCollection<TransactionViolations> = {[violationsKey('34')]: duplicateViolations};
+
+        // When the list is read straight from the collections
+        const result = getReportTransactionsFromCollections(transactions, violations, 'reportC');
+
+        // Then both expenses are listed, as the save handlers need the whole report to decide its next step
+        expect(result).toEqual([first, second]);
     });
 });

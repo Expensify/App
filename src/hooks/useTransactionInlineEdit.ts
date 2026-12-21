@@ -12,7 +12,6 @@ import {
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
@@ -33,7 +32,7 @@ import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
  * derivation, Onyx subscriptions, and edit handlers live in one place rather
  * than being duplicated across every surface that renders a transaction.
  */
-import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import {useEffect, useRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
 import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
@@ -283,10 +282,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-        const parentReportTransactions = getReportTransactionsFromIndex(
-            getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations),
-            renderedEditParams.parentReport?.reportID,
-        );
+        const parentReportTransactions = getReportTransactionsFromCollections(allTransactions, allTransactionViolations, renderedEditParams.parentReport?.reportID);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         return {
             ...renderedEditParams,

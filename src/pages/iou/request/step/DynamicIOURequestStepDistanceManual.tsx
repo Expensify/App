@@ -35,7 +35,6 @@ import {updateMoneyRequestDistance} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -59,7 +58,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useFocusEffect} from '@react-navigation/native';
-import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -274,7 +273,7 @@ function DynamicIOURequestStepDistanceManual({
                         ONYXKEYS.COLLECTION.TRANSACTION,
                         ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
                     ]);
-                const iouReportTransactions = getReportTransactionsFromIndex(getReportTransactionsAndViolationsIndex(allTransactions, allSavedTransactionViolations), parentReport?.reportID);
+                const iouReportTransactions = getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,

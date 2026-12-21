@@ -44,7 +44,6 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
-import getReportTransactionsFromIndex from '@libs/getReportTransactionsFromIndex';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -68,7 +67,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -446,7 +445,7 @@ function IOURequestStepDistanceOdometer({
                         ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
                     ]);
                 // Update distance (which will also update amount and merchant)
-                const iouReportTransactions = getReportTransactionsFromIndex(getReportTransactionsAndViolationsIndex(allTransactions, allSavedTransactionViolations), parentReport?.reportID);
+                const iouReportTransactions = getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
