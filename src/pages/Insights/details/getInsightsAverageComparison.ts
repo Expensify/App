@@ -64,6 +64,6 @@ function getInsightsAverageComparison({total, average, averagePeriodCount}: Insi
     return {type: isAbove ? INSIGHTS_AVERAGE_COMPARISON.ABOVE : INSIGHTS_AVERAGE_COMPARISON.BELOW, percentage};
 }
 
-export {INSIGHTS_AVERAGE_COMPARISON};
+export {INSIGHTS_AVERAGE_COMPARISON, MIN_AVERAGE_PERIOD_COUNT};
 export type {InsightsAverageComparison};
 export default getInsightsAverageComparison;

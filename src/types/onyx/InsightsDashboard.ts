@@ -3,6 +3,7 @@ import type CONST from '@src/CONST';
 import type {JsonObject, ValueOf} from 'type-fest';
 
 import type {Errors} from './OnyxCommon';
+import type QuickSpendInsights from './QuickSpendInsights';
 import type {SearchWorkflowStageDurations} from './SearchResults';
 
 /** Identifies a dashboard, paired with the query hash in the key an entry is stored under */
@@ -195,6 +196,7 @@ type InsightsDashboard = {
 
     /** Expenses in the date range dated after `asOfDate` */
     futureExpenses?: InsightsFutureExpenses;
+    quickSpendInsights?: QuickSpendInsights;
 
     /** Whether the account has any expenses at all, regardless of the query, so an empty account can be told apart from filters that matched nothing */
     hasResults?: boolean;

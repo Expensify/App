@@ -1048,6 +1048,7 @@ const SENTRY_LABEL = {
         DETAILS_BIGGEST_CHANGES_GROUP_BY: 'Insights-DetailsBiggestChangesGroupBy',
         DETAILS_BIGGEST_CHANGE: 'Insights-DetailsBiggestChange',
         FUTURE_EXPENSES_VIEW: 'Insights-FutureExpensesView',
+        EXCLUDED_CARD_SPEND_VIEW: 'Insights-ExcludedCardSpendView',
     },
     EXPENSE_RULES: {
         TABLE_ROW: 'ExpenseRules-TableRow',

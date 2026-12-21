@@ -37,6 +37,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
+import type QuickSpendData from '@src/types/onyx/QuickSpendInsights';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -84,6 +85,7 @@ import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
+import QuickSpendInsights from './QuickSpendInsights';
 import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
@@ -120,6 +122,7 @@ type InsightsDashboardContentProps = {
 
     /** Expenses in the date range dated after `asOfDate`, which every chart leaves out */
     futureExpenses: InsightsFutureExpenses | undefined;
+    quickSpendInsights: QuickSpendData | undefined;
 
     /** Charts below the headline, left out when no workspace in scope is eligible for them */
     supportingCharts: InsightsDashboardChart[];
@@ -193,6 +196,7 @@ function InsightsDashboardContent({
     headlineChart,
     asOfDate,
     futureExpenses,
+    quickSpendInsights,
     supportingCharts,
     filters,
     upgradeablePolicyIDs,
@@ -465,6 +469,12 @@ function InsightsDashboardContent({
                         style={styles.insightsDashboardLayout(shouldUseNarrowLayout)}
                     >
                         {renderChart(headlineChart, true)}
+                        {dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND && !!quickSpendInsights && (
+                            <QuickSpendInsights
+                                data={quickSpendInsights}
+                                filters={filters}
+                            />
+                        )}
                         {getDashboardSections(supportingCharts, shouldUseNarrowLayout).map((section) => (Array.isArray(section) ? renderGrid(section) : renderChart(section)))}
                     </Animated.View>
                 </View>
@@ -787,6 +797,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             headlineChart={headlineChart}
                             asOfDate={isCurrentDashboardLoaded ? dashboard?.asOfDate : reusableAsOfDate}
                             futureExpenses={dashboard?.futureExpenses}
+                            quickSpendInsights={dashboard?.quickSpendInsights}
                             supportingCharts={supportingCharts}
                             filters={filters}
                             upgradeablePolicyIDs={upgradeablePolicyIDs}

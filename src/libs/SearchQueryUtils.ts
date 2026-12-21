@@ -2378,7 +2378,7 @@ function buildFilterFormValuesFromQuery(
             }
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((card) => cardList?.[card]);
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((card) => card === CONST.SEARCH.NO_CARD || cardList?.[card]);
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.BANK_ACCOUNT) {
             // Drop unknown IDs and partially-setup accounts (SETUP/VERIFYING/PENDING). The filter looks backward at
@@ -2779,6 +2779,9 @@ function getFilterDisplayValue({
               });
     }
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
+        if (filterValue === CONST.SEARCH.NO_CARD) {
+            return translate('search.filters.noCard');
+        }
         const cardID = parseInt(filterValue, 10);
         if (Number.isNaN(cardID)) {
             return filterValue;
@@ -2879,17 +2882,6 @@ function getDisplayQueryFiltersForKey(
             const value = cardFeedsForDisplay[feedKey]?.name ?? feedKey;
             acc.push({operator: filter.operator, value});
 
-            return acc;
-        }, []);
-    }
-
-    if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
-        return queryFilter.reduce<QueryFilter[]>((acc, filter) => {
-            const cardValue = filter.value.toString();
-            const cardID = parseInt(cardValue, 10);
-            const descriptionCandidate = Number.isNaN(cardID) ? undefined : getCardDescription(cardList?.[cardID], translate);
-            const cardDescription = descriptionCandidate === '' ? undefined : descriptionCandidate;
-            acc.push({operator: filter.operator, value: cardDescription ?? cardValue});
             return acc;
         }, []);
     }
