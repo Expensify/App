@@ -50,4 +50,4 @@ type QuickSpendInsights = {
 };
 
 export default QuickSpendInsights;
-export type {QuickSpendTotals, QuickSpendGroup};
+export type {QuickSpendTotals};
