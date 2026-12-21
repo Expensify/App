@@ -1,3 +1,5 @@
+import type {GuardedRoute} from '@libs/Navigation/helpers/isNavigationInsideExpenseFlow';
+
 type UseDiscardChangesConfirmationOptions = {
     /** Returns whether the screen has unsaved changes. The hook already gates on focus and an in-progress save, so this should report only real dirtiness. */
     getHasUnsavedChanges: () => boolean;
@@ -18,8 +20,15 @@ type UseDiscardChangesConfirmationOptions = {
      * Code that closes the flow on purpose from a later step, such as a submit, must call `suppressFlowDiscardPrompt` first.
      * It also acts as `shouldCloseRHPOnDiscard`, so Discard after a click outside closes the whole flow.
      * It's built for expense flows: it tells a browser back or a replace that stays in the flow by the screen's `transactionID`.
+     * Other flows pass `isRouteInFlow`.
      */
     shouldPromptWhenUnfocused?: boolean;
+
+    /**
+     * Use with `shouldPromptWhenUnfocused` when the flow has no `transactionID`, or when a step can be the first screen after a refresh.
+     * Browser back or forward to a state that has one of these routes stays in the flow, so it doesn't prompt.
+     */
+    isRouteInFlow?: (route: GuardedRoute) => boolean;
 };
 
 type DiscardChangesConfirmation = {

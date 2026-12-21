@@ -34,7 +34,7 @@ import {
 import Navigation from '@libs/Navigation/Navigation';
 import type {PolicyFeature} from '@libs/PolicyUtils';
 import {getReportFieldKey} from '@libs/ReportUtils';
-import {hasUnsavedReportFieldDraft, isReportFieldImportedFromIntegration, isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
+import {hasUnsavedReportFieldDraft, isReportFieldDraftRoute, isReportFieldImportedFromIntegration, isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -109,6 +109,8 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
         onConfirm: () => setInitialCreateReportFieldsForm(),
         onTabSwitchDiscard: () => setInitialCreateReportFieldsForm(),
         shouldPromptWhenUnfocused: isCreatingField,
+        // Browser back from here can return to Add field, which picks up the same draft
+        isRouteInFlow: (restoredRoute) => isReportFieldDraftRoute(restoredRoute, policyID, isInvoicePage),
     });
 
     const reportField = reportFieldID ? policy?.fieldList?.[getReportFieldKey(reportFieldID)] : undefined;

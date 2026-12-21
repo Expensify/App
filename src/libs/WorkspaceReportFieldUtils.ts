@@ -4,6 +4,7 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 import type {WorkspaceReportFieldForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
 import type {InputID} from '@src/types/form/WorkspaceReportFieldForm';
@@ -15,6 +16,7 @@ import type {ValueOf} from 'type-fest';
 
 import {addErrorMessage} from './ErrorUtils';
 import {FORMULA_PART_TYPES, parse} from './FormulaParser';
+import {isRecord} from './ObjectUtils';
 import {isRequiredFulfilled} from './ValidationUtils';
 
 /**
@@ -268,6 +270,20 @@ function hasUnsavedReportFieldDraft(formDraft: OnyxEntry<Partial<WorkspaceReport
     return !!formDraft?.[INPUT_IDS.NAME] || !!formDraft?.[INPUT_IDS.TYPE] || !!formDraft?.[INPUT_IDS.INITIAL_VALUE] || !!formDraft?.[INPUT_IDS.LIST_VALUES]?.length;
 }
 
+/**
+ * Whether a route is one of the screens that hold and guard the draft of a new report or invoice field in this workspace: Add field, and
+ * List values when it isn't editing an existing field. Moving between them keeps the draft.
+ */
+function isReportFieldDraftRoute(route: {name: string; params?: unknown}, policyID: string, isInvoiceField: boolean): boolean {
+    if (!isRecord(route.params) || route.params.policyID !== policyID || !!route.params.reportFieldID) {
+        return false;
+    }
+    if (isInvoiceField) {
+        return route.name === SCREENS.WORKSPACE.INVOICE_FIELDS_CREATE || route.name === SCREENS.WORKSPACE.INVOICE_FIELDS_LIST_VALUES;
+    }
+    return route.name === SCREENS.WORKSPACE.REPORT_FIELDS_CREATE || route.name === SCREENS.WORKSPACE.REPORT_FIELDS_LIST_VALUES;
+}
+
 export {
     getReportFieldTypeTranslationKey,
     getReportFieldAlternativeTextTranslationKey,
@@ -281,4 +297,5 @@ export {
     getReportFieldsForTarget,
     isReportFieldImportedFromIntegration,
     hasUnsavedReportFieldDraft,
+    isReportFieldDraftRoute,
 };

@@ -24,6 +24,7 @@ import {
     getUnsupportedReportFieldFormulaParts,
     hasFormulaPartsInInitialValue,
     hasUnsavedReportFieldDraft,
+    isReportFieldDraftRoute,
 } from '@libs/WorkspaceReportFieldUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -80,6 +81,7 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
         onConfirm: () => setInitialCreateReportFieldsForm(),
         onTabSwitchDiscard: () => setInitialCreateReportFieldsForm(),
         shouldPromptWhenUnfocused: true,
+        isRouteInFlow: (route) => isReportFieldDraftRoute(route, policyID, isInvoiceField),
     });
 
     const availableListValuesLength = (formDraft?.[INPUT_IDS.DISABLED_LIST_VALUES] ?? []).filter((disabledListValue) => !disabledListValue).length;

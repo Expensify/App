@@ -35,6 +35,7 @@ function useDiscardChangesConfirmation({
     onTabSwitchDiscard,
     shouldCloseRHPOnDiscard = false,
     shouldPromptWhenUnfocused = false,
+    isRouteInFlow,
 }: UseDiscardChangesConfirmationOptions): DiscardChangesConfirmation {
     const {translate} = useLocalize();
     const {showConfirmModal, closeModal} = useConfirmModal();
@@ -42,6 +43,7 @@ function useDiscardChangesConfirmation({
         getHasUnsavedChanges,
         shouldCloseRHPOnDiscard,
         shouldPromptWhenUnfocused,
+        isRouteInFlow,
     });
 
     useRegisterTabSwitchGuard(routeName, hasUnsavedChanges, onTabSwitchDiscard, onCancel);
