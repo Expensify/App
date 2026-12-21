@@ -90,6 +90,9 @@ type TransactionListItemType = ListItem &
         /** The date the report was paid */
         paid?: string;
 
+        /** The expense's report's value for each report field column, since report fields belong to the report */
+        reportFieldValues?: SearchReport['reportFieldValues'];
+
         /** The date the report was posted */
         posted?: string;
 

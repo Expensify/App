@@ -30,6 +30,7 @@ import getBase62ReportID from '@libs/getBase62ReportID';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseOrBillReport} from '@libs/ReportUtils';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {getViolationsForTransaction} from '@libs/SearchUIUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
@@ -231,6 +232,16 @@ function TransactionItemRowWide({
     const renderColumn = (column: SearchColumnType): React.ReactNode => {
         const columnStyle = getSearchColumnStyles(column, columnStyleOptions);
         const shouldHideTaxValueByRequestType = isTimeRequest(transactionItem) || isPerDiemRequest(transactionItem);
+        if (isReportFieldColumn(column)) {
+            return (
+                <View
+                    key={column}
+                    style={[columnStyle]}
+                >
+                    <TextCell text={transactionItem.reportFieldValues?.[column] ?? ''} />
+                </View>
+            );
+        }
         switch (column) {
             case CONST.SEARCH.TABLE_COLUMNS.TYPE:
                 return (

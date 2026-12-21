@@ -7710,6 +7710,40 @@ describe('SearchUIUtils', () => {
                 );
             }
 
+            it("should give each expense its report's field values and sort the expenses by them", () => {
+                // Given expenses on two reports with different values for a report field, and an expense on no report
+                const projectColumn = 'reportField-project';
+                const baseTransaction = searchResults.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+                const data = makeFilterTestData(
+                    {reportFieldValues: {[projectColumn]: 'Zeus'}},
+                    {},
+                    {
+                        [`${ONYXKEYS.COLLECTION.REPORT}project-report-2`]: {...report1, reportID: 'project-report-2', reportFieldValues: {[projectColumn]: 'apollo'}},
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}project-report-2`]: {},
+                        [`${ONYXKEYS.COLLECTION.TRANSACTION}project-tx-2`]: {...baseTransaction, transactionID: 'project-tx-2', reportID: 'project-report-2'},
+                        [`${ONYXKEYS.COLLECTION.TRANSACTION}project-tx-unreported`]: {
+                            ...baseTransaction,
+                            transactionID: 'project-tx-unreported',
+                            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                        },
+                    },
+                );
+
+                // When the expense rows are built and sorted by the report field's column
+                const [sections] = callGetTransactionsSections(data);
+                const rows = sections.filter((section) => [filterTestTxID, 'project-tx-2', 'project-tx-unreported'].includes(section.transactionID));
+                const getSortedIDs = (sortOrder: SortOrder) =>
+                    SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, [...rows], localeCompare, translateLocal, projectColumn, sortOrder).map((item) =>
+                        'transactionID' in item ? item.transactionID : undefined,
+                    );
+
+                // Then each expense carries its own report's value, and the expenses rank by it regardless of case, the way the
+                // backend ranks them, with the expense on no report at the empty end
+                expect(rows.find((row) => row.transactionID === filterTestTxID)?.reportFieldValues?.[projectColumn]).toBe('Zeus');
+                expect(getSortedIDs(CONST.SEARCH.SORT_ORDER.ASC)).toEqual(['project-tx-unreported', 'project-tx-2', filterTestTxID]);
+                expect(getSortedIDs(CONST.SEARCH.SORT_ORDER.DESC)).toEqual([filterTestTxID, 'project-tx-2', 'project-tx-unreported']);
+            });
+
             it('should include transactions when queryJSON status matches report state (DRAFTS)', () => {
                 const data = makeFilterTestData({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
                 const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DRAFTS])});
@@ -14639,17 +14673,28 @@ describe('SearchUIUtils', () => {
             ]);
         });
 
-        test('Should show the saved report field columns when viewing expense reports', () => {
-            // Given saved columns that include a report field, which isn't one of the fixed report columns
+        test('Should show the saved report field columns when viewing expense reports and expenses', () => {
+            // Given saved columns that include a report field, which isn't one of the fixed report or expense columns
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+            const expenseVisibleColumns = [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, 'reportField-project' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
 
-            // When the columns to show are worked out for the Reports table, and for the Expenses table
+            // When the columns to show are worked out for the Reports table, the Expenses table, and the expense table of a report
             const reportColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
-            const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+            const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns: expenseVisibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+            const reportExpenseColumns = SearchUIUtils.getColumnsToShow({
+                currentAccountID: 1,
+                data: [],
+                visibleColumns: expenseVisibleColumns,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                isExpenseReportView: true,
+            });
 
-            // Then the report field shows where it was saved among the report columns, and expenses, which have no report fields, leave it out
+            // Then the report field shows where it was saved among the report and expense columns, and a report's own expense
+            // table, which has the report's fields above it, leaves it out
             expect(reportColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
-            expect(expenseColumns).not.toContain('reportField-project');
+            expect(expenseColumns).toContain('reportField-project');
+            expect(expenseColumns.indexOf('reportField-project')).toBeGreaterThan(expenseColumns.indexOf(CONST.SEARCH.TABLE_COLUMNS.MERCHANT));
+            expect(reportExpenseColumns).not.toContain('reportField-project');
         });
 
         test('Should show specific columns when custom columns are saved & viewing expense reports', () => {

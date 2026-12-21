@@ -6,7 +6,7 @@ import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRout
 
 import type {CardList, PersonalDetails, Policy, PolicyCategories, PolicyTagLists, Report, ReportAction, TransactionViolation} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
-import type {SearchTransaction, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchTransaction, SearchTransactionAction} from '@src/types/onyx/SearchResults';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -35,6 +35,9 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** The date the report was exported */
     exported?: string;
+
+    /** The expense's report's value for each report field column, since report fields belong to the report */
+    reportFieldValues?: SearchReport['reportFieldValues'];
 
     /** formatted "to" value used for displaying and sorting on Reports page */
     formattedTo?: string;
