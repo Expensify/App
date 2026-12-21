@@ -57,4 +57,9 @@ function shouldListSlowestFirst(chart: InsightsChartSpec, rankedRowCount: number
     return !!chart.hasSortOrderControl && chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC && (rankedRowCount ?? Infinity) <= (chart.limit ?? 0);
 }
 
-export {countRankedRows, getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder, shouldListSlowestFirst};
+/** With no more items than the chart shows, both orders list the same ones. Until the picked order's data loads, the selector stays so the pick can be undone. */
+function getShouldShowSortOrderControl(chart: InsightsChartSpec, rankedRowCount: number | undefined, pickedSortOrder: SortOrder | undefined): boolean {
+    return !!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCount === undefined ? !!pickedSortOrder : rankedRowCount > (chart.limit ?? 0));
+}
+
+export {countRankedRows, getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder, shouldListSlowestFirst, getShouldShowSortOrderControl};

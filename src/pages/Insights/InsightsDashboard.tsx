@@ -84,7 +84,7 @@ import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
-import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst} from './insightsSortOrders';
+import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst, getShouldShowSortOrderControl} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
@@ -631,9 +631,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
         const {chart, queryJSON, previousPeriodQueryJSON} = chartQuery;
         const rankedRowCount = getRankedRowCount(snapshot, queryJSON);
-        // With no more items than the chart shows, both orders list the same ones. Until the picked order's data loads, the selector stays so the pick can be undone.
-        const shouldShowSortOrderControl =
-            !!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCount === undefined ? !!sortOrders?.[chart.graphKey] : rankedRowCount > (chart.limit ?? 0));
         return {
             ...chartQuery,
             ...(shouldListSlowestFirst(chart, rankedRowCount) && {
@@ -656,7 +653,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
             // Read from the current response only, since the entry reused for averages can cover other dates
             isFullyAutomated: isCurrentDashboardLoaded && currentGraph?.isFullyAutomated,
-            shouldShowSortOrderControl,
+            shouldShowSortOrderControl: getShouldShowSortOrderControl(chart, rankedRowCount, sortOrders?.[chart.graphKey]),
         };
     });
     const [headlineChart, ...supportingCharts] = charts;

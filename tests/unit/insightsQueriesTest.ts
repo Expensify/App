@@ -516,6 +516,24 @@ describe('insightsQueries', () => {
             expect(approveQuery?.hash).not.toBe(submitQuery?.hash);
         });
 
+        it('sends the picked sort orders and keeps the dashboard entry', () => {
+            // Given the Efficiency dashboard with and without Longest to submit listed fastest first
+            const sortOrders = {[CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT]: CONST.SEARCH.SORT_ORDER.ASC};
+            const plain = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts);
+
+            // When the request with the sort order is built
+            const sorted = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts, {}, {}, {}, sortOrders);
+
+            // Then the backend gets the sort order, and only the snapshot of the sorted chart moves to a new entry, since the order doesn't change the graphs or their averages
+            expect(parsePayload(sorted)).toMatchObject({sortOrders});
+            expect(parsePayload(plain)).not.toHaveProperty('sortOrders');
+            expect(sorted?.hash).toBe(plain?.hash);
+            const getChartQuery = (request: InsightsQuery | undefined, graphKey: string) => request?.supportingCharts.find(({chart}) => chart.graphKey === graphKey)?.queryJSON;
+            expect(getChartQuery(sorted, CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT)?.sortOrder).toBe(CONST.SEARCH.SORT_ORDER.ASC);
+            expect(getChartQuery(sorted, CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT)?.hash).not.toBe(getChartQuery(plain, CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT)?.hash);
+            expect(getChartQuery(sorted, CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE)?.hash).toBe(getChartQuery(plain, CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE)?.hash);
+        });
+
         it("requests only the Home chart, sharing the Spend dashboard's snapshots but not its entry", () => {
             // Given the Spend dashboard's request
             const dashboardRequest = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts);
