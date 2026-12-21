@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useNetwork from '@hooks/useNetwork';
+
 import {acceptSpotnanaTerms} from '@libs/actions/Travel';
 import * as API from '@libs/API';
 import Navigation from '@libs/Navigation/Navigation';
@@ -94,8 +96,8 @@ const ADMIN_DOMAIN_A_EMAIL = 'admin1@domain-a.com';
 const DOMAIN_A = 'domain-a.com';
 const ADMIN_DOMAIN_B_EMAIL = 'admin2@domain-b.com';
 
-function renderContent(policy: Policy, account: Partial<Account>, privatePersonalDetails: Partial<PrivatePersonalDetails>, travelProvisioning?: Partial<TravelProvisioning>) {
-    return render(
+function getContent(policy: Policy, account: Partial<Account>, privatePersonalDetails: Partial<PrivatePersonalDetails>, travelProvisioning?: Partial<TravelProvisioning>) {
+    return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <PortalProvider>
                 <EnableTravelContent
@@ -106,8 +108,12 @@ function renderContent(policy: Policy, account: Partial<Account>, privatePersona
                     travelProvisioning={travelProvisioning}
                 />
             </PortalProvider>
-        </ComposeProviders>,
+        </ComposeProviders>
     );
+}
+
+function renderContent(...args: Parameters<typeof getContent>) {
+    return render(getContent(...args));
 }
 
 function getTravelProvisioning(): Promise<TravelProvisioning | undefined> {
@@ -241,11 +247,14 @@ describe('EnableTravelContent', () => {
         };
 
         // The flow entry already froze the steps and loaded the domain status, as it does before the terms step mounts
+        const adminAccount: Partial<Account> = {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL};
         const enabledSteps = [CONST.TRAVEL.ENABLE_FLOW.PAGE_NAME.TERMS];
+
+        const spyOnRequests = () => jest.spyOn(API, 'makeRequestWithSideEffects');
 
         async function renderTermsStep(travelProvisioning: Partial<TravelProvisioning>, policy = unprovisionedPolicy) {
             await Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {...travelProvisioning, enabledSteps});
-            return renderContent(policy, {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL}, COMPLETE_PERSONAL_DETAILS, {enabledSteps});
+            return renderContent(policy, adminAccount, COMPLETE_PERSONAL_DETAILS, {enabledSteps});
         }
 
         it('enables Travel without showing the terms', async () => {
@@ -267,6 +276,57 @@ describe('EnableTravelContent', () => {
             expect(openTravelDotLink).toHaveBeenCalledWith(POLICY_ID, undefined, 'token', false);
             expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
             expect(screen.queryByText(TestHelper.translateLocal('common.tryAgain'))).toBeNull();
+        });
+
+        it('keeps the terms hidden and retries for the same domain when the workspace gets provisioned but the request fails', async () => {
+            const {rerender} = await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]});
+            await waitForBatchedUpdatesWithAct();
+
+            // The server provisions the workspace before the admin, so the workspace can be provisioned when the request fails
+            rerender(getContent({...unprovisionedPolicy, travelSettings: {associatedTravelDomainAccountID: 1}}, adminAccount, COMPLETE_PERSONAL_DETAILS, {enabledSteps}));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeNull();
+
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.tryAgain')));
+            await waitForBatchedUpdatesWithAct();
+            expect(acceptSpotnanaTerms).toHaveBeenCalledTimes(2);
+            expect(acceptSpotnanaTerms).toHaveBeenLastCalledWith(DOMAIN_A, POLICY_ID, undefined, true);
+        });
+
+        it('keeps asking for the terms after the server rejects the domain, even when accepting them fails', async () => {
+            jest.mocked(acceptSpotnanaTerms).mockResolvedValueOnce({
+                jsonCode: 412,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.TRAVEL_PROVISIONING, value: {error: CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN}}],
+            });
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]});
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('travel.termsAndConditions.label')));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.confirm')));
+            await waitForBatchedUpdatesWithAct();
+            expect(acceptSpotnanaTerms).toHaveBeenLastCalledWith(DOMAIN_A, POLICY_ID, undefined, false);
+            expect(screen.getByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeTruthy();
+        });
+
+        it('shows the terms offline', async () => {
+            jest.mocked(useNetwork).mockReturnValue({isOffline: true});
+            await renderTermsStep({domainsWithAcceptedTerms: [DOMAIN_A]});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.getByText(TestHelper.translateLocal('travel.termsAndConditions.title'))).toBeTruthy();
+            expect(acceptSpotnanaTerms).not.toHaveBeenCalled();
+            jest.mocked(useNetwork).mockReturnValue({isOffline: false});
+        });
+
+        it('loads the domain status again when a refresh interrupted it', async () => {
+            const requestSpy = spyOnRequests().mockResolvedValueOnce(undefined);
+            await Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {isLoadingTermsStatus: true, enabledSteps});
+            renderContent(unprovisionedPolicy, adminAccount, COMPLETE_PERSONAL_DETAILS, {isLoadingTermsStatus: true, enabledSteps});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(requestSpy).toHaveBeenCalledTimes(1);
+            requestSpy.mockRestore();
         });
 
         it('does not submit by itself when a required step was skipped', async () => {
@@ -299,11 +359,11 @@ describe('EnableTravelContent', () => {
         });
 
         it('shows the terms when the domain status request fails', async () => {
-            const requestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+            const requestSpy = spyOnRequests().mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
             await Onyx.set(ONYXKEYS.TRAVEL_PROVISIONING, {isLoadingTermsStatus: true});
 
             // Without saved steps, this is the flow entry, which loads the status
-            renderContent(unprovisionedPolicy, {validated: true, primaryLogin: ADMIN_DOMAIN_A_EMAIL}, COMPLETE_PERSONAL_DETAILS);
+            renderContent(unprovisionedPolicy, adminAccount, COMPLETE_PERSONAL_DETAILS);
             await waitForBatchedUpdatesWithAct();
 
             expect(requestSpy).toHaveBeenCalledTimes(1);

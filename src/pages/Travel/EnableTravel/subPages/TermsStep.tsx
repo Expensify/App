@@ -73,20 +73,28 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     // The status can't load offline, so the terms are shown instead of waiting for it
     const isLoadingTermsStatus = !!travelProvisioning?.isLoadingTermsStatus && !isOffline;
 
-    // The provisioning session is cleaned up when a submit ends, so this remembers that the submit relied on the domain's
-    // acceptance. Otherwise the terms would show up while the flow closes.
-    const [hasReliedOnDomainAcceptance, setHasReliedOnDomainAcceptance] = useState(false);
+    // The server marks the workspace as provisioned before a submit ends, and the provisioning session is cleaned up right
+    // after it. Both lose the domain, so remember the one the step relies on. Otherwise the terms would show up mid-submit.
+    const [reliedOnDomain, setReliedOnDomain] = useState<string>();
+    const [rejectedDomain, setRejectedDomain] = useState<string>();
     const [hasDomainSubmitFailed, setHasDomainSubmitFailed] = useState(false);
     const hasSubmittedForDomainRef = useRef(false);
+    const domainToSubmit = domain ?? reliedOnDomain;
 
     // When an admin of the domain already accepted the terms, they aren't shown again. Offline, or when the server says
     // the domain didn't accept them, the admin accepts them here like anyone else.
     const isTermsAcceptedByDomain =
+        !!domainToSubmit &&
         !isOffline &&
         !isBlockedFromSpotnanaTravel &&
-        (hasReliedOnDomainAcceptance || (!!domain && !!travelProvisioning?.domainsWithAcceptedTerms?.includes(domain))) &&
+        domainToSubmit !== rejectedDomain &&
+        (domainToSubmit === reliedOnDomain || !!travelProvisioning?.domainsWithAcceptedTerms?.includes(domainToSubmit)) &&
         travelProvisioning?.error !== CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN;
     const canSubmitForDomain = isTermsAcceptedByDomain && !isLoadingTermsStatus && !firstIncompletePrerequisitePageName;
+
+    if (canSubmitForDomain && domainToSubmit !== reliedOnDomain) {
+        setReliedOnDomain(domainToSubmit);
+    }
 
     const createTravelEnablementIssue = () => {
         if (!conciergeReportID) {
@@ -120,12 +128,14 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
             resetToPage?.(firstIncompletePrerequisitePageName);
             return;
         }
-        acceptSpotnanaTerms(domain, policyID, travelProvisioning?.taxID, isTermsAcceptedByDomain)
+        acceptSpotnanaTerms(domainToSubmit, policyID, travelProvisioning?.taxID, isTermsAcceptedByDomain)
             .then((response) => {
                 // Extract the error code from onyxData - the backend sets errors in TRAVEL_PROVISIONING via onyxData
                 const travelProvisioningData = response?.onyxData?.find((data) => data.key === ONYXKEYS.TRAVEL_PROVISIONING);
                 const errorCode = getProvisioningErrorCode(travelProvisioningData?.value);
-                setHasReliedOnDomainAcceptance(isTermsAcceptedByDomain && errorCode !== CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN);
+                if (errorCode === CONST.TRAVEL.PROVISIONING.ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN) {
+                    setRejectedDomain(domainToSubmit);
+                }
 
                 // Handle permission denied error
                 if (errorCode === CONST.TRAVEL.PROVISIONING.ERROR_PERMISSION_DENIED && domain) {
@@ -221,6 +231,7 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
                             <CheckboxWithLabel
                                 style={styles.mt6}
                                 accessibilityLabel={translate('travel.termsAndConditions.label')}
+                                value={hasAcceptedTravelTerms}
                                 onInputChange={() => setHasAcceptedTravelTerms((prev) => !prev)}
                                 label={translate('travel.termsAndConditions.label')}
                             />

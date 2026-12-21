@@ -129,6 +129,10 @@ function EnableTravelContent({policy, policyID, account, privatePersonalDetails,
 
     useEffect(() => {
         if (!isFlowEntryMount && persistedEnabledSteps) {
+            // A refresh drops the request but keeps the saved loading flag, so load the status again
+            if (travelProvisioning?.isLoadingTermsStatus) {
+                getTravelTermsStatus(policyID);
+            }
             return;
         }
         setTravelProvisioningEnabledSteps(enabledStepNames);
