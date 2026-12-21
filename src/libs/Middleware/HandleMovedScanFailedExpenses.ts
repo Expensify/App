@@ -6,9 +6,12 @@ import reconcileMovedScanFailedReport, {getMovedScanFailedTransactionIDs} from '
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report} from '@src/types/onyx';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
-import type {OnyxKey} from 'react-native-onyx';
+import type {OnyxCollection, OnyxKey} from 'react-native-onyx';
+
+import Onyx from 'react-native-onyx';
 
 /** The shape of a response update this middleware reads, kept loose so it accepts the updates of any command. */
 type ResponseUpdate = {
@@ -26,6 +29,15 @@ type RealReport = {
     reportID: string;
     actionIDByTransactionID: Map<string, string>;
 };
+
+let allReports: OnyxCollection<Report>;
+// Use connectWithoutView since middleware runs outside React, and the reconciliation reads the reports as they are when the payment response arrives
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.REPORT,
+    callback: (value) => {
+        allReports = value;
+    },
+});
 
 function getString(value: unknown): string | undefined {
     return typeof value === 'string' ? value : undefined;
@@ -176,7 +188,7 @@ const handleMovedScanFailedExpenses: Middleware = (requestResponse, request) =>
             return response;
         }
 
-        const updates = reconcileMovedScanFailedReport(context.optimisticReportID, realReport.reportID, realReport.actionIDByTransactionID, (key, field) =>
+        const updates = reconcileMovedScanFailedReport(context.optimisticReportID, realReport.reportID, realReport.actionIDByTransactionID, allReports, (key, field) =>
             hasResponseValueFor(onyxData, key, field),
         );
         if (!updates.length) {

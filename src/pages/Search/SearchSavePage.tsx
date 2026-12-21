@@ -16,6 +16,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useActiveSavedSearch from '@hooks/useActiveSavedSearch';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -23,9 +24,10 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {saveSearch} from '@libs/actions/Search';
+import {saveSearch, saveSearchFilters} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {getSearchQueryError, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
@@ -33,7 +35,7 @@ import {
     getFiltersFormWithTripRoomStatuses,
     getFooterCountItems,
     getFooterTotalItems,
-    getSearchColumnTranslationKey,
+    getSearchColumnLabel,
     mapFiltersFormToLabelValueList,
 } from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
@@ -41,6 +43,7 @@ import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/SearchSaveForm';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
@@ -132,6 +135,7 @@ function getAppliedDisplays(
     queryJSON: SearchQueryJSON | undefined,
     translate: LocalizedTranslate,
     shouldReturnTripRooms: boolean,
+    reportFieldColumnNames: ReportFieldColumnNames | undefined,
 ) {
     const appliedDisplays = [];
     const groupBy = getValidGroupBy(searchAdvancedFiltersForm.groupBy);
@@ -168,7 +172,10 @@ function getAppliedDisplays(
     }
 
     if (queryJSON?.sortBy) {
-        appliedDisplays.push({label: translate('search.display.sortBy'), value: translate(getSearchColumnTranslationKey(queryJSON.sortBy, queryJSON.type, shouldReturnTripRooms))});
+        appliedDisplays.push({
+            label: translate('search.display.sortBy'),
+            value: getSearchColumnLabel(queryJSON.sortBy, translate, reportFieldColumnNames, queryJSON.type, shouldReturnTripRooms),
+        });
     }
 
     if (queryJSON?.sortOrder) {
@@ -182,7 +189,7 @@ function getAppliedDisplays(
 
         const isDefaultState = columns.length === defaultCustomColumns.length && columns.every((col, index) => col === defaultCustomColumns.at(index));
         if (!isDefaultState) {
-            appliedDisplays.push({label: translate('search.columns'), value: columns.map((column) => translate(getSearchColumnTranslationKey(column, queryType))).join(', ')});
+            appliedDisplays.push({label: translate('search.columns'), value: columns.map((column) => getSearchColumnLabel(column, translate, reportFieldColumnNames, queryType)).join(', ')});
         }
     }
 
@@ -194,12 +201,14 @@ function SearchSavePage() {
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
-    const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
+    const activeSavedSearch = useActiveSavedSearch();
     const {currentSearchResults} = useSearchResultsContext();
-    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search) : undefined;
-    const canSave = !!currentSearchQueryJSON && !queryError;
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
+    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms) : undefined;
+    const canSave = !!currentSearchQueryJSON && !queryError;
 
     const onSaveSearch = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SEARCH_SAVE_FORM>) => {
         if (!currentSearchQueryJSON) {
@@ -213,6 +222,11 @@ function SearchSavePage() {
 
         const id = rand64();
         saveSearch({id, queryJSON: currentSearchQueryJSON, newName: values[INPUT_IDS.NAME].trim()});
+        // When the new search branches off an edited saved search, the edits now belong to the new one, so the
+        // original goes back to its own query. Otherwise reopening it would restore the edits as its last query.
+        if (currentSearchKey && activeSavedSearch?.query) {
+            saveSearchFilters(currentSearchKey, activeSavedSearch.query);
+        }
         // The query doesn't change, only the search key it now belongs to, so the param is set on the search
         // screen once this RHP is gone and it's the focused route again.
         Navigation.dismissModal({afterTransition: () => Navigation.setParams({searchKey: savedSearchIDToSearchKey(id)})});
@@ -230,7 +244,7 @@ function SearchSavePage() {
         localeCompare,
         convertToDisplayStringWithoutCurrency,
     );
-    const appliedDisplays = getAppliedDisplays(searchAdvancedFiltersForm, currentSearchQueryJSON, translate, shouldReturnTripRooms);
+    const appliedDisplays = getAppliedDisplays(searchAdvancedFiltersForm, currentSearchQueryJSON, translate, shouldReturnTripRooms, reportFieldColumnNames);
 
     const {inputCallbackRef} = useAutoFocusInput();
 

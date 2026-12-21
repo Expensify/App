@@ -10,7 +10,7 @@ on:
       - '**.tsx'
       - '**.mjs'
       - '**.cjs'
-      - 'knip.json'
+      - 'knip.config.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'patches/**'
@@ -30,10 +30,10 @@ jobs:
       BASE_REF: ${{ github.base_ref || 'main' }}
     steps:
       - name: Checkout PR
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           WORKSPACES: '["server/victory-chart-renderer", "web/cloudflare-worker"]'
 

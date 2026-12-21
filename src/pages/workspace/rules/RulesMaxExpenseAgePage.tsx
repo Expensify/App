@@ -27,7 +27,10 @@ import INPUT_IDS from '@src/types/form/RulesMaxExpenseAgeForm';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-type RulesMaxExpenseAgePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MAX_EXPENSE_AGE>;
+type RulesMaxExpenseAgePageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_MAX_EXPENSE_AGE | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_MAX_EXPENSE_AGE
+>;
 
 function RulesMaxExpenseAgePage({
     route: {

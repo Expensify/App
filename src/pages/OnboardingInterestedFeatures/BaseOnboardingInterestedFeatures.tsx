@@ -18,6 +18,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
+    setOnboardingAccountingDraft,
     setOnboardingAccountingEnabled,
     setOnboardingAdminsChatReportID,
     setOnboardingInterestedFeaturesMap,
@@ -175,12 +176,12 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
         setOnboardingInterestedFeaturesMap(featuresMap);
 
         if (isAccountingEnabled) {
-            setOnboardingUserReportedIntegration(null);
             Navigation.navigate(ROUTES.ONBOARDING_ACCOUNTING.getRoute());
             return;
         }
 
         setOnboardingUserReportedIntegration(null);
+        setOnboardingAccountingDraft(null);
         await completeOnboardingFlow({featuresMap});
     };
 
@@ -290,7 +291,8 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
                 </Text>
             </View>
 
-            <ScrollView style={[onboardingIsMediumOrLargerScreenWidth ? styles.mh8 : styles.mh5]}>{sections.map(renderSection)}</ScrollView>
+            {/* Padding rather than margin, so the scroll view reaches the screen edge and keeps its indicator there, clear of the back button in a foldable iPhone's vertical bar */}
+            <ScrollView style={[onboardingIsMediumOrLargerScreenWidth ? styles.ph8 : styles.ph5]}>{sections.map(renderSection)}</ScrollView>
 
             <FixedFooter style={[styles.pt3, styles.ph5]}>
                 <Button
