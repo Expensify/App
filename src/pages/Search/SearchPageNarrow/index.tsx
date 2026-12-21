@@ -69,6 +69,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {ScrollAwayHeaderContainerHandle} from './ScrollAwayHeaderContainer/types';
 
 import ScrollAwayHeaderContainer from './ScrollAwayHeaderContainer';
+import SearchHeaderReveal from './SearchHeaderReveal';
 import {SearchActionsBarSwitch, SearchFiltersBarSwitch, SearchPageInputSwitch, SearchTypeMenuSwitch} from './Switches';
 
 const TOO_CLOSE_TO_BOTTOM_DISTANCE = 10;
@@ -158,12 +159,6 @@ function SearchPageNarrow({
     };
 
     useAndroidBackButtonHandler(handleBackButtonPress);
-
-    // The page stays mounted while it swaps one search for another, and the incoming list opens at its top without a
-    // scroll event, so the header is brought back here.
-    useEffect(() => {
-        topBarOffset.set(withTiming(StyleUtils.searchHeaderDefaultOffset, {duration: ANIMATION_DURATION_IN_MS}));
-    }, [contentQueryJSON?.hash, topBarOffset, StyleUtils.searchHeaderDefaultOffset]);
 
     const topBarAnimatedStyle = useAnimatedStyle(() => ({
         top: topBarOffset.get(),
@@ -437,6 +432,10 @@ function SearchPageNarrow({
                                             hash={contentQueryJSON.hash}
                                             shouldWaitForResults={isInteractive && !shouldShowStaticLoadingSkeleton}
                                         >
+                                            <SearchHeaderReveal
+                                                topBarOffset={topBarOffset}
+                                                animationDuration={ANIMATION_DURATION_IN_MS}
+                                            />
                                             {isInteractive &&
                                                 (shouldShowStaticLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
@@ -484,6 +483,10 @@ function SearchPageNarrow({
                                                 entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
                                                 style={StyleSheet.absoluteFill}
                                             >
+                                                <SearchHeaderReveal
+                                                    topBarOffset={topBarOffset}
+                                                    animationDuration={ANIMATION_DURATION_IN_MS}
+                                                />
                                                 {shouldShowLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
                                                 ) : (
