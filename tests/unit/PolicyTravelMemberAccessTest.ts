@@ -19,6 +19,7 @@ const WORKSPACE_MEMBERS: Array<[string, PolicyEmployee['role']]> = [
     ['owner@example.com', CONST.POLICY.ROLE.ADMIN],
     ['admin@example.com', CONST.POLICY.ROLE.ADMIN],
     ['admin2@example.com', CONST.POLICY.ROLE.ADMIN],
+    ['integrationadmin@example.com', CONST.POLICY.ROLE.INTEGRATION_ADMIN],
     ['traveladmin@example.com', CONST.POLICY.ROLE.TRAVEL_ADMIN],
     ['traveladmin2@example.com', CONST.POLICY.ROLE.TRAVEL_ADMIN],
     ['peopleadmin@example.com', CONST.POLICY.ROLE.PEOPLE_ADMIN],
@@ -135,6 +136,9 @@ describe('Policy travel member access', () => {
             [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'member@example.com', true],
             [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'traveladmin2@example.com', true],
             [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'admin@example.com', false],
+            [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'integrationadmin@example.com', false],
+            [CONST.POLICY.ROLE.ADMIN, 'integrationadmin@example.com', true],
+            [CONST.POLICY.ROLE.INTEGRATION_ADMIN, 'member@example.com', false],
             [CONST.POLICY.ROLE.TRAVEL_ADMIN, 'owner@example.com', false],
             [CONST.POLICY.ROLE.PEOPLE_ADMIN, 'member@example.com', false],
             [CONST.POLICY.ROLE.USER, 'member2@example.com', false],
@@ -143,7 +147,7 @@ describe('Policy travel member access', () => {
             const policy = buildTravelWorkspace(currentUserRole);
 
             // When we check whether they can change the target's travel access
-            // Then members who manage travel can, except that only full admins can change it for the owner and workspace admins, like Auth
+            // Then members who manage travel can, except that only full admins can change it for the owner and members who can assign elevated roles, like Auth
             expect(canChangeMemberTravelAccess(policy, policy.employeeList?.[targetLogin], true)).toBe(expected);
         });
 

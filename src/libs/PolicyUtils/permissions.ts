@@ -361,6 +361,13 @@ function canRolePay(role: string | undefined): boolean {
 }
 
 /**
+ * Whether the given role can assign elevated roles, such as workspace admins and integration admins.
+ */
+function canRoleAssignElevatedRoles(role: string | undefined): boolean {
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.ASSIGN_ELEVATED_ROLES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
+/**
  * Whether the given role can manage workspace accounting connections and act as preferred exporter.
  */
 function canRoleWriteAccounting(role: string | undefined): boolean {
@@ -509,6 +516,7 @@ export {
     getPolicyRole,
     getHighestPolicyRole,
     canRolePay,
+    canRoleAssignElevatedRoles,
     canRoleWriteAccounting,
     canReimburserChangeRole,
     canRoleCreateExpenses,
