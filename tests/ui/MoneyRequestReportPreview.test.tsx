@@ -404,6 +404,26 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.queryByText(TestHelper.translateLocal('common.total'))).not.toBeOnTheScreen();
     });
 
+    it('reads the report total in the card name when the preview has a single transaction', async () => {
+        // Given: A report preview with a single expense, which shows no total of its own
+        setReportPreviewData({transactions: [mockTransaction]});
+
+        // When: The card renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, mockTransaction);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The card name still ends with the total, because screen readers read the card as one element and don't reach the expense inside it
+        const {totalDisplaySpend} = ReportUtils.getMoneyRequestSpendBreakdown(mockIOUReport);
+        const totalText = `${TestHelper.translateLocal('common.total')} ${TestHelper.convertToDisplayString(totalDisplaySpend, mockIOUReport.currency)}`;
+        expect(screen.getByLabelText(totalText, {exact: false})).toBe(screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')));
+    });
+
     it('renders RBR for every transaction with violations', async () => {
         renderPage({});
         await waitForBatchedUpdatesWithAct();
@@ -512,6 +532,23 @@ describe('MoneyRequestReportPreview', () => {
         });
 
         expect(screen.getByText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'))).toBeOnTheScreen();
+    });
+
+    it('reads the empty state in the card name when the report has no expenses', async () => {
+        // Given: A report preview with no expenses
+        setReportPreviewData({transactions: []});
+
+        // When: The card renders its empty placeholder
+        renderPage({});
+        await act(async () => {
+            await setHasOnceLoadedReportActions(true);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then: The card name says there are no expenses, so it isn't read as only the report name
+        expect(screen.getByLabelText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'), {exact: false})).toBe(
+            screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')),
+        );
     });
 
     it('renders the access placeholder immediately without waiting for width', async () => {

@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MoneyRequestReportTransactionItem from '@components/MoneyRequestReportView/MoneyRequestReportTransactionItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -22,7 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
-import {translateLocal} from '../utils/TestHelper';
+import {convertToDisplayString, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@react-navigation/native');
@@ -116,7 +117,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await waitForBatchedUpdatesWithAct();
 
         render(
-            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
                 <ScreenWrapper testID="test">
                     <PortalProvider>
                         <MoneyRequestReportTransactionItem
@@ -170,7 +171,8 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await renderTransactionItem(buildTransaction({modifiedMerchant: '', created: '2024-01-15', category: 'Food'}));
 
         // Then: The row is named after the merchant followed by the other values it shows, and "View details" says what pressing it does
-        expect(screen.getByLabelText(/^Test Merchant, Jan 15, 2024, Food, /)).toBe(screen.getByHintText('View details'));
+        const amount = convertToDisplayString(-1000, CONST.CURRENCY.USD);
+        expect(screen.getByLabelText(`Test Merchant, ${amount}, Jan 15, 2024, Food, `, {exact: false})).toBe(screen.getByHintText('View details'));
     });
 
     it('names a row without a merchant or description after the values it shows, not only "View details"', async () => {
@@ -180,8 +182,9 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
             buildTransaction({merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, modifiedMerchant: '', comment: {comment: ''}, created: '2024-01-15', category: 'Food'}),
         );
 
-        // Then: The row is named after its date and category, so it can still be told apart, and "View details" stays the hint
-        expect(screen.getByLabelText(/^Jan 15, 2024, Food, /)).toBe(screen.getByHintText('View details'));
+        // Then: The row is named after its amount, date and category, so it can still be told apart, and "View details" stays the hint
+        const amount = convertToDisplayString(-1000, CONST.CURRENCY.USD);
+        expect(screen.getByLabelText(`${amount}, Jan 15, 2024, Food, `, {exact: false})).toBe(screen.getByHintText('View details'));
     });
 
     it('should show an edit error once, not again inside the row', async () => {

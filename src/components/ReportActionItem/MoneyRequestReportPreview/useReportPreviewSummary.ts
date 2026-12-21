@@ -14,7 +14,7 @@ function useReportPreviewSummary() {
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {iouReportID, iouReport, action, transactions} = useReportPreviewData();
-    const {shouldShowSkeleton, showStatusAndSkeleton, shouldShowEmptyPlaceholder, shouldShowAccessPlaceHolder} = useReportPreviewUIState();
+    const {shouldShowSkeleton, showStatusAndSkeleton, shouldShowEmptyPlaceholder, shouldShowAccessPlaceHolder, shouldShowPreviewLoading, isScanning} = useReportPreviewUIState();
 
     const derivedReportName = useReportName(iouReportID);
     const reportName = derivedReportName ?? iouReport?.reportName ?? '';
@@ -38,8 +38,13 @@ function useReportPreviewSummary() {
     const shouldShowStatusSkeleton = showStatusAndSkeleton && shouldShowSkeleton;
     const shouldShowStatusRow = !shouldShowStatusSkeleton && (!shouldShowEmptyPlaceholder || shouldShowAccessPlaceHolder) && (shouldShowReportStatus || shouldShowExpenseCount);
 
+    const shouldShowEmptyState = shouldShowEmptyPlaceholder && !shouldShowPreviewLoading && !shouldShowAccessPlaceHolder;
+
     const shouldShowTotal = transactions.length > 1 && !shouldShowAccessPlaceHolder;
-    const totalAmount = shouldShowTotal ? convertToDisplayString(getMoneyRequestSpendBreakdown(iouReport).totalDisplaySpend, iouReport?.currency) : '';
+    // A single expense shows its amount in its own preview instead of a total, but VoiceOver reads the card as one element and never
+    // reaches that preview, so the card reads the total itself. A scanning receipt has no amount yet, so there is nothing to read.
+    const shouldReadTotal = shouldShowTotal || (transactions.length === 1 && !shouldShowAccessPlaceHolder && !isScanning);
+    const totalAmount = shouldReadTotal ? convertToDisplayString(getMoneyRequestSpendBreakdown(iouReport).totalDisplaySpend, iouReport?.currency) : '';
 
     return {
         formattedReportName,
@@ -51,7 +56,9 @@ function useReportPreviewSummary() {
         shouldShowStatusRow,
         shouldShowReportStatus,
         shouldShowExpenseCount,
+        shouldShowEmptyState,
         shouldShowTotal,
+        shouldReadTotal,
         totalAmount,
     };
 }

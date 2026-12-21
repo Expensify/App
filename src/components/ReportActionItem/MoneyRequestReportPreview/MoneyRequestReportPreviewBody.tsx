@@ -89,8 +89,9 @@ function MoneyRequestReportPreviewBody({
         summary.formattedReportName,
         summary.shouldShowStatusRow && summary.shouldShowReportStatus && summary.reportStatus,
         summary.shouldShowStatusRow && summary.shouldShowExpenseCount && summary.expenseCount,
+        summary.shouldShowEmptyState && translate('search.moneyRequestReport.emptyStateTitle'),
         isRejectedReport && translate('iou.rejectReport.rejectedReportMessage'),
-        summary.shouldShowTotal && `${translate('common.total')} ${summary.totalAmount}`,
+        summary.shouldReadTotal && `${translate('common.total')} ${summary.totalAmount}`,
     ]
         .filter(Boolean)
         .join(', ');
