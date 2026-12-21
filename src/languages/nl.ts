@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
     },
     common: {
+        dateSegments: {year: 'Jaar', month: 'Maand', day: 'Dag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -170,6 +171,7 @@ const translations: TranslationDeepObject<typeof en> = {
         delete: 'Verwijderen',
         archived: 'gearchiveerd',
         contacts: 'Contacten',
+        external: 'Extern',
         recents: 'Recent',
         close: 'Sluiten',
         comment: 'Opmerking',
@@ -471,8 +473,7 @@ const translations: TranslationDeepObject<typeof en> = {
             `Als je deze workspace verlaat, word je als voorkeurs-exporteur vervangen door ${workspaceOwner}, de eigenaar van de workspace.`,
         leaveWorkspaceConfirmationTechContact: (workspaceOwner: string) =>
             `Als je deze workspace verlaat, word je als technisch contactpersoon vervangen door ${workspaceOwner}, de eigenaar van de workspace.`,
-        leaveWorkspaceReimburser:
-            'Je kunt deze workspace niet verlaten als terugbetaler. Stel een nieuwe terugbetaler in via Workspaces > Betalingen doen of volgen en probeer het dan opnieuw.',
+        leaveWorkspaceReimburser: 'Je kunt deze werkruimte niet verlaten als betaler. Stel een nieuwe betaler in onder Workflows > Payments en probeer het daarna opnieuw.',
         reimbursable: 'Vergoedbaar',
         nonReimbursable: 'Niet-vergoedbaar',
         editYourProfile: 'Bewerk je profiel',
@@ -580,6 +581,15 @@ const translations: TranslationDeepObject<typeof en> = {
         exportsTo: 'Exporteert naar',
         shareReport: 'Rapport delen',
         reportShared: 'Rapport gedeeld',
+        archive: 'Archiveren',
+        leaveWorkspacesConfirmation: 'Als je deze werkruimtes verlaat:',
+        leaveWorkspacesConsequenceMember: 'Je kunt geen onkosten bij hen indienen',
+        leaveWorkspacesConsequenceAuditor: 'Je kunt hun rapporten en instellingen niet bekijken',
+        leaveWorkspacesConsequenceAdmin: 'Je kunt hun instellingen niet beheren',
+        leaveWorkspacesConsequenceApprover: 'De eigenaar van de workspace zal je vervangen in de goedkeuringsworkflow',
+        leaveWorkspacesConsequenceExporter: 'De eigenaar van de workspace zal jou vervangen als de voorkeurs-exporteur',
+        leaveWorkspacesConsequenceTechContact: 'De eigenaar van de workspace vervangt je als technisch contactpersoon',
+        leaveWorkspacesFailed: 'Je kunt geen werkruimtes verlaten die je zelf bezit of waarvoor jij als betaler bent ingesteld. Controleer deze en probeer het opnieuw.',
         dayCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
             one: (count: number) => `${formattedCount ?? count} dag`,
             other: (count: number) => `${formattedCount ?? count} dagen`,
@@ -601,6 +611,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
         nextReport: 'Volgend rapport',
+        showCalendar: (fieldName: string) => `Toon kalender voor ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -1449,6 +1460,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Kies indieners om uit te sluiten. Totalen op andere grafieken veranderen niet.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Kies goedkeurders om uit te sluiten. Totalen op andere grafieken veranderen niet.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Kies betalers om uit te sluiten. Totalen op andere grafieken veranderen niet.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Kies overtredingstypen om uit te sluiten. Totalen op andere grafieken veranderen niet.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 gebruiker uitgesloten', other: `${count} gebruikers uitgesloten`}),
@@ -1458,6 +1470,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 indiener uitgesloten', other: `${count} indieners uitgesloten`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 fiatteur uitgesloten', other: `${count} fiatteurs uitgesloten`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 betaler uitgesloten', other: `${count} betalers uitgesloten`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: '1 overtredingstype uitgesloten', other: `${count} overtredingstypen uitgesloten`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Alle gebruikers zijn uitgesloten',
@@ -1467,6 +1480,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Alle indieners zijn uitgesloten',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Alle fiatteurs zijn uitgesloten',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Alle betalers zijn uitgesloten',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Alle overtredingstypen zijn uitgesloten',
             },
             removeAnExclusion: 'Verwijder een uitsluiting om ze hier te zien.',
             editExclusions: 'Uitsluitingen bewerken',
@@ -1498,6 +1512,9 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Aanmaken',
             lessThanHours: (formattedHours: string) => `<${formattedHours} uur`,
         },
+        copyChartImage: 'Kopiëren als afbeelding',
+        copyChartImageError: 'De afbeelding kon niet worden gekopieerd. Probeer het opnieuw.',
+        chartImageCopied: 'Afbeelding gekopieerd',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -1653,6 +1670,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Bonverbeteringen ingeschakeld',
         processingReceipt: 'Bon verwerken...',
         receiptCaptured: 'Bon vastgelegd',
+        autoCaptureHoldStill: 'Stilhouden, bon wordt vastgelegd',
         shutter: 'Foto maken',
         gallery: 'Galerij',
         deleteReceipt: 'Bon verwijderen',
@@ -2152,7 +2170,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `We konden deze betaling niet instellen. Onze betalingspartner kan op dit moment geen geld overmaken naar een bankrekening in ${currency}, en we zijn op de hoogte gesteld. Als je nu wilt betalen, betaal dan op een andere manier en markeer het rapport als betaald.`,
             downloadReceipt: 'Bon downloaden',
-            paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
+            paymentServicesProvidedByWise: 'Betalingsdiensten worden geleverd door Wise',
             companyPaid: 'Door bedrijf betaald',
             vet: 'VET (effectieve koers)',
             floatingRateNote: ({currency}: {currency: string}) => `De wisselkoers voor ${currency} is niet gegarandeerd, dus het bedrag dat de medewerker ontvangt is een schatting.`,
@@ -3296,7 +3314,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Laten we controleren of alles klopt',
             representative: {
                 title: 'We hebben wat gegevens van je nodig',
-                description: 'We zijn verplicht deze informatie te verzamelen om betalingen te verwerken.',
+                description: 'We verzamelen deze informatie zodat onze betalingsprovider je internationale betalingen kan verwerken.',
                 legalFirstName: 'Wettelijke voornaam',
                 legalLastName: 'Wettelijke achternaam',
                 ssn: 'Amerikaans Social Security Number (SSN) of ITIN',
@@ -3556,13 +3574,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Voorwaarden accepteren',
-                subtitle: 'Accepteer de onderstaande voorwaarden.',
+                subtitle: 'Om je wereldwijde terugbetalingen te verwerken, werkt Expensify samen met Wise. Accepteer hieronder alsjeblieft de voorwaarden.',
                 certify: 'Ik verklaar dat de door mij verstrekte informatie waar en juist is.',
                 expensifyTerms: `Ik ga akkoord met de <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">algemene voorwaarden</a> en het <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">privacybeleid</a> van Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Ik ga akkoord met de algemene voorwaarden en het privacybeleid van Expensify.',
-                wiseTerms: `Door op Bevestigen te klikken, accepteer ik de <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a> van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a> van Wise, en accepteer ik het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
+                wiseTerms: `<strong>Door op Bevestigen te klikken</strong>, machtig ik Wise om mijn overboekingen te verwerken en ga ik akkoord met Wise’ <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a>, stem ik in met het ontvangen van elektronische documenten zoals beschreven in Wise’ <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a>, en met het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Door op Bevestigen te klikken, accepteer ik de Gebruiksvoorwaarden van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise, en accepteer ik het Privacybeleid.',
+                    'Door op Bevestigen te klikken, machtig ik Wise om mijn overboekingen te verwerken en ga ik akkoord met de Gebruiksvoorwaarden van Wise, stem ik in met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise en het Privacybeleid.',
                 error: 'Accepteer alle voorwaarden om door te gaan.',
             },
             moreInfoNeeded: {
@@ -3578,6 +3596,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
+            kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},
             directDebitRequired: {
                 headerTitle: 'Automatische incasso autoriseren',
                 title: 'Automatische incasso autoriseren',
@@ -5799,7 +5818,6 @@ ${amount} voor ${merchant} - ${date}`,
             categories: 'Categorieën',
             vendors: 'Leveranciers',
             noVendorsFound: 'Geen leveranciers gevonden',
-            noVendorsFoundDescription: 'Voeg leveranciers toe in je boekhoudsoftware en synchroniseer de verbinding opnieuw.',
             tags: 'Tags',
             customField1: 'Aangepast veld 1',
             customField2: 'Aangepast veld 2',
@@ -5837,7 +5855,7 @@ ${amount} voor ${merchant} - ${date}`,
             archive: 'Werkruimte archiveren',
             archiveConfirmation: 'Weet je zeker dat je deze werkruimte wilt archiveren?',
             archiveWithThirdPartyCardsConfirmation:
-                'Weet je zeker dat je deze werkruimte wilt archiveren? Hiermee worden alle creditcards van gebruikers losgekoppeld en worden alle niet-ingediende kaartuitgaven permanent verwijderd.',
+                'Weet je zeker dat je deze workspace wilt archiveren? Dit verwijdert alle creditcards bij leden en verwijdert definitief alle niet-ingediende kaartuitgaven.',
             archiveWithExpensifyCardsConfirmation:
                 'Weet je zeker dat je deze werkruimte wilt archiveren? Hiermee worden alle Expensify Card-limieten op $0 gezet en worden nieuwe aankooppogingen automatisch geweigerd.',
             unarchive: 'Dearchiveren',
@@ -5915,6 +5933,8 @@ ${amount} voor ${merchant} - ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Kaartbeheer';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integratiebeheerder';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Beheer personen';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -5972,6 +5992,27 @@ ${amount} voor ${merchant} - ${date}`,
             roleSelectorDescription: `Wijs een rol toe om de werkruimte­rechten van een lid te beheren. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Werkruimterollen vergelijken</a>.`,
             roleSelectorFeedback: 'Zie je de rol die je nodig hebt niet?',
             roleSelectorFeedbackLink: 'Laat het ons weten',
+            archiveWorkspacesConfirmation: 'Weet je zeker dat je deze werkruimtes wilt archiveren?',
+            archiveWorkspacesConfirmationWithConsequences: 'Weet je zeker dat je deze werkruimtes wilt archiveren? Dit zal:',
+            archiveConsequenceExpensifyCardLimits: 'Stel alle Expensify Kaart-limieten in op $0',
+            archiveConsequenceDeclinePurchases: 'Nieuwe aankooppogingen automatisch weigeren',
+            archiveConsequenceUnassignCards: 'Alle kredietkaarten van leden loskoppelen',
+            archiveConsequenceDeleteCardExpenses: 'Niet-ingediende kaartuitgaven permanent verwijderen',
+            setAsDefaultShort: 'Instellen als standaard',
+            exportMembers: 'Leden exporteren',
+            archiveWorkspacesTitle: () => ({
+                one: '1 workspace archiveren?',
+                other: (count: number) => `${count} werkruimtes archiveren?`,
+            }),
+            leaveWorkspacesTitle: () => ({
+                one: '1 workspace verlaten?',
+                other: (count: number) => `${count} werkruimtes verlaten?`,
+            }),
+            leftWorkspacesTitle: (count: number, total: number) => `${count} van de ${total} werkruimtes verlaten`,
+            archivedWorkspacesTitle: (count: number, total: number) => `${count} van de ${total} werkruimtes gearchiveerd`,
+            archiveWorkspacesFailed: 'Je kunt geen werkruimtes archiveren die je niet bezit of die al gearchiveerd zijn. Controleer dit en probeer het opnieuw.',
+            exportedMembersWorkspacesTitle: (count: number, total: number) => `Geëxporteerde leden van ${count} van de ${total} werkruimtes`,
+            exportMembersFailed: 'Je kunt geen leden exporteren van werkruimtes waarvan je de leden niet kunt beheren. Controleer deze en probeer het opnieuw.',
         },
         createdForClient: {
             title: 'Je hebt een werkruimte voor je klant aangemaakt!',
@@ -7507,6 +7548,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             assignCardFailedError: 'Toewijzing van kaart mislukt.',
             unassignCardFailedError: 'Toewijzing van kaart ongedaan maken is mislukt.',
             cardAlreadyAssignedError: 'Deze kaart is al toegewezen aan een gebruiker in een andere werkruimte.',
+            linkFeedFailedError: 'We konden deze kaartfeed niet koppelen aan je werkruimte. Probeer het opnieuw.',
             importTransactions: {
                 title: 'Transacties uit bestand importeren',
                 description: 'Pas de instellingen voor je bestand aan die tijdens het importeren worden toegepast.',
@@ -8397,6 +8439,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             cardAdmins: 'Kaartbeheerders',
             peopleAdmins: 'People-beheerders',
             paymentsAdmins: 'Betalingsbeheerders',
+            integrationAdmins: 'Integratiebeheerders',
             members: 'Leden',
             workArrangement: 'Werkregeling',
             officeBased: 'Op kantoor',
@@ -8416,6 +8459,16 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 other: `${count} categorieën`,
             }),
             categoryVisibilityRequiredModal: {title: 'Leden moeten ten minste één categorie hebben', description: 'Selecteer minstens één categorie die dit lid kan gebruiken.'},
+            tagVisibility: (tagListName: string) => `Zichtbaarheid van ${tagListName}`,
+            allTags: 'Alle tags',
+            tagsCount: ({count}: {count: number}) => ({
+                one: '1 tag',
+                other: `${count} tags`,
+            }),
+            tagVisibilityRequiredModal: {
+                title: 'Leden moeten ten minste één tag hebben',
+                description: (tagListName: string) => `Selecteer minstens één ${tagListName}-tag die dit lid kan gebruiken.`,
+            },
             changeOfficeLocation: 'Locatie kantoor wijzigen',
             changeWorkArrangement: 'Werkregeling wijzigen',
             editCategoryVisibility: 'Categoriezichtbaarheid bewerken',
@@ -8425,13 +8478,6 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             newRolesBanner: {
                 title: 'Nieuwe rollen beschikbaar',
                 subtitle: '<label-text>Geef leden precies de toegang die ze nodig hebben met de nieuwe rollen <strong>Alleen goedkeuren</strong> en <strong>Gast</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Lidgegevens',
-                workflow: 'Workflow',
-                expenseDetails: 'Declaratiegegevens',
-                addAName: 'Voeg een naam toe',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Eindigend op ${lastFour}`,
             },
         },
         card: {
@@ -8562,6 +8608,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Er is een fout opgetreden met een verbinding die is ingesteld in Expensify Classic. [Ga naar Expensify Classic om dit probleem op te lossen.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Ga naar Expensify Classic om je instellingen te beheren.',
+            errorODIntegrationNonAdmin:
+                'Er is een fout opgetreden bij een verbinding die is ingesteld in Expensify Classic. Neem contact op met een werkruimtebeheerder om dit probleem op te lossen.',
+            goToODToSettingsNonAdmin: 'Deze verbinding wordt beheerd in Expensify Classic. Neem contact op met een werkruimtebeheerder om de instellingen te beheren.',
             integrationWaitlist: {
                 comingSoon: 'Binnenkort beschikbaar',
                 joinWaitlist: 'Aanmelden voor wachtlijst',
@@ -10201,7 +10250,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 describeRulePlaceholder: 'Blokkeer alle uitgaven boven $2.000',
                 selectTemplateOrDescribe: 'Selecteer een sjabloon of beschrijf een regel om door te gaan',
                 describe: 'Beschrijven',
-                describeRule: 'Beschrijf je regel in gewone taal en Concierge maakt de regel voor je',
+                describeRule: 'Beschrijf je regel en laat Concierge de regel voor je bouwen',
                 describeRuleInputLabel: 'Beschrijf de regel',
                 promptErrors: {
                     unsupported: 'Die regel wordt nog niet ondersteund — we werken eraan. Probeer voorlopig een andere regel.',
@@ -10952,6 +11001,43 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
             enableNewAccountsDescription: 'Nieuwe COUNT-rekeningen zijn beschikbaar als categorieën.',
             tagGroupsImport: 'COUNT-taggroepen die je inschakelt, worden als tags geïmporteerd',
+            exportDescription: 'Configureer hoe Expensify-gegevens worden geëxporteerd naar COUNT.',
+            exportReimbursable: {
+                label: 'Exporteer declareerbare uitgaven als',
+                value: 'Facturen van leveranciers',
+            },
+            exportDate: {
+                label: 'Datum leveranciersfactuur',
+                description: 'Gebruik deze datum bij het exporteren van rapporten naar COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Datum van laatste uitgave',
+                        description: 'Datum van de meest recente uitgave in het rapport.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Exportdatum',
+                        description: 'Datum waarop het rapport naar COUNT is geëxporteerd.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Inzenddatum',
+                        description: 'Datum waarop het rapport is ingediend voor goedkeuring.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Standaardleverancier voor alle bedrijfskaarten',
+                description: 'Kies een standaard COUNT-leverancier voor uitgaven die niet automatisch worden gematcht.',
+            },
+            companyCardAccount: {
+                label: 'Zakelijke kaartrekening',
+                description: 'Kies waar je transacties van de bedrijfskaart naartoe wilt exporteren.',
+            },
+            noVendorsFound: 'Geen leveranciers gevonden',
+            noVendorsFoundDescription: 'Voeg leveranciers toe in COUNT en synchroniseer de verbinding opnieuw',
+            noAccountsFound: 'Geen accounts gevonden',
+            noAccountsFoundDescription: 'Voeg bank- of creditcardrekeningen toe in COUNT en synchroniseer de verbinding opnieuw',
+            cardFeedsWithBankFeed:
+                'Schakel de kaartfeeds van bedrijfskaarten in die al een bankfeed in COUNT hebben. Hun uitgaven worden geëxporteerd als onkostenbonnen en de rest als transacties.',
         },
     },
     getAssistancePage: {
@@ -11929,6 +12015,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         filters: {
             requiredWithViolationFilter: 'Vereist bij overtredingsfilter',
             notAvailableWithViolationFilter: 'Niet beschikbaar bij overtredingsfilter',
+            excludedViolations: 'Overtredingen uitsluiten',
             date: {
                 before: (date?: string) => `Voor ${date ?? ''}`,
                 after: (date?: string) => `Na ${date ?? ''}`,
@@ -11956,7 +12043,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             },
             describeSearch: {
                 title: 'Beschrijf je zoekopdracht',
-                description: 'Beschrijf in gewone taal welke uitgaven je wilt zien, dan passen wij automatisch de juiste filters toe.',
+                description: 'Beschrijf welke uitgaven je wilt zien, dan passen wij automatisch de juiste filters toe.',
                 inputLabel: 'Beschrijf je zoekopdracht',
                 buttonText: 'Toepassen',
             },
@@ -12240,6 +12327,18 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             updateExisting: 'Bestaande bijwerken',
         },
         chartValueUnavailable: 'Niet beschikbaar',
+        mergeReportsSuggestion: {
+            title: 'Deze rapporten in plaats daarvan samenvoegen?',
+            description: 'Je verplaatst nu alle onkosten uit dit rapport naar een ander rapport. Samenvoegen doet dat in één stap.',
+            findMergeReports: 'Ga de volgende keer naar Uitgeven > Rapporten, selecteer beide rapporten en kies Rapporten samenvoegen.',
+            deletesEmptyReport: 'Samenvoegen verwijdert ook het lege rapport.',
+            justMove: 'Gewoon verplaatsen',
+            mergeReports: 'Rapporten samenvoegen',
+            destinationUnavailableTitle: 'Rapport niet beschikbaar',
+            destinationUnavailableDescription: 'Het geselecteerde rapport is niet meer beschikbaar. Kies een ander rapport om je uitgaven te verplaatsen.',
+            mergeBlockedTitle: 'Rapporten konden niet worden samengevoegd',
+            mergeBlockedDescription: 'De rapporten of de geselecteerde uitgaven zijn gewijzigd. De rapporten kunnen daarom niet meer worden samengevoegd.',
+        },
     },
     genericErrorPage: {
         title: 'Oeps, er is iets misgegaan!',
