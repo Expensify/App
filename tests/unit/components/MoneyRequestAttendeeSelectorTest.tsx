@@ -1,6 +1,7 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import UserAvatar from '@components/Avatar/UserAvatar';
+import UserDetailsTooltip from '@components/UserDetailsTooltip';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
@@ -32,6 +33,7 @@ jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}))
 jest.mock('@libs/actions/Report', () => ({searchUserInServer: jest.fn()}));
 jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
 jest.mock('@components/Avatar/UserAvatar', () => jest.fn(() => null));
+jest.mock('@components/UserDetailsTooltip', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 
 const member: OptionData = {text: 'Jordan Kim', login: 'member@example.com', accountID: 123, keyForList: '123'};
 const guest = createNameOnlyAttendeeOption('Jordan Kim');
@@ -192,5 +194,34 @@ describe('MoneyRequestAttendeeSelector', () => {
         const config = mockSelector.mock.calls.at(-1)?.[0];
         expect(config?.initialSelected).toEqual(new Set([String(member.accountID), String(guest.accountID)]));
         expect(config?.initialExtraOptions).toEqual([{...guest, isSelected: true}]);
+    });
+
+    it.each([true, false])('shows the guest name in the avatar tooltip only when row tooltips are enabled (showTooltip: %s)', async (showTooltip) => {
+        // Given a name-only guest row, which has no personal details to look the name up from
+        const typedGuest = createNameOnlyAttendeeOption('Zed Guestman');
+        renderSelector();
+        await waitForBatchedUpdatesWithAct();
+        const Row = mockList.mock.calls.at(-1)?.[0]?.ListItem;
+        if (!Row) {
+            throw new Error('Missing attendee row');
+        }
+        jest.mocked(UserDetailsTooltip).mockClear();
+
+        // When the guest row renders with tooltips on or off
+        render(
+            <Row
+                item={typedGuest}
+                showTooltip={showTooltip}
+                canSelectMultiple
+                onSelectRow={jest.fn()}
+            />,
+        );
+
+        // Then the avatar tooltip falls back to the guest's display name, and is skipped when tooltips are off
+        if (showTooltip) {
+            expect(jest.mocked(UserDetailsTooltip).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({fallbackUserDetails: {displayName: 'Zed Guestman'}}));
+        } else {
+            expect(UserDetailsTooltip).not.toHaveBeenCalled();
+        }
     });
 });

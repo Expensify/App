@@ -539,7 +539,8 @@ function mergeTransactionRequest({
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints ?? null,
-            attendees: mergeTransaction.attendees,
+            // The API needs an email key on every attendee, even a name-only guest, or it does not count that attendee.
+            attendees: mergeTransaction.attendees?.map((attendee) => ({...attendee, email: attendee.email ?? ''})),
             originalTransactionID: mergeTransaction.originalTransactionID,
             ...(mergeTransaction.odometerStart !== undefined && {odometerStart: mergeTransaction.odometerStart}),
             ...(mergeTransaction.odometerEnd !== undefined && {odometerEnd: mergeTransaction.odometerEnd}),

@@ -920,6 +920,66 @@ describe('mergeTransactionRequest', () => {
         expect(updatedTargetViolations?.some((v) => v.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)).toBeFalsy();
     });
 
+    it('should send an empty email for a name-only guest attendee so the server counts them', async () => {
+        // Given a merge where the chosen attendees include a guest that was saved with no email key
+        const targetTransaction = {...createRandomTransaction(1), transactionID: 'target-guest-001'};
+        const sourceTransaction = {...createRandomTransaction(2), transactionID: 'source-guest-002'};
+        const mergeTransaction: MergeTransactionType = {
+            ...createRandomMergeTransaction(1),
+            targetTransactionID: targetTransaction.transactionID,
+            sourceTransactionID: sourceTransaction.transactionID,
+            attendees: [{email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''}, {displayName: 'Zed Guestman', avatarUrl: ''}],
+        };
+        const mergeTransactionID = 'merge-guest-001';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${mergeTransactionID}`, mergeTransaction);
+        const writeSpy = jest.spyOn(API, 'write');
+        mockFetch?.pause?.();
+
+        // When the merge request is sent
+        mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
+            isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
+            iouReportOwnerLogin: undefined,
+            mergeTransactionID,
+            mergeTransaction,
+            targetTransaction,
+            transactionsOfDeletableReportCollection: {[sourceTransaction.transactionID]: sourceTransaction},
+            sourceTransaction,
+            sourceIOUActionThreadReport: undefined,
+            targetTransactionThreadReport: {reportID: 'target-guest-001'},
+            targetTransactionThreadParentReport: undefined,
+            reportPolicyTags: undefined,
+            allTransactionViolations: undefined,
+            policy: undefined,
+            policyTags: undefined,
+            policyCategories: undefined,
+            currentUserAccountIDParam: 123,
+            currentUserEmailParam: 'existing@example.com',
+            isASAPSubmitBetaEnabled: false,
+            delegateAccountID: undefined,
+            selfDMReport: undefined,
+            selfDMReportActions: undefined,
+            isTrackIntentUser: false,
+            sourceTransactionThreadReportActions: undefined,
+            sourceIOUAction: undefined,
+            sourceActionIOUReport: undefined,
+            sourceActionChatReport: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            rules: undefined,
+        });
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then the guest is sent with an empty email instead of no email key, which the server rejects
+        const params = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MERGE_TRANSACTION)?.[1] as {comment: string} | undefined;
+        const sentAttendees = (JSON.parse(params?.comment ?? '{}') as {attendees: Array<{email?: string; displayName: string}>}).attendees;
+        expect(sentAttendees).toEqual([expect.objectContaining({email: 'owner@example.com'}), expect.objectContaining({displayName: 'Zed Guestman', email: ''})]);
+    });
+
     it('should delete the none selected report', async () => {
         const fixtures = await setupCrossReportMergeToSourceReportFixtures();
         const {targetTransaction, sourceExpenseReport, targetReport, sourceIOUActionID, targetTransactionThreadID} = fixtures;
